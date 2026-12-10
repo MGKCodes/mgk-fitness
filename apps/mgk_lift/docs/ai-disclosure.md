@@ -60,7 +60,8 @@ rest is anonymous: taken together it is health information about one person.
 Your coach asks before it sends anything, and nothing in this document happens
 until you agree. Your answer is kept on your account, so another phone signed in
 to it does not ask again, and our server checks it before any request goes to
-OpenRouter.
+OpenRouter. The server has checked Lift's answer since 10 December 2026, and a
+Lift 2.0.0 install, which never asked, is refused until it updates to 2.0.1.
 
 ## Turning it off
 
