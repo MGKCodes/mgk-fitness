@@ -4,7 +4,7 @@ The plan for submitting Run 1.0.0 to the App Store and Google Play, from one
 commit with one build number
 ([ADR-0039](decisions/0039-one-commit-two-stores-and-the-pubspec-owns-the-build-number.md)).
 
-> **Done, 19 October 2026: Run is on both stores.** 1.0.1 (build 31) is on
+> **Done, 19 October 2026: Run is on both stores.** 1.0.1 (build 31) went on
 > sale on the App Store and Google Play. Apple rejected 1.0.0 (build 29) on
 > 16 October and 1.0.1 replaced it
 > ([ADR-0046](decisions/0046-a-version-is-submitted-once.md)). What is still
@@ -41,9 +41,9 @@ gives its own date was read on that date.
 
 | | |
 |---|---|
-| **On sale** | **App Store: 1.0.1 (31) since 19 October 2026.** Approved in submission `7156a611` (sent 16 October with four items: the version, the `Run Coach` group and both subscriptions) and released by itself at 19:45 UTC, since it was set to release on approval. 1.0.0 (29) was rejected there on 16 October (guideline 4) and never released. **Google Play: 1.0.1 (31) since 16 October**, on full rollout; 1.0.0 (29) was live by 5 October. `scripts/store/stores.py status run` and `links run` read both |
+| **On sale** | **1.1.0 (33) on both stores since 30 October 2026**: the App Store released it by itself at 16:57 UTC, and Play's production track shows 1.1.0 (33) completed (read 10 December). What follows is 1.0.1's record, kept because 1.1.0 replaced it. **App Store: 1.0.1 (31) from 19 October 2026.** Approved in submission `7156a611` (sent 16 October with four items: the version, the `Run Coach` group and both subscriptions) and released by itself at 19:45 UTC, since it was set to release on approval. 1.0.0 (29) was rejected there on 16 October (guideline 4) and never released. **Google Play: 1.0.1 (31) since 16 October**, on full rollout; 1.0.0 (29) was live by 5 October. `scripts/store/stores.py status run` and `links run` read both |
 | **On testers' phones** | **1.0.1 (31) on both**: TestFlight and Play internal, built by Codemagic on 16 October. Tagged `run/build-31` on `1acf955`; Android's was rebuilt from `main` after its first publish failed ([`.store-release.md`](../../../.store-release.md)). 1.0.0 is `run/build-29` |
-| **Built from** | **`main` holds Run 1.0.1** (`30c2160`, promoted on 16 October with everything but `apps/mgk_lift`); `develop` is 1.0.2 ([ADR-0046](decisions/0046-a-version-is-submitted-once.md)) |
+| **Built from** | **`main` holds Run 1.1.0** (`a0c44f8`, promoted on 30 October with everything but `apps/mgk_lift` and `web/public/lift`; 1.0.1 was `30c2160`); `develop` is 1.1.1 ([ADR-0046](decisions/0046-a-version-is-submitted-once.md)) |
 | **Backend in production** | `coach` v31, `revenuecat` v10, `delete-account` v18 (with Apple's token revocation), migrations through `20260929183008`. Read off the project on 2026-10-01 |
 | **Accounts** | Email confirmation is on, mail goes through SMTP2GO, and Apple and Google sign-in are configured for the suite ([store-setup.md](store-setup.md) §11) |
 | **Suite** | 1,948 tests pass and the analyzer is clean at `6e20a70`, with the three `live` tests excluded. Lift's 860 and the shared package's 93 pass against the changed coach reveal. This is the only place the count is written |
@@ -210,10 +210,12 @@ passes `python tool/export_store_assets.py --check`.
       new binary goes out as `1.0.1`, from `develop`. *Apple rejected 1.0.0 on
       16 October (guideline 4: the coach asked for a name after Sign in with
       Apple). The fix was code, so 1.0.1 (31) went from `develop` the same
-      day, resubmitted in the same submission, which kept the subscriptions.*
+      day, resubmitted in the same submission, which kept the subscriptions.
+      1.1.0 (33) went on 30 October without a rejection.*
 - [x] **When Apple approves**, press release in App Store Connect. Play
       publishes itself. *Nothing to press: the version released itself on
-      approval, 19 October, and Play published 1.0.1 on 16 October.*
+      approval, 19 October, and Play published 1.0.1 on 16 October. 1.1.0
+      did the same on 30 October, at 16:57 UTC.*
 
 ---
 

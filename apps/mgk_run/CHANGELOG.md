@@ -23,10 +23,12 @@ This is 1.1.1
 screen or feature makes it 1.2.0 ([CONTRIBUTING.md](../../CONTRIBUTING.md)
 › Versions).
 
-## [1.1.0] — submitted 2026-10-30, build 33
+## [1.1.0] — released 2026-10-30, build 33
 
 Submitted to both stores on 30 October 2026 from the commit tagged
-`run/build-33`, promoted to `main` alone. The first version numbered by the
+`run/build-33`, promoted to `main` alone. App Review approved it without a
+rejection, and the App Store released it by itself at 16:57 UTC the same day;
+Play's production track has it. The first version numbered by the
 rule that a new feature moves the minor number
 ([CONTRIBUTING.md](../../CONTRIBUTING.md) › Versions,
 [ADR-0046](docs/decisions/0046-a-version-is-submitted-once.md)).

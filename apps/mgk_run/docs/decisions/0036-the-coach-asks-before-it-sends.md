@@ -105,6 +105,11 @@ answer was already on the account.
   **Built for Lift 2.0.1 (issue #10).** Lift asks with its own sheet before
   the coach, the planner or a swap sends, keeps the answer as
   `lift_ai_consent` in the shape above, and both its clients refuse without
-  it. `lift` is in `CONSENT_KEYS`, to be deployed once 2.0.1 is live on both
-  stores. Lift's coach switch stays, for whether the coach is shown; turning
+  it. `lift` is in `CONSENT_KEYS`, and **Lift is now checked server-side:
+  Lift 2.0.1 went live on both stores on 30 October 2026, and `coach` v38
+  was deployed to production on 10 December 2026 with `lift: "lift_ai_consent"`
+  in `CONSENT_KEYS`.** From then on a Lift 2.0.0 install is refused by the
+  coach until it updates, since it never asked; 2.0.1 asks, and both apps map
+  `consent_required` to asking again. Before 10 December the server checked
+  Run's consent only (deployed 27 October). Lift's coach switch stays, for whether the coach is shown; turning
   it off withdraws.

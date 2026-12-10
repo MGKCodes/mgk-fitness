@@ -3,17 +3,19 @@
 **Lifting: workouts, progress photos, and the AI coach.** Part of the
 [mgk-fitness](../../README.md) suite.
 
-[![Status: rewrite in progress](https://img.shields.io/badge/Status-rewrite%20in%20progress-orange.svg)](#status)
+[![Status: live](https://img.shields.io/badge/Status-2.0.1%20live-brightgreen.svg)](#status)
 
 ## Status
 
-**This is a shell.** It renders, it takes its theme from `mgk_ui`, and that is
-currently all it does.
-
-Lift exists today as a live React Native / Expo app with a small number of real
-users. This directory is its **rewrite in Flutter**, not a continuation — which
-is why the version starts at `0.1.0` while the shipped app is at `1.4.0`. It
-will only claim a `1.x` number when it can actually replace what is on the store.
+**2.0.1 is on the [App Store](https://apps.apple.com/app/id6759969740) and
+[Google Play](https://play.google.com/store/apps/details?id=com.mgkcodes.liftio).**
+It was submitted on 29 and 30 October 2026 (build 55 on iOS, 56 on Android) and
+released on 30 October: the App Store's record shows 13:40 UTC, and Play's
+production track has 2.0.1 (56) completed. It follows 2.0.0, the Flutter
+rewrite that replaced the React Native / Expo app, Liftio 1.4.0, on the same
+store records. The coach's server has checked Lift's own consent since
+10 December 2026, so a 2.0.0 install is asked to update. `develop` is the next
+version, 2.0.2. What changed in 2.0.1 is in [`docs/README.md`](docs/README.md).
 
 ### Why it goes last
 

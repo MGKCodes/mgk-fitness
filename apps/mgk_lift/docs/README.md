@@ -45,8 +45,12 @@ number:
 
 ## In 2.0.1
 
-What the next release changes for somebody using the app, written as it is
-built. Lift has no `CHANGELOG.md`, so until it has one this list is where a
+**Released 30 October 2026** (build 55 on iOS, 56 on Android): the App Store's
+record shows 13:40 UTC, and Play's production track has 2.0.1 (56) completed.
+Apple refused the iOS submission (409, "cannot be reviewed") until the age
+rating answered its newer question "Is this a social media app?"; answered no,
+it went through ([`.store-release.md`](../../../.store-release.md)). What the
+release changes for somebody using the app, written as it was built. Lift has no `CHANGELOG.md`, so until it has one this list is where a
 change a lifter would notice is recorded.
 
 - **Signing in with an email asks for the address first** (Run's
@@ -101,7 +105,7 @@ change a lifter would notice is recorded.
   from Settings › *Show me around*. Track's first card no longer promises a
   backup to somebody signed out.
 
-**On the day 2.0.1 is submitted**, with Run 1.0.2, and Matthew's, because each
+**On the day 2.0.1 was submitted** (29 and 30 October, with Run), and Matthew's, because each
 changes production or a published document (the ADR's *Build*, held for the
 owner): the confirmation email carries the code beside its link, the server's
 minimum password goes to 8, the reset page checks the rule, and
@@ -122,9 +126,10 @@ the same day, not before, since 2.0.0 is live with them:
   Already changed here and in the app; the site's copies are regenerated from
   them that day.
 
-**After 2.0.1 is live on both stores**, not before: deploy `coach` with
-`lift` in `CONSENT_KEYS` (`supabase/functions/coach/consent.ts`). From then on
-a Lift 2.0.0 install is refused until it updates, because it never asked.
+**Done 10 December 2026, once 2.0.1 was live on both stores:** `coach` v38
+was deployed to production with `lift` in `CONSENT_KEYS`
+(`supabase/functions/coach/consent.ts`). From then on a Lift 2.0.0 install is
+refused until it updates, because it never asked.
 - [testflight-2.0.0-test-sheet.md](testflight-2.0.0-test-sheet.md) is 2.0.0's;
   its rows B5 to B8 say what changes.
 

@@ -4,21 +4,22 @@
 goal, and have a coach that adapts when life gets in the way. Part of the
 [mgk-fitness](../../README.md) suite.
 
-[![Status: live](https://img.shields.io/badge/Status-1.0.1%20live-brightgreen.svg)](docs/app-store-1.0.0.md)
+[![Status: live](https://img.shields.io/badge/Status-1.1.0%20live-brightgreen.svg)](docs/app-store-1.0.0.md)
 [![Platforms: iOS and Android](https://img.shields.io/badge/Platforms-iOS%20%7C%20Android-lightgrey.svg)](#)
 [![Built with Flutter](https://img.shields.io/badge/Built%20with-Flutter-02569B.svg)](https://flutter.dev)
 
 ## Status
 
-**1.0.1 is on the [App Store](https://apps.apple.com/app/id6800052303) and
+**1.1.0 is on the [App Store](https://apps.apple.com/app/id6800052303) and
 [Google Play](https://play.google.com/store/apps/details?id=com.mgkcodes.fitness.run).**
-Apple approved it on 19 October 2026, with both coach subscriptions, and it
-released itself the same minute; Play published it on 16 October. 1.0.0 went
-to both stores on 2 October: Play had it live by 5 October, and App Review
-rejected it on 16 October, so 1.0.1 is the first version on the App Store.
-Tracking, plan generation and the coach all run, and the coach is sold as a
-subscription through both stores. `main` holds what was submitted and
-`develop` is the next version, 1.0.2
+It went to both stores on 30 October 2026 (build 33). The App Store released
+it by itself on approval, at 16:57 UTC that day, and Play's production track
+has it (read on 10 December). 1.0.1, approved on 19 October with both coach
+subscriptions, was the first version on the App Store: 1.0.0 went to both
+stores on 2 October, Play had it live by 5 October, and App Review rejected it
+on 16 October. Tracking, plan generation and the coach all run, and the coach
+is sold as a subscription through both stores. `main` holds what was
+submitted and `develop` is the next version, 1.1.1
 ([ADR-0046](docs/decisions/0046-a-version-is-submitted-once.md)). Which build
 is where, and what is left, is in
 [`docs/app-store-1.0.0.md`](docs/app-store-1.0.0.md), and only there: a build
