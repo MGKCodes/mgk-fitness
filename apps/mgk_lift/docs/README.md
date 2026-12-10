@@ -49,9 +49,11 @@ number:
 record shows 13:40 UTC, and Play's production track has 2.0.1 (56) completed.
 Apple refused the iOS submission (409, "cannot be reviewed") until the age
 rating answered its newer question "Is this a social media app?"; answered no,
-it went through ([`.store-release.md`](../../../.store-release.md)). What the
-release changes for somebody using the app, written as it was built. Lift has no `CHANGELOG.md`, so until it has one this list is where a
-change a lifter would notice is recorded.
+it went through ([`.store-release.md`](../../../.store-release.md)).
+
+What the release changes for somebody using the app, written as it was built.
+Lift has no `CHANGELOG.md`, so until it has one this list is where a change a
+lifter would notice is recorded.
 
 - **Signing in with an email asks for the address first** (Run's
   [ADR-0047](../../mgk_run/docs/decisions/0047-email-first-a-code-to-confirm-a-name-on-the-account.md)).
@@ -105,8 +107,9 @@ change a lifter would notice is recorded.
   from Settings › *Show me around*. Track's first card no longer promises a
   backup to somebody signed out.
 
-**On the day 2.0.1 was submitted** (29 and 30 October, with Run), and Matthew's, because each
-changes production or a published document (the ADR's *Build*, held for the
+**On the day 2.0.1 was submitted** (29 and 30 October, with Run), and
+Matthew's, because each changes production or a published document (the ADR's
+*Build*, held for the
 owner): the confirmation email carries the code beside its link, the server's
 minimum password goes to 8, the reset page checks the rule, and
 `account-lookup` is deployed if it is not already. Lift's own documents change

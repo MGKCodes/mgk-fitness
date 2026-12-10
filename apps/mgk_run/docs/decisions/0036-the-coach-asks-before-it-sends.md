@@ -111,5 +111,5 @@ answer was already on the account.
   in `CONSENT_KEYS`.** From then on a Lift 2.0.0 install is refused by the
   coach until it updates, since it never asked; 2.0.1 asks, and both apps map
   `consent_required` to asking again. Before 10 December the server checked
-  Run's consent only (deployed 27 October). Lift's coach switch stays, for whether the coach is shown; turning
-  it off withdraws.
+  Run's consent only (deployed 27 October). Lift's coach switch stays, for
+  whether the coach is shown; turning it off withdraws.
