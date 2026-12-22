@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_radius.dart';
 import '../theme/app_type.dart';
+import 'shrink_to_fit.dart';
 
 /// The one thin figure that leads a screen.
 ///
@@ -26,20 +27,21 @@ class ThinNumeral extends StatelessWidget {
 
   final NumeralScale scale;
 
-  /// Set small beside the figure's foot.
+  /// Set small beside the figure, on its baseline, however far the figure has
+  /// had to shrink. [NumeralScale.unitRise] lifts it where a scale asks.
   final String? unit;
 
-  /// What a screen reader says instead, for a figure that means little alone:
-  /// `Pace, 4 minutes 52`.
+  /// What a screen reader says in place of the figure **and the unit**, for a
+  /// figure that means little alone. Write the unit into it: `Pace, 4 minutes
+  /// 52 a kilometre`.
   final String? semanticsLabel;
 
   @override
   Widget build(BuildContext context) {
     final Widget figure = Transform.translate(
       offset: Offset(-scale.inset, 0),
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        alignment: Alignment.bottomLeft,
+      child: ShrinkToFit(
+        keep: ShrinkKeep.line,
         child: Text(
           value,
           softWrap: false,
@@ -52,12 +54,13 @@ class ThinNumeral extends StatelessWidget {
     final Widget line = unit == null
         ? figure
         : Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
             children: <Widget>[
               Flexible(child: figure),
               const SizedBox(width: AppSpacing.sm),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 9),
+              Transform.translate(
+                offset: Offset(0, -scale.unitRise),
                 child: Text(
                   unit!,
                   style: AppType.text(20, weight: FontWeight.w500),

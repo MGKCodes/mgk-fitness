@@ -107,11 +107,15 @@ uses one set or the other, not a mix.
   sets anything else and refuses a size under 13.
 - **`ThinNumeral`** is the one figure that leads a screen, at one of three
   `NumeralScale`s: `live` (136), `lead` (80), `result` (76). It shrinks to fit
-  and does not grow with the phone's text size.
+  and does not grow with the phone's text size. Its `semanticsLabel` stands for
+  the unit too.
 - **`RuledTable`** takes a `RuledHeader` and `RuledRow`s of `RuledCell`s. A cell
-  fills (`RuledCell`), is a label column (`.label`), a figure column (`.end`) or
-  as wide as its contents (`.fit`). One row can be `highlighted`, and a row with
-  an `onTap` is a button at least 44 tall.
+  holds text that fills the row (`RuledCell`), a label (`.label`), a figure
+  (`.end`), something drawn (`.drawing`), or is as wide as its contents
+  (`.fit`). Text shrinks before a word is broken. One row can be `highlighted`,
+  and a row with an `onTap` is a button at least 44 tall. Give a row with more
+  than one figure a `semanticsLabel`, or its figures are read without their
+  columns.
 - **`PillButton`** is `filled`, `quiet` or `quietOnPhoto`, and `compact` (52),
   `standard` (56) or `live` (64, for the controls used mid-run).
 - **`CoachBadge`** is the coach's mark. **`CoachBar`** is one line from the
@@ -125,6 +129,7 @@ uses one set or the other, not a mix.
 - **`SegmentProgress`** is one bar to a rep, with the current one part filled.
 - **`MessageComposer`** and **`QuestionBubble`** are your side of the
   conversation. The coach's side is plain text in `AppType.answer`.
+- **`AppOpacity.disabled`** is how far a control that cannot be used is faded.
 - **`screenFoot(context)`** is the home indicator's inset, or a minimum on a
   phone that has none.
 

@@ -59,7 +59,8 @@ class PillButton extends StatelessWidget {
   final PillButtonKind kind;
   final PillButtonSize size;
 
-  /// Swaps the label for a spinner and ignores presses. A screen showing one
+  /// Swaps the label for a spinner and ignores presses. A screen reader is
+  /// told, as it happens, that the button is working. A screen showing one
   /// never settles, so tests on it pump a duration.
   final bool busy;
 
@@ -70,13 +71,15 @@ class PillButton extends StatelessWidget {
       button: true,
       enabled: enabled,
       label: label,
+      value: busy ? 'Working' : null,
+      liveRegion: busy,
       onTap: enabled ? onPressed : null,
       excludeSemantics: true,
       child: PressScale(
         enabled: enabled,
         onTap: onPressed,
         child: Opacity(
-          opacity: enabled || busy ? 1 : 0.45,
+          opacity: enabled || busy ? 1 : AppOpacity.disabled,
           child: Container(
             constraints: BoxConstraints(
               minHeight: size.height,

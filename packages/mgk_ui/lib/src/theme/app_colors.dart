@@ -70,3 +70,9 @@ abstract final class AppColors {
   static const ground = Color(0xFF0E0E0E);
   static const groundLive = Color(0xFF121212);
 }
+
+/// How far a whole control is faded, as opposed to a colour with some alpha.
+abstract final class AppOpacity {
+  /// A control that is there and cannot be used yet.
+  static const double disabled = 0.45;
+}

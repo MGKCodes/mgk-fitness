@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../motion/press_scale.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_radius.dart';
+import 'shrink_to_fit.dart';
 
 /// A table drawn with hairlines and nothing else: one above every row, and one
 /// under the last.
@@ -59,9 +60,11 @@ class RuledHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      header: true,
-      child: MergeSemantics(
+    // Merged outside, flagged inside. The other way round leaves an empty
+    // heading with unflagged text under it.
+    return MergeSemantics(
+      child: Semantics(
+        header: true,
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: height),
           child: Row(children: cells),
@@ -80,6 +83,7 @@ class RuledRow {
     this.height = 48,
     this.highlighted = false,
     this.onTap,
+    this.semanticsLabel,
   });
 
   final List<RuledCell> cells;
@@ -90,68 +94,92 @@ class RuledRow {
 
   /// Lifts the row out of the table: a soft fill, no rules, and wider than the
   /// rest so its text still lines up with theirs. For the one row that is now.
+  /// A screen reader hears the row as selected.
   final bool highlighted;
 
   final VoidCallback? onTap;
+
+  /// The row as a sentence, said in place of its cells: `Tuesday 12, easy,
+  /// planned 6 kilometres, ran 6.1`.
+  ///
+  /// Without it a screen reader hears the cells in order, and a figure is
+  /// heard without the column it stands in. Give one to any row with more than
+  /// one figure.
+  final String? semanticsLabel;
 
   static const double minTarget = 44;
 }
 
 /// A cell in a [RuledRow] or a [RuledHeader].
 class RuledCell extends StatelessWidget {
-  /// Takes whatever room the other cells leave.
+  /// Text that takes whatever room the other cells leave. It wraps between
+  /// words, and shrinks before it breaks one.
   const RuledCell(this.child, {super.key})
     : width = null,
-      _fills = true,
-      _end = false;
+      _kind = _CellKind.text;
 
-  /// A column of its own width, starting at its left: the label.
+  /// Something drawn, not written, in whatever room the other cells leave.
+  const RuledCell.drawing(this.child, {super.key})
+    : width = null,
+      _kind = _CellKind.drawing;
+
+  /// A column of its own width, starting at its left: the label. It widens a
+  /// little for larger text, and past that the label wraps.
   const RuledCell.label(double this.width, this.child, {super.key})
-    : _fills = false,
-      _end = false;
+    : _kind = _CellKind.label;
 
   /// A column of its own width, ending at its right: a figure that lines up
-  /// with the one above.
+  /// with the one above. It stays one line and shrinks into the column when
+  /// larger text outgrows it, so it takes nothing from the text beside it.
   const RuledCell.end(double this.width, this.child, {super.key})
-    : _fills = false,
-      _end = true;
+    : _kind = _CellKind.end;
 
   /// As wide as what is in it. For the last cell of a table with one figure.
   const RuledCell.fit(this.child, {super.key})
     : width = null,
-      _fills = false,
-      _end = false;
+      _kind = _CellKind.fit;
 
   final Widget child;
   final double? width;
-  final bool _fills;
-  final bool _end;
+  final _CellKind _kind;
 
-  /// A column widens with the phone's text size once its contents need it to.
-  /// Labels fill most of their column and need it early. Figures are short and
-  /// have room to spare, which the cell between them wants more.
-  double _widthFor(BuildContext context, double width) {
-    final double scale = MediaQuery.textScalerOf(context).scale(16) / 16;
-    return width * math.max(1, scale / (_end ? 1.3 : 1.15));
-  }
+  /// The most a label's column widens by.
+  static const double _labelGrowth = 1.15;
+
+  /// The text size a label's column has room for before it has to widen.
+  static const double _labelRoom = 1.15;
 
   @override
   Widget build(BuildContext context) {
-    if (_fills) return Expanded(child: child);
-    if (width == null) return child;
-    return SizedBox(
-      width: _widthFor(context, width!),
-      child: _end
-          ? Align(
-              alignment: Alignment.centerRight,
-              widthFactor: 1,
-              heightFactor: 1,
-              child: child,
-            )
-          : child,
-    );
+    switch (_kind) {
+      case _CellKind.text:
+        return Expanded(
+          child: ShrinkToFit(keep: ShrinkKeep.word, child: child),
+        );
+      case _CellKind.drawing:
+        return Expanded(child: child);
+      case _CellKind.label:
+        final double scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+        return SizedBox(
+          width: width! * (scale / _labelRoom).clamp(1, _labelGrowth),
+          child: ShrinkToFit(keep: ShrinkKeep.word, child: child),
+        );
+      case _CellKind.end:
+        return SizedBox(
+          width: width,
+          child: Align(
+            alignment: Alignment.centerRight,
+            heightFactor: 1,
+            child: ShrinkToFit(keep: ShrinkKeep.line, child: child),
+          ),
+        );
+      case _CellKind.fit:
+        return child;
+    }
   }
 }
+
+enum _CellKind { text, drawing, label, end, fit }
 
 class _RuledRowBox extends StatelessWidget {
   const _RuledRowBox({
@@ -196,20 +224,30 @@ class _RuledRowBox extends StatelessWidget {
       );
     }
 
-    // One row is one thing said: "Tue 12, Easy, 6, 6.1".
-    if (!tappable) return MergeSemantics(child: body);
+    // One row is one thing said. Its own sentence if it has one, or its cells
+    // in order.
+    final Widget said = row.semanticsLabel == null
+        ? body
+        : Semantics(
+            label: row.semanticsLabel,
+            child: ExcludeSemantics(child: body),
+          );
+
     return MergeSemantics(
       child: Semantics(
-        button: true,
-        enabled: true,
-        child: PressScale(
-          // A table scrolls as often as it is tapped.
-          haptic: false,
-          scale: 0.99,
-          onTap: row.onTap,
-          // The gaps between cells are part of the target.
-          child: ColoredBox(color: Colors.transparent, child: body),
-        ),
+        button: tappable ? true : null,
+        enabled: tappable ? true : null,
+        selected: row.highlighted ? true : null,
+        child: tappable
+            ? PressScale(
+                // A table scrolls as often as it is tapped.
+                haptic: false,
+                scale: 0.99,
+                onTap: row.onTap,
+                // The gaps between cells are part of the target.
+                child: ColoredBox(color: Colors.transparent, child: said),
+              )
+            : said,
       ),
     );
   }
