@@ -2075,6 +2075,29 @@ a whole day is a decision nobody made.
 Never a weight, anywhere, including in the reply. The app works that out from
 what this person has actually lifted.`;
 
+/// Said only when the lifter has saved workouts, which is when there is a
+/// routine to start from.
+///
+/// The builder was a blank page: it asked for days, kit and a goal and wrote
+/// a week from those, whatever the person in front of it was already doing.
+/// The plan it gave the app's busiest lifter shared one movement with the
+/// three workouts he trained from. A coach who is handed somebody's routine
+/// starts from it.
+const LIFT_PLAN_FROM_ROUTINE =
+  `Those workouts and the log are how this person already trains. Start from
+that, not from a blank page.
+
+- If the workouts they use fit the days they gave you, build that routine: keep
+  their day names and their movements, in their order.
+- Change only what you can give a reason for, and name each change and its
+  reason in the reply: "I moved the rows ahead of the curls, because...". No
+  change at all is a good answer when the routine is sound.
+- A movement of theirs that is not in the list below cannot be used. Put the
+  closest one that is in its place and say that you did.
+- Build something different only when they have no real routine, when it
+  cannot fit their days, or when what they told you asks for a change. Say
+  which of those it was.`;
+
 const LIFT_PLAN_SCHEMA = {
   type: "object",
   additionalProperties: false,
@@ -2180,6 +2203,9 @@ export function liftPlanMessages(body: Body): Message[] {
   const guidance = text(body.guidance, MAX_GUIDANCE_CHARS);
   const catalogue = text(body.catalogue, 24000);
   const days = trainingDays(body.weekdays);
+  // What they already do, in their own names. Read by the function as the
+  // caller, like the log: see index.ts.
+  const saved = text(body.saved, MAX_SAVED_CHARS);
 
   const system = `${LIFT_PERSONA}
 
@@ -2219,6 +2245,14 @@ ${JSON.stringify(profile)}
 ${brief || "(no sessions logged yet)"}
 
 ` +
+    (saved
+      ? `Workouts they have saved for themselves:
+${saved}
+
+${LIFT_PLAN_FROM_ROUTINE}
+
+`
+      : "") +
     `Movements you may use, one per line. Copy names exactly:
 ${catalogue}` +
     violationNote(body.violations);

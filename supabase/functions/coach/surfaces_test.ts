@@ -1641,3 +1641,32 @@ Deno.test("lift plan is told the weekdays it is writing for", () => {
       "Monday, Wednesday, Friday",
   );
 });
+
+Deno.test("lift plan starts from the workouts they have saved", () => {
+  // Until December 2026 the builder was never shown them: it wrote an upper /
+  // lower for a lifter who trained push, pull and legs from three workouts.
+  const system = systemOf(liftPlanMessages({
+    weekdays: [1, 3, 5],
+    profile: {},
+    catalogue: "Barbell Bench Press",
+    saved: "- Push: Barbell Bench Press, Dips",
+  }));
+  assertStringIncludes(system, "Workouts they have saved for themselves:");
+  assertStringIncludes(system, "- Push: Barbell Bench Press, Dips");
+  assertStringIncludes(system, "Start from\nthat, not from a blank page.");
+  // The routine comes before the list it has to be written from.
+  assert(
+    system.indexOf("- Push: Barbell Bench Press, Dips") <
+      system.indexOf("Movements you may use"),
+  );
+});
+
+Deno.test("lift plan says nothing of a routine when there is none", () => {
+  const system = systemOf(liftPlanMessages({
+    weekdays: [1, 3, 5],
+    profile: {},
+    catalogue: "Barbell Bench Press",
+  }));
+  assert(!system.includes("saved for themselves"));
+  assert(!system.includes("blank page"));
+});
