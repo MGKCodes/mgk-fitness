@@ -293,7 +293,7 @@ test.** Only F2 has been checked so far.
 | | Fault as recorded | Where |
 |---|---|---|
 | F1 | A failed card payment takes the coach away at once, while the store is still retrying | `supabase/functions/revenuecat`, `coach/entitlements.ts` |
-| F2 | Coach usage records outlast the 31 days the privacy policy promises. **Confirmed 22 December 2026:** they are pruned only when the same runner next calls the coach, so a runner who stops keeps theirs | `coach.record_usage` |
+| F2 | Coach usage records outlast the 31 days the privacy policy promises. **Confirmed 22 December 2026:** they are pruned only when the same runner next calls the coach, so a runner who stops keeps theirs. **Done 22 December:** `coach.prune_usage()` and a daily `pg_cron` job, applied to production (`20261222205522_coach_prune_usage.sql`), and the 248 records already past 31 days deleted | `coach.record_usage` |
 | F3 | Laps taken during a run are lost at Finish | `recording/` |
 | F4 | A runner at 0 km a week cannot build a plan | `coaching/domain` |
 | F5 | Plan dates shift a day when the phone moves west | `coaching/domain` |
