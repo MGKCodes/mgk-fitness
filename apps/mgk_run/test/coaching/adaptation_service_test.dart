@@ -196,6 +196,60 @@ void main() {
         expect(result.week.runOn(easy.weekday)!.steps, isNotEmpty);
       }
     });
+
+    test('and a done day the model rounds is still the stored one', () async {
+      final first = base.runs.first;
+      final monday = DateTime(2026, 7, 27);
+      final day = addDays(monday, first.weekday - 1);
+      final done = PlannedSession(
+        weekday: first.weekday,
+        kind: first.kind,
+        distanceMeters: 8047,
+        steps: <SessionStep>[
+          SingleStep.distance(
+            role: StepRole.steady,
+            meters: 8047,
+            effort: first.kind,
+          ),
+        ],
+      );
+      TrainingWeek withFirst(TrainingWeek week, PlannedSession session) =>
+          TrainingWeek(
+            skeletonIndex: week.skeletonIndex,
+            sessions: <PlannedSession>[
+              for (final s in week.sessions)
+                if (s.weekday == first.weekday) session else s,
+            ],
+          );
+      final stored = withFirst(base, done);
+      final rounded = bare(done, meters: 8000);
+      Future<AdaptationProposal?> ask(TrainingWeek revised) =>
+          AdaptationService(client: _AdaptClient(revised)).propose(
+            week: stored,
+            slot: slot,
+            profile: profile,
+            request: 'shorter',
+            soFar: weekAsRun(
+              week: stored,
+              weekStart: monday,
+              now: day.add(const Duration(hours: 20)),
+              since: monday,
+              runs: <RunSummary>[
+                RunSummary(
+                  startedAt: day.add(const Duration(hours: 7)),
+                  duration: const Duration(minutes: 40),
+                  distanceMeters: 8047,
+                ),
+              ],
+            ),
+          );
+
+      final result = await ask(withFirst(shortened(stored), rounded));
+      expect(result!.week.runOn(first.weekday), same(done));
+      expect(result.changes.map((c) => c.weekday), <int>[easy.weekday]);
+      // The rounding on its own is not a change to offer.
+      expect(await ask(withFirst(stored, rounded)), isNull);
+    });
   });
 
   test('a valid revision becomes a proposal carrying the changes', () async {

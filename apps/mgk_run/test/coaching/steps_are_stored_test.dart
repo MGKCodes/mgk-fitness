@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mgk_units/mgk_units.dart';
 import 'package:mgk_run/src/core/database/app_database.dart';
 import 'package:mgk_run/src/features/coaching/data/drift_plan_store.dart';
 import 'package:mgk_run/src/features/coaching/data/plan_backup_rows.dart';
@@ -11,6 +12,7 @@ import 'package:mgk_run/src/features/coaching/data/plan_mappers.dart';
 import 'package:mgk_run/src/features/coaching/data/session_step_json.dart';
 import 'package:mgk_run/src/features/coaching/domain/pace_model.dart';
 import 'package:mgk_run/src/features/coaching/domain/plan_builder.dart';
+import 'package:mgk_run/src/features/coaching/domain/plan_shape.dart';
 import 'package:mgk_run/src/features/coaching/domain/plan_validator.dart';
 import 'package:mgk_run/src/features/coaching/domain/runner_profile.dart';
 import 'package:mgk_run/src/features/coaching/domain/session_steps.dart';
@@ -117,83 +119,171 @@ void main() {
     },
   );
 
-  test('steps come back exactly from the backup', () async {
+  // Steps no rule here would give, which are still sound for their session. If
+  // the store or the backup lost or garbled them, the load would derive others.
+  const own = <SessionStep>[
+    SingleStep.distance(
+      role: StepRole.warmUp,
+      meters: 1234.5,
+      effort: SessionKind.easy,
+      pace: PaceBand(
+        fast: Pace.secondsPerKilometer(355.123456789),
+        slow: Pace.secondsPerKilometer(401.7),
+      ),
+    ),
+    RepeatStep(
+      count: 3,
+      work: SingleStep.time(
+        role: StepRole.work,
+        duration: Duration(minutes: 5, milliseconds: 500),
+        estimatedMeters: 1100.1,
+        effort: SessionKind.threshold,
+      ),
+      recovery: SingleStep.time(
+        role: StepRole.recovery,
+        duration: Duration(seconds: 75),
+        estimatedMeters: 200.2,
+        effort: SessionKind.recovery,
+      ),
+    ),
+    SingleStep.distance(
+      role: StepRole.coolDown,
+      meters: 777,
+      effort: SessionKind.easy,
+    ),
+  ];
+  const ownWeek = TrainingWeek(
+    skeletonIndex: 1,
+    sessions: <PlannedSession>[
+      PlannedSession(
+        weekday: 2,
+        kind: SessionKind.threshold,
+        distanceMeters: 5912.4,
+        steps: own,
+      ),
+    ],
+  );
+
+  test('steps come back from the backup as sent, not derived again', () async {
     final plan = aPlan();
+    expect(stepFaults(ownWeek.sessions.single), isEmpty);
+    expect((await restored(plan, ownWeek))!.runOn(2)!.steps, own);
+    await db.delete(db.planSessions).go();
     final week = everyKind(plan);
     expectSameSteps(await restored(plan, week), week);
   });
 
-  test('the test above is not passing by deriving them again', () async {
-    // Steps no rule here would give, which are still sound for their session.
-    const own = <SessionStep>[
-      SingleStep.distance(
-        role: StepRole.warmUp,
-        meters: 1234.5,
-        effort: SessionKind.easy,
-      ),
-      SingleStep.time(
-        role: StepRole.work,
-        duration: Duration(minutes: 20, milliseconds: 500),
-        estimatedMeters: 4000.1,
-        effort: SessionKind.threshold,
-      ),
-    ];
-    const week = TrainingWeek(
-      skeletonIndex: 1,
-      sessions: <PlannedSession>[
-        PlannedSession(
-          weekday: 2,
-          kind: SessionKind.threshold,
-          distanceMeters: 5234.6,
-          steps: own,
-        ),
-      ],
-    );
+  test('and from the phone as saved, not derived again', () async {
     final plan = aPlan();
     final store = DriftPlanStore(db);
     await store.savePlan(plan);
-    await store.saveWeek(plan, week);
+    await store.saveWeek(plan, ownWeek);
     expect((await store.loadWeek(plan, 1))!.runOn(2)!.steps, own);
   });
 
-  test('a session stored before 2.0.0 loads with no steps', () async {
-    final plan = aPlan();
-    final week = everyKind(plan);
-    await DriftPlanStore(db).savePlan(plan);
-    await db.replaceWeekSessions(
-      planId: plan.id,
-      weekNumber: 1,
-      sessions: <PlanSessionsCompanion>[
-        for (final s in week.runs)
-          PlanSessionsCompanion.insert(
-            planId: plan.id,
-            weekNumber: 1,
-            weekday: s.weekday,
-            scheduledDate: plan.dateFor(weekIndex: 1, weekday: s.weekday),
-            kind: sessionKindToWire(s.kind),
-            targetDistanceM: Value(s.distanceMeters),
-          ),
-      ],
-    );
-    final loaded = await DriftPlanStore(db).loadWeek(plan, 1);
-    for (final s in loaded!.runs) {
-      expect(s.steps, isEmpty);
-      expect(stepFaults(s), isEmpty);
-    }
-  });
+  Future<void> logRun(DateTime at, {double meters = 5000, bool done = true}) =>
+      db.upsertRun(
+        RunsCompanion.insert(
+          id: 'run-${at.toIso8601String()}',
+          startedAt: at,
+          endedAt: Value(done ? at.add(const Duration(minutes: 30)) : null),
+          durationS: 1800,
+          distanceM: meters,
+          source: 'gps',
+          type: 'easy',
+        ),
+      );
 
-  test('a backup made before 2.0.0 restores with no steps', () async {
-    final plan = aPlan();
-    final week = everyKind(plan);
-    for (final change in <void Function(Map<String, dynamic>)>[
+  group('a week from before 2.0.0, with no steps on any day', () {
+    final clears = <void Function(Map<String, dynamic>)>[
       (row) => row['structure_json'] = null,
       (row) => row.remove('structure_json'),
-    ]) {
-      final loaded = await restored(plan, week, change: change);
-      expect(loaded!.runs, hasLength(week.sessions.length));
-      expect(loaded.runs.every((s) => s.steps.isEmpty), isTrue);
-      await db.delete(db.planSessions).go();
-    }
+    ];
+
+    test('gets them on the days still to be run, and only those', () async {
+      final plan = aPlan();
+      final full = everyKind(plan);
+      // Day 7 is left as rest.
+      final week = TrainingWeek(
+        skeletonIndex: 1,
+        sessions: full.sessions.where((s) => s.weekday != 7).toList(),
+      );
+      DateTime on(int day) => plan.dateFor(weekIndex: 1, weekday: day);
+      // Day 2 was run, at another distance and never marked done. The rest is
+      // near misses: last week, next week, and runs that are not in the log.
+      await logRun(on(2).add(const Duration(hours: 23)));
+      await logRun(on(1).subtract(const Duration(minutes: 1)));
+      await logRun(on(7).add(const Duration(days: 1, hours: 7)));
+      await logRun(on(3).add(const Duration(hours: 7)), done: false);
+      await logRun(on(4).add(const Duration(hours: 7)), meters: 0);
+
+      for (final change in clears) {
+        final loaded = (await restored(plan, week, change: change))!;
+        for (final s in week.runs) {
+          expect(
+            loaded.runOn(s.weekday)!.steps,
+            s.weekday == 2 ? isEmpty : s.steps,
+            reason: 'weekday ${s.weekday}',
+          );
+        }
+        expect(loaded.sessionOn(7), isNull);
+
+        final again = (await DriftPlanStore(db).loadWeek(plan, 1))!;
+        for (final s in loaded.runs) {
+          expect(again.runOn(s.weekday)!.steps, s.steps);
+        }
+        await db.delete(db.planSessions).go();
+      }
+    });
+
+    test('a strength day still has none', () async {
+      final plan = aPlan();
+      final store = DriftPlanStore(db);
+      await store.savePlan(plan);
+      await store.saveWeek(
+        plan,
+        const TrainingWeek(
+          skeletonIndex: 1,
+          sessions: <PlannedSession>[
+            PlannedSession(weekday: 4, kind: SessionKind.strength),
+          ],
+        ),
+      );
+      expect((await store.loadWeek(plan, 1))!.sessionOn(4)!.steps, isEmpty);
+    });
+
+    test('a rhythm asks about this time round, not the first', () async {
+      const profile = RunnerProfile(
+        currentWeeklyMeters: 20000,
+        longestRecentMeters: 9000,
+        daysPerWeek: 3,
+        availableWeekdays: <int>{2, 4, 6},
+        commitments: <PlanCommitment>[
+          PlanCommitment(weekday: 6, distanceMeters: 5000, timed: true),
+        ],
+      );
+      final skeleton = buildSkeleton(profile, now: created);
+      final plan = StoredPlan(
+        id: 'plan-1',
+        profile: profile,
+        skeleton: skeleton,
+        startDate: mondayOf(created),
+      );
+      final later = addDays(plan.startDate, skeleton.weeks.length * 7);
+      final week = buildFallbackWeek(skeleton.weeks.first, profile);
+      await restored(plan, week, change: clears.first);
+      await logRun(
+        plan.dateFor(weekIndex: 1, weekday: 6).add(const Duration(hours: 9)),
+      );
+
+      Future<List<SessionStep>> saturday(DateTime now) async =>
+          (await DriftPlanStore(
+            db,
+            now: () => now,
+          ).loadWeek(plan, 1))!.runOn(6)!.steps;
+      expect(await saturday(plan.startDate), isEmpty);
+      expect(await saturday(later), isNotEmpty);
+    });
   });
 
   test('steps that cannot be used are derived again, not an error', () async {

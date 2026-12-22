@@ -305,7 +305,7 @@ class PlanSessions extends Table {
   /// read by `session_step_json.dart`. Derived in Dart, never model text.
   ///
   /// Here since schema 3 and written since 2.0.0, so it needed no schema step.
-  /// Null is a session with no steps: strength, or a row older than 2.0.0.
+  /// Null is strength, or a row older than 2.0.0 (see `DriftPlanStore`).
   TextColumn get structureJson => text().nullable()();
   TextColumn get rationale => text().nullable()();
 

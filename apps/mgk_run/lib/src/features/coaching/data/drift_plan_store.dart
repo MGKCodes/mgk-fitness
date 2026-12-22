@@ -11,6 +11,7 @@ import '../domain/session_status.dart';
 import '../domain/session_steps.dart';
 import '../domain/stored_plan.dart';
 import '../domain/training_plan.dart';
+import '../domain/week_progress.dart' show WeekAsRun;
 import 'plan_mappers.dart';
 import 'plan_store.dart';
 import 'session_step_json.dart';
@@ -24,9 +25,13 @@ import 'session_step_json.dart';
 /// rather than being skipped, so a schema mismatch surfaces instead of quietly
 /// truncating someone's training block.
 class DriftPlanStore implements PlanStore {
-  DriftPlanStore(this._db);
+  DriftPlanStore(this._db, {DateTime Function() now = DateTime.now})
+    : _now = now;
 
   final AppDatabase _db;
+
+  /// Only says which time round a repeating week is (see [_daysRun]).
+  final DateTime Function() _now;
 
   @override
   Future<StoredPlan?> loadActivePlan() async {
@@ -154,13 +159,19 @@ class DriftPlanStore implements PlanStore {
   Future<TrainingWeek?> loadWeek(StoredPlan plan, int weekNumber) async {
     final rows = await _db.sessionsForWeek(plan.id, weekNumber);
     if (rows.isEmpty) return null;
+    // Only a week written before 2.0.0 has runs with no steps, so only that
+    // one costs a look at the log.
+    final daysRun =
+        rows.any((r) => r.structureJson == null && r.kind != _strength)
+        ? await _daysRun(plan, weekNumber)
+        : const <int>{};
     return TrainingWeek(
       skeletonIndex: weekNumber,
       // Day by day, a day's run before its strength, which is the order the
       // builder writes a shared day in.
       sessions: <PlannedSession>[
         for (final row in rows) ...<PlannedSession>[
-          _sessionFrom(row, plan),
+          _sessionFrom(row, plan, daysRun),
           if (row.withStrength && row.kind != _strength)
             PlannedSession(weekday: row.weekday, kind: SessionKind.strength),
         ],
@@ -314,8 +325,15 @@ class DriftPlanStore implements PlanStore {
   /// them, and the runner is not told: the kind and the distance are what the
   /// plan asked for, and the steps follow from those.
   ///
-  /// A row with no steps is left with none. It was written before 2.0.0.
-  PlannedSession _sessionFrom(PlanSessionRow row, StoredPlan plan) {
+  /// **A run with no steps was written before 2.0.0**, and what it gets depends
+  /// on [daysRun]. A day still to be run gets its steps, so a runner who updates
+  /// has them on the weeks already on the phone. A day already run keeps none:
+  /// it was not run to any.
+  PlannedSession _sessionFrom(
+    PlanSessionRow row,
+    StoredPlan plan,
+    Set<int> daysRun,
+  ) {
     final kind = sessionKindFromWire(row.kind);
     if (kind == null) {
       throw PlanStoreException(
@@ -333,9 +351,26 @@ class DriftPlanStore implements PlanStore {
       label: row.label,
       steps: steps ?? const <SessionStep>[],
     );
-    return steps == null || stepFaults(session).isNotEmpty
+    final missing = row.structureJson == null && !daysRun.contains(row.weekday);
+    return missing || steps == null || stepFaults(session).isNotEmpty
         ? withDerivedSteps(session, pacesFor(plan.profile))
         : session;
+  }
+
+  /// The weekdays of [weekNumber] that have a run in the log.
+  ///
+  /// The same answer as [WeekAsRun.settledWeekdays], from the same log: any
+  /// finished run on the date settles the day, whatever the plan asked for. A
+  /// session's stored status is not used, because a day can be run without one.
+  /// A rhythm's week comes round again, so its dates are the current cycle's.
+  Future<Set<int>> _daysRun(StoredPlan plan, int weekNumber) async {
+    final monday = plan.dateFor(
+      weekIndex: weekNumber,
+      weekday: DateTime.monday,
+      on: _now(),
+    );
+    final runs = await _db.finishedRunsBetween(monday, addDays(monday, 7));
+    return <int>{for (final run in runs) run.startedAt.weekday};
   }
 
   Set<int> _weekdaysFromCsv(String csv, String planId) {
