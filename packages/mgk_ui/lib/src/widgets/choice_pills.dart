@@ -4,13 +4,15 @@ import '../motion/press_scale.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_type.dart';
+import 'shrink_to_fit.dart';
 
 /// A few short answers side by side, one of which can be chosen: `Easy`,
 /// `Fine`, `Hard`, `All out`.
 ///
 /// For up to four answers of a word or two. Longer ones, or answers that come
-/// from the coach, belong in `OptionStack`, one to a row. A word that does not
-/// fit its pill at a large text size shrinks to the pill.
+/// from the coach, belong in `OptionStack`, one to a row. An answer too wide
+/// for its pill shrinks, though never under [AppType.floor]. Past that it takes
+/// a second line.
 class ChoicePills extends StatelessWidget {
   const ChoicePills({
     super.key,
@@ -27,24 +29,28 @@ class ChoicePills extends StatelessWidget {
   /// Null draws the row disabled.
   final ValueChanged<int>? onSelected;
 
+  /// The least a pill takes. A second line can make it taller.
   static const double height = 44;
+
+  static const double _textSize = 14;
 
   @override
   Widget build(BuildContext context) {
     return Opacity(
-      opacity: onSelected == null ? 0.45 : 1,
+      opacity: onSelected == null ? AppOpacity.disabled : 1,
       child: Row(
         children: <Widget>[
           for (int i = 0; i < labels.length; i++) ...<Widget>[
             if (i > 0) const SizedBox(width: AppSpacing.sm),
-            Expanded(child: _pill(i)),
+            Expanded(child: _pill(context, i)),
           ],
         ],
       ),
     );
   }
 
-  Widget _pill(int index) {
+  Widget _pill(BuildContext context, int index) {
+    final double drawn = MediaQuery.textScalerOf(context).scale(_textSize);
     final bool chosen = index == selectedIndex;
     final VoidCallback? onTap = onSelected == null
         ? null
@@ -61,22 +67,26 @@ class ChoicePills extends StatelessWidget {
         enabled: onTap != null,
         onTap: onTap,
         child: Container(
-          height: height,
-          alignment: Alignment.center,
+          constraints: const BoxConstraints(minHeight: height),
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
           decoration: BoxDecoration(
             color: chosen ? AppColors.textPrimary : null,
             border: chosen ? null : Border.all(color: AppColors.choiceEdge),
-            borderRadius: BorderRadius.circular(AppRadius.pill),
+            borderRadius: BorderRadius.circular(height / 2),
           ),
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              labels[index],
-              style: AppType.text(
-                14,
-                weight: FontWeight.w600,
-                color: chosen ? AppColors.onPrimary : AppColors.textPrimary,
+          child: Center(
+            heightFactor: 1,
+            child: ShrinkToFit(
+              keep: ShrinkKeep.line,
+              minScale: AppType.floor / drawn,
+              child: Text(
+                labels[index],
+                textAlign: TextAlign.center,
+                style: AppType.text(
+                  _textSize,
+                  weight: FontWeight.w600,
+                  color: chosen ? AppColors.onPrimary : AppColors.textPrimary,
+                ),
               ),
             ),
           ),

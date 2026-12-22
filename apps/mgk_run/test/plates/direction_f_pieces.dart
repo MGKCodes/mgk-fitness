@@ -67,8 +67,8 @@ const AssetImage _summaryPhoto = AssetImage(
 const AssetImage _onboardingPhoto = AssetImage(
   'assets/images/backgrounds/onboarding.jpg',
 );
-const AssetImage _inRunPhoto = AssetImage(
-  'assets/images/backgrounds/in-run.jpg',
+const AssetImage _finishedPhoto = AssetImage(
+  'assets/images/backgrounds/finished.jpg',
 );
 
 enum _DayState { rest, done, today, next }
@@ -830,10 +830,10 @@ class _Finished extends StatelessWidget {
 
     return Material(
       child: PhotoGround(
-        image: _inRunPhoto,
+        image: _finishedPhoto,
         height: 290,
-        opacity: 0.5,
-        scrim: const <ScrimStop>[(0, 0.55), (0.4, 0.2), (1, 1)],
+        alignment: Alignment.center,
+        scrim: const <ScrimStop>[(0, 0.25), (0.55, 0), (1, 1)],
         child: Stack(
           children: <Widget>[
             Positioned(
@@ -942,7 +942,7 @@ class _Finished extends StatelessWidget {
                     60,
                     _t('Rep ${rep.$1}', 15, _medium, AppColors.textLabel),
                   ),
-                  RuledCell(
+                  RuledCell.drawing(
                     Padding(
                       padding: const EdgeInsets.only(right: AppSpacing.xl),
                       child: _RepTrack(seconds: rep.$3),

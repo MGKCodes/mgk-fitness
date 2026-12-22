@@ -8,7 +8,8 @@ import '../theme/app_type.dart';
 /// corner pointing at you.
 ///
 /// Only your side has a bubble in direction F. The coach's answer is plain
-/// text across the screen, in [AppType.answer].
+/// text across the screen, in [AppType.answer]. The side and the colour say
+/// whose words these are, so a screen reader is told in words: `You: ...`.
 class QuestionBubble extends StatelessWidget {
   const QuestionBubble(this.text, {super.key});
 
@@ -16,6 +17,11 @@ class QuestionBubble extends StatelessWidget {
 
   /// Never the full width of the screen, so which side it is on is plain.
   static const double maxWidth = 270;
+
+  static const EdgeInsets _padding = EdgeInsets.symmetric(
+    horizontal: 17,
+    vertical: 13,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -25,7 +31,7 @@ class QuestionBubble extends StatelessWidget {
       heightFactor: 1,
       child: Container(
         constraints: const BoxConstraints(maxWidth: maxWidth),
-        padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 13),
+        padding: _padding,
         decoration: const BoxDecoration(
           color: AppColors.textPrimary,
           borderRadius: BorderRadius.only(
@@ -37,6 +43,7 @@ class QuestionBubble extends StatelessWidget {
         ),
         child: Text(
           text,
+          semanticsLabel: 'You: $text',
           style: AppType.text(
             16,
             weight: FontWeight.w500,

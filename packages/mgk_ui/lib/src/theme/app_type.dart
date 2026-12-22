@@ -65,19 +65,34 @@ abstract final class AppType {
 /// asking for one draws Thin anyway.
 enum NumeralScale {
   /// The figure read at arm's length while moving.
-  live(size: 136, line: 136, tracking: -8, inset: 8, tabular: true),
+  live(
+    size: 136,
+    line: 136,
+    tracking: -8,
+    inset: 8,
+    unitRise: 0,
+    tabular: true,
+  ),
 
   /// The session on the front page: `4 x 1 km`.
-  lead(size: 80, line: 84, tracking: -4, inset: 5, tabular: false),
+  lead(size: 80, line: 84, tracking: -4, inset: 5, unitRise: 0, tabular: false),
 
   /// What a finished session came to.
-  result(size: 76, line: 76, tracking: -4, inset: 4, tabular: false);
+  result(
+    size: 76,
+    line: 76,
+    tracking: -4,
+    inset: 4,
+    unitRise: 3.33,
+    tabular: false,
+  );
 
   const NumeralScale({
     required this.size,
     required this.line,
     required this.tracking,
     required this.inset,
+    required this.unitRise,
     required this.tabular,
   });
 
@@ -88,6 +103,11 @@ enum NumeralScale {
   /// The blank space a thin digit has on its left at this size. The figure is
   /// moved back by it, so it lines up with the text above and below.
   final double inset;
+
+  /// How far the unit beside the figure sits above the figure's baseline.
+  /// Nought is on it. Only [result] is lifted, because that is how `8.02 km`
+  /// was approved.
+  final double unitRise;
   final bool tabular;
 
   TextStyle get style => AppType.text(
