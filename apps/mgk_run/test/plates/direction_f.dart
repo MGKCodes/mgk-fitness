@@ -81,6 +81,10 @@ const String _summaryPhoto = 'assets/images/backgrounds/summary.jpg';
 const String _onboardingPhoto = 'assets/images/backgrounds/onboarding.jpg';
 const String _inRunPhoto = 'assets/images/backgrounds/in-run.jpg';
 
+/// The road with nobody on it, for the screen after a run. It is wide, where
+/// the other three are upright, because it only ever fills a band.
+const String _finishedPhoto = 'assets/images/backgrounds/finished.jpg';
+
 /// All three photographs are 768 by 1344.
 const double _photoHeightPerWidth = 1344 / 768;
 
@@ -423,12 +427,19 @@ class _Tabs extends StatelessWidget {
 /// [top] is where the sketch put it, at the sketch's width. [show] is how much
 /// of its height is kept, from its top edge down.
 class _Photo extends StatelessWidget {
-  const _Photo(this.asset, {this.top = 0, this.show, this.opacity = 1});
+  const _Photo(
+    this.asset, {
+    this.top = 0,
+    this.show,
+    this.opacity = 1,
+    this.alignment = Alignment.topCenter,
+  });
 
   final String asset;
   final double top;
   final double? show;
   final double opacity;
+  final Alignment alignment;
 
   @override
   Widget build(BuildContext context) {
@@ -440,11 +451,7 @@ class _Photo extends StatelessWidget {
       height: show ?? width * _photoHeightPerWidth,
       child: Opacity(
         opacity: opacity,
-        child: Image.asset(
-          asset,
-          fit: BoxFit.cover,
-          alignment: Alignment.topCenter,
-        ),
+        child: Image.asset(asset, fit: BoxFit.cover, alignment: alignment),
       ),
     );
   }
@@ -1238,7 +1245,12 @@ class _Finished extends StatelessWidget {
     return _Screen(
       ground: _Ink.ground,
       children: <Widget>[
-        const _Photo(_inRunPhoto, show: 290, opacity: 0.5),
+        const _Photo(
+          _finishedPhoto,
+          show: 290,
+          opacity: 1,
+          alignment: Alignment.center,
+        ),
         Positioned(
           left: 0,
           right: 0,
@@ -1247,8 +1259,8 @@ class _Finished extends StatelessWidget {
           child: DecoratedBox(
             decoration: BoxDecoration(
               gradient: _scrim(_Ink.ground, const <(double, double)>[
-                (0, 0.55),
-                (0.4, 0.2),
+                (0, 0.25),
+                (0.55, 0),
                 (1, 1),
               ]),
             ),
