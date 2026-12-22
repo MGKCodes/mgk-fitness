@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'pace_model.dart';
 import 'plan_shape.dart';
 import 'prescribed_distance.dart';
 import 'runner_profile.dart';
@@ -569,10 +568,11 @@ ValidationResult validateWeek(
   }
 
   // The steps are ours, not the model's, and are checked all the same: they
-  // are what the runner is told to do rep by rep. A session with none passes.
-  final paces = pacesFor(profile);
+  // are what the runner is told to do rep by rep. A session with none passes,
+  // which is every session the model writes: its steps are derived after this,
+  // so it is never refused for, or told about, something it did not write.
   for (final s in week.sessions) {
-    v.addAll(stepFaults(s, paces: paces));
+    v.addAll(stepFaults(s));
   }
 
   // Never two hard sessions on consecutive days.
@@ -695,8 +695,14 @@ ValidationResult validateWeek(
 ///
 /// Reports the first kind of fault it meets, in the order that makes the next
 /// question worth asking: steps that belong here, steps that each make sense,
-/// steps in the right order, steps that add up.
-List<Violation> stepFaults(PlannedSession session, {TrainingPaces? paces}) {
+/// steps in the right order, steps that fit the kind, steps that add up.
+///
+/// **It takes no paces, on purpose.** Each timed step carries the ground it was
+/// counted as when it was derived, so a day that was right when it was stored
+/// stays right after the runner gets faster or the rules in `session_steps.dart`
+/// change. Measured again at today's pace, a stored day could fail and have a
+/// whole refit refused over a session already run.
+List<Violation> stepFaults(PlannedSession session) {
   final steps = session.steps;
   if (steps.isEmpty) return const <Violation>[];
   final where =
@@ -725,7 +731,12 @@ List<Violation> stepFaults(PlannedSession session, {TrainingPaces? paces}) {
       ),
     ];
   }
-  final total = estimatedStepsMeters(steps, paces: paces);
+  if (!_fitKind(session.kind, steps)) {
+    return <Violation>[
+      Violation('step_kind', '$where has steps of another kind of session'),
+    ];
+  }
+  final total = estimatedStepsMeters(steps);
   if ((total - session.distanceMeters).abs() > stepsToleranceMeters) {
     return <Violation>[
       Violation(
@@ -742,10 +753,10 @@ List<Violation> stepFaults(PlannedSession session, {TrainingPaces? paces}) {
 bool _isWellFormed(SessionStep step) => switch (step) {
   RepeatStep() =>
     step.count >= 2 && _isWellFormed(step.work) && _isWellFormed(step.recovery),
-  SingleStep(:final distanceMeters, :final duration, :final pace) =>
+  SingleStep(:final duration, :final countedMeters, :final pace) =>
     step.effort.isRun &&
-        (distanceMeters == null ||
-            (distanceMeters.isFinite && distanceMeters > 0)) &&
+        countedMeters.isFinite &&
+        countedMeters > 0 &&
         (duration == null || duration > Duration.zero) &&
         (pace == null ||
             (pace.fast.secondsPerKilometer > 0 &&
@@ -771,6 +782,29 @@ bool _inOrder(List<SessionStep> steps) {
                 s.recovery.role == StepRole.recovery,
         },
       );
+}
+
+/// Whether [steps] are the ones a [kind] session may have.
+///
+/// Easy, long and recovery runs and time trials are one block at their own
+/// effort. Steady, threshold and interval sessions may also be work at their own
+/// effort, between easy running, with recovery jogs. Assumes [_inOrder].
+bool _fitKind(SessionKind kind, List<SessionStep> steps) {
+  final hasWork =
+      kind == SessionKind.marathonPace ||
+      kind == SessionKind.threshold ||
+      kind == SessionKind.interval;
+  return steps.every(
+    (s) => switch (s) {
+      RepeatStep() =>
+        hasWork &&
+            s.work.effort == kind &&
+            s.recovery.effort == SessionKind.recovery,
+      SingleStep(role: StepRole.steady) => s.effort == kind,
+      SingleStep(role: StepRole.work) => hasWork && s.effort == kind,
+      SingleStep() => hasWork && s.effort == SessionKind.easy,
+    },
+  );
 }
 
 /// The longest run in [week] that has **not** already been run.

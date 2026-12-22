@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/supabase/paged_select.dart';
 import '../../coaching/data/coach_memory_mirror.dart' show kCoachApp;
+import '../../coaching/data/plan_backup_rows.dart' show sessionFromBackup;
 import '../../settings/domain/backup_consent.dart';
 import '../domain/run_writer.dart';
 
@@ -192,7 +193,7 @@ class SupabaseRestore implements DataRestore {
         for (final w in weekRows) _weekCompanion(Map<String, dynamic>.from(w)),
       ],
       sessions: <PlanSessionsCompanion>[
-        for (final s in sessionRows) _sessionCompanion(s),
+        for (final s in sessionRows) sessionFromBackup(s),
       ],
     );
     return 1;
@@ -400,28 +401,6 @@ class SupabaseRestore implements DataRestore {
         targetVolumeM: (w['target_volume_m'] as num).toDouble(),
         longRunM: (w['long_run_m'] as num).toDouble(),
         isDeload: Value(w['is_deload'] as bool? ?? false),
-      );
-
-  PlanSessionsCompanion _sessionCompanion(Map<String, dynamic> s) =>
-      PlanSessionsCompanion.insert(
-        planId: s['plan_id'] as String,
-        weekNumber: (s['week_number'] as num).toInt(),
-        weekday: (s['weekday'] as num).toInt(),
-        scheduledDate: DateTime.parse(s['scheduled_date'] as String),
-        kind: s['kind'] as String,
-        targetDistanceM: s['target_distance_m'] == null
-            ? const Value.absent()
-            : Value((s['target_distance_m'] as num).toDouble()),
-        targetPaceSPerKm: Value(
-          (s['target_pace_s_per_km'] as num?)?.toDouble(),
-        ),
-        rationale: Value(s['rationale'] as String?),
-        // What the runner calls it. Absent on rows written before the column
-        // existed, which read back as the bare kind exactly as they always did.
-        label: Value(s['label'] as String?),
-        status: Value(s['status'] as String? ?? 'planned'),
-        provisional: Value(s['provisional'] as bool? ?? false),
-        runId: Value(s['run_id'] as String?),
       );
 
   /// Runs [body], swallowing anything it throws.

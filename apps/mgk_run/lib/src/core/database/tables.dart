@@ -301,7 +301,11 @@ class PlanSessions extends Table {
   /// coach-authored override, not as a cache of a derived value.
   RealColumn get targetPaceSPerKm => real().nullable()();
 
-  /// Validated workout structure (e.g. intervals) — never raw model text.
+  /// The session's steps (warm-up, reps, cool-down) as a JSON list, written and
+  /// read by `session_step_json.dart`. Derived in Dart, never model text.
+  ///
+  /// Here since schema 3 and written since 2.0.0, so it needed no schema step.
+  /// Null is a session with no steps: strength, or a row older than 2.0.0.
   TextColumn get structureJson => text().nullable()();
   TextColumn get rationale => text().nullable()();
 

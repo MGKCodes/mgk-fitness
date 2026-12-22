@@ -157,8 +157,13 @@ it were a fact.
   fulfilled (nullable — not every run belongs to a plan).
 - **`run_points`** is the raw trace. It can be large; keep it out of list
   queries and render history thumbnails from a pre-simplified path.
-- **`plan_sessions.structure_json`** holds the workout structure (e.g. intervals)
-  as validated JSON — never free-form model text used directly.
+- **`plan_sessions.structure_json`** holds the session's steps (warm-up, reps
+  with their recoveries, cool-down) as a JSON list, on both sides, written since
+  2.0.0. The shape is in `session_step_json.dart`. Steps are derived in Dart and
+  never come from the model. Null means no steps: strength, or a row older than
+  2.0.0, which draws from its kind and distance. Steps that cannot be read, or do
+  not fit their session, are derived again by `DriftPlanStore` when the week is
+  loaded.
 - A **treadmill/manual** run has no `run_points` and may have no `run_splits`.
   The plan and coaching layers must tolerate a session with no route and no
   splits.

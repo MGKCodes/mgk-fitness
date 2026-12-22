@@ -96,6 +96,7 @@ SingleStep _m(StepRole role, double meters, {PaceBand? pace}) =>
 const _jog = SingleStep.time(
   role: StepRole.recovery,
   duration: Duration(seconds: 90),
+  estimatedMeters: 240,
   effort: SessionKind.recovery,
 );
 
@@ -119,10 +120,7 @@ void main() {
     });
 
     test('the jogs make up the last kilometre', () {
-      expect(
-        estimatedStepsMeters(steps, paces: _paces),
-        closeTo(8000, stepsToleranceMeters),
-      );
+      expect(estimatedStepsMeters(steps), closeTo(8000, stepsToleranceMeters));
     });
 
     test('reads out as rep 3 of 4', () {
@@ -155,7 +153,7 @@ void main() {
       (
         SessionKind.marathonPace,
         16,
-        'warmUp 3000 m easy; work 9500 m marathonPace; coolDown 3500 m easy',
+        'warmUp 3500 m easy; work 9500 m marathonPace; coolDown 3000 m easy',
       ),
       (
         SessionKind.threshold,
@@ -167,9 +165,9 @@ void main() {
       (
         SessionKind.threshold,
         16,
-        'warmUp 3000 m easy; '
+        'warmUp 3500 m easy; '
             '4 x (work 2000 m threshold, recovery 120 s recovery); '
-            'coolDown 3500 m easy',
+            'coolDown 3000 m easy',
       ),
       (
         SessionKind.interval,
@@ -188,9 +186,16 @@ void main() {
       (
         SessionKind.interval,
         16,
-        'warmUp 3000 m easy; '
+        'warmUp 4500 m easy; '
             '5 x (work 1000 m interval, recovery 150 s recovery); '
-            'coolDown 6000 m easy',
+            'coolDown 4500 m easy',
+      ),
+      (
+        SessionKind.interval,
+        30,
+        'warmUp 11500 m easy; '
+            '5 x (work 1000 m interval, recovery 150 s recovery); '
+            'coolDown 11500 m easy',
       ),
       (SessionKind.timeTrial, 5, 'steady 5000 m timeTrial'),
       (SessionKind.rest, 0, ''),
@@ -200,11 +205,58 @@ void main() {
       test('${kind.name}, $km km', () => expect(_say(_derive(kind, km)), said));
     }
 
-    test('a session too short to warm up for is one block at its effort', () {
+    test('a short hard session opens with 500 m easy', () {
       expect(
         _say(_derive(SessionKind.threshold, 2)),
-        'steady 2000 m threshold',
+        'warmUp 500 m easy; work 1500 m threshold',
       );
+      expect(
+        _say(_derive(SessionKind.interval, 2.9)),
+        'warmUp 500 m easy; work 2400 m interval',
+      );
+      expect(
+        _say(_derive(SessionKind.interval, 1)),
+        'warmUp 500 m easy; work 500 m interval',
+      );
+    });
+
+    test('under 1 km, or not a hard kind, a short session is one block', () {
+      expect(
+        _say(_derive(SessionKind.threshold, 0.9)),
+        'steady 900 m threshold',
+      );
+      expect(
+        _say(_derive(SessionKind.marathonPace, 2)),
+        'steady 2000 m marathonPace',
+      );
+      expect(_say(_derive(SessionKind.easy, 2)), 'steady 2000 m easy');
+      expect(
+        _say(_derive(SessionKind.timeTrial, 2)),
+        'steady 2000 m timeTrial',
+      );
+    });
+
+    test('past 6 km of easy running, neither end outgrows the other', () {
+      var shared = 0;
+      for (final kind in <SessionKind>[
+        SessionKind.marathonPace,
+        SessionKind.threshold,
+        SessionKind.interval,
+      ]) {
+        for (var m = 3000.0; m <= 42000; m += 100) {
+          final steps = deriveSteps(
+            kind: kind,
+            distanceMeters: m,
+            paces: _paces,
+          );
+          final warm = (steps.first as SingleStep).distanceMeters!;
+          final cool = (steps.last as SingleStep).distanceMeters!;
+          if (warm + cool <= 6000) continue;
+          shared++;
+          expect(warm - cool, anyOf(0, 500), reason: '${kind.name} $m');
+        }
+      }
+      expect(shared, greaterThan(0));
     });
 
     test('one rep is a block of work, not a repeat of one', () {
@@ -273,7 +325,7 @@ void main() {
 
   test('every kind, every distance, every runner: well formed and adds up', () {
     final distances = <double>[
-      for (var m = 1000.0; m <= 42000; m += 100) m,
+      for (var m = 100.0; m <= 42000; m += 100) m,
       1609.344,
       4828.032,
       21097.5,
@@ -299,7 +351,6 @@ void main() {
                 distanceMeters: meters,
                 steps: steps,
               ),
-              paces: paces,
             ),
             isEmpty,
             reason: '${kind.name} $meters m at $threshold: ${_say(steps)}',
@@ -364,6 +415,13 @@ void main() {
         const SingleStep.time(
           role: StepRole.work,
           duration: Duration.zero,
+          estimatedMeters: 240,
+          effort: SessionKind.threshold,
+        ),
+        const SingleStep.time(
+          role: StepRole.work,
+          duration: Duration(minutes: 20),
+          estimatedMeters: double.nan,
           effort: SessionKind.threshold,
         ),
         RepeatStep(count: 1, work: _m(StepRole.work, 1000), recovery: _jog),
@@ -397,6 +455,88 @@ void main() {
         ),
         <String>['step_malformed'],
       );
+    });
+
+    test('refuses steps that belong to another kind of session', () {
+      SingleStep block(SessionKind effort, double meters) =>
+          SingleStep.distance(
+            role: StepRole.steady,
+            meters: meters,
+            effort: effort,
+          );
+      final easyJog = RepeatStep(
+        count: 4,
+        work: _m(StepRole.work, 1000),
+        recovery: const SingleStep.time(
+          role: StepRole.recovery,
+          duration: Duration(seconds: 90),
+          estimatedMeters: 240,
+          effort: SessionKind.threshold,
+        ),
+      );
+      final wrong = <(SessionKind, List<SessionStep>)>[
+        (SessionKind.easy, _derive(SessionKind.interval, 8)),
+        (SessionKind.long, _derive(SessionKind.threshold, 8)),
+        (SessionKind.timeTrial, _derive(SessionKind.threshold, 8)),
+        (SessionKind.interval, _derive(SessionKind.threshold, 8)),
+        (SessionKind.threshold, _derive(SessionKind.marathonPace, 8)),
+        (SessionKind.easy, <SessionStep>[block(SessionKind.recovery, 8000)]),
+        (SessionKind.threshold, <SessionStep>[block(SessionKind.easy, 8000)]),
+        (SessionKind.threshold, <SessionStep>[warm, easyJog, cool]),
+        (
+          SessionKind.threshold,
+          <SessionStep>[
+            const SingleStep.distance(
+              role: StepRole.warmUp,
+              meters: 2000,
+              effort: SessionKind.threshold,
+            ),
+            reps,
+            cool,
+          ],
+        ),
+      ];
+      for (final (kind, steps) in wrong) {
+        expect(
+          _stepCodes(_judge(steps, kind: kind)),
+          <String>['step_kind'],
+          reason: '${kind.name}: ${_say(steps)}',
+        );
+      }
+    });
+
+    test('a day stored at old paces still passes at new ones', () {
+      // From the review of P1. Measured at the paces of the day they were
+      // checked, both of these came out more than 300 m wrong.
+      const at450 = TrainingPaces(thresholdSecondsPerKm: 290);
+      final cases = <(SessionKind, double, TrainingPaces?, int)>[
+        (SessionKind.interval, 12, at450, 275),
+        (SessionKind.threshold, 10, null, 240),
+      ];
+      for (final (kind, km, derivedAt, checkedAt) in cases) {
+        final session = PlannedSession(
+          weekday: 2,
+          kind: kind,
+          distanceMeters: km * 1000,
+          steps: _derive(kind, km, derivedAt),
+        );
+        // An hour at threshold is the race that gives exactly that threshold.
+        final profile = _profile().copyWith(
+          timeTrialDistanceMeters: 3600 / checkedAt * 1000,
+          timeTrialDuration: const Duration(hours: 1),
+        );
+        expect(
+          pacesFor(profile)!.thresholdSecondsPerKm,
+          closeTo(checkedAt, 0.01),
+        );
+        final result = validateWeek(
+          TrainingWeek(skeletonIndex: 1, sessions: <PlannedSession>[session]),
+          _slot,
+          profile,
+          rules: const PlanRules.adaptation(),
+        );
+        expect(_stepCodes(result), isEmpty, reason: kind.name);
+      }
     });
 
     test('refuses steps on a day that is not a run', () {
@@ -454,6 +594,24 @@ void main() {
       );
       expectStepped(week);
       expect(week.sessionOn(7), isNull);
+    });
+
+    test('a time trial of nothing is no time trial, and nothing throws', () {
+      final zeros = <RunnerProfile>[
+        _profile().copyWith(timeTrialDistanceMeters: 0),
+        _profile().copyWith(timeTrialDuration: Duration.zero),
+      ];
+      for (final profile in zeros) {
+        expect(pacesFor(profile), isNull);
+        final week = buildFallbackWeek(_slot, profile);
+        expectStepped(week);
+        for (final s in week.runs) {
+          for (final step in expandSteps(s.steps)) {
+            expect(step.step.pace, isNull);
+          }
+        }
+        expect(validateWeek(week, _slot, profile).isValid, isTrue);
+      }
     });
 
     test('adding steps changes nothing else', () {
