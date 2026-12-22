@@ -83,8 +83,8 @@
 --
 -- Additive. No app and no Edge Function calls `coach.prune_usage`, so nothing
 -- has to be deployed with it or after it. The first run on the hosted project
--- deletes the backlog in one statement. Per `migration-history-drift`: once
--- applied, rename this file to the version the project stamped.
+-- deletes the backlog in one statement. Applied to the hosted project on
+-- 2026-12-22; this file carries the version the project stamped.
 --
 -- To take it out again:
 --

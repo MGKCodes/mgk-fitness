@@ -631,7 +631,7 @@ select surface,
   at 03:17 UTC and clears everybody's. This is the one that keeps the privacy
   policies' "pruned after 31 days" true for somebody who has stopped using the
   coach: without it their rows waited for a request that never came
-  (`20261222120000_coach_prune_usage.sql`).
+  (`20261222205522_coach_prune_usage.sql`).
 
 Both intervals must always outlive `lookbackSeconds(config)`. Add a longer spend
 window and **both** move first, or the new ceiling silently stops binding.

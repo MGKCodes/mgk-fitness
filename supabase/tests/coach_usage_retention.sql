@@ -2,7 +2,7 @@
 -- comes back.
 --
 -- Both privacy policies say usage records are pruned after 31 days. Until
--- 20261222120000 the only thing that deleted them was `coach.record_usage`,
+-- 20261222205522 the only thing that deleted them was `coach.record_usage`,
 -- which clears the calling user's old rows after it writes a new one. So the
 -- promise held for people who kept using the coach and for nobody else: a
 -- person who stopped kept every row they had. Production held rows five months

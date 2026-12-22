@@ -84,7 +84,7 @@ The write function (`coach.record_usage` since the 2026-08-06 restructure) only
 ever pruned the calling user's rows, so somebody who stopped using the coach
 kept theirs past the 31 days the privacy policies promise. A second routine,
 `coach.prune_usage()`, now deletes every row older than 31 days, and a `pg_cron`
-job calls it once a day (`20261222120000_coach_prune_usage.sql`).
+job calls it once a day (`20261222205522_coach_prune_usage.sql`).
 
 Nothing about the decision changes. What changes is the first consequence
 above: "the SQL prune interval" is now two intervals, one in each routine, and
