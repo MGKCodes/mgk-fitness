@@ -11,9 +11,15 @@ import { assert, assertEquals } from "jsr:@std/assert@1";
 
 import {
   LiftLog,
+  MAX_LIFT_BRIEF_CHARS,
   readLiftPlan,
+  RECENT_WORKOUTS,
+  renderLiftBrief,
   renderLiftLog,
   renderLiftPlan,
+  renderLiftTrends,
+  TREND_LIFTS,
+  TREND_WORKOUTS,
 } from "./lift_log.ts";
 
 function session(
@@ -122,6 +128,246 @@ Deno.test("malformed rows are dropped rather than rendered as nulls", () => {
   );
 });
 
+// ---- what the log adds up to -------------------------------------------------
+//
+// The coach may not do arithmetic on the log, so the arithmetic is done for it.
+// What is protected here is that the figures are the app's own: the top set the
+// app would name, and the count the plan screen shows.
+
+const NOW = new Date("2026-12-21T18:00:00Z");
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+
+/** A session [ms] before NOW, newest-first order being the caller's job. */
+function ago(ms: number, exercises: unknown[], name = "Upper") {
+  return session(name, new Date(NOW.getTime() - ms).toISOString(), exercises);
+}
+
+const bench = (...sets: unknown[]) => ({ name: "Bench press", sets });
+
+Deno.test("how often they train is counted back from now, not off dates", () => {
+  const out = renderLiftTrends([
+    ago(14 * HOUR, [bench(working(80, 5))]),
+    ago(3 * DAY, [bench(working(80, 5))]),
+    ago(9 * DAY, [bench(working(80, 5))]),
+    ago(30 * DAY, [bench(working(80, 5))]),
+  ], NOW);
+
+  const lines = out.split("\n");
+  assertEquals(
+    lines[0],
+    "Worked out by the app from 4 sessions, the oldest 4 weeks ago. " +
+      "Counted, not estimated:",
+  );
+  // Yesterday evening is fourteen hours ago wherever the phone is. "Today" or
+  // "yesterday" would need the lifter's date, which Lift does not send.
+  assertEquals(lines[1], "- Last session 14 hours ago.");
+  // The session thirty days back is in none of the four weeks.
+  assertEquals(
+    lines[2],
+    "- Sessions in each of the last four weeks, oldest first: 0, 0, 1, 2. " +
+      "The last is the seven days up to now.",
+  );
+});
+
+Deno.test("a lift's line is its top sets, its best, and how long since it moved", () => {
+  // Newest first, as the read returns them. Tops, oldest first: 80x5, 82.5x5,
+  // 85x5, 85x5, 85x4.
+  const out = renderLiftTrends([
+    ago(1 * DAY, [bench(working(85, 4), working(80, 6))]),
+    ago(4 * DAY, [bench(working(85, 5))]),
+    ago(8 * DAY, [bench(working(85, 5), working(85, 3))]),
+    ago(11 * DAY, [bench(working(82.5, 5))]),
+    ago(15 * DAY, [bench(working(80, 5))]),
+  ], NOW);
+
+  assert(
+    out.includes(
+      "- Bench press, top set in each of 5 sessions, oldest first: " +
+        "80kg x5, 82.5kg x5, 85kg x5, 85kg x5, 85kg x4. " +
+        // The first time 85 for 5 was done, not the time it was matched.
+        "Best 85kg x5, 8 days ago. " +
+        // SlotHistory.of's count: the latest did not beat the one before, nor
+        // did that one. A lighter session is a hold, not a step back.
+        "2 sessions running without beating the one before.",
+    ),
+    out,
+  );
+});
+
+Deno.test("a lift that went up last time says so", () => {
+  const out = renderLiftTrends([
+    ago(1 * DAY, [bench(working(82.5, 5))]),
+    ago(4 * DAY, [bench(working(80, 5))]),
+  ], NOW);
+  assert(out.includes("The last session beat the one before."), out);
+});
+
+Deno.test("as heavy for more reps is a lift that moved", () => {
+  const out = renderLiftTrends([
+    ago(1 * DAY, [bench(working(80, 6))]),
+    ago(4 * DAY, [bench(working(80, 5))]),
+  ], NOW);
+  assert(out.includes("Best 80kg x6, 24 hours ago."), out);
+  assert(out.includes("The last session beat the one before."), out);
+});
+
+Deno.test("the top set is the heaviest, and the most reps done at it", () => {
+  // Two rows of one lift in a session, cased differently, are one lift.
+  const out = renderLiftTrends([
+    ago(1 * DAY, [
+      bench(working(80, 8), working(90, 2)),
+      { name: "bench PRESS", sets: [working(90, 3), working(85, 5)] },
+    ]),
+    ago(4 * DAY, [bench(working(87.5, 3))]),
+  ], NOW);
+  assert(out.includes("oldest first: 87.5kg x3, 90kg x3."), out);
+});
+
+Deno.test("warm-ups, unticked and bodyweight sets are in no top set", () => {
+  const out = renderLiftTrends([
+    ago(1 * DAY, [
+      bench(
+        { ...working(140, 5), set_type: "warmup" },
+        { ...working(120, 5), is_completed: false },
+        working(80, 5),
+      ),
+      { name: "Chin-up", sets: [working(0, 8)] },
+    ]),
+    ago(4 * DAY, [
+      bench(working(77.5, 5)),
+      { name: "Chin-up", sets: [working(0, 7)] },
+    ]),
+  ], NOW);
+  assert(out.includes("oldest first: 77.5kg x5, 80kg x5."), out);
+  assertEquals(out.includes("140"), false);
+  assertEquals(out.includes("120"), false);
+  // No weight to have gone past, so no line: the same as the app.
+  assertEquals(out.includes("Chin-up"), false);
+});
+
+Deno.test("a lift done once has no trend to report", () => {
+  const out = renderLiftTrends([
+    ago(1 * DAY, [bench(working(80, 5)), {
+      name: "Barbell row",
+      sets: [working(60, 8)],
+    }]),
+    ago(4 * DAY, [bench(working(80, 5))]),
+  ], NOW);
+  assert(out.includes("- Bench press,"), out);
+  assertEquals(out.includes("Barbell row"), false);
+});
+
+Deno.test("a long history is its first session and its last five", () => {
+  const out = renderLiftTrends(
+    [1, 4, 8, 11, 15, 18, 22].map((d, i) =>
+      ago(d * DAY, [bench(working(90 - i * 2.5, 5))])
+    ),
+    NOW,
+  );
+  assert(
+    out.includes(
+      "top set in each of 7 sessions, the first was 75kg x5, 3 weeks ago; " +
+        "the last 5, oldest first: 80kg x5, 82.5kg x5, 85kg x5, 87.5kg x5, " +
+        "90kg x5.",
+    ),
+    out,
+  );
+});
+
+Deno.test("only the most-trained lifts get a line, and the rest are counted", () => {
+  const names = Array.from({ length: TREND_LIFTS + 3 }, (_, i) => `Lift ${i}`);
+  const day = (d: number) =>
+    ago(d * DAY, names.map((name) => ({ name, sets: [working(50, 8)] })));
+  const out = renderLiftTrends([day(1), day(4)], NOW);
+
+  assertEquals(
+    out.split("\n").filter((l) => l.startsWith("- Lift ")).length,
+    TREND_LIFTS,
+  );
+  assert(out.endsWith("- 3 more lifts with a history not listed here."), out);
+});
+
+Deno.test("a read cut short inside four weeks does not count the weeks", () => {
+  // Forty sessions in twenty days: there may be more behind them, and a week
+  // counted from a read that stopped early is a guess written as a fact.
+  const rows = Array.from(
+    { length: TREND_WORKOUTS },
+    (_, i) => ago((i + 1) * 12 * HOUR, [bench(working(80, 5))]),
+  );
+  assertEquals(
+    renderLiftTrends(rows, NOW).includes("last four weeks"),
+    false,
+  );
+  // One fewer and the read reached the start of their log.
+  assert(
+    renderLiftTrends(rows.slice(1), NOW).includes("last four weeks"),
+  );
+});
+
+Deno.test("a session nobody trained in is not a session", () => {
+  const out = renderLiftTrends([
+    ago(2 * HOUR, [bench({ ...working(80, 5), is_completed: false })]),
+    ago(3 * DAY, [bench(working(80, 5))]),
+  ], NOW);
+  assert(out.startsWith("Worked out by the app from 1 session."), out);
+  assert(out.includes("- Last session 3 days ago."), out);
+});
+
+Deno.test("nothing logged is nothing worked out", () => {
+  assertEquals(renderLiftTrends([], NOW), "");
+  assertEquals(renderLiftTrends(null, NOW), "");
+  assertEquals(renderLiftBrief([], NOW), "");
+  // A row with no date cannot be placed in time, so it is in no count.
+  assertEquals(
+    renderLiftTrends([session("Push", "", [bench(working(80, 5))])], NOW),
+    "",
+  );
+});
+
+Deno.test("the brief is the newest sessions, then what all of them add up to", () => {
+  const rows = Array.from(
+    { length: RECENT_WORKOUTS + 5 },
+    (_, i) => ago((i + 1) * 2 * DAY, [bench(working(100 - i, 5))], `S${i}`),
+  );
+  const out = renderLiftBrief(rows, NOW);
+  const [sessions, trends] = out.split("\n\n");
+
+  // Set by set for the newest ten only.
+  assertEquals(
+    sessions.split("\n").filter((l) => !l.startsWith("  ")).length,
+    10,
+  );
+  assert(sessions.includes(" S0\n"), sessions);
+  assertEquals(sessions.includes(`S${RECENT_WORKOUTS}`), false);
+  // But all fifteen are in the arithmetic.
+  assert(trends.startsWith("Worked out by the app from 15 sessions"), trends);
+  assert(trends.includes("top set in each of 15 sessions"), trends);
+});
+
+Deno.test("a long brief loses its oldest sessions, never the end of a line", () => {
+  // surfaces.ts clips a brief from the end, which is where the trends are.
+  const long = "A movement with a name that goes on for quite some time ";
+  const rows = Array.from({ length: 12 }, (_, i) =>
+    ago(
+      (i + 1) * 2 * DAY,
+      Array.from({ length: 12 }, (_, j) => ({
+        name: `${long}${j}`,
+        sets: [working(60, 8), working(60, 8), working(60, 8), working(60, 7)],
+      })),
+      `S${i}`,
+    ));
+  const out = renderLiftBrief(rows, NOW);
+
+  assert(out.length <= MAX_LIFT_BRIEF_CHARS, String(out.length));
+  assert(out.includes(" S0\n"), "the newest session is kept");
+  assertEquals(out.includes(" S9\n"), false);
+  assert(
+    out.endsWith("more lifts with a history not listed here."),
+    out.slice(-200),
+  );
+});
+
 // ---- the read ---------------------------------------------------------------
 
 Deno.test("the log is read as the caller, in the lift schema", () => {
@@ -143,8 +389,16 @@ Deno.test("the log is read as the caller, in the lift schema", () => {
     );
   });
 
-  return log.recent("Bearer caller-jwt").then((rendered) => {
-    assertEquals(rendered, "2026-08-05 Push\n  Bench press: 80kg x5");
+  const now = new Date("2026-08-06T08:30:00Z");
+  return log.recent("Bearer caller-jwt", now).then((rendered) => {
+    assertEquals(
+      rendered,
+      "2026-08-05 Push\n  Bench press: 80kg x5\n\n" +
+        "Worked out by the app from 1 session. Counted, not estimated:\n" +
+        "- Last session 14 hours ago.\n" +
+        "- Sessions in each of the last four weeks, oldest first: 0, 0, 0, 1. " +
+        "The last is the seven days up to now.",
+    );
     const call = seen!;
     assertEquals(call.headers.get("Authorization"), "Bearer caller-jwt");
     assertEquals(call.headers.get("apikey"), "anon-key");
@@ -153,6 +407,8 @@ Deno.test("the log is read as the caller, in the lift schema", () => {
     assert(call.url.includes("deleted_at=is.null"), call.url);
     assert(call.url.includes("is_template=eq.false"), call.url);
     assert(call.url.includes("order=started_at.desc"), call.url);
+    // Further back than is written out, so a trend has something to be one of.
+    assert(call.url.includes(`limit=${TREND_WORKOUTS}`), call.url);
   });
 });
 

@@ -1198,8 +1198,10 @@ ${SET_GOAL_INSTRUCTIONS}
 /// reciting your log is not listening, and a coach that invents a number is
 /// indistinguishable from one that read it.
 const LIFT_CHAT_INSTRUCTIONS = `You are talking to somebody who lifts. Their
-recent sessions are below: working sets only, most recent first. That is what
-they actually did, and it is all you have.
+recent sessions are below: working sets only, most recent first. Under them is
+what the app has worked out from a longer stretch of their log: how often they
+have trained, and how the top set of each lift they repeat has moved. That is
+what they actually did, and it is all you have.
 
 Use the numbers where they change your answer, and nowhere else. Never recite
 the log back at them, never open with a summary of their training, and never
@@ -1210,6 +1212,13 @@ work out a one-rep max, do not convert between units, and never invent a lift
 they did not do. If you are asked something numerical you cannot read straight
 off the log, say you would need to work it out. A confident wrong number is
 worse than no number, because they cannot tell the difference.
+
+What the app worked out counts as the log. Those figures were counted, so say
+them as they stand: when they ask how a lift is going or whether they have
+been consistent, that is where the answer is. Do not do sums on them to get
+further numbers. "Sessions running without beating the one before" is the
+count the app shows them as a lift that has not moved, and a lighter session
+counts toward it: it is a hold, never a step backwards.
 
 If they have logged nothing yet, say so plainly and ask what they have been
 doing. Do not guess at a training history.

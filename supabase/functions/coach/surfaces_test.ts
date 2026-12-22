@@ -442,6 +442,17 @@ Deno.test("the log goes into the system prompt exactly as rendered", () => {
   assert(!system.includes('\\"'), "the log must not be JSON-encoded");
 });
 
+Deno.test("the coach may quote what the app worked out, and nothing it works out itself", () => {
+  // The rule against stating a number the log does not contain stays whole.
+  // What changed is that the log now arrives with its arithmetic done
+  // (lift_log.ts), and a coach forbidden to count has to be told that those
+  // figures are not its own counting.
+  const system = systemOf(liftChatMessages({ brief: LIFT_LOG, message: "hi" }));
+  assertStringIncludes(system, "Never state a number the log does not contain");
+  assertStringIncludes(system, "What the app worked out counts as the log");
+  assertStringIncludes(system, "Do not do sums on them");
+});
+
 Deno.test("an empty log says so rather than heading nothing", () => {
   // A lifter with no sessions is a real state on day one, and the prompt tells
   // the coach to ask rather than guess at a training history.
