@@ -1,0 +1,462 @@
+# Run 2.0.0: the plan
+
+**Status: 22 December 2026. Nothing is built. Decisions D1 to D7 are made.
+Waiting on D8 (who serves the coach), in section 2. F2 is under way.**
+
+This is a work document ([the filing rule](README.md)). It carries the state of
+the 2.0.0 release and nothing else does. It is archived to `history/` the day
+2.0.0 is released.
+
+Run 1.1.0 is live on both stores. 2.0.0 is one release, not a run of small
+ones, and it is a major version by the rule in
+[CONTRIBUTING.md](../../../CONTRIBUTING.md) › Versions: a redesign.
+
+## 1. What 2.0.0 is
+
+Four aims, in this order. When two of them compete for time, the earlier one
+wins.
+
+1. **A redesign.** Every screen, to one chosen direction, to a finish a
+   stranger would call polished.
+2. **A coach that is part of each screen and can see the training.** Today it
+   is a letter that floats over the app and is told very little.
+3. **Heart rate and calories**, live while you run on iPhone.
+4. **The fixes that are owed**, listed in section 6.
+
+Not in 2.0.0: using Run's data from another assistant (ChatGPT, Copilot,
+Claude). Section 8 says how 2.0.0 is built so that it can follow.
+
+## 2. Decisions
+
+Asked and answered on 22 December 2026, except the one marked open.
+
+| | Decision | Answer |
+|---|---|---|
+| **D1** | Which design direction | **Row F: A's layout with B's tables.** The photograph and one thin numeral lead each screen; steps, the week, reps and a proposed change are ruled tables. Section 4.1 |
+| **D2** | Where the coach lives | Its own tab (Today, Plan, Coach, You), and one line from it on Today, Plan and Finished that opens the conversation on that subject |
+| **D3** | Sessions with steps (warm-up, reps, recoveries, cool-down) | Yes, in 2.0.0 |
+| **D4** | Spoken cues during a run | Yes, built last, so they can move to 2.1.0 without holding the release |
+| **D5** | Heart rate and calories | Yes, in 2.0.0. Live on iPhone from a workout Run starts. On Android, read from Health Connect after the run. Section 5.5 |
+| **D6** | If the best coach model costs more than the tiers allow | Prices stay. The best model that fits £0.99 and £2.99 is the one used, chosen by a measured bake-off (C6) |
+| **D7** | The shared design package and Lift | Run changes `packages/mgk_ui` as the design needs, in place. Lift is not edited here and is reconciled by Matthew afterwards. All 2.0.0 work collects on the branch `run/2.0.0`, which merges to `develop` once (section 7.1) |
+| **D8** | Who serves the coach, and whether it is sent heart rate | **Open.** The facts are in section 5.6 |
+
+New photographs, where a screen needs one, are generated with Codex. No other
+image service is used.
+
+## 3. What the review found
+
+Read from the code and from all 161 plates on 22 December 2026.
+
+**The coach is told very little.**
+
+- Runs: the last run's distance and pace, and the distance and day of up to
+  four before it (`coach_brief.dart`, `_recent`). No splits, elevation, cadence
+  or effort.
+- Plan: the week number, the phase and the week's volume (`_training`). Not the
+  week's sessions, so it cannot name Thursday's run.
+- "Ask your coach about this run" sends distance, time and sometimes the date
+  (`home_shell.dart`, `_askAboutRun`).
+- A session is a kind, a distance and an optional label (`PlannedSession`).
+  Intervals have no reps, recoveries or warm-up.
+- The remarks on Home and on a finished run are fixed rules written in Dart
+  (`CoachNote`, `RunNote`), not the coach. That was deliberate, so that a
+  remark is always true. Section 5.2 keeps that guarantee.
+- The effort a runner gives a run is stored (`rpe`) and asked for only on the
+  manual form, never after a recorded run.
+
+**The design is consistent and flat.**
+
+- Almost every screen is the same grey card on the same charcoal, so nothing
+  says which screen matters or what to do first.
+- Home: the coach is a floating letter that covers the cards beneath it. Today
+  says "3 km, slower than feels natural" without the session's name.
+- Plan: past days are greyed out with no sign of what was run. Almost every row
+  reads "Easy run, conversational the whole way".
+- Finish: six equal tiles come before the coach's remark.
+- Plan setup: a conversation, then the same answers again in a long form.
+- The photographs, the one thing ADR-0009 gives the brand, appear on arrival
+  and sign-in and almost nowhere after.
+
+**Heart rate and calories have a place and no source.** The run tables have
+`avgHr`, `maxHr` and `caloriesEst`, the finished screen has tiles for them, and
+the recorder sets none of them. Run reads one thing from Health today: steps,
+after the run.
+
+## 4. Design
+
+### 4.1 The directions
+
+Drawn on Matthew's canvas, with the same training day in each, so the only
+difference is the design:
+<https://claude.ai/artifact/6be22QzvJS3KF2is7sTrMv>
+
+| | Idea | Gives up |
+|---|---|---|
+| **A. Road** | The photograph leads. One thin numeral a screen, no cards | Density. Needs more photographs made |
+| **B. Logbook** | Words and tables. The headline is the coach's sentence | The photographs. Reads plainer |
+| **C. Shape** | You see the session: blocks for effort, a light slab for the one thing to do | The thin numerals the store pictures use |
+| **D. Mix, Shape leads** | C's layout on every screen. From A: the photograph behind Today and Finished, and thin numerals on the still screens. The running screen keeps C's heavy figures and turns light on a hard rep | The photograph on Plan, Running and Coach |
+| **E. Mix, Road leads** | A's layout on every screen: photograph, no cards, pill buttons, thin numerals throughout. From C: the blocks, wherever a session appears | Density again, and the light running screen |
+| **F. Mix, Road leads** | A's layout on every screen. From B: ruled tables for the session's steps, the week (plan beside ran), the reps and a change the coach proposes | The coach's sentence as the headline |
+| **G. Mix, Logbook leads** | B's layout on every screen: the coach's sentence as the headline, tables, square corners, text tabs. From A: the photograph at the top of Today, Plan and Finished, and thin figures | The photograph as the whole screen. The map while running |
+
+Rows D to G carry the decisions already made: four tabs, a line from the coach
+on each screen, steps on the session, heart rate on Running and Finished.
+
+**Row F is the one being built.** The rows are sketches, not specifications. F is redrawn
+as plates in the app's own engine before any screen is built (package U2). The
+script that draws the canvas is
+[`design/run-2.0.0/directions.py`](../design/run-2.0.0/directions.py).
+
+### 4.2 What holds whichever is picked
+
+- **Greyscale stays** ([ADR-0009](decisions/0009-greyscale-design-language.md)).
+  Status red and green stay status only.
+- **Everything visual lives in `packages/mgk_ui`.** Run changes it as the
+  design needs (D7). Every change to something Lift also uses is written into
+  section 10 in the same commit, so the Lift pass starts from a list and not a
+  diff.
+- **The ten principles in [`docs/design.md`](../../../docs/design.md) hold.**
+  The ones this redesign leans on most: one slot one shape, the same data
+  renders the same way everywhere, the loudest thing on a screen is what the
+  screen is for.
+- **Every screen and state has a plate**, at 393 by 852, and the running screen
+  at 320 and 430 wide as well. A screen without a plate is not done.
+- **Text is at least 13 points, body 15 or more, and passes 4.5 to 1.** The
+  running screen is read at arm's length while moving: its main figure is at
+  least 120 points and its controls at least 64 tall.
+- Inter has no ExtraLight cut in the package. A weight of 200 draws as Thin.
+- A new photograph is generated with Codex, looked at before it is used, and
+  kept greyscale.
+
+### 4.3 The screens
+
+161 plates today. Every one is redrawn; the table says what changes beyond the
+look.
+
+| Area | Plates today | What changes beyond the look |
+|---|---|---|
+| Today (Home) | `home-*`, `shell-race-*`, `last-run-*` | Names the session and its steps. Carries the coach's line for the day. No floating letter |
+| Plan | `shell-plan*`, `plan-week`, `plan-block`, `plan-calendar`, `week-*` | Past days show what was run beside what was asked. Sessions show their steps. A line from the coach |
+| Plan setup | `plan-intake`, `plan-confirm`, `plan-shape`, `plan-reveal`, `plan-near-race*` | One pass: the conversation confirms as it goes, and the form is only for fixing |
+| Running | `00-*` to `27-*`, `run-start*`, `run-count` | Follows the session step by step. Says which rep, what is left and what is next. Shows heart rate when there is one |
+| Finished | `run-complete*`, `race-*`, `run-from-log`, `run-recovered*` | The coach's review first. Asks how it felt. Average heart rate and calories among the figures |
+| Coach | `coach-*` | A tab of its own. Shows what it looked at. A proposed change shows before and after |
+| You (Profile) | `shell-profile*`, `profile-*`, `year-grid*`, `run-list`, `run-edit`, `add-run` | Look only |
+| Arrival and sign-in | `arrive-*`, `account-gate*`, `another-account` | Look only. The steps are settled ([ADR-0047](decisions/0047-email-first-a-code-to-confirm-a-name-on-the-account.md)) |
+| Paywall and account | `paywall*`, `account*`, `coach-gate*`, `coach-locked` | Look only. No price in any store picture |
+| Settings, legal, delete | `settings*`, `legal*`, `delete-*`, `sign-out*`, `keep-runs-safe` | The Health rows say what is now read and written. Legal copy is generated, never hand-edited |
+| Tour | `tour-*` | Re-pointed at the new screens and the fourth tab ([ADR-0050](decisions/0050-run-tours-the-app-after-the-intro.md)) |
+
+## 5. The coach, and what the app measures
+
+### 5.1 It can see the training
+
+The runs live on the phone. A backup is optional
+([ADR-0012](decisions/0012-backup-is-consented-restore-only-adds.md)), so the
+server cannot read them for itself. That decides the design:
+
+1. **A fuller brief, every turn.** This week's sessions with their steps and
+   what was run against each, and the last run's splits and effort. Most
+   questions are answered by this alone, in one model call.
+2. **Lookups, when the brief is not enough.** The coach function may answer
+   with a request instead of a reply: `get_run` (by date), `list_runs` (a date
+   range), `get_week` (a plan week), `get_records`. The app answers from its own
+   database and calls again. At most two rounds a turn, each counted against the
+   runner's allowance like any other call.
+
+Both are rendered as prose in Dart, for the reason `coach_brief.dart` gives: a
+record in a prompt is recited, a paragraph is used. The brief's size ceiling in
+`surfaces.ts` rises with it and is priced in C6.
+
+"Ask your coach about this run" sends that run's lookup with the question.
+
+**What is sent changes, so the consent sheet and the privacy policy change
+first** (package R1). Splits and effort are new. GPS routes are still never
+sent. Heart rate is sent only if D8 says so.
+
+### 5.2 It is part of each screen
+
+| Where | What the coach does | How it stays true |
+|---|---|---|
+| Today | One line about today's session, given the last few days | Written once a day and kept. Falls back to the session's own purpose line |
+| Finished | A review of the run, then asks how it felt | See below |
+| Plan | One line on the week. A weekly check-in when the week ends: what happened, what next week is | Uses the week's computed totals. Offers a change only through `adapt` |
+| Running | Says which step this is and whether the pace is in range | Not the model. Computed in Dart from the session's steps |
+| Coach | The conversation | Shows which lookups it used |
+
+Each line opens the Coach tab with that subject already in the conversation.
+
+**The review of a run is the model's words over Dart's facts.** `RunNote`
+already computes what is true about a run. The review surface is given those
+facts and the splits, and returns a headline and two sentences. Before it is
+shown, a checker in Dart confirms that every number in the reply is one of the
+facts it was given. A reply that fails is dropped and the `RunNote` is shown
+instead, as today. This keeps rule 2 (the model proposes, the validator
+disposes) on a surface that had no validator.
+
+The effort the runner gives is saved to `rpe` and joins the brief.
+
+A runner without a subscription sees what they see today: the `RunNote`, and
+the door.
+
+### 5.3 Sessions have steps (D3)
+
+`PlannedSession` gains an ordered list of steps: warm-up, a repeat of (work,
+recovery), cool-down, each with a distance or a time and an effort. The steps
+are **derived in Dart** from the session's kind, distance and the runner's
+paces. The model still proposes only kind and distance per day, and the
+validator still disposes. So the model never writes a rep or a pace.
+
+It needs a local schema change, a migration for the backup tables, and the
+running screen reading the steps. A session stored before 2.0.0 has no steps
+and draws as it does now.
+
+### 5.4 Spoken cues (D4)
+
+The step and pace lines of 5.2, spoken, with other audio ducked. Text to speech
+on the phone, no model call, works offline. Last package, free to slip.
+
+### 5.5 Heart rate and calories (D5)
+
+**What is known**, read on 22 December 2026:
+
+- The Health plugin Run uses (`health` 13.2.0) reads and writes finished
+  samples and workouts. It cannot run a live workout.
+- Since iOS 26 an iPhone app can run a workout session itself. The phone has no
+  heart rate sensor: HealthKit takes heart rate from a paired device and saves
+  it for the app (Apple, WWDC25 session 322).
+- Apple's support pages say AirPods Pro 3 measure heart rate during a workout,
+  in Apple's Fitness app or a third-party app that supports it, once the app
+  has permission to read heart rate and to read and record workouts.
+- Matthew's test phone is on iOS 26. Run's iOS target is 15.0. It already has one Swift channel
+  (`LiveRunChannel.swift`) for the lock screen activity.
+- Run's Android manifest declares nothing for Health Connect.
+
+**Not yet proven:** that heart rate from AirPods Pro 3 reaches a third-party
+workout session with nothing more than those permissions. Package H0 proves it
+on a phone before anything else is built. One developer reported calorie totals
+far too low from this API in an iOS 26 beta; H0 checks that too.
+
+**The design.**
+
+- *iPhone on iOS 26 or later.* Starting a run starts a workout session through
+  a second Swift channel. Heart rate streams to the running screen and the
+  cues. At the end Run stores average and maximum heart rate, the average for
+  each split, and active energy. The workout is saved to Apple Health, which is
+  new: until now Run has written nothing there.
+- *iPhone below iOS 26, or no sensor worn.* After the run, Run reads heart rate
+  and active energy from Health for the run's own window, as it reads steps
+  today. That finds what a watch recorded. With nothing to read, the figures
+  are absent, never zero.
+- *Android.* The after-the-run read, from Health Connect. It needs the manifest
+  entries, the permission screen and Play's health declaration.
+- **A run never depends on any of it.** If the workout session fails to start,
+  drops or is refused, the run records exactly as it does now (rule 1).
+- **Run's own distance, time and pace stay the ones Run measured.** What the
+  saved workout carries is settled in H1.
+- Only summaries are stored. The beat-by-beat series stays in Health.
+- Nothing here logs a value. Heart rate is special-category data.
+
+**What it changes outside the code:** the Health permission sheet asks for
+more, and for the first time asks to write. The two purpose strings in
+`Info.plist` change, one of which says today that Run saves nothing to Health.
+The privacy policy, `compliance.md`, App Privacy on the App Store and Data
+safety on Play all change, in R1. None of it can be exercised from Windows, so
+every H package ends with a list for Matthew to run on his phone.
+
+### 5.6 Who serves the coach (D8, open)
+
+The coach is sent health data: injuries and effort today, and heart rate if D8
+says so. Read on 22 December 2026 unless dated otherwise:
+
+| Route | Its terms on health data | Keeps prompts | Notes |
+|---|---|---|---|
+| OpenRouter, to Claude served by Google (today) | OpenRouter's agreement says no special-category data is intended (their reply, 9 October 2026) | No: zero retention routing | Named in the shipped privacy text |
+| Anthropic's API direct | Its processing addendum lists special categories as "None" (effective 24 February 2025) | Up to 30 days by default. Zero retention only by agreement with their sales team | Processing in the US or worldwide; no UK or EU option. One company fewer in the chain |
+| Claude on Google Cloud direct | Google's addendum covers special categories (read October 2026) | To be checked | UK transfer wording to be checked |
+
+Moving to Anthropic direct is cheaper to run and is not safer on paper: the
+same exclusion, and prompts kept where none are kept today. The route whose
+standard terms cover health data is Google Cloud.
+
+Until D8 is made, heart rate stays on the phone and is not in the brief.
+Package C7 does the checking and the move, whichever way it goes.
+
+## 6. Fixes owed
+
+From [after-1.0.0.md](after-1.0.0.md) section 4, all past their revisit dates.
+**Each package starts by proving the fault still exists, with a failing
+test.** Only F2 has been checked so far.
+
+| | Fault as recorded | Where |
+|---|---|---|
+| F1 | A failed card payment takes the coach away at once, while the store is still retrying | `supabase/functions/revenuecat`, `coach/entitlements.ts` |
+| F2 | Coach usage records outlast the 31 days the privacy policy promises. **Confirmed 22 December 2026:** they are pruned only when the same runner next calls the coach, so a runner who stops keeps theirs | `coach.record_usage` |
+| F3 | Laps taken during a run are lost at Finish | `recording/` |
+| F4 | A runner at 0 km a week cannot build a plan | `coaching/domain` |
+| F5 | Plan dates shift a day when the phone moves west | `coaching/domain` |
+
+F1 and F2 touch money and a published promise. They are done first and are
+deployed ahead of the app, because both are server-side. They branch from
+`develop`, not from `run/2.0.0`.
+
+## 7. How the work is run
+
+### 7.1 Branches and agents
+
+**One branch collects 2.0.0: `run/2.0.0`.** Every package branches from it and
+merges back into it. It merges to `develop` once, when Matthew is ready to
+reconcile Lift. `develop` is merged into it whenever `develop` moves, so the
+last merge is small. Until then `develop`, and any Lift release cut from it,
+does not change. F1 and F2 are the exception (section 6).
+
+Eight agents, in [`.claude/agents/`](../../../.claude/agents/). Six build, two
+only read. Each builder works in its own git worktree on its own branch, runs
+the real checks, commits, and reports evidence. It does not push or merge.
+
+| Agent | Owns | Never touches |
+|---|---|---|
+| `run-ui` | `packages/mgk_ui` | Any app's `lib/` |
+| `run-screen` | One screen's presentation files and its plates | `mgk_ui`, the domain, `supabase/` |
+| `run-plan` | `coaching/domain`, the local database, plan storage | Presentation, `supabase/functions` |
+| `run-health` | `features/health`, the Swift workout channel, the Health entries in `Info.plist` and the Android manifest | Screens, the coach, signing |
+| `run-coach-app` | The coach's Dart side: brief, lookups, controllers, checkers | `supabase/`, screens |
+| `run-coach-server` | `supabase/functions/coach` and its tests | Dart |
+| `run-review` | Nothing. Reads a branch against its package's checks and the rules | Everything |
+| `run-privacy` | Nothing. Reads any change to what leaves the phone, or what is read from or written to Health, against the policy, the consent sheet and `compliance.md` | Everything |
+
+No agent edits `apps/mgk_lift`.
+
+The session that runs them is the lead (`/lead`). The lead picks the agent
+named in the package's row instead of the general worker, gives it the package
+as its brief, and merges nothing into `run/2.0.0` that `run-review` has not
+passed. Any package marked **P** also needs `run-privacy`.
+
+At most four builders at once. Two packages that own the same file never run
+together.
+
+**Matthew decides:** D8, every plate before its screen is built,
+anything that changes a decision record, every deploy, every migration applied
+to production, everything that needs his phone, and the submission.
+
+### 7.2 Packages
+
+A package is done when its checks pass in the agent's worktree, `run-review`
+passes it, and for a screen, Matthew has seen its plates.
+
+**Stage 0. Before anything else**
+
+| | Package | Agent | Needs |
+|---|---|---|---|
+| F1, F2 | Section 6. F2 also clears the records already past 31 days | `run-coach-server` | none |
+| H0 | The proof: a throwaway build that starts a workout on an iPhone and shows heart rate from AirPods Pro 3 and the energy figure at the end. Matthew runs it | `run-health` | none |
+| U0 | `run/2.0.0` moves to 2.0.0: `pubspec.yaml`, `kAppVersion`, the changelog's `[Unreleased]` line | lead | none |
+| U1 | Split `home_shell.dart` (3,177 lines) into the shell and one file per tab, with no change in behaviour. Every screen package would otherwise collide in it | `run-screen` | U0 |
+
+**Stage 1. The design system and the foundations**
+
+| | Package | Agent | Needs |
+|---|---|---|---|
+| U2 | Row F as plates: Today, Plan, Running, Finished, Coach, built from throwaway widgets. Matthew approves these | `run-ui` | none |
+| U3 | The pieces in `mgk_ui`, each with a test, and section 10 kept | `run-ui` | U2 approved |
+| P1 | Steps on a session: the domain type, the derivation, the validator's rules, tests | `run-plan` | none |
+| P2 | Steps stored: local schema, backup tables, restore | `run-plan` | P1 |
+| H1 **P** | The workout channel on iOS 26: start, pause, resume and end with the run; heart rate to Dart; the summary stored; the workout saved to Health; the run unharmed when any of it fails | `run-health` | H0 passed |
+| H2 **P** | The read after the run, on older iPhones and on Android through Health Connect | `run-health` | H1 |
+
+**Stage 2. Screens and coach, side by side**
+
+| | Package | Agent | Needs |
+|---|---|---|---|
+| S1 | Today | `run-screen` | U1, U3, P1 |
+| S2 | Plan, week, block, calendar | `run-screen` | U1, U3, P1 |
+| S3 | Running, every numbered plate, three widths, with heart rate | `run-screen` | U3, P1, H1 |
+| S4 | Finished, race, run from the log, with heart rate and calories | `run-screen` | U3, H1 |
+| S5 | Coach as a tab: conversation, consent, report | `run-screen` | U1, U3 |
+| S6 | You, run list, run forms | `run-screen` | U1, U3 |
+| S7 | Arrival, sign-in, paywall, account, settings, legal, delete, tour | `run-screen` | U3 |
+| S8 | Plan setup in one pass | `run-screen` | U3 |
+| C1 **P** | The fuller brief | `run-coach-app` | P1 |
+| C2 **P** | Lookups: the request shape and limits on the server | `run-coach-server` | none |
+| C3 **P** | Lookups: answered from the phone's database, two rounds at most | `run-coach-app` | C2 |
+| C4 **P** | The run review: the surface, and the checker that every number was given | `run-coach-server`, then `run-coach-app` | C1 |
+| C5 | The line on each screen and the weekly check-in | `run-coach-app` | C1 |
+| C6 | The bake-off: each candidate model on every surface with `tool/probe_models.ts`, quality read by Matthew, cost per runner per month set against the ceilings in `limits.ts` | `run-coach-server` | C1 to C4 |
+| C7 **P** | Who serves the coach: check the open cells in section 5.6, then make the move D8 chooses, with heart rate in the brief if it says so | `run-coach-server`, then `run-coach-app` | D8, C6 |
+| F3, F4, F5 | Section 6 | `run-plan` | none |
+
+**Stage 3. Release**
+
+| | Package | Agent | Needs |
+|---|---|---|---|
+| R1 **P** | The consent sheet, privacy policy and `compliance.md` say what is now sent, read and written. Health purpose strings. Generated pages rebuilt. The website copy goes to `main` first | `run-coach-app` | C1 to C7, H1, H2 |
+| V1 | Spoken cues (D4) | `run-screen` | S3 |
+| R2 | Store pictures, listings, App Privacy and Data safety answers, and the screen board, from the new plates | lead | all S, R1 |
+| R3 | `develop` merged in, Lift reconciled by Matthew, `run/2.0.0` merged to `develop`. A release build on a phone, every paid path once against production, then submit | Matthew and lead | everything |
+
+### 7.3 The checks, as commands
+
+From the repository root unless it says otherwise.
+
+```sh
+flutter analyze
+dart format --output=none --set-exit-if-changed .
+cd apps/mgk_run && flutter test
+deno test supabase/functions
+# when packages/ changed:
+cd packages/mgk_ui && flutter test
+cd apps/mgk_lift && flutter test   # to report what Lift will see, not to fix it
+# a plate, from apps/mgk_run:
+flutter test test/plates/screens.dart
+```
+
+A change to the database also needs `supabase db reset`, `supabase test db`
+and `supabase db diff --linked` clean, against the local stack only.
+
+Lift's analyzer errors and failing tests caused by a shared change do not block
+a package on `run/2.0.0`. They are written into section 10.
+
+## 8. Later: Run's training in any assistant
+
+Wanted, and deferred. Some runners keep their training in an assistant they
+already use (ChatGPT, Copilot, Claude). They should be able to record in Run
+and ask that assistant about it.
+
+What 2.0.0 does so this is cheap later:
+
+- The lookups of 5.1 are the same questions an outside assistant would ask.
+  They are written once, as plain functions over the training data.
+- The same lookups, served from our server over the Model Context Protocol with
+  sign-in, are what ChatGPT's apps use, and Claude's connectors. Whether
+  Copilot can use the same server has not been checked.
+- An outside assistant can only read what is on our server, so this needs the
+  runner's backup switched on, and its own consent.
+- A plain export the runner can hand to any assistant works everywhere and
+  needs none of the above. It is the first step.
+
+Known limits, read from OpenAI's published rules on 22 December 2026: a
+ChatGPT app cannot sell a subscription, sensitive data needs explicit consent
+and injury notes are best left out, and running the coach on a runner's own
+ChatGPT plan is open only to selected partners by application.
+
+## 9. Done means
+
+- Every package in 7.2 is done or written out of scope here, with the reason.
+- Every plate is redrawn and the screen board shows 2.0.0.
+- The privacy policy, the consent sheet, `compliance.md` and both stores'
+  privacy answers agree about what is sent, read and written.
+- The changelog says what a runner will notice.
+- Lift builds and passes on `develop` with the shared changes in it.
+- 2.0.0 is live on both stores, `main` holds it, and this page is in
+  `history/`.
+
+## 10. What changes for Lift
+
+Every change on `run/2.0.0` to something Lift also uses, added in the commit
+that makes it. This is the list the Lift pass works from.
+
+| Changed | What Lift will see | Package |
+|---|---|---|
+| Nothing yet | | |

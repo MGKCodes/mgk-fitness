@@ -23,6 +23,13 @@ hunting in the wrong layer.
 
 ---
 
+## Run 2.0.0: the next release
+
+- **[run-2.0.0.md](run-2.0.0.md)** is **the plan, and the only page carrying
+  its state**: the decisions still to make, what the review of 1.1.0 found, the
+  design directions, what changes in the coach, the fixes owed, and the work
+  packages with the agent that does each. Draft since 22 December 2026.
+
 ## Shipping 1.0.0 — the live set
 
 Six documents, for two stores. They are six because they are read in different
