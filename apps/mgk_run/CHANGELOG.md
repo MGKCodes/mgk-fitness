@@ -18,10 +18,10 @@ change.
 
 ## [Unreleased]
 
-This is 1.1.1
-([ADR-0046](docs/decisions/0046-a-version-is-submitted-once.md)). A new
-screen or feature makes it 1.2.0 ([CONTRIBUTING.md](../../CONTRIBUTING.md)
-› Versions).
+This is 2.0.0: a redesign, which is what moves the first number
+([CONTRIBUTING.md](../../CONTRIBUTING.md) › Versions). Its plan is
+[docs/run-2.0.0.md](docs/run-2.0.0.md), and it is built on the branch
+`run/2.0.0`, not on `develop`, until it is ready to merge.
 
 ## [1.1.0] — released 2026-10-30, build 33
 
