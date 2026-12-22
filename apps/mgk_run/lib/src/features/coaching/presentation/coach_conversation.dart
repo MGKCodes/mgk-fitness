@@ -183,6 +183,9 @@ class _CoachConversationState extends State<CoachConversation> {
           // button to do it.
           child: GestureDetector(
             behavior: HitTestBehavior.translucent,
+            // Putting the keyboard away is a courtesy to a thumb. Read out, it
+            // would be one nameless button the size of the conversation.
+            excludeFromSemantics: true,
             onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
             child: NotificationListener<ScrollMetricsNotification>(
               onNotification: _onMetrics,
