@@ -476,6 +476,28 @@ What 2.0.0 does so this is cheap later:
 - A plain export the runner can hand to any assistant works everywhere and
   needs none of the above. It is the first step.
 
+**What each assistant allows**, read on 22 December 2026 from each company's
+own pages (most through a summarising reader, so exact wording is to be checked
+before anything rests on it):
+
+| Assistant | Can a runner add Run? | To be listed |
+|---|---|---|
+| Claude | Yes. A listed connector, or an unlisted one by its address on Free (one connector), Pro and Max | A public server over Streamable HTTP, sign-in by OAuth with PKCE, every tool marked read-only or not, a privacy policy, a support contact, public documentation, a declaration of whether it handles personal health data, a test account. Checked automatically, then listed as "Community". The submitter needs a paid Claude plan. No fee was found, and no page says it is free |
+| ChatGPT | By listing. An unlisted server is documented for business and enterprise plans only; personal plans are unclear | A verified developer, a domain check, test cases, a video, a demo login. No "protected health information"; special-category data only where strictly necessary, with consent. No selling or promoting subscriptions, though existing subscribers may sign in |
+| Microsoft Copilot | Not in the consumer app, as far as its pages show: it lists only Microsoft's and Google's own services. Organisations on Microsoft 365 Copilot can add one through an administrator | Not open to a consumer app today |
+
+So one server reaches Claude and, with more conditions, ChatGPT. **A runner on
+consumer Copilot is reached only by the plain export.**
+
+The smallest build: one stateless server as a Supabase Edge Function, sign-in
+through Supabase Auth acting as the OAuth server (in public beta, on every
+plan), and three or four read-only tools over the backed-up data. Three things
+to settle first. Heart rate is left out to begin with, because OpenAI's health
+rule is the main doubt about listing. A connector's token carries the runner's
+ordinary rights in the database, so writes have to be refused for it in row
+level security. And ChatGPT's sign-in asks for something the beta may not do
+yet, so the first trial is an unlisted Claude connector.
+
 Known limits, read from OpenAI's published rules on 22 December 2026: a
 ChatGPT app cannot sell a subscription, sensitive data needs explicit consent
 and injury notes are best left out, and running the coach on a runner's own
