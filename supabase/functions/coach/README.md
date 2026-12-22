@@ -623,9 +623,20 @@ select surface,
  group by surface order by spent desc;
 ```
 
-⚠️ The write function prunes rows older than **31 days**. That must always
-outlive `lookbackSeconds(config)` — add a longer spend window and the prune
-interval moves first, or the new ceiling silently stops binding.
+⚠️ Rows older than **31 days** are deleted, in two places:
+
+- `coach.record_usage` clears the caller's own old rows each time it writes
+  one;
+- a `pg_cron` job, `coach-prune-usage`, calls `coach.prune_usage()` once a day
+  at 03:17 UTC and clears everybody's. This is the one that keeps the privacy
+  policies' "pruned after 31 days" true for somebody who has stopped using the
+  coach: without it their rows waited for a request that never came
+  (`20261222120000_coach_prune_usage.sql`).
+
+Both intervals must always outlive `lookbackSeconds(config)`. Add a longer spend
+window and **both** move first, or the new ceiling silently stops binding.
+Neither writes anything about a row anywhere: `prune_usage` returns a count, and
+`cron.job_run_details` records that the job ran.
 
 `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` are injected
 by the platform — you do not set those. The service-role key is what reads and
