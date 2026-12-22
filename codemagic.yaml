@@ -339,7 +339,7 @@ workflows:
         # for the same reason the bundle id is — the app's name is not settled
         # and this one does not need to care.
         - mgk_fitness_run_env
-      flutter: stable
+      flutter: 3.41.9
       xcode: latest
       cocoapods: default
     scripts:
@@ -564,7 +564,7 @@ workflows:
         - $CM_BUILD_DIR/apps/mgk_run/ios/Pods
     working_directory: apps/mgk_run
     environment:
-      flutter: stable
+      flutter: 3.41.9
       xcode: latest
       cocoapods: default
     scripts:
