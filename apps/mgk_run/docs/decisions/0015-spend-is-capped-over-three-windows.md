@@ -77,3 +77,17 @@ follow whatever the new billing unit is.
   so the only account-wide protection is the credit limit set on the OpenRouter
   key itself. That is configuration outside this repo and nothing here can
   assert it.
+
+## Amendment, 2026-12-22: the prune interval lives in two places
+
+The write function (`coach.record_usage` since the 2026-08-06 restructure) only
+ever pruned the calling user's rows, so somebody who stopped using the coach
+kept theirs past the 31 days the privacy policies promise. A second routine,
+`coach.prune_usage()`, now deletes every row older than 31 days, and a `pg_cron`
+job calls it once a day (`20261222120000_coach_prune_usage.sql`).
+
+Nothing about the decision changes. What changes is the first consequence
+above: "the SQL prune interval" is now two intervals, one in each routine, and
+adding a longer window means moving **both** first. Move only the one in
+`coach.record_usage` and the daily job goes on deleting rows the new window
+still needs.
