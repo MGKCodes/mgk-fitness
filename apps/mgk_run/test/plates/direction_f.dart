@@ -79,7 +79,6 @@ void main() {
 
 const String _summaryPhoto = 'assets/images/backgrounds/summary.jpg';
 const String _onboardingPhoto = 'assets/images/backgrounds/onboarding.jpg';
-const String _inRunPhoto = 'assets/images/backgrounds/in-run.jpg';
 
 /// The road with nobody on it, for the screen after a run. It is wide, where
 /// the other three are upright, because it only ever fills a band.
