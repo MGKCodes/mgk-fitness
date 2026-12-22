@@ -45,7 +45,13 @@ extension PlannedMovementDisplay on PlannedMovement {
   /// weight to look complete would be worse in the way this whole path exists
   /// to prevent.
   String render(MassUnit unit) {
-    final base = '$sets × $reps';
+    // No rep target is said as none: a saved workout need not name one, and
+    // "3 × 0" would be a number nobody chose.
+    final base = reps > 0
+        ? '$sets × $reps'
+        : sets == 1
+        ? '1 set'
+        : '$sets sets';
     final t = target;
     if (t == null) return base;
     final value = t.inDisplayUnit(unit);

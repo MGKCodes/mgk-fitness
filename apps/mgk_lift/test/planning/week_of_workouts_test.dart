@@ -151,6 +151,74 @@ void main() {
     });
   });
 
+  group('a week changed from the one before', () {
+    test('moving its days keeps the plan, its name and its reason', () {
+      final moved = weekOf(
+        id: 'plan-2',
+        byWeekday: <int, DayChoice>{
+          DateTime.tuesday: DayChoice.kept('Upper', _coachPlan.slots['Upper']!),
+          DateTime.friday: DayChoice.kept('Lower', _coachPlan.slots['Lower']!),
+        },
+        previous: _coachPlan,
+      );
+
+      expect(moved.weekdays, <int>[DateTime.tuesday, DateTime.friday]);
+      expect(moved.name, 'Upper / Lower');
+      expect(moved.rationale, 'Two days, everything twice.');
+      expect(moved.workoutIds, <String?>[null, null]);
+      final bench = moved.slots['Upper']!.single;
+      expect(bench.id, 'plan-2-0-0');
+      expect(bench.isMain, isTrue);
+      expect(bench.reps, 6);
+    });
+
+    test('so does making one of its days a saved workout', () {
+      final upper = _workout('w-upper', 'Upper', const <TemplateMovement>[
+        TemplateMovement('Bench Press', sets: 4, repTarget: 6),
+      ]);
+      final choices = choicesOf(_coachPlan, const <SavedWorkout>[])
+        ..[DateTime.monday] = DayChoice.workout(upper);
+
+      final plan = weekOf(
+        id: 'plan-2',
+        byWeekday: choices,
+        previous: _coachPlan,
+      );
+
+      expect(plan.dayOrder, <String>['Upper', 'Lower']);
+      expect(plan.workoutIds, <String?>['w-upper', null]);
+      expect(plan.rationale, 'Two days, everything twice.');
+    });
+
+    test('a week of other days is a new plan, with no reason borrowed', () {
+      final plan = weekOf(
+        id: 'plan-2',
+        byWeekday: <int, DayChoice>{
+          DateTime.monday: DayChoice.workout(_push),
+          DateTime.thursday: DayChoice.kept(
+            'Lower',
+            _coachPlan.slots['Lower']!,
+          ),
+        },
+        previous: _coachPlan,
+      );
+
+      expect(plan.name, 'Push / Lower');
+      expect(plan.rationale, isNull);
+    });
+
+    test('a plan\'s days as choices: its workouts, and its own days', () {
+      final mixed = _coachPlan.copyWith(workoutIds: <String?>['w-push', null]);
+
+      final choices = choicesOf(mixed, <SavedWorkout>[_push]);
+
+      expect(choices.keys, <int>[DateTime.monday, DateTime.thursday]);
+      expect(choices[DateTime.monday]!.workout, _push);
+      expect(choices[DateTime.thursday]!.label, 'Lower');
+      expect(choices[DateTime.thursday]!.movementCount, 1);
+    });
+  });
+
   group('a plan read against its workouts', () {
     final plan = weekOfWorkouts(
       id: 'plan-2',

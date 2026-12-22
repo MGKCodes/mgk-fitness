@@ -1,3 +1,5 @@
+import 'package:meta/meta.dart';
+
 import '../../tracking/domain/workout_library.dart';
 import 'standing_plan.dart';
 
@@ -19,34 +21,156 @@ typedef RoleOf = String? Function(String movement);
 /// The role a slot is given when nothing knows better.
 const String unknownRole = 'movement';
 
-/// A plan whose training days are [byWeekday]'s workouts, Monday first.
+/// What one training day of a week is set to: a saved workout, or a day the
+/// plan already had that is being kept as it is.
 ///
-/// [previous] is the plan being changed, if there is one: a movement it
-/// already held keeps the role and the main-lift mark a coach gave it.
+/// The second is what lets a week a coach built be moved about without first
+/// turning every day of it into a saved workout. A kept day becomes a workout
+/// when the lifter edits it, and not before.
+@immutable
+class DayChoice {
+  const DayChoice.workout(SavedWorkout this.workout)
+    : name = null,
+      slots = const <MovementSlot>[];
+
+  const DayChoice.kept(String this.name, this.slots) : workout = null;
+
+  final SavedWorkout? workout;
+
+  /// A kept day's name. Null for a workout, which has its own.
+  final String? name;
+
+  /// A kept day's movements. Empty for a workout, which has its own.
+  final List<MovementSlot> slots;
+
+  String get label => workout?.name ?? name!;
+
+  /// The same on two days is one day done twice.
+  String get key => switch (workout) {
+    final w? => 'workout:${w.id}',
+    null => 'day:$name',
+  };
+
+  int get movementCount => workout?.movements.length ?? slots.length;
+
+  @override
+  bool operator ==(Object other) => other is DayChoice && other.key == key;
+
+  @override
+  int get hashCode => key.hashCode;
+}
+
+/// [plan]'s training days as choices, by weekday: a day whose workout is in
+/// [saved] as that workout, any other as itself.
+Map<int, DayChoice> choicesOf(StandingPlan plan, List<SavedWorkout> saved) {
+  final byId = <String, SavedWorkout>{for (final w in saved) w.id: w};
+  return <int, DayChoice>{
+    for (var i = 0; i < plan.weekdays.length && i < plan.dayOrder.length; i++)
+      plan.weekdays[i]: switch (byId[plan.workoutAt(i)]) {
+        final w? => DayChoice.workout(w),
+        null => DayChoice.kept(
+          plan.dayOrder[i],
+          plan.slots[plan.dayOrder[i]] ?? const <MovementSlot>[],
+        ),
+      },
+  };
+}
+
+/// A plan whose training days are [byWeekday]'s choices, Monday first.
+///
+/// [previous] is the plan being changed, if there is one. A movement it held
+/// keeps the role and the main-lift mark a coach gave it; and when the days
+/// are the ones it had, by name, it is the same plan on different days or
+/// with a day made the lifter's own, so its name and the coach's reason for
+/// it stay. A week of different days is a different plan and takes neither.
+StandingPlan weekOf({
+  required String id,
+  required Map<int, DayChoice> byWeekday,
+  StandingPlan? previous,
+  RoleOf? roleOf,
+  DateTime? startedAt,
+}) {
+  final weekdays = byWeekday.keys.toList()..sort();
+  final days = <DayChoice>[for (final d in weekdays) byWeekday[d]!];
+  final known = _knownSlots(previous);
+
+  // A kept day has its name already; a workout takes one that is free.
+  final taken = <String>{
+    for (final d in days)
+      if (d.workout == null) d.name!,
+  };
+  final nameOf = <String, String>{};
+  final names = <String>[
+    for (final d in days)
+      if (d.workout == null)
+        d.name!
+      else
+        nameOf.putIfAbsent(d.key, () {
+          final name = uniqueWorkoutName(d.label, taken);
+          taken.add(name);
+          return name;
+        }),
+  ];
+
+  final slots = <String, List<MovementSlot>>{};
+  for (final (i, d) in days.indexed) {
+    slots.putIfAbsent(
+      names[i],
+      () => switch (d.workout) {
+        final w? => slotsOf(
+          w,
+          planId: id,
+          day: i,
+          known: known,
+          roleOf: roleOf,
+        ),
+        null => <MovementSlot>[
+          for (final (j, s) in d.slots.indexed)
+            MovementSlot(
+              id: '$id-$i-$j',
+              role: s.role,
+              movement: s.movement,
+              isMain: s.isMain,
+              sets: s.sets,
+              reps: s.reps,
+            ),
+        ],
+      },
+    );
+  }
+
+  final samePlan =
+      previous != null &&
+      names.toSet().length == previous.dayOrder.toSet().length &&
+      names.toSet().containsAll(previous.dayOrder);
+  return StandingPlan(
+    id: id,
+    name: samePlan ? previous.name : planNameFor(names),
+    dayOrder: names,
+    weekdays: weekdays,
+    workoutIds: <String?>[for (final d in days) d.workout?.id],
+    startedAt: startedAt,
+    rationale: samePlan ? previous.rationale : null,
+    slots: slots,
+  );
+}
+
+/// [weekOf], for a week that is saved workouts on every day.
 StandingPlan weekOfWorkouts({
   required String id,
   required Map<int, SavedWorkout> byWeekday,
   StandingPlan? previous,
   RoleOf? roleOf,
   DateTime? startedAt,
-}) {
-  final weekdays = byWeekday.keys.toList()..sort();
-  final days = <SavedWorkout>[for (final d in weekdays) byWeekday[d]!];
-  final names = _dayNames(days);
-  final known = _knownSlots(previous);
-  return StandingPlan(
-    id: id,
-    name: planNameFor(names),
-    dayOrder: names,
-    weekdays: weekdays,
-    workoutIds: <String?>[for (final w in days) w.id],
-    startedAt: startedAt,
-    slots: <String, List<MovementSlot>>{
-      for (final (i, w) in days.indexed)
-        names[i]: slotsOf(w, planId: id, day: i, known: known, roleOf: roleOf),
-    },
-  );
-}
+}) => weekOf(
+  id: id,
+  byWeekday: <int, DayChoice>{
+    for (final e in byWeekday.entries) e.key: DayChoice.workout(e.value),
+  },
+  previous: previous,
+  roleOf: roleOf,
+  startedAt: startedAt,
+);
 
 /// [plan] with every day that has a saved workout behind it read from
 /// [saved]: its name, and its slots.
@@ -148,21 +272,6 @@ String planNameFor(List<String> days) {
   return distinct.isEmpty || distinct.length > 4 || joined.length > 36
       ? 'Your week'
       : joined;
-}
-
-/// One name per day. A workout on two days is one name; two workouts of one
-/// name are told apart, because the plan's slots are kept by day name.
-List<String> _dayNames(List<SavedWorkout> days) {
-  final nameOf = <String, String>{};
-  final taken = <String>{};
-  return <String>[
-    for (final w in days)
-      nameOf.putIfAbsent(w.id, () {
-        final name = uniqueWorkoutName(w.name, taken);
-        taken.add(name);
-        return name;
-      }),
-  ];
 }
 
 Map<String, MovementSlot> _knownSlots(StandingPlan? plan) =>

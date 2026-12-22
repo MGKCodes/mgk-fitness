@@ -117,7 +117,11 @@ class SupabaseStandingPlanStore implements StandingPlanStore {
             'movement': s.movement,
             'is_main': s.isMain,
             'sets': s.sets,
-            'reps': s.reps,
+            // A day that is a saved workout may name no rep target, and the
+            // table refuses a zero. Left out, the function writes its default
+            // of ten: a number only a build from before this reads, since
+            // this one reads the day from the workout.
+            if (s.reps > 0) 'reps': s.reps,
             // No history: the function writes its defaults, 0 and null, and
             // nothing reads them back (#4).
           },

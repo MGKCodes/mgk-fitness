@@ -93,6 +93,7 @@ StandingPlan planWithHistory(StandingPlan plan, List<Session> log) =>
       weekdays: plan.weekdays,
       rationale: plan.rationale,
       startedAt: plan.startedAt,
+      workoutIds: plan.workoutIds,
       slots: <String, List<MovementSlot>>{
         for (final day in plan.slots.entries)
           day.key: <MovementSlot>[

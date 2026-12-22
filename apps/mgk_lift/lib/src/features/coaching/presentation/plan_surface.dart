@@ -44,6 +44,8 @@ class PlanSurface extends StatelessWidget {
     this.onDoToday,
     this.movedDay,
     this.onSwapSlot,
+    this.onEditDay,
+    this.onEditWeek,
   });
 
   /// Starts the coach conversation that produces a plan. Null when the coach is
@@ -111,6 +113,14 @@ class PlanSurface extends StatelessWidget {
   /// from a session already underway.
   final void Function(MovementSlot)? onSwapSlot;
 
+  /// Opens a day's workout to be edited, by the day's name. See
+  /// [StandingPlanSurface.onEditDay].
+  final ValueChanged<String>? onEditDay;
+
+  /// Opens the week: which saved workout falls on which day. With a plan it
+  /// rearranges it; with none it is the way to a plan without the coach.
+  final VoidCallback? onEditWeek;
+
   /// Asks the coach to change the week ahead. Null hides the action.
 
   static const EdgeInsets _padding = EdgeInsets.fromLTRB(
@@ -154,6 +164,8 @@ class PlanSurface extends StatelessWidget {
         onDoToday: onDoToday,
         movedDay: movedDay,
         onSwap: onSwapSlot,
+        onEditDay: onEditDay,
+        onEditWeek: onEditWeek,
         onChangeSplit: onBuildPlan,
         isBuilding: isBuilding,
       );
@@ -230,7 +242,8 @@ class PlanSurface extends StatelessWidget {
       Text('No plan yet', style: theme.textTheme.headlineSmall),
       const SizedBox(height: AppSpacing.sm),
       Text(
-        'Three steps, and the first is a conversation.',
+        'Have the coach build one, or put the workouts you already do on '
+        'the days you do them.',
         style: theme.textTheme.bodyMedium?.copyWith(
           color: AppColors.textSecondary,
         ),
@@ -243,10 +256,10 @@ class PlanSurface extends StatelessWidget {
       ),
       const _Step(
         n: 2,
-        title: 'It builds the block',
+        title: 'It builds your week',
         body:
-            'Weeks that build toward the goal, with targets from what you '
-            'have actually lifted.',
+            'A split for your days, with sets and reps for each movement. It '
+            'runs until you change it.',
       ),
       const _Step(
         n: 3,
@@ -267,6 +280,17 @@ class PlanSurface extends StatelessWidget {
         ),
       ] else ...<Widget>[
         PrimaryButton(label: 'Build a plan', onPressed: onBuildPlan),
+        // The other way in, and the one for somebody who already has a
+        // routine: no questions, no AI request, their own workouts.
+        if (onEditWeek != null) ...<Widget>[
+          const SizedBox(height: AppSpacing.sm),
+          AppOutlinedButton(
+            label: 'Use my own workouts',
+            icon: Icons.calendar_today_outlined,
+            onPressed: onEditWeek,
+            expand: true,
+          ),
+        ],
       ],
       if (!isBuilding && onBuildPlan == null) ...<Widget>[
         const SizedBox(height: AppSpacing.sm),
@@ -292,21 +316,21 @@ class PlanSurface extends StatelessWidget {
       Text('Train with a coach', style: theme.textTheme.headlineSmall),
       const SizedBox(height: AppSpacing.sm),
       Text(
-        'Plan is where a block built for you lives: weeks around your goal '
-        'and the days you can train. It comes with a subscription.',
+        'Plan is where your week lives: a split built around your goal and '
+        'the days you can train. It comes with a subscription.',
         style: theme.textTheme.bodyMedium?.copyWith(
           color: AppColors.textSecondary,
         ),
       ),
       const SizedBox(height: AppSpacing.xl),
-      // Two things, both of which ship: lift_plan builds the weeks, and reads
-      // the log as the caller to set the targets.
+      // Two things, both of which ship: lift_plan builds the week, and a
+      // session opens on what the last one earned (`Progression`).
       const _Point(
         icon: Icons.calendar_month_outlined,
-        title: 'A block, not a list',
+        title: 'A week, not a list',
         body:
-            'Weeks that build toward what you are training for, on the days '
-            'you said you can train.',
+            'A split for what you are training for, on the days you said '
+            'you can train. It runs until you change it.',
       ),
       const _Point(
         icon: Icons.trending_up,
