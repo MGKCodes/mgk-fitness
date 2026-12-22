@@ -1,5 +1,7 @@
 ---
 name: run-privacy
+model: opus
+effort: medium
 description: Checks a Run 2.0.0 change that alters what leaves the phone against the privacy policy, the consent sheet and the compliance table. Read-only. Use on every package marked P in apps/mgk_run/docs/run-2.0.0.md.
 tools: Read, Grep, Glob, Bash
 ---

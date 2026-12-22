@@ -1,5 +1,7 @@
 ---
 name: run-plan
+model: opus
+effort: medium
 description: Changes Run's plan domain and local storage for Run 2.0.0, covering session steps, the validator, plan fixes. Use only when a lead session hands it a P or F3 to F5 package from apps/mgk_run/docs/run-2.0.0.md.
 isolation: worktree
 ---

@@ -334,6 +334,8 @@ named in the package's row instead of the general worker, gives it the package
 as its brief, and merges nothing into `run/2.0.0` that `run-review` has not
 passed. Any package marked **P** also needs `run-privacy`.
 
+Every agent runs on Opus 5.6 at medium effort (set in each agent's file, and on the call when a general worker stands in). Only the lead runs on Fable. An agent launched with no model set inherits the lead's, which is the costly mistake.
+
 At most four builders at once. Two packages that own the same file never run
 together.
 

@@ -1,5 +1,7 @@
 ---
 name: run-coach-server
+model: opus
+effort: medium
 description: Changes the coach edge function for Run 2.0.0, covering surfaces, lookups, limits, entitlements, the model bake-off. Use only when a lead session hands it a C, F1 or F2 package from apps/mgk_run/docs/run-2.0.0.md.
 isolation: worktree
 ---

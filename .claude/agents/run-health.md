@@ -1,5 +1,7 @@
 ---
 name: run-health
+model: opus
+effort: medium
 description: Builds heart rate and calories for Run 2.0.0, covering the Swift workout channel on iOS, the Health reads on both platforms and their storage. Use only when a lead session hands it an H package from apps/mgk_run/docs/run-2.0.0.md.
 isolation: worktree
 ---

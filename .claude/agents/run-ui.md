@@ -1,5 +1,7 @@
 ---
 name: run-ui
+model: opus
+effort: medium
 description: Builds the Run 2.0.0 design system in packages/mgk_ui, first plates of the chosen direction, then the shared widgets. Use only when a lead session hands it a U package from apps/mgk_run/docs/run-2.0.0.md.
 isolation: worktree
 ---

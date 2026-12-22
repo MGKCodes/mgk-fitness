@@ -1,5 +1,7 @@
 ---
 name: run-coach-app
+model: opus
+effort: medium
 description: Builds the Dart side of Run's coach for Run 2.0.0, covering the brief, lookups answered from the phone, the checkers on what the model says. Use only when a lead session hands it a C or R1 package from apps/mgk_run/docs/run-2.0.0.md.
 isolation: worktree
 ---

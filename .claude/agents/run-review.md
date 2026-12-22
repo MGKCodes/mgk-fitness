@@ -1,5 +1,7 @@
 ---
 name: run-review
+model: opus
+effort: medium
 description: Reviews one finished Run 2.0.0 package branch against its checks and the repository's rules, and reports findings. Read-only. Use when a lead session has a worker report to verify before merging.
 tools: Read, Grep, Glob, Bash
 ---

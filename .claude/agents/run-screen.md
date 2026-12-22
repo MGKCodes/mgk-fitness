@@ -1,5 +1,7 @@
 ---
 name: run-screen
+model: opus
+effort: medium
 description: Rebuilds one Run screen to the Run 2.0.0 design and redraws its plates. Use only when a lead session hands it an S, U1 or V package from apps/mgk_run/docs/run-2.0.0.md.
 isolation: worktree
 ---
