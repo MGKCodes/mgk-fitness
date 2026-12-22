@@ -135,6 +135,9 @@ sealed class SessionStep {
 ///
 /// The two constructors are the only way to make one, so a step can never have
 /// both or neither.
+///
+/// Two steps with the same values are equal, so a stored step can be compared
+/// with the one that was written.
 final class SingleStep extends SessionStep {
   const SingleStep.distance({
     required this.role,
@@ -142,11 +145,13 @@ final class SingleStep extends SessionStep {
     required this.effort,
     this.pace,
   }) : distanceMeters = meters,
-       duration = null;
+       duration = null,
+       estimatedMeters = null;
 
   const SingleStep.time({
     required this.role,
     required Duration this.duration,
+    required double this.estimatedMeters,
     required this.effort,
     this.pace,
   }) : distanceMeters = null;
@@ -159,6 +164,17 @@ final class SingleStep extends SessionStep {
   /// How long, or null when the step is measured.
   final Duration? duration;
 
+  /// How much ground a timed step was counted as covering when it was derived,
+  /// or null when the step is measured.
+  ///
+  /// Kept on the step because it depends on the runner's easy pace that day.
+  /// Worked out again later, at a newer pace, the steps of an old session would
+  /// stop adding up to it. For arithmetic only, never shown as a distance.
+  final double? estimatedMeters;
+
+  /// How far this step counts for in its session's distance.
+  double get countedMeters => distanceMeters ?? estimatedMeters!;
+
   /// How hard, as the kind of session that is run at that effort.
   ///
   /// A warm-up is [SessionKind.easy]. Reusing the kind means the name, the cue
@@ -168,6 +184,26 @@ final class SingleStep extends SessionStep {
 
   /// The range to run it in, or null when the runner's paces are not known.
   final PaceBand? pace;
+
+  @override
+  bool operator ==(Object other) =>
+      other is SingleStep &&
+      other.role == role &&
+      other.distanceMeters == distanceMeters &&
+      other.duration == duration &&
+      other.estimatedMeters == estimatedMeters &&
+      other.effort == effort &&
+      other.pace == pace;
+
+  @override
+  int get hashCode => Object.hash(
+    role,
+    distanceMeters,
+    duration,
+    estimatedMeters,
+    effort,
+    pace,
+  );
 }
 
 /// [work] then [recovery], [count] times over: "4 x 1 km, 90 second jog".
@@ -185,6 +221,16 @@ final class RepeatStep extends SessionStep {
   final int count;
   final SingleStep work;
   final SingleStep recovery;
+
+  @override
+  bool operator ==(Object other) =>
+      other is RepeatStep &&
+      other.count == count &&
+      other.work == work &&
+      other.recovery == recovery;
+
+  @override
+  int get hashCode => Object.hash(count, work, recovery);
 }
 
 /// A **generated week** — seven sessions tied to their [skeletonIndex] slot,

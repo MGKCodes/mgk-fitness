@@ -18,9 +18,15 @@
 /// If you change a key in this file, there is a migration to write.
 library;
 
+import 'dart:convert';
+
+import 'package:drift/drift.dart' show Value;
+
+import '../../../core/database/app_database.dart';
 import '../domain/stored_plan.dart';
 import '../domain/training_plan.dart';
 import 'plan_mappers.dart';
+import 'session_step_json.dart';
 
 /// The `runio.plans` row for a plan.
 ///
@@ -140,9 +146,42 @@ List<Map<String, dynamic>> sessionRows(
       // a restored parkrun came back as "Easy" on a new phone even once the
       // local column existed.
       'label': s.label,
+      // Written as null rather than omitted when there are none, for
+      // [planRow]'s reason: an omitted key would leave the steps of whatever
+      // session was on this day before.
+      'structure_json': stepsToJson(s.steps),
       'provisional': week.provisional,
     },
 ];
+
+/// The local row for a `run.plan_sessions` row that has come back down: the
+/// other half of [sessionRows].
+///
+/// `structure_json` is copied across unread. `DriftPlanStore` checks the steps
+/// when the week is loaded, and derives them again if they are no use.
+PlanSessionsCompanion sessionFromBackup(Map<String, dynamic> s) =>
+    PlanSessionsCompanion.insert(
+      planId: s['plan_id'] as String,
+      weekNumber: (s['week_number'] as num).toInt(),
+      weekday: (s['weekday'] as num).toInt(),
+      scheduledDate: DateTime.parse(s['scheduled_date'] as String),
+      kind: s['kind'] as String,
+      targetDistanceM: s['target_distance_m'] == null
+          ? const Value.absent()
+          : Value((s['target_distance_m'] as num).toDouble()),
+      targetPaceSPerKm: Value((s['target_pace_s_per_km'] as num?)?.toDouble()),
+      // Null on every row written before 2.0.0, and read back as no steps.
+      structureJson: Value(
+        s['structure_json'] == null ? null : jsonEncode(s['structure_json']),
+      ),
+      rationale: Value(s['rationale'] as String?),
+      // What the runner calls it. Absent on rows written before the column
+      // existed, which read back as the bare kind exactly as they always did.
+      label: Value(s['label'] as String?),
+      status: Value(s['status'] as String? ?? 'planned'),
+      provisional: Value(s['provisional'] as bool? ?? false),
+      runId: Value(s['run_id'] as String?),
+    );
 
 /// Deterministic ids, so a re-push updates the same row instead of duplicating
 /// it. The local store's key is `(plan, week, weekday)`; Postgres wants a

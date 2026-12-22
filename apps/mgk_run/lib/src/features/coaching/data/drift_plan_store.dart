@@ -1,15 +1,19 @@
 import 'package:drift/drift.dart' show Value;
 
 import '../../../core/database/app_database.dart';
+import '../domain/pace_model.dart';
 import '../domain/plan_history.dart';
 import '../domain/plan_shape.dart';
+import '../domain/plan_validator.dart';
 import '../domain/race_day.dart';
 import '../domain/runner_profile.dart';
 import '../domain/session_status.dart';
+import '../domain/session_steps.dart';
 import '../domain/stored_plan.dart';
 import '../domain/training_plan.dart';
 import 'plan_mappers.dart';
 import 'plan_store.dart';
+import 'session_step_json.dart';
 
 /// The production [PlanStore]: the plan lives in the on-device database, which
 /// is the source of truth (CLAUDE.md rule 1). Every read here is local — the
@@ -156,7 +160,7 @@ class DriftPlanStore implements PlanStore {
       // builder writes a shared day in.
       sessions: <PlannedSession>[
         for (final row in rows) ...<PlannedSession>[
-          _sessionFrom(row, plan.id),
+          _sessionFrom(row, plan),
           if (row.withStrength && row.kind != _strength)
             PlannedSession(weekday: row.weekday, kind: SessionKind.strength),
         ],
@@ -191,6 +195,7 @@ class DriftPlanStore implements PlanStore {
             kind: sessionKindToWire(s.kind),
             targetDistanceM: Value(s.distanceMeters),
             label: Value(s.label),
+            structureJson: Value(encodeSteps(s.steps)),
             withStrength: Value(strengthDays.contains(s.weekday)),
             provisional: Value(week.provisional),
           ),
@@ -300,22 +305,37 @@ class DriftPlanStore implements PlanStore {
     );
   }
 
-  PlannedSession _sessionFrom(PlanSessionRow row, String planId) {
+  /// The stored session, with its steps.
+  ///
+  /// **Steps that cannot be used are derived again, here and nowhere else.**
+  /// Every stored week is read through this, a restored one included, since a
+  /// restore only writes rows. So steps that do not parse, or that do not fit
+  /// the session they are on, are replaced before anything can draw or judge
+  /// them, and the runner is not told: the kind and the distance are what the
+  /// plan asked for, and the steps follow from those.
+  ///
+  /// A row with no steps is left with none. It was written before 2.0.0.
+  PlannedSession _sessionFrom(PlanSessionRow row, StoredPlan plan) {
     final kind = sessionKindFromWire(row.kind);
     if (kind == null) {
       throw PlanStoreException(
-        'plan $planId week ${row.weekNumber} day ${row.weekday} has unknown '
+        'plan ${plan.id} week ${row.weekNumber} day ${row.weekday} has unknown '
         'kind "${row.kind}"',
       );
     }
-    return PlannedSession(
+    final steps = decodeSteps(row.structureJson);
+    final session = PlannedSession(
       weekday: row.weekday,
       kind: kind,
       distanceMeters: row.targetDistanceM,
       // The runner's own word for it, when they gave one. Unwritten until the
       // column existed, so every rhythm session came back as its bare kind.
       label: row.label,
+      steps: steps ?? const <SessionStep>[],
     );
+    return steps == null || stepFaults(session).isNotEmpty
+        ? withDerivedSteps(session, pacesFor(plan.profile))
+        : session;
   }
 
   Set<int> _weekdaysFromCsv(String csv, String planId) {

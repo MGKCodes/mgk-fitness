@@ -4,6 +4,7 @@ import 'package:mgk_run/src/features/coaching/data/plan_client.dart';
 import 'package:mgk_run/src/features/coaching/domain/plan_builder.dart';
 import 'package:mgk_run/src/features/coaching/domain/plan_validator.dart';
 import 'package:mgk_run/src/features/coaching/domain/runner_profile.dart';
+import 'package:mgk_run/src/features/coaching/domain/session_steps.dart';
 import 'package:mgk_run/src/features/coaching/domain/stored_plan.dart';
 import 'package:mgk_run/src/features/coaching/domain/training_plan.dart';
 import 'package:mgk_run/src/features/coaching/domain/week_progress.dart';
@@ -99,6 +100,103 @@ void main() {
   }) => AdaptationService(
     client: _AdaptClient(revised, throwIt: thr),
   ).propose(week: base, slot: slot, profile: profile, request: 'change it');
+
+  group('the steps of a revision', () {
+    // What the model writes: a day, a kind and a distance.
+    PlannedSession bare(PlannedSession s, {double? meters}) => PlannedSession(
+      weekday: s.weekday,
+      kind: s.kind,
+      distanceMeters: meters ?? s.distanceMeters,
+    );
+    final easy = base.runs.where((s) => s.kind == SessionKind.easy).first;
+    TrainingWeek shortened(TrainingWeek week) => TrainingWeek(
+      skeletonIndex: week.skeletonIndex,
+      sessions: <PlannedSession>[
+        for (final s in week.sessions)
+          bare(
+            s,
+            meters: s.weekday == easy.weekday ? s.distanceMeters - 1000 : null,
+          ),
+      ],
+    );
+
+    test('are worked out once it is accepted', () async {
+      final result = await propose(shortened(base));
+      expect(result, isNotNull);
+      for (final s in result!.week.runs) {
+        expect(s.steps, isNotEmpty, reason: s.kind.name);
+        expect(
+          estimatedStepsMeters(s.steps),
+          closeTo(s.distanceMeters, stepsToleranceMeters),
+        );
+      }
+    });
+
+    test('are left as stored on a day already run', () async {
+      // Derived under other rules, or not at all before 2.0.0: either way the
+      // day was run to what was stored.
+      final first = base.runs.first;
+      expect(first.weekday, isNot(easy.weekday));
+      final monday = DateTime(2026, 7, 27);
+      for (final kept in <List<SessionStep>>[
+        const <SessionStep>[],
+        <SessionStep>[
+          SingleStep.distance(
+            role: StepRole.steady,
+            meters: first.distanceMeters,
+            effort: first.kind,
+          ),
+        ],
+      ]) {
+        final stored = TrainingWeek(
+          skeletonIndex: base.skeletonIndex,
+          sessions: <PlannedSession>[
+            for (final s in base.sessions)
+              if (s.weekday == first.weekday)
+                PlannedSession(
+                  weekday: s.weekday,
+                  kind: s.kind,
+                  distanceMeters: s.distanceMeters,
+                  steps: kept,
+                )
+              else
+                s,
+          ],
+        );
+        final soFar = weekAsRun(
+          week: stored,
+          weekStart: monday,
+          now: addDays(
+            monday,
+            first.weekday - 1,
+          ).add(const Duration(hours: 20)),
+          since: monday,
+          runs: <RunSummary>[
+            RunSummary(
+              startedAt: addDays(
+                monday,
+                first.weekday - 1,
+              ).add(const Duration(hours: 7)),
+              duration: const Duration(minutes: 40),
+              distanceMeters: first.distanceMeters,
+            ),
+          ],
+        );
+        final result =
+            await AdaptationService(
+              client: _AdaptClient(shortened(stored)),
+            ).propose(
+              week: stored,
+              slot: slot,
+              profile: profile,
+              request: 'shorter',
+              soFar: soFar,
+            );
+        expect(result!.week.runOn(first.weekday)!.steps, kept);
+        expect(result.week.runOn(easy.weekday)!.steps, isNotEmpty);
+      }
+    });
+  });
 
   test('a valid revision becomes a proposal carrying the changes', () async {
     // Shift distance between two easy days: total unchanged, still valid.

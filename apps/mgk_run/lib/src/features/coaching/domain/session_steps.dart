@@ -36,10 +36,13 @@ import 'training_plan.dart';
 ///    When fewer than two fit, the work is one unbroken block instead.
 /// 7. **The warm-up and cool-down share what is left.** The warm-up takes two
 ///    thirds, to the nearest 500 m, between 1 and 3 km. The cool-down takes the
-///    rest, to the nearest 500 m, and at least 500 m. Extra easy distance in a
-///    very long session therefore lands after the work.
-/// 8. **Under 3 km there is no room to warm up**, and the session is one block
-///    at its own effort.
+///    rest, to the nearest 500 m, and at least 500 m. **When more than 6 km is
+///    left** the 3 km ceiling gives way and the two share it evenly, on the
+///    500 m grid, the warm-up taking the odd 500 m.
+/// 8. **Under 3 km there is no room for all of that.** A threshold or interval
+///    session is 500 m easy and then the rest as one block at its own effort,
+///    so it does not start hard. Under 1 km, and for every other kind, the
+///    session is one block at its own effort.
 /// 9. **Rest, strength and a run with no distance have no steps.**
 
 /// How far the steps of a session may total from the session's own distance.
@@ -64,6 +67,8 @@ const double repPaceSpreadSeconds = 5;
 
 const double _grid = 500;
 const double _shortestWithWarmUp = 3000;
+const double _shortestWithOpener = 1000;
+const double _opener = 500;
 const double _leastEasy = 1250;
 const double _warmUpFloor = 1000;
 const double _warmUpCeiling = 3000;
@@ -88,7 +93,23 @@ List<SessionStep> deriveSteps({
       pace: _paceFor(kind, paces, distanceMeters),
     ),
   ];
-  if (distanceMeters < _shortestWithWarmUp) return wholeSession;
+  if (distanceMeters < _shortestWithWarmUp) {
+    final startsHard =
+        kind == SessionKind.threshold || kind == SessionKind.interval;
+    if (!startsHard || distanceMeters < _shortestWithOpener) {
+      return wholeSession;
+    }
+    final rest = distanceMeters - _opener;
+    return <SessionStep>[
+      _easyStep(StepRole.warmUp, _opener, paces),
+      SingleStep.distance(
+        role: StepRole.work,
+        meters: rest,
+        effort: kind,
+        pace: _paceFor(kind, paces, rest),
+      ),
+    ];
+  }
 
   switch (kind) {
     case SessionKind.rest:
@@ -146,6 +167,17 @@ PlannedSession withDerivedSteps(PlannedSession session, TrainingPaces? paces) =>
       ),
     );
 
+/// [week] with the steps of every session worked out: what a week the model
+/// wrote needs once it has been accepted.
+TrainingWeek weekWithDerivedSteps(TrainingWeek week, TrainingPaces? paces) =>
+    TrainingWeek(
+      skeletonIndex: week.skeletonIndex,
+      provisional: week.provisional,
+      sessions: <PlannedSession>[
+        for (final s in week.sessions) withDerivedSteps(s, paces),
+      ],
+    );
+
 /// One step as it is run, and which rep it belongs to.
 ///
 /// [rep] and [of] are "rep 3 of 4". Both are null outside a repeat.
@@ -165,22 +197,21 @@ List<RunStep> expandSteps(List<SessionStep> steps) => <RunStep>[
     },
 ];
 
-/// How far [steps] come to, with timed steps measured at easy pace.
-double estimatedStepsMeters(List<SessionStep> steps, {TrainingPaces? paces}) {
+/// How far [steps] come to, with timed steps at what they were counted as when
+/// they were derived ([SingleStep.estimatedMeters]).
+double estimatedStepsMeters(List<SessionStep> steps) {
   var total = 0.0;
   for (final s in steps) {
     total += switch (s) {
-      SingleStep() => _metersOf(s, paces),
+      SingleStep() => s.countedMeters,
       RepeatStep() =>
-        s.count * (_metersOf(s.work, paces) + _metersOf(s.recovery, paces)),
+        s.count * (s.work.countedMeters + s.recovery.countedMeters),
     };
   }
   return total;
 }
 
-double _metersOf(SingleStep step, TrainingPaces? paces) =>
-    step.distanceMeters ?? _jogMeters(step.duration!, paces);
-
+/// The ground a jog of [time] covers, at the runner's easy pace.
 double _jogMeters(Duration time, TrainingPaces? paces) =>
     time.inMilliseconds /
     (paces?.easy.secondsPerKilometer ?? assumedEasySecondsPerKm);
@@ -194,7 +225,8 @@ List<SessionStep> _repeated(
   required TrainingPaces? paces,
 }) {
   final jog = Duration(seconds: rep.jogSeconds);
-  final each = rep.meters + _jogMeters(jog, paces);
+  final jogMeters = _jogMeters(jog, paces);
+  final each = rep.meters + jogMeters;
   var count = _whole(work / rep.meters);
   while (count >= 2 && distance - count * each < _leastEasy) {
     count--;
@@ -214,6 +246,7 @@ List<SessionStep> _repeated(
       recovery: SingleStep.time(
         role: StepRole.recovery,
         duration: jog,
+        estimatedMeters: jogMeters,
         effort: SessionKind.recovery,
         pace: _paceFor(SessionKind.recovery, paces, distance),
       ),
@@ -248,22 +281,30 @@ List<SessionStep> _between(
   SessionStep middle,
   TrainingPaces? paces,
 ) {
-  final warmUp = _toGrid(
-    easyMeters * 2 / 3,
-  ).clamp(_warmUpFloor, _warmUpCeiling);
-  final coolDown = math.max(_grid, _toGrid(easyMeters - warmUp));
-  SingleStep easy(StepRole role, double meters) => SingleStep.distance(
-    role: role,
-    meters: meters,
-    effort: SessionKind.easy,
-    pace: paces?.easyBand,
-  );
+  final double warmUp;
+  final double coolDown;
+  if (easyMeters > 2 * _warmUpCeiling) {
+    final halfKilometres = (easyMeters / _grid).round();
+    coolDown = (halfKilometres ~/ 2) * _grid;
+    warmUp = halfKilometres * _grid - coolDown;
+  } else {
+    warmUp = _toGrid(easyMeters * 2 / 3).clamp(_warmUpFloor, _warmUpCeiling);
+    coolDown = math.max(_grid, _toGrid(easyMeters - warmUp));
+  }
   return <SessionStep>[
-    easy(StepRole.warmUp, warmUp),
+    _easyStep(StepRole.warmUp, warmUp, paces),
     middle,
-    easy(StepRole.coolDown, coolDown),
+    _easyStep(StepRole.coolDown, coolDown, paces),
   ];
 }
+
+SingleStep _easyStep(StepRole role, double meters, TrainingPaces? paces) =>
+    SingleStep.distance(
+      role: role,
+      meters: meters,
+      effort: SessionKind.easy,
+      pace: paces?.easyBand,
+    );
 
 double _toGrid(double meters) => (meters / _grid).round() * _grid;
 

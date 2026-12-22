@@ -1,6 +1,8 @@
+import '../domain/pace_model.dart';
 import '../domain/plan_builder.dart';
 import '../domain/plan_validator.dart';
 import '../domain/runner_profile.dart';
+import '../domain/session_steps.dart';
 import '../domain/training_plan.dart';
 import '../domain/week_adaptation.dart';
 import '../domain/week_progress.dart';
@@ -194,8 +196,44 @@ class AdaptationService {
 
     final changes = diffWeek(week, revised);
     if (changes.isEmpty) return null; // nothing actually changed
-    return AdaptationProposal(week: revised, changes: changes);
+    return AdaptationProposal(
+      week: _stepped(revised, week, profile, soFar),
+      changes: changes,
+    );
   }
+
+  /// An accepted [revised] with its steps, which the model does not write.
+  ///
+  /// Added after the verdict, so a fault in them can neither refuse the
+  /// revision nor be put to the model. A day already run and left alone stays
+  /// the stored one, as [refitWeek] has it: those are the steps it was run to.
+  TrainingWeek _stepped(
+    TrainingWeek revised,
+    TrainingWeek before,
+    RunnerProfile profile,
+    WeekAsRun? soFar,
+  ) {
+    final settled = soFar?.settledWeekdays ?? const <int>{};
+    final derived = weekWithDerivedSteps(revised, pacesFor(profile));
+    return TrainingWeek(
+      skeletonIndex: derived.skeletonIndex,
+      provisional: derived.provisional,
+      sessions: <PlannedSession>[
+        for (final s in derived.sessions)
+          if (settled.contains(s.weekday) && s.kind.isRun)
+            _asStored(s, before.runOn(s.weekday))
+          else
+            s,
+      ],
+    );
+  }
+
+  static PlannedSession _asStored(PlannedSession s, PlannedSession? stored) =>
+      stored != null &&
+          stored.kind == s.kind &&
+          (stored.distanceMeters - s.distanceMeters).abs() < 1
+      ? stored
+      : s;
 
   /// The deterministic answer, for when the model gave back nothing usable.
   ///
