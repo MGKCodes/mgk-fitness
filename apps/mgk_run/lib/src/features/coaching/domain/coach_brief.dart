@@ -507,8 +507,9 @@ class CoachBrief {
     final ttTime = profile?.timeTrialDuration;
     if (profile == null || ttDistance == null || ttTime == null) return null;
 
+    final paces = pacesFor(profile);
+    if (paces == null) return null;
     final from = Distance.meters(ttDistance);
-    final paces = TrainingPaces.fromRace(from, ttTime);
 
     final projections = <String>[
       for (final target in _projectionTargets)

@@ -1,7 +1,9 @@
+import '../domain/pace_model.dart';
 import '../domain/plan_builder.dart';
 import '../domain/plan_shape.dart';
 import '../domain/plan_validator.dart';
 import '../domain/runner_profile.dart';
+import '../domain/session_steps.dart';
 import '../domain/training_plan.dart';
 import 'coach_errors.dart';
 import 'plan_client.dart';
@@ -164,7 +166,13 @@ class PlanService {
           now: _now(),
         );
         if (result.isValid) {
-          return PlanResult(proposal, PlanSource.model, modelAttempts: attempt);
+          // The steps go on after the week is accepted. The model wrote a kind
+          // and a distance per day, and that is all it is judged on.
+          return PlanResult(
+            weekWithDerivedSteps(proposal, pacesFor(profile)),
+            PlanSource.model,
+            modelAttempts: attempt,
+          );
         }
         violations = _codes(result);
       } else {

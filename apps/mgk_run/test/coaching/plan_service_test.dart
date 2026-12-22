@@ -1,9 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_run/src/features/coaching/data/plan_client.dart';
 import 'package:mgk_run/src/features/coaching/data/plan_service.dart';
+import 'package:mgk_run/src/features/coaching/domain/pace_model.dart';
 import 'package:mgk_run/src/features/coaching/domain/plan_builder.dart';
 import 'package:mgk_run/src/features/coaching/domain/plan_validator.dart';
 import 'package:mgk_run/src/features/coaching/domain/runner_profile.dart';
+import 'package:mgk_run/src/features/coaching/domain/session_steps.dart';
 import 'package:mgk_run/src/features/coaching/domain/training_plan.dart';
 
 /// Returns queued proposals in order (null once exhausted), recording the
@@ -157,6 +159,40 @@ void main() {
 
     expect(res.source, PlanSource.model);
     expect(res.plan.provisional, isFalse);
+  });
+
+  test('an accepted week gets its steps, and the model hears nothing of '
+      'them', () async {
+    final written = TrainingWeek(
+      skeletonIndex: slot.index,
+      sessions: <PlannedSession>[
+        for (final s in goodWeek().sessions)
+          PlannedSession(
+            weekday: s.weekday,
+            kind: s.kind,
+            distanceMeters: s.distanceMeters,
+          ),
+      ],
+    );
+    final client = _FakePlanClient(weeks: <TrainingWeek?>[written]);
+    final res = await service(client).generateWeek(slot, profile);
+
+    expect(res.source, PlanSource.model);
+    expect(res.modelAttempts, 1);
+    expect(client.weekViolations, <List<String>>[const <String>[]]);
+    for (final (i, s) in res.plan.sessions.indexed) {
+      expect(s.kind, written.sessions[i].kind);
+      expect(s.distanceMeters, written.sessions[i].distanceMeters);
+      expect(
+        s.steps,
+        deriveSteps(
+          kind: s.kind,
+          distanceMeters: s.distanceMeters,
+          paces: pacesFor(profile),
+        ),
+      );
+      expect(s.steps.isNotEmpty, s.kind.isRun);
+    }
   });
 
   test('two invalid weeks fall back to a valid provisional week', () async {
