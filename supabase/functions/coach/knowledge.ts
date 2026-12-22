@@ -17,10 +17,23 @@
 
 const READ_TIMEOUT_MS = 4000;
 
-/** How much guidance may reach a prompt. Enough for a handful of documents, and
- *  a ceiling so a runaway table cannot push the real context out of the
- *  window. */
-export const MAX_GUIDANCE_CHARS = 8000;
+/** How much may reach a prompt that is given everything: guidance and the
+ *  claims behind it. A ceiling so a runaway table cannot push the real context
+ *  out of the window. It was 8,000 while there were nine documents; the
+ *  twenty-four of December 2026 come to about 26,000, and what does not fit
+ *  is dropped silently. `supabase/knowledge/sync_test.ts` fails when the files
+ *  outgrow this, so the limit is raised on purpose or a document is cut. */
+export const MAX_GUIDANCE_CHARS = 28000;
+
+/**
+ * How much reaches a conversation, where it is paid for on every turn.
+ *
+ * **Guidance only.** A claim is written for whoever maintains the guidance:
+ * sample sizes, intervals, what would follow if it were wrong. A coach
+ * mid-answer needs what to do and what to say, which is what a guidance
+ * document is, and a quarter of the length.
+ */
+export const MAX_CHAT_GUIDANCE_CHARS = 8000;
 
 export interface KnowledgeRow {
   id: string;
@@ -83,11 +96,15 @@ export class Knowledge {
    * order is [renderGuidance]'s; the `order` below only makes the read
    * repeatable.
    */
-  async forApp(app: string): Promise<string> {
+  async forApp(
+    app: string,
+    only: { kind?: "guidance" | "claim"; limit?: number } = {},
+  ): Promise<string> {
     try {
       const res = await this.fetchFn(
         `${this.baseUrl}/rest/v1/knowledge` +
           `?select=id,kind,title,body&app=in.(all,${encodeURIComponent(app)})` +
+          (only.kind ? `&kind=eq.${only.kind}` : "") +
           `&order=kind.asc,id.asc`,
         {
           headers: {
@@ -103,7 +120,7 @@ export class Knowledge {
         return "";
       }
       const rows = await res.json().catch(() => null);
-      return renderGuidance(Array.isArray(rows) ? rows : []);
+      return renderGuidance(Array.isArray(rows) ? rows : [], only.limit);
     } catch (e) {
       // Never fatal. A coach with no house guidance still answers; a coach that
       // refuses to answer because a reference table was slow does not.
