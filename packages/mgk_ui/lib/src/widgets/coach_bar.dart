@@ -54,6 +54,11 @@ class CoachBar extends StatelessWidget {
 
   static const double minHeight = 52;
 
+  /// The badge sits as far from the end of the bar as from its top.
+  static const double _start = 13;
+  static const double _end = 18;
+  static const double _badgeGap = 11;
+
   @override
   Widget build(BuildContext context) {
     final bool enabled = onTap != null;
@@ -67,13 +72,13 @@ class CoachBar extends StatelessWidget {
         enabled: enabled,
         onTap: onTap,
         child: Opacity(
-          opacity: enabled ? 1 : 0.45,
+          opacity: enabled ? 1 : AppOpacity.disabled,
           child: Container(
             constraints: const BoxConstraints(minHeight: minHeight),
             padding: const EdgeInsets.fromLTRB(
-              13,
+              _start,
               AppSpacing.sm,
-              18,
+              _end,
               AppSpacing.sm,
             ),
             decoration: BoxDecoration(
@@ -84,7 +89,7 @@ class CoachBar extends StatelessWidget {
             child: Row(
               children: <Widget>[
                 const CoachBadge(),
-                const SizedBox(width: 11),
+                const SizedBox(width: _badgeGap),
                 Expanded(
                   child: Text(
                     line,

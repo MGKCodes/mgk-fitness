@@ -390,7 +390,7 @@ passes it, and for a screen, Matthew has seen its plates.
 | | Package | Agent | Needs |
 |---|---|---|---|
 | U2 | **Approved 22 December**, with the Finished photograph to be replaced. Row F as plates: Today, Plan, Running, Finished, Coach, built from throwaway widgets in `test/plates/direction_f.dart` | `run-ui` | none |
-| U3 | The pieces in `mgk_ui`, each with a test, and section 10 kept | `run-ui` | U2 approved |
+| U3 | **Merged 22 December**, review notes being fixed on the same branch. The pieces in `mgk_ui` (listed under "Direction F" in its README), each with a test, and section 10 kept. It only adds: nothing existing changed | `run-ui` | U2 approved |
 | P1 | **Merged 22 December.** Steps on a session: the domain type, the derivation (`session_steps.dart`, where every rule is written out), the validator's rules, tests. Eight coaching choices are with Matthew | `run-plan` | none |
 | P2 | Steps stored: local schema, backup tables, restore. From P1's review, also: (1) weeks and revisions the model writes get steps once accepted (`plan_service.dart`, `adaptation_service.dart`), since only the Dart builders derive them today; (2) the total check must not refuse a stored day because paces or rules have moved since it was derived, so settled days skip it or the estimated distance is stored; (3) the validator checks that steps fit their session's kind once steps can come back from storage or a restore; (4) a zero time trial in a stored row must not make the builders throw | `run-plan` | P1 |
 | H1 **P** | The workout channel on iOS 26: start, pause, resume and end with the run; heart rate to Dart; the summary stored; the workout saved to Health; the run unharmed when any of it fails | `run-health` | H0 passed |
@@ -404,7 +404,7 @@ passes it, and for a screen, Matthew has seen its plates.
 | S2 | Plan, week, block, calendar | `run-screen` | U1, U3, P1 |
 | S3 | Running, every numbered plate, three widths, with heart rate | `run-screen` | U3, P1, H1 |
 | S4 | Finished, race, run from the log, with heart rate and calories | `run-screen` | U3, H1 |
-| S5 | Coach as a tab: conversation, consent, report | `run-screen` | U1, U3 |
+| S5 | **Started 22 December, first of the screens**, because it turns the shell into four tabs and the others follow that. Coach as a tab: conversation, consent, report | `run-screen` | U1, U3 |
 | S6 | You, run list, run forms | `run-screen` | U1, U3 |
 | S7 | Arrival, sign-in, paywall, account, settings, legal, delete, tour | `run-screen` | U3 |
 | S8 | Plan setup in one pass | `run-screen` | U3 |
@@ -524,17 +524,17 @@ theme value changed, so Lift looks and behaves as it did until it takes a piece.
 
 | Added or changed | What it will replace | What Lift does to take it | Package |
 |---|---|---|---|
-| Added to `AppColors`: `textSoft`, `textBody`, `textQuiet`, `textLabel`, `choiceEdge`, `hairline`, `rowHighlight`, `veil`, `veilEdge`, `fieldVeil`, `groundPhoto`, `ground`, `groundLive` | `textSecondary` and `textTertiary` as text, `bg` as the ground | Use the lighter greys on the darker grounds, together. Every older token keeps its value | U3 |
+| Added to `AppColors`: `textSoft`, `textBody`, `textQuiet`, `textLabel`, `choiceEdge`, `hairline`, `rowHighlight`, `veil`, `veilEdge`, `fieldVeil`, `groundPhoto`, `ground`, `groundLive`. New beside it: `AppOpacity.disabled` | `textSecondary` and `textTertiary` as text, `bg` as the ground | Use the lighter greys on the darker grounds, together. Every older token keeps its value | U3 |
 | Added to `AppRadius` and `AppSpacing`: `bubble`, `bubbleTail`, `screen` | The 20 point screen margin | Set a screen's side margin to `AppSpacing.screen` | U3 |
 | `AppType`, `NumeralScale` | The theme's text styles on a direction F screen | Name a style from `AppType` on each `Text`. The theme is unchanged | U3 |
-| `ThinNumeral` | `HeroNumeral` | Put the label in plain text above it. It takes a formatted string and does not count up, so a figure that must tick needs `CountUp` added first | U3 |
-| `RuledTable`, `RuledRow`, `RuledHeader`, `RuledCell` | `AppCard` around a list of rows | Rebuild each list as rows and cells. A set log is the obvious first one | U3 |
-| `PillButton` | `PrimaryButton`, and `ActionPill` for the main action | Swap the name. `label`, `onPressed` and `busy` are the same. The fill goes from silver to white, and the height from 52 to 56. `DestructiveButton` and `SmallPill` have no new form yet | U3 |
+| `ThinNumeral` | `HeroNumeral` | Put the label in plain text above it. Its `semanticsLabel` stands for the unit as well, so write the unit into it. It takes a formatted string and does not count up, so a figure that must tick needs `CountUp` added first | U3 |
+| `RuledTable`, `RuledRow`, `RuledHeader`, `RuledCell` | `AppCard` around a list of rows | Rebuild each list as rows and cells. A set log is the obvious first one. Use `RuledCell.drawing` for a cell that is not text, and give a row with more than one figure a `semanticsLabel` | U3 |
+| `PillButton`, `PillButtonKind`, `PillButtonSize` | `PrimaryButton`, and `ActionPill` for the main action | Swap the name. `label`, `onPressed` and `busy` are the same. The fill goes from silver to white, and the height from 52 to 56. `DestructiveButton` and `SmallPill` have no new form yet | U3 |
 | `CoachBadge` | `CoachAvatar`, and `CoachLetter` beside text | Swap it in beside anything the coach says | U3 |
 | `CoachBar` | `CoachButton`, the floating mark | Give each screen one sentence from the coach. It has no unread dot | U3 |
 | `IconTabBar`, `screenFoot` | `FloatingNavBar` | Pass the same destinations. Replace `kNavPillHeight` and `kFloatingChromeClearance` with `IconTabBar.heightOf(context)`, which already includes the safe area | U3 |
-| `PhotoGround` | `PhotoBackdrop` and `PhotoBackdrop.hero` | Pass an image provider, not a path, and choose the crop and the scrim for each screen | U3 |
+| `PhotoGround`, `ScrimStop` | `PhotoBackdrop`, `PhotoBackdrop.hero` and `ScrimStrength` | Pass an image provider, not a path, and choose the crop and the scrim for each screen. A scrim is a list of `ScrimStop`s, not a named strength | U3 |
 | `ChoicePills` | `OptionStack`, only for short fixed answers | Nothing until a screen asks such a question. The coach's own options stay in `OptionStack` | U3 |
 | `SegmentProgress` | Nothing. `StepProgress` stays for questions | Nothing. It would suit sets in a session | U3 |
-| `MessageComposer` | Each app's own composer (`ChatComposer` in Run) and the field in `CoachSheet` | Pass the controller and the send callback. The caller still decides what an empty message does | U3 |
-| `QuestionBubble` | `ConversationBubble`, for the person's side only | Use it for the person's turns and set the coach's in `AppType.answer` | U3 |
+| `MessageComposer` | Each app's own composer (`ChatComposer` in Run) and the field in `CoachSheet` | Pass the controller and the send callback. The caller still decides what an empty message does. It has no `leading` slot, which `ChatComposer` uses for the way back into a collapsed conversation, so that control needs another place or the slot added | U3 |
+| `QuestionBubble` | `ConversationBubble`, for the person's side only | Use it for the person's turns and set the coach's in `AppType.answer`. It reads as `You: ...` | U3 |

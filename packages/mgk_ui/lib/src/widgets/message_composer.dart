@@ -30,6 +30,13 @@ class MessageComposer extends StatelessWidget {
   /// The field on one line, and the button.
   static const double height = 52;
 
+  static const double _line = 20;
+  static const double _sidePadding = 19;
+
+  /// With one [_line], this makes the field [height].
+  static const double _verticalPadding = (height - _line) / 2;
+  static const double _gap = 10;
+
   static OutlineInputBorder _border(Color color) => OutlineInputBorder(
     borderRadius: BorderRadius.circular(height / 2),
     borderSide: BorderSide(color: color),
@@ -40,7 +47,7 @@ class MessageComposer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Opacity(
-      opacity: enabled ? 1 : 0.45,
+      opacity: enabled ? 1 : AppOpacity.disabled,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: <Widget>[
@@ -55,24 +62,23 @@ class MessageComposer extends StatelessWidget {
               textInputAction: TextInputAction.send,
               onSubmitted: (_) => onSend(),
               cursorColor: AppColors.textPrimary,
-              style: AppType.text(16, line: 20),
+              style: AppType.text(16, line: _line),
               // Every border is named, or the theme's own would show through.
               decoration: InputDecoration(
                 hintText: hintText,
                 hintStyle: AppType.text(
                   16,
                   color: AppColors.textLabel,
-                  line: 20,
+                  line: _line,
                 ),
                 hintMaxLines: 1,
                 isDense: true,
                 filled: true,
                 fillColor: AppColors.fieldVeil,
                 constraints: const BoxConstraints(minHeight: height),
-                // A 20 point line and this make [height] exactly.
                 contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 19,
-                  vertical: 16,
+                  horizontal: _sidePadding,
+                  vertical: _verticalPadding,
                 ),
                 border: _border(AppColors.textTertiary),
                 enabledBorder: _border(AppColors.textTertiary),
@@ -81,7 +87,7 @@ class MessageComposer extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: _gap),
           Semantics(
             button: true,
             enabled: enabled,

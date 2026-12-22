@@ -1,9 +1,9 @@
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:ui' show Tristate;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_ui/mgk_ui.dart';
@@ -114,6 +114,30 @@ Container _rowBox(WidgetTester tester, String text) => tester.widget<Container>(
   find.ancestor(of: find.text(text), matching: find.byType(Container)).first,
 );
 
+/// How large [text] is drawn, against the size it was laid out at. Under 1
+/// when its cell or its pill had to shrink it.
+double _drawnScale(WidgetTester tester, String text) {
+  final RenderBox box = tester.renderObject<RenderBox>(find.text(text));
+  return box.getTransformTo(null).entry(0, 0);
+}
+
+/// Whether every word of [text] had the room it needs. A paragraph narrower
+/// than its widest word has broken that word over two lines.
+bool _wordsWhole(WidgetTester tester, String text) {
+  final RenderBox box = tester.renderObject<RenderBox>(find.text(text));
+  return box.getMinIntrinsicWidth(double.infinity) <= box.size.width + 0.01;
+}
+
+/// Where the first line of [text] sits, on the screen.
+double _baseline(WidgetTester tester, String text) {
+  final RenderBox box = tester.renderObject<RenderBox>(find.text(text));
+  final double own = box.getDryBaseline(
+    box.constraints,
+    TextBaseline.alphabetic,
+  )!;
+  return box.localToGlobal(Offset(0, own)).dy;
+}
+
 double _contrast(Color ink, Color ground) {
   final double a = ink.computeLuminance();
   final double b = ground.computeLuminance();
@@ -205,18 +229,13 @@ void main() {
     ) async {
       await tester.pumpWidget(
         _host(
-          const Align(
-            alignment: Alignment.centerLeft,
-            heightFactor: 1,
-            child: ThinNumeral('4:52', scale: NumeralScale.live),
-          ),
+          const ThinNumeral('4:52', scale: NumeralScale.live),
           width: 272,
           textScale: 1.3,
         ),
       );
-      final Size laidOut = tester.getSize(find.text('4:52'));
-      expect(tester.getSize(find.byType(FittedBox)), laidOut);
-      expect(laidOut.height, 136);
+      expect(_drawnScale(tester, '4:52'), 1);
+      expect(tester.getSize(find.text('4:52')).height, 136);
     });
 
     testWidgets('a value too long for the room shrinks into it', (
@@ -230,10 +249,43 @@ void main() {
         ),
       );
       expect(tester.takeException(), isNull);
+      expect(_drawnScale(tester, '1:14:52'), inExclusiveRange(0.3, 1));
       expect(
-        tester.getSize(find.byType(FittedBox)).width,
-        lessThan(tester.getSize(find.text('1:14:52')).width),
+        tester.getRect(find.text('/km')).right,
+        lessThanOrEqualTo(tester.getRect(find.byType(ThinNumeral)).right),
       );
+    });
+
+    testWidgets('the unit keeps its place by the baseline at every scale', (
+      tester,
+    ) async {
+      for (final NumeralScale scale in NumeralScale.values) {
+        // The second value is long enough to shrink.
+        for (final String value in <String>['8.02', '1234567.89']) {
+          await tester.pumpWidget(
+            _host(ThinNumeral(value, scale: scale, unit: 'km')),
+          );
+          expect(
+            _baseline(tester, value) - _baseline(tester, 'km'),
+            moreOrLessEquals(scale.unitRise, epsilon: 0.5),
+            reason: '$value at ${scale.name}',
+          );
+        }
+      }
+    });
+
+    testWidgets('its label stands for the unit too', (tester) async {
+      await tester.pumpWidget(
+        _host(
+          const ThinNumeral(
+            '8.02',
+            unit: 'km',
+            semanticsLabel: '8.02 kilometres',
+          ),
+        ),
+      );
+      expect(find.bySemanticsLabel('8.02 kilometres'), findsOneWidget);
+      expect(find.bySemanticsLabel('km'), findsNothing);
     });
   });
 
@@ -306,26 +358,154 @@ void main() {
       },
     );
 
-    testWidgets('fits 320 wide at a text size of 1.3, days on one line', (
+    testWidgets('the header is one heading with its text in it', (
       tester,
     ) async {
+      await tester.pumpWidget(_host(_week()));
+      final SemanticsNode header = tester.getSemantics(
+        find.text('11 to 17 January'),
+      );
+      expect(header.label, '11 to 17 January\nPlan\nRan');
+      expect(header.flagsCollection.isHeader, isTrue);
+      expect(header.childrenCount, 0);
+    });
+
+    testWidgets('the highlighted row is announced as selected, no other is', (
+      tester,
+    ) async {
+      await tester.pumpWidget(_host(_week()));
+      expect(
+        tester.getSemantics(find.text('Threshold')).flagsCollection.isSelected,
+        ui.Tristate.isTrue,
+      );
+      expect(
+        tester.getSemantics(find.text('Easy')).flagsCollection.isSelected,
+        ui.Tristate.none,
+      );
+    });
+
+    testWidgets('a row says its sentence in place of its cells', (
+      tester,
+    ) async {
+      int taps = 0;
+      const String sentence = 'Tuesday 12, easy, planned 6 kilometres, ran 6.1';
+      await tester.pumpWidget(
+        _host(
+          RuledTable(
+            rows: <RuledRow>[
+              RuledRow(
+                semanticsLabel: sentence,
+                highlighted: true,
+                onTap: () => taps++,
+                cells: <RuledCell>[
+                  RuledCell(Text('Easy', style: AppType.text(17))),
+                  RuledCell.end(44, Text('6', style: AppType.text(16))),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+      expect(
+        tester.getSemantics(find.byType(PressScale)),
+        matchesSemantics(
+          label: sentence,
+          isButton: true,
+          hasEnabledState: true,
+          isEnabled: true,
+          hasSelectedState: true,
+          isSelected: true,
+          hasTapAction: true,
+        ),
+      );
+      await tester.tap(find.text('Easy'));
+      await tester.pumpAndSettle();
+      expect(taps, 1);
+    });
+
+    testWidgets('breaks no word at 320 wide, up to twice the text size', (
+      tester,
+    ) async {
+      for (final double textScale in <double>[1, 1.3, 2]) {
+        await tester.pumpWidget(
+          _host(_week(), width: 320, textScale: textScale),
+        );
+        expect(tester.takeException(), isNull);
+        for (final (String, double) word in const <(String, double)>[
+          ('Threshold', 17),
+          ('Easy', 17),
+          ('Wed 13', 15),
+          ('6.1', 16),
+          ('Plan', 13),
+          ('Ran', 13),
+        ]) {
+          final String at = '${word.$1} at $textScale';
+          expect(_wordsWhole(tester, word.$1), isTrue, reason: at);
+          // Whole, and never drawn smaller than it is at a text size of 1.
+          expect(
+            _drawnScale(tester, word.$1) * textScale,
+            greaterThanOrEqualTo(1),
+            reason: at,
+          );
+        }
+      }
+    });
+
+    testWidgets('at 1.3 on 320 wide the day stays on one line', (tester) async {
       await tester.pumpWidget(_host(_week(), width: 320));
       final double line = tester.getSize(find.text('Wed 13')).height;
       await tester.pumpWidget(_host(_week(), width: 320, textScale: 1.3));
-      expect(tester.takeException(), isNull);
       expect(tester.getSize(find.text('Wed 13')).height, lessThan(line * 1.5));
     });
 
-    testWidgets('no word is broken at 360 wide and a text size of 1.3', (
+    testWidgets('text that fits is not scaled, and still wraps', (
       tester,
     ) async {
-      await tester.pumpWidget(_host(_week(), width: 360));
-      final double line = tester.getSize(find.text('Threshold')).height;
-      await tester.pumpWidget(_host(_week(), width: 360, textScale: 1.3));
-      expect(
-        tester.getSize(find.text('Threshold')).height,
-        lessThan(line * 1.5),
+      const String long = 'Easy running with eight short strides at the end';
+      await tester.pumpWidget(
+        _host(
+          RuledTable(
+            rows: <RuledRow>[
+              RuledRow(
+                cells: <RuledCell>[
+                  RuledCell(Text(long, style: AppType.text(17))),
+                  RuledCell.end(44, Text('6', style: AppType.text(16))),
+                ],
+              ),
+            ],
+          ),
+          width: 272,
+        ),
       );
+      expect(_drawnScale(tester, long), 1);
+      expect(tester.getSize(find.text(long)).height, greaterThan(40));
+    });
+
+    testWidgets('a drawing can measure the room it is given', (tester) async {
+      double? room;
+      await tester.pumpWidget(
+        _host(
+          RuledTable(
+            rows: <RuledRow>[
+              RuledRow(
+                cells: <RuledCell>[
+                  RuledCell.drawing(
+                    LayoutBuilder(
+                      builder: (_, BoxConstraints box) {
+                        room = box.maxWidth;
+                        return const SizedBox(height: 14);
+                      },
+                    ),
+                  ),
+                  RuledCell.end(45, Text('4:51', style: AppType.text(16))),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      expect(room, 300);
     });
   });
 
@@ -373,6 +553,16 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       expect(taps, 0);
       expect(tester.getSize(find.byType(PillButton)).height, 56);
+      expect(
+        tester.getSemantics(find.byType(PillButton)),
+        matchesSemantics(
+          label: 'Start',
+          value: 'Working',
+          isButton: true,
+          hasEnabledState: true,
+          isLiveRegion: true,
+        ),
+      );
     });
 
     testWidgets('each size is its height, and the running one is 64', (
@@ -535,18 +725,60 @@ void main() {
       expect(screenFoot(element, least: 40), 40);
     });
 
-    testWidgets('fits 320 wide at any text size', (tester) async {
-      for (final double scale in <double>[1.3, 2.5]) {
+    testWidgets('every name is whole at 320 wide and any text size', (
+      tester,
+    ) async {
+      for (final double scale in <double>[1, 1.3, 2.5]) {
         await tester.pumpWidget(
           _host(bar((_) {}), width: 320, textScale: scale),
         );
         expect(tester.takeException(), isNull);
+        for (final NavPillDestination tab in _tabs) {
+          final RenderBox name = tester.renderObject(find.text(tab.label));
+          expect(
+            name.getMaxIntrinsicWidth(double.infinity),
+            lessThanOrEqualTo(name.size.width),
+            reason: '${tab.label} at $scale is cut off',
+          );
+          final Rect drawn = tester.getRect(find.text(tab.label));
+          final Rect room = tester.getRect(
+            find.ancestor(
+              of: find.text(tab.label),
+              matching: find.byType(PressScale),
+            ),
+          );
+          expect(drawn.bottom, lessThanOrEqualTo(room.bottom));
+        }
       }
     });
 
-    testWidgets('a walkthrough can light a tab', (tester) async {
-      await tester.pumpWidget(_host(bar((_) {})));
-      expect(find.byType(WalkthroughTarget), findsNWidgets(4));
+    testWidgets('a walkthrough finds each tab by its id', (tester) async {
+      final WalkthroughTargets targets = WalkthroughTargets();
+      await tester.pumpWidget(
+        _host(
+          WalkthroughScope(
+            targets: targets,
+            child: IconTabBar(
+              selectedIndex: 0,
+              onSelected: (_) {},
+              destinations: <NavPillDestination>[
+                for (final NavPillDestination tab in _tabs)
+                  NavPillDestination(
+                    icon: tab.icon,
+                    selectedIcon: tab.selectedIcon,
+                    label: tab.label,
+                    walkthroughId: 'tab-${tab.label}',
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+      for (final NavPillDestination tab in _tabs) {
+        final Rect lit = targets.rectOf('tab-${tab.label}')!;
+        expect(lit.size, const Size((345 - 24) / 4, 52));
+        expect(lit.contains(tester.getCenter(find.text(tab.label))), isTrue);
+      }
     });
   });
 
@@ -586,6 +818,73 @@ void main() {
               as LinearGradient;
       expect(gradient.stops, <double>[0, 1]);
       expect(gradient.colors.last, AppColors.ground);
+    });
+
+    testWidgets('draws the part of a real photograph it was asked for', (
+      tester,
+    ) async {
+      // White above, mid grey below: which half shows is the crop.
+      late final MemoryImage photo;
+      await tester.runAsync(() async {
+        final ui.PictureRecorder recorder = ui.PictureRecorder();
+        Canvas(recorder)
+          ..drawRect(
+            const Rect.fromLTWH(0, 0, 100, 200),
+            Paint()..color = const Color(0xFFFFFFFF),
+          )
+          ..drawRect(
+            const Rect.fromLTWH(0, 200, 100, 200),
+            Paint()..color = const Color(0xFF808080),
+          );
+        final ui.Image drawn = await recorder.endRecording().toImage(100, 400);
+        final ByteData? png = await drawn.toByteData(
+          format: ui.ImageByteFormat.png,
+        );
+        photo = MemoryImage(png!.buffer.asUint8List());
+      });
+
+      Future<List<int>> column(Alignment alignment) async {
+        final GlobalKey key = GlobalKey();
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Center(
+              child: RepaintBoundary(
+                key: key,
+                child: SizedBox(
+                  width: 100,
+                  height: 200,
+                  child: PhotoGround(
+                    image: photo,
+                    height: 100,
+                    alignment: alignment,
+                    scrim: const <ScrimStop>[(0, 0), (0.5, 0), (1, 1)],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        late final ByteData pixels;
+        await tester.runAsync(
+          () => precacheImage(photo, tester.element(find.byType(Image))),
+        );
+        await tester.pump();
+        await tester.runAsync(() async {
+          final ui.Image shot =
+              await (key.currentContext!.findRenderObject()!
+                      as RenderRepaintBoundary)
+                  .toImage();
+          pixels = (await shot.toByteData())!;
+        });
+        return <int>[
+          for (final int y in <int>[10, 150])
+            pixels.getUint8((y * 100 + 50) * 4),
+        ];
+      }
+
+      const int ground = 0x0E;
+      expect(await column(Alignment.topCenter), <int>[0xFF, ground]);
+      expect(await column(Alignment.bottomCenter), <int>[0x80, ground]);
     });
 
     testWidgets('a missing photograph leaves the content on the ground', (
@@ -692,7 +991,7 @@ void main() {
       );
       for (final String feeling in feelings) {
         final SemanticsNode node = tester.getSemantics(find.text(feeling));
-        expect(node.flagsCollection.isSelected, Tristate.isFalse);
+        expect(node.flagsCollection.isSelected, ui.Tristate.isFalse);
       }
     });
 
@@ -727,9 +1026,38 @@ void main() {
         ),
       );
       expect(tester.takeException(), isNull);
+      expect(tester.getSize(find.byType(ChoicePills)).height, 44);
       final Size target = tester.getSemantics(find.text('All out')).rect.size;
       expect(target.height, greaterThanOrEqualTo(44));
       expect(target.width, greaterThanOrEqualTo(44));
+    });
+
+    testWidgets('a long answer wraps before it goes under 13 points', (
+      tester,
+    ) async {
+      const String long = 'Harder than it should have been';
+      for (final double textScale in <double>[1, 1.3, 2]) {
+        await tester.pumpWidget(
+          _host(
+            ChoicePills(
+              labels: const <String>['Easy', long, 'Hard'],
+              selectedIndex: null,
+              onSelected: (_) {},
+            ),
+            width: 272,
+            textScale: textScale,
+          ),
+        );
+        expect(tester.takeException(), isNull);
+        expect(
+          14 * textScale * _drawnScale(tester, long),
+          greaterThanOrEqualTo(12.999),
+        );
+        expect(
+          tester.getSize(find.byType(ChoicePills)).height,
+          greaterThan(44),
+        );
+      }
     });
   });
 
@@ -785,11 +1113,27 @@ void main() {
       expect(find.bySemanticsLabel('Rep 3 of 4'), findsNothing);
     });
 
-    testWidgets('forty reps still fit the narrowest phone', (tester) async {
+    testWidgets('forty reps are forty bars that can still be told apart', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         _host(const SegmentProgress(total: 40, completed: 12), width: 272),
       );
       expect(tester.takeException(), isNull);
+      final Finder all = find.descendant(
+        of: find.byType(SegmentProgress),
+        matching: find.byType(Container),
+      );
+      expect(all, findsNWidgets(40));
+      final Rect whole = tester.getRect(find.byType(SegmentProgress));
+      double right = whole.left - 2;
+      for (int i = 0; i < 40; i++) {
+        final Rect bar = tester.getRect(all.at(i));
+        expect(bar.width, greaterThanOrEqualTo(4));
+        expect(bar.left - right, moreOrLessEquals(2));
+        right = bar.right;
+      }
+      expect(right, moreOrLessEquals(whole.right));
     });
   });
 
@@ -874,10 +1218,11 @@ void main() {
   });
 
   group('QuestionBubble', () {
-    testWidgets('sits at the right and never spans the screen', (tester) async {
-      await tester.pumpWidget(
-        _host(QuestionBubble('Should I still do Sunday? ' * 6), textScale: 1.3),
-      );
+    testWidgets('shows all of a message, at the right, and says who spoke', (
+      tester,
+    ) async {
+      final String message = 'Should I still do Sunday? ' * 6;
+      await tester.pumpWidget(_host(QuestionBubble(message), textScale: 1.3));
       expect(tester.takeException(), isNull);
       final Rect bubble = tester.getRect(
         find.descendant(
@@ -886,8 +1231,14 @@ void main() {
         ),
       );
       final Rect row = tester.getRect(find.byType(QuestionBubble));
+      final Rect words = tester.getRect(find.text(message));
       expect(bubble.right, row.right);
       expect(bubble.width, lessThanOrEqualTo(QuestionBubble.maxWidth));
+      expect(bubble.contains(words.topLeft), isTrue);
+      expect(bubble.contains(words.bottomRight), isTrue);
+      // Several lines of it, each 23 points at a text size of 1.
+      expect(words.height, greaterThan(23 * 1.3 * 3));
+      expect(tester.getSemantics(find.text(message)).label, 'You: $message');
     });
   });
 }
