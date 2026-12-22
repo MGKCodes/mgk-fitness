@@ -1,8 +1,10 @@
 import 'dart:math' as math;
 
+import 'pace_model.dart';
 import 'plan_shape.dart';
 import 'prescribed_distance.dart';
 import 'runner_profile.dart';
+import 'session_steps.dart';
 import 'stored_plan.dart';
 import 'training_plan.dart';
 import 'week_progress.dart';
@@ -566,6 +568,13 @@ ValidationResult validateWeek(
     );
   }
 
+  // The steps are ours, not the model's, and are checked all the same: they
+  // are what the runner is told to do rep by rep. A session with none passes.
+  final paces = pacesFor(profile);
+  for (final s in week.sessions) {
+    v.addAll(stepFaults(s, paces: paces));
+  }
+
   // Never two hard sessions on consecutive days.
   final hardDays = <int>[
     for (final s in runs)
@@ -677,6 +686,91 @@ ValidationResult validateWeek(
   }
 
   return ValidationResult(v);
+}
+
+/// What is wrong with the steps of [session], or nothing.
+///
+/// A session with no steps has nothing wrong with it: a rest day, a strength
+/// day and anything stored before 2.0.0 are all like that.
+///
+/// Reports the first kind of fault it meets, in the order that makes the next
+/// question worth asking: steps that belong here, steps that each make sense,
+/// steps in the right order, steps that add up.
+List<Violation> stepFaults(PlannedSession session, {TrainingPaces? paces}) {
+  final steps = session.steps;
+  if (steps.isEmpty) return const <Violation>[];
+  final where =
+      'the ${session.kind.name} session on weekday ${session.weekday}';
+
+  if (!session.kind.isRun) {
+    return <Violation>[
+      Violation('steps_without_a_run', '$where is not a run and has steps'),
+    ];
+  }
+  if (!steps.every(_isWellFormed)) {
+    return <Violation>[
+      Violation(
+        'step_malformed',
+        '$where has a step with no length, no running effort, a pace range the '
+            'wrong way round, or a repeat of fewer than two',
+      ),
+    ];
+  }
+  if (!_inOrder(steps)) {
+    return <Violation>[
+      Violation(
+        'step_order',
+        '$where is not one steady block, nor work with at most a warm-up '
+            'before it and a cool-down after it',
+      ),
+    ];
+  }
+  final total = estimatedStepsMeters(steps, paces: paces);
+  if ((total - session.distanceMeters).abs() > stepsToleranceMeters) {
+    return <Violation>[
+      Violation(
+        'steps_total',
+        'the steps of $where come to ${total.round()} m, not within '
+            '${stepsToleranceMeters.round()} m of its '
+            '${session.distanceMeters.round()} m',
+      ),
+    ];
+  }
+  return const <Violation>[];
+}
+
+bool _isWellFormed(SessionStep step) => switch (step) {
+  RepeatStep() =>
+    step.count >= 2 && _isWellFormed(step.work) && _isWellFormed(step.recovery),
+  SingleStep(:final distanceMeters, :final duration, :final pace) =>
+    step.effort.isRun &&
+        (distanceMeters == null ||
+            (distanceMeters.isFinite && distanceMeters > 0)) &&
+        (duration == null || duration > Duration.zero) &&
+        (pace == null ||
+            (pace.fast.secondsPerKilometer > 0 &&
+                pace.fast.secondsPerKilometer <=
+                    pace.slow.secondsPerKilometer)),
+};
+
+bool _inOrder(List<SessionStep> steps) {
+  bool has(SessionStep step, StepRole role) =>
+      step is SingleStep && step.role == role;
+
+  if (steps.length == 1 && has(steps.single, StepRole.steady)) return true;
+  final from = has(steps.first, StepRole.warmUp) ? 1 : 0;
+  final to = steps.length - (has(steps.last, StepRole.coolDown) ? 1 : 0);
+  if (from >= to) return false;
+  return steps
+      .sublist(from, to)
+      .every(
+        (s) => switch (s) {
+          SingleStep() => s.role == StepRole.work,
+          RepeatStep() =>
+            s.work.role == StepRole.work &&
+                s.recovery.role == StepRole.recovery,
+        },
+      );
 }
 
 /// The longest run in [week] that has **not** already been run.
