@@ -69,12 +69,20 @@ Deno.test("it asks for shared rows as well as the app's own", async () => {
   assertStringIncludes(out, "Choosing a split");
 });
 
-Deno.test("guidance comes before claims", () => {
-  // If the ceiling bites, losing citations beats losing instructions.
+Deno.test("guidance comes before claims, however the rows arrive", () => {
+  // If the ceiling bites, losing citations beats losing instructions. The read
+  // orders by `kind.asc`, which puts "claim" first, and this test used to
+  // assert that query string and nothing about the result.
   assertEquals(MAX_GUIDANCE_CHARS > 1000, true);
-  const k = new Knowledge("http://x", "key", "Bearer t", (url) => {
-    assertStringIncludes(String(url), "order=kind.asc");
-    return Promise.resolve(new Response("[]", { status: 200 }));
-  });
-  return k.forApp("lift").then(() => {});
+  const claimsFirst = [rows[1], rows[0]];
+  const out = renderGuidance(claimsFirst);
+  assertEquals(
+    out.indexOf("## Choosing a split") < out.indexOf("## Volume drives it"),
+    true,
+  );
+
+  // With room for one document only, the guidance is the one kept.
+  const one = renderGuidance(claimsFirst, 40);
+  assertStringIncludes(one, "Choosing a split");
+  assertEquals(one.includes("Volume drives it"), false);
 });
