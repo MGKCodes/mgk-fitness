@@ -209,6 +209,17 @@ are **derived in Dart** from the session's kind, distance and the runner's
 paces. The model still proposes only kind and distance per day, and the
 validator still disposes. So the model never writes a rep or a pace.
 
+**The rules, ruled on by Matthew on 22 December.** They are written out in
+`session_steps.dart`. Kept as built: the share of a session that is hard
+running and its ceiling (threshold 50% up to 8 km, intervals 40% up to 5 km,
+steady 60% up to 20 km); rep and jog lengths; a jog after the last rep; a long
+run as one steady block. Changed, in P2: a long session shares its easy running
+between warm-up and cool-down instead of ending on a long cool-down; a
+threshold or interval session under 3 km gets a 500 m warm-up. For the screens:
+a time trial has no warm-up inside it, so its screen says to warm up first; and
+a screen shows the pace range of the step, never the wider zone as well, for
+reps and time trials alike.
+
 It needs a local schema change, a migration for the backup tables, and the
 running screen reading the steps. A session stored before 2.0.0 has no steps
 and draws as it does now.
@@ -238,6 +249,23 @@ on the phone, no model call, works offline. Last package, free to slip.
 workout session with nothing more than those permissions. Package H0 proves it
 on a phone before anything else is built. One developer reported calorie totals
 far too low from this API in an iOS 26 beta; H0 checks that too.
+
+**What the proof build's research added** (package H0, 22 December; the
+sources are in `docs/heart-rate-proof.md` on the branch `run/h0-heart-proof`):
+
+- Other developers report live heart rate from AirPods in their own apps, with
+  the screen locked. That is their word, not ours, until the proof is run.
+- The first time a session starts, iOS asks whether the app may use workout
+  data while the phone is locked. H1 has to expect a no.
+- On iOS 26.4 and later, finishing a workout on a locked phone can return
+  nothing and no error. Apple documents the empty answer as success. H1 must
+  look in Health before saying whether the workout saved.
+- The low-calorie report was about strength work and skipping, and said
+  walking and running looked right. It is less of a worry for Run than this
+  section first made it.
+- Apple lists the workout background mode for the watch only. The proof adds
+  none, to see whether a session alone survives the lock screen. A real run
+  also has background location, so a failure there does not settle H1.
 
 **The design.**
 
@@ -353,7 +381,7 @@ passes it, and for a screen, Matthew has seen its plates.
 | | Package | Agent | Needs |
 |---|---|---|---|
 | F1, F2 | Section 6. F2 also clears the records already past 31 days | `run-coach-server` | none |
-| H0 | The proof: a throwaway build that starts a workout on an iPhone and shows heart rate from AirPods Pro 3 and the energy figure at the end. Matthew runs it | `run-health` | none |
+| H0 | **Built 22 December, not yet compiled or run.** The proof: a throwaway build that starts a workout on an iPhone and shows heart rate from AirPods Pro 3 and the energy figure at the end. On the branch `run/h0-heart-proof`, never merged. It needs the branch pushed, Codemagic's `run-ios-compile` then `run-ios-release` started by hand, and Matthew to follow `docs/heart-rate-proof.md` on his phone | `run-health` | none |
 | U0 | **Done 22 December.** `run/2.0.0` moves to 2.0.0: `pubspec.yaml`, `kAppVersion`, the changelog's `[Unreleased]` line. The README's line about `develop` being 1.1.1 changes at the merge | lead | none |
 | U1 | Split `home_shell.dart` (3,177 lines) into the shell and one file per tab, with no change in behaviour. Every screen package would otherwise collide in it | `run-screen` | U0 |
 
@@ -421,6 +449,16 @@ Lift's analyzer errors and failing tests caused by a shared change do not block
 a package on `run/2.0.0`. They are written into section 10.
 
 ## 8. Later: Run's training in any assistant
+
+**What Matthew means by it (22 December):** Run is listed where an assistant's
+users add tools, the way Claude's directory lists connectors, so that what a
+runner does in Run can be found and talked about in the assistant they already
+use. The runner chooses: Run's own coach, or the coach switched off and their
+training read by their own assistant, with Run still doing the tracking.
+
+Two rulings this needs before it is built: whether the connection is free or
+part of a paid tier (a runner who brings their own assistant is not paying for
+ours), and what "coach off" leaves in the Coach tab.
 
 Wanted, and deferred. Some runners keep their training in an assistant they
 already use (ChatGPT, Copilot, Claude). They should be able to record in Run
