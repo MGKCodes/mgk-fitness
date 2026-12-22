@@ -1434,11 +1434,40 @@ Deno.test("lift_plan hands over the catalogue and says to copy it exactly", () =
   assertStringIncludes(system, "EXACTLY from the catalogue");
 });
 
-Deno.test("lift_plan does not prescribe sets, reps or weights", () => {
-  // Those come from the lifter's own logged sets. A number from the model would
-  // be a guess wearing a prescription's clothes.
+Deno.test("lift_plan prescribes sets and reps for every movement", () => {
+  // The app reads `sets` and `reps` off each movement and falls back to a
+  // default when they are missing. For four months this prompt told the coach
+  // to say nothing about them and the schema had no field for either, so
+  // every plan it built was the default all the way down. Pinned at both
+  // ends: the prompt asks, and the schema cannot be answered without them.
   const system = systemOf(liftPlanMessages(PLAN_BODY));
-  assertStringIncludes(system, "Say nothing about sets, reps or weights");
+  assertStringIncludes(system, "Sets and reps are yours to prescribe");
+  assertEquals(system.includes("Say nothing about sets"), false);
+
+  // deno-lint-ignore no-explicit-any
+  const schema = SURFACES.lift_plan.schema as any;
+  const movement = schema.properties.days.items.properties.movements.items;
+  for (const field of ["sets", "reps"]) {
+    assertEquals(movement.required.includes(field), true, field);
+    assertEquals(movement.properties[field].type, "integer", field);
+  }
+});
+
+Deno.test("lift_plan never states a weight", () => {
+  // Those come from the lifter's own logged sets. A number from the model would
+  // be a guess wearing a prescription's clothes, and the schema has nowhere to
+  // put one.
+  const system = systemOf(liftPlanMessages(PLAN_BODY));
+  assertStringIncludes(system, "Never a weight");
+
+  // deno-lint-ignore no-explicit-any
+  const schema = SURFACES.lift_plan.schema as any;
+  const movement = schema.properties.days.items.properties.movements.items;
+  assertEquals(movement.additionalProperties, false);
+  assertEquals(
+    Object.keys(movement.properties).sort(),
+    ["is_main", "movement", "reps", "role", "sets"],
+  );
 });
 
 Deno.test("lift_plan is not pushed toward a named split", () => {

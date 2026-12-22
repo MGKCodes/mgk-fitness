@@ -1983,6 +1983,14 @@ export function providerRequest(opts: {
 /// memory gets roughly half of them wrong, which is measured rather than
 /// assumed.
 ///
+/// It prescribes SETS AND REPS, per movement. Those are programming judgement:
+/// a hinge and a lateral raise do not want the same prescription, even in one
+/// session with one goal. The app was built to read them from here on
+/// 2026-08-21 (b997cff) and this prompt went on saying "say nothing about sets,
+/// reps or weights" until December, so every plan the coach built came out as
+/// the app's default, three sets of ten, main lifts included. `PlanShape`
+/// bounds what is written here, and counts the week's volume from it.
+///
 /// It does not set weights. `SessionPrescription` derives those from the
 /// lifter's own logged sets; a number from here would be a guess wearing a
 /// prescription's clothes.
@@ -2007,9 +2015,19 @@ Rules that are checked after you answer, so getting them wrong costs a retry:
   measured in as main lifts.
 - Roles are your own words for what a slot is for: "horizontal press",
   "hinge", "lateral raise". They outlive the movement in them.
+- Every movement carries its sets and reps: 1 to 10 sets, 1 to 20 reps.
+- A muscle's direct work stays under about 26 sets a week. Legs are four
+  muscles under one label, so about 52 there.
 
-Say nothing about sets, reps or weights. The app derives those from what this
-person has actually lifted.`;
+Sets and reps are yours to prescribe, one movement at a time. They belong to
+the movement and the person, not to the goal alone: a heavy compound takes
+fewer reps than a lateral raise, training for strength narrows the reps on the
+main lifts, and training for size does not need them pushed up. A movement
+their log suggests is new to them gets fewer sets. The same prescription down
+a whole day is a decision nobody made.
+
+Never a weight, anywhere, including in the reply. The app works that out from
+what this person has actually lifted.`;
 
 const LIFT_PLAN_SCHEMA = {
   type: "object",
@@ -2050,7 +2068,7 @@ const LIFT_PLAN_SCHEMA = {
             items: {
               type: "object",
               additionalProperties: false,
-              required: ["role", "movement", "is_main"],
+              required: ["role", "movement", "is_main", "sets", "reps"],
               properties: {
                 role: {
                   type: "string",
@@ -2067,6 +2085,17 @@ const LIFT_PLAN_SCHEMA = {
                   description:
                     "Whether progress is measured in this movement. Main lifts " +
                     "are never rotated away.",
+                },
+                sets: {
+                  type: "integer",
+                  description:
+                    "Hard sets each time this day runs, 1 to 10. Warm-ups are " +
+                    "not counted.",
+                },
+                reps: {
+                  type: "integer",
+                  description:
+                    "Target reps per set, 1 to 20. Never a weight.",
                 },
               },
             },

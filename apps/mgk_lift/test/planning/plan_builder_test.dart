@@ -218,14 +218,83 @@ void main() {
     expect(main.reps, 6);
   });
 
-  test('a movement with no sets given is defaulted, not dropped', () async {
-    // A plan worth checking rather than one worth throwing away.
+  test("a movement with no prescription takes the template's, by kind", () {
+    // A plan worth checking rather than one worth throwing away. But not three
+    // by ten whatever the movement is: the coach was told to leave both
+    // numbers out for four months, and that default put every main lift it
+    // planned at three sets of ten.
+    ProposedSlot given({required bool main}) =>
+        ProposedSlot.fromJson(<String, Object?>{
+          'role': 'r',
+          'movement': 'Barbell Row',
+          'is_main': main,
+        });
+
+    expect(given(main: false).sets, 3);
+    expect(given(main: false).reps, 10);
+    expect(given(main: true).sets, 4);
+    expect(given(main: true).reps, 6);
+  });
+
+  test('a count that is not a number is a count that was not given', () {
+    // One odd field should not cost the whole plan to a cast.
     final m = ProposedSlot.fromJson(<String, Object?>{
       'role': 'r',
       'movement': 'Barbell Row',
-      'is_main': false,
+      'is_main': true,
+      'sets': '5',
+      'reps': null,
     });
-    expect(m.sets, 3);
-    expect(m.reps, 10);
+    expect(m.sets, 4);
+    expect(m.reps, 6);
+  });
+
+  test('a prescription out of bounds goes back to the coach', () async {
+    // Kept as given and refused, not quietly corrected: the coach gets told
+    // which movement and what the band is, and a second attempt.
+    final handed = <List<String>>[];
+    var calls = 0;
+    final built =
+        await PlanBuilder(
+          propose:
+              ({
+                required intake,
+                required weekdays,
+                required catalogue,
+                List<String> violations = const <String>[],
+              }) async {
+                handed.add(violations);
+                calls++;
+                final json = goodJson();
+                if (calls == 1) {
+                  final upper =
+                      ((json['days']! as List).first
+                              as Map<String, Object?>)['movements']!
+                          as List;
+                  (upper[0] as Map<String, Object?>)['sets'] = 0;
+                  (upper[1] as Map<String, Object?>)['reps'] = 40;
+                }
+                return PlanProposal.fromJson(json);
+              },
+        ).build(
+          id: 'p',
+          intake: const PlanIntake(),
+          weekdays: weekdays,
+          catalogue: const <String>[],
+        );
+
+    expect(calls, 2);
+    expect(
+      handed[1],
+      contains('Give "Barbell Bench Press" between 1 and 10 sets; it has 0.'),
+    );
+    expect(
+      handed[1],
+      contains(
+        'Give "Wide Grip Lat Pull Down" between 1 and 20 reps; it has 40.',
+      ),
+    );
+    expect(built.fromCoach, isTrue);
+    expect(built.plan.slots['Upper']!.first.sets, 4);
   });
 }

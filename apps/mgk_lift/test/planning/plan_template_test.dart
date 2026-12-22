@@ -71,6 +71,53 @@ void main() {
     }
   });
 
+  test('a slot is held to a band of sets and reps, at both ends', () {
+    // A guard rail, like the weekly band: the template's own prescription is
+    // inside it, and so is anything a coach would mean.
+    StandingPlan first({int? sets, int? reps}) {
+      final plan = build();
+      final day = plan.dayOrder.first;
+      final slots = plan.slots[day]!;
+      final s = slots.first;
+      return StandingPlan(
+        id: plan.id,
+        name: plan.name,
+        dayOrder: plan.dayOrder,
+        weekdays: plan.weekdays,
+        slots: <String, List<MovementSlot>>{
+          ...plan.slots,
+          day: <MovementSlot>[
+            MovementSlot(
+              id: s.id,
+              role: s.role,
+              movement: s.movement,
+              isMain: s.isMain,
+              sets: sets ?? s.sets,
+              reps: reps ?? s.reps,
+            ),
+            ...slots.skip(1),
+          ],
+        },
+      );
+    }
+
+    Iterable<String> band(StandingPlan plan) =>
+        PlanShape.violations(plan).where((v) => v.startsWith('Give "'));
+
+    expect(
+      band(first(sets: PlanShape.minSets, reps: PlanShape.minReps)),
+      isEmpty,
+    );
+    expect(
+      band(first(sets: PlanShape.maxSets, reps: PlanShape.maxReps)),
+      isEmpty,
+    );
+    expect(band(first(sets: 0)).single, contains('between 1 and 10 sets'));
+    expect(band(first(sets: 11)).single, contains('it has 11'));
+    expect(band(first(reps: 0)).single, contains('between 1 and 20 reps'));
+    expect(band(first(reps: 21)).single, contains('it has 21'));
+  });
+
   test('a full-gym day is five or six movements', () {
     // Enough volume to matter, and under the count people quietly start
     // cutting short.

@@ -3,6 +3,7 @@ import 'package:mgk_units/mgk_units.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
 import '../../../core/ago.dart';
+import '../domain/planned_movement.dart';
 import '../domain/standing_plan.dart';
 
 /// The plan: the week at a glance, and one day open at a time.
@@ -442,6 +443,26 @@ class _DayDetail extends StatelessWidget {
                           ),
                         ),
                       ],
+                    ),
+                  ),
+                  // The prescription, in the one rendering it has anywhere
+                  // (design.md 4). It was on the session and not here, so the
+                  // plan could not say how much of anything it asked for until
+                  // a session had been started from it.
+                  Padding(
+                    padding: const EdgeInsets.only(left: AppSpacing.md),
+                    child: Text(
+                      PlannedMovement(
+                        name: s.movement,
+                        sets: s.sets,
+                        reps: s.reps,
+                      ).render(massUnit),
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: AppColors.textSecondary,
+                        fontFeatures: const <FontFeature>[
+                          FontFeature.tabularFigures(),
+                        ],
+                      ),
                     ),
                   ),
                   // Only where it is worth offering. Twelve swap icons made a

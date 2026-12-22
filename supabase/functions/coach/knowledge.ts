@@ -29,14 +29,28 @@ export interface KnowledgeRow {
   body: string;
 }
 
-/** Rows to the block that goes in a system prompt. */
+/**
+ * Rows to the block that goes in a system prompt.
+ *
+ * **Guidance first, whatever order the rows arrive in.** Guidance is what to
+ * DO; a claim is the evidence behind it. When the limit bites, the citations
+ * are what should go. The read asked for `kind.asc` and was documented as
+ * guidance-first, but "claim" sorts before "guidance", so the claims led and
+ * the guidance was what the limit would have cut: in December 2026 the nine
+ * rows came to 7,775 of the 8,000 characters, one paragraph from dropping how
+ * to prescribe sets and reps. Ordered here, where a test can see it.
+ */
 export function renderGuidance(
   rows: readonly KnowledgeRow[],
   limit: number = MAX_GUIDANCE_CHARS,
 ): string {
+  const ordered = [
+    ...rows.filter((r) => r.kind === "guidance"),
+    ...rows.filter((r) => r.kind !== "guidance"),
+  ];
   const out: string[] = [];
   let used = 0;
-  for (const r of rows) {
+  for (const r of ordered) {
     const title = typeof r.title === "string" ? r.title.trim() : "";
     const body = typeof r.body === "string" ? r.body.trim() : "";
     if (!title || !body) continue;
@@ -65,7 +79,9 @@ export class Knowledge {
    * `guidance` first, then `claim`: guidance is what to DO and is written for
    * this purpose, where a claim is the evidence behind it and matters more to
    * whoever maintains the guidance than to the coach mid-answer. If the limit
-   * bites, losing the citations is better than losing the instructions.
+   * bites, losing the citations is better than losing the instructions. That
+   * order is [renderGuidance]'s; the `order` below only makes the read
+   * repeatable.
    */
   async forApp(app: string): Promise<string> {
     try {
