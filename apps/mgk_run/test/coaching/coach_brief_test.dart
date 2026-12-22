@@ -104,6 +104,30 @@ void main() {
       expect(brief.text, contains('42 km in about'));
     });
 
+    test('a time trial of nothing is left out, and nothing throws', () {
+      final real = profile();
+      expect(
+        CoachBrief.write(
+          recentRuns: const <RunSummary>[],
+          profile: real,
+          now: now,
+        ).text,
+        contains('km in about'),
+      );
+      for (final zero in <RunnerProfile>[
+        real.copyWith(timeTrialDistanceMeters: 0),
+        real.copyWith(timeTrialDuration: Duration.zero),
+      ]) {
+        final brief = CoachBrief.write(
+          recentRuns: const <RunSummary>[],
+          profile: zero,
+          now: now,
+        );
+        expect(brief.text, isNotEmpty);
+        expect(brief.text, isNot(contains('km in about')));
+      }
+    });
+
     test('a long extrapolation is flagged rather than promised', () async {
       final brief = CoachBrief.write(
         recentRuns: const <RunSummary>[],
