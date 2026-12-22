@@ -9,6 +9,7 @@ import 'package:mgk_run/src/features/coaching/domain/stored_plan.dart';
 import 'package:mgk_run/src/features/coaching/domain/training_plan.dart';
 import 'package:mgk_run/src/features/coaching/presentation/week_calendar.dart';
 import 'package:mgk_run/src/features/home/presentation/home_shell.dart';
+import 'package:mgk_run/src/features/home/presentation/plan_tab.dart';
 
 /// A week the store cannot read, opened from the calendar. The snackbar
 /// printed the exception's own message, written for a log rather than a
