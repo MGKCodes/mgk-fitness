@@ -1,9 +1,11 @@
 import 'dart:math' as math;
 
+import 'pace_model.dart';
 import 'plan_shape.dart';
 import 'prescribed_distance.dart';
 import 'race_day.dart';
 import 'runner_profile.dart';
+import 'session_steps.dart';
 import 'stored_plan.dart';
 import 'training_plan.dart';
 import 'week_progress.dart';
@@ -166,7 +168,7 @@ TrainingWeek buildFallbackWeek(
 
   return TrainingWeek(
     skeletonIndex: slot.index,
-    sessions: sessions,
+    sessions: _stepped(sessions, profile),
     provisional: true,
   );
 }
@@ -229,15 +231,27 @@ TrainingWeek buildRaceWeek(
 
   return TrainingWeek(
     skeletonIndex: slot.index,
-    sessions: <PlannedSession>[
+    sessions: _stepped(<PlannedSession>[
       for (var k = 0; k < n; k++)
         PlannedSession(
           weekday: days[k],
           kind: SessionKind.easy,
           distanceMeters: shares[k],
         ),
-    ],
+    ], profile),
   );
+}
+
+/// [sessions] with the steps each one is made of, at the runner's own paces.
+///
+/// The last thing done to a built week, because the steps follow from the kind
+/// and the distance and both are still moving until then.
+List<PlannedSession> _stepped(
+  List<PlannedSession> sessions,
+  RunnerProfile profile,
+) {
+  final paces = pacesFor(profile);
+  return <PlannedSession>[for (final s in sessions) withDerivedSteps(s, paces)];
 }
 
 /// [slot] as Dart would fill it, for a week nothing has been stored for yet.
@@ -456,7 +470,7 @@ TrainingWeek refitWeek({
     sessions: <PlannedSession>[
       ...kept,
       ...keptStrength,
-      ..._easeBeside(fresh, kept),
+      ..._stepped(_easeBeside(fresh, kept), profile),
     ]..sort((a, b) => a.weekday.compareTo(b.weekday)),
     // Deterministic, not generated — the same claim [buildFallbackWeek] makes,
     // and for the same reason: the runner should be able to see that no model
@@ -625,7 +639,7 @@ TrainingWeek _buildRhythmWeek(SkeletonWeek slot, RunnerProfile profile) {
 
   return TrainingWeek(
     skeletonIndex: slot.index,
-    sessions: filled,
+    sessions: _stepped(filled, profile),
     provisional: true,
   );
 }

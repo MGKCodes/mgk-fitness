@@ -1,3 +1,5 @@
+import 'pace_model.dart';
+
 /// Training block phases (the arc of a plan).
 enum Phase { base, build, peak, taper }
 
@@ -86,6 +88,7 @@ class PlannedSession {
     required this.kind,
     this.distanceMeters = 0,
     this.label,
+    this.steps = const <SessionStep>[],
   });
 
   final int weekday;
@@ -98,6 +101,90 @@ class PlannedSession {
   /// ADR-0010 keeps a strength session unprescribed: the plan's job is to say
   /// when, in the runner's language, not to rename what they already do.
   final String? label;
+
+  /// What the session is made of, in the order it is run.
+  ///
+  /// Derived in Dart from [kind], [distanceMeters] and the runner's paces, and
+  /// never proposed by the model (`session_steps.dart`).
+  ///
+  /// **Empty is a real answer.** A rest day and a strength day have none, and
+  /// neither does a session stored before 2.0.0. Whatever reads this falls back
+  /// to the kind and the distance, which are always there.
+  final List<SessionStep> steps;
+}
+
+/// What a step is for.
+enum StepRole {
+  warmUp,
+  work,
+
+  /// The easy jog between reps. Only ever the second half of a [RepeatStep].
+  recovery,
+  coolDown,
+
+  /// The whole session as one block, with nothing before or after it.
+  steady,
+}
+
+/// One entry in [PlannedSession.steps]: a [SingleStep] or a [RepeatStep].
+sealed class SessionStep {
+  const SessionStep();
+}
+
+/// A stretch of running with one effort, for a distance **or** a time.
+///
+/// The two constructors are the only way to make one, so a step can never have
+/// both or neither.
+final class SingleStep extends SessionStep {
+  const SingleStep.distance({
+    required this.role,
+    required double meters,
+    required this.effort,
+    this.pace,
+  }) : distanceMeters = meters,
+       duration = null;
+
+  const SingleStep.time({
+    required this.role,
+    required Duration this.duration,
+    required this.effort,
+    this.pace,
+  }) : distanceMeters = null;
+
+  final StepRole role;
+
+  /// How far, or null when the step is timed.
+  final double? distanceMeters;
+
+  /// How long, or null when the step is measured.
+  final Duration? duration;
+
+  /// How hard, as the kind of session that is run at that effort.
+  ///
+  /// A warm-up is [SessionKind.easy]. Reusing the kind means the name, the cue
+  /// and the feel all come from `effortFor`, and a step cannot describe an
+  /// effort in different words from the rest of the app.
+  final SessionKind effort;
+
+  /// The range to run it in, or null when the runner's paces are not known.
+  final PaceBand? pace;
+}
+
+/// [work] then [recovery], [count] times over: "4 x 1 km, 90 second jog".
+///
+/// Kept as one entry rather than eight so a screen can draw it as one row and
+/// still say "rep 3 of 4". `expandSteps` writes it out for a screen that
+/// follows the run.
+final class RepeatStep extends SessionStep {
+  const RepeatStep({
+    required this.count,
+    required this.work,
+    required this.recovery,
+  });
+
+  final int count;
+  final SingleStep work;
+  final SingleStep recovery;
 }
 
 /// A **generated week** — seven sessions tied to their [skeletonIndex] slot,
