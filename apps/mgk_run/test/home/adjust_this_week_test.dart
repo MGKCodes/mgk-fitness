@@ -204,9 +204,12 @@ void main() {
   });
 
   testWidgets('nor before the plan has started', (tester) async {
-    // Built today, so it starts on the coming Monday (ADR-0034): the week on
-    // the Plan tab is not one anybody is in yet.
-    await pumpHome(tester, builtAt: DateTime.now);
+    // Built tomorrow, so its first Monday (ADR-0034) is still ahead whichever
+    // day the suite runs on. Built today, it starts today on a Monday.
+    await pumpHome(
+      tester,
+      builtAt: () => DateTime.now().add(const Duration(days: 1)),
+    );
     await openPlan(tester);
     expect(adjust, findsNothing);
   });
