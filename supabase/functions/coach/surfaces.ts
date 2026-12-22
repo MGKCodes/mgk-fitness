@@ -1312,9 +1312,10 @@ export function liftChatMessages(body: Body): Message[] {
         `and where the two differ the log is their routine.\n${plan}\n\n`
       : "") +
     (saved
-      ? `Workouts they have saved for themselves, which they can start a ` +
-        `session from instead of the plan. A session started from one opens ` +
-        `with last time's sets:\n${saved}\n\n`
+      ? `Workouts they have saved for themselves. A day of their plan can ` +
+        `be one of these, and they can start a session from any of them ` +
+        `whether it is in the plan or not. A session started from one opens ` +
+        `on the app's rule for moving a weight:\n${saved}\n\n`
       : "") +
     `Recent training (most recent first):\n${
       brief || "(no sessions logged yet)"
