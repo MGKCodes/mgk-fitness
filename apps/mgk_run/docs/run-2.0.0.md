@@ -361,7 +361,7 @@ passes it, and for a screen, Matthew has seen its plates.
 
 | | Package | Agent | Needs |
 |---|---|---|---|
-| U2 | Row F as plates: Today, Plan, Running, Finished, Coach, built from throwaway widgets. Matthew approves these | `run-ui` | none |
+| U2 | **Approved 22 December**, with the Finished photograph to be replaced. Row F as plates: Today, Plan, Running, Finished, Coach, built from throwaway widgets in `test/plates/direction_f.dart` | `run-ui` | none |
 | U3 | The pieces in `mgk_ui`, each with a test, and section 10 kept | `run-ui` | U2 approved |
 | P1 | Steps on a session: the domain type, the derivation, the validator's rules, tests | `run-plan` | none |
 | P2 | Steps stored: local schema, backup tables, restore | `run-plan` | P1 |
