@@ -165,13 +165,18 @@ class DriftPlanStore implements PlanStore {
         rows.any((r) => r.structureJson == null && r.kind != _strength)
         ? await _daysRun(plan, weekNumber)
         : const <int>{};
+    final sessions = <PlanSessionRow, PlannedSession>{
+      for (final row in rows) row: _sessionFrom(row, plan, daysRun),
+    };
+    await _keepNewSteps(sessions);
     return TrainingWeek(
       skeletonIndex: weekNumber,
       // Day by day, a day's run before its strength, which is the order the
       // builder writes a shared day in.
       sessions: <PlannedSession>[
-        for (final row in rows) ...<PlannedSession>[
-          _sessionFrom(row, plan, daysRun),
+        for (final MapEntry(key: row, value: session)
+            in sessions.entries) ...<PlannedSession>[
+          session,
           if (row.withStrength && row.kind != _strength)
             PlannedSession(weekday: row.weekday, kind: SessionKind.strength),
         ],
@@ -327,8 +332,8 @@ class DriftPlanStore implements PlanStore {
   ///
   /// **A run with no steps was written before 2.0.0**, and what it gets depends
   /// on [daysRun]. A day still to be run gets its steps, so a runner who updates
-  /// has them on the weeks already on the phone. A day already run keeps none:
-  /// it was not run to any.
+  /// has them on the weeks already on the phone, and [_keepNewSteps] saves them.
+  /// A day already run keeps none: it was not run to any.
   PlannedSession _sessionFrom(
     PlanSessionRow row,
     StoredPlan plan,
@@ -355,6 +360,33 @@ class DriftPlanStore implements PlanStore {
     return missing || steps == null || stepFaults(session).isNotEmpty
         ? withDerivedSteps(session, pacesFor(plan.profile))
         : session;
+  }
+
+  /// Saves the steps just worked out for sessions that had none.
+  ///
+  /// Without this they would go once the day was run: it would load as a day
+  /// already run, with none, and the review of the run would have no reps to
+  /// show. Saved, the week is like any other, and the next load writes nothing.
+  ///
+  /// A failure is ignored. The week has its steps in memory, the next load tries
+  /// again, and a read must not fail over a write nobody asked for. Nothing is
+  /// pushed to the backup either: the plan has not changed, and the steps go up
+  /// the next time the week is saved.
+  ///
+  /// Right for a rhythm too. Its row stands for every time round, but steps
+  /// follow from the kind, the distance and the plan's own paces, which are the
+  /// same each time.
+  Future<void> _keepNewSteps(Map<PlanSessionRow, PlannedSession> week) async {
+    final steps = <PlanSessionRow, String>{
+      for (final MapEntry(key: row, value: session) in week.entries)
+        if (row.structureJson == null) row: ?encodeSteps(session.steps),
+    };
+    if (steps.isEmpty) return;
+    try {
+      await _db.fillSessionSteps(steps);
+    } on Object {
+      // See above.
+    }
   }
 
   /// The weekdays of [weekNumber] that have a run in the log.
