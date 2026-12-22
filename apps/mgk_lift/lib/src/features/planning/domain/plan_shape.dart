@@ -169,10 +169,95 @@ abstract final class PlanShape {
       );
     }
 
-    // ---- frequency and volume, per muscle -------------------------------
-    // Direct work only, for the cap.
+    // ---- volume, per muscle --------------------------------------------
+    final directSets = _week(plan, look).direct;
+
+    for (final entry in directSets.entries) {
+      final sets = entry.value.round();
+      final cap = capFor(entry.key);
+      if (sets > cap) {
+        out.add(
+          '${entry.key} gets about $sets sets a week; bring it under $cap.',
+        );
+      }
+    }
+
+    // **A muscle trained once a week is no longer refused here.** It was,
+    // on C3, which is reasoning and not a result and says of itself that the
+    // rule "rejects otherwise fine plans" and is "the first thing to revisit
+    // if anybody complains". Somebody did: it refused push / pull / legs on
+    // three days, the app's own starter included, so the coach could not
+    // hand a lifter the split he already trained. It is [notes] now: said,
+    // with the reason, and left to the lifter.
+
+    // ---- a day between hits ---------------------------------------------
+    //
+    // Only when the two lists agree. A mismatch is already reported above, and
+    // walking `dayNames` by `weekdays.length` past that point is a RangeError
+    // rather than a violation — this crashed on a proposal that gave one day
+    // for a four-day week, which is exactly the malformed input this function
+    // exists to survive.
+    if (dayNames.length != plan.weekdays.length) return out;
+
+    for (var i = 0; i < plan.weekdays.length; i++) {
+      final j = (i + 1) % plan.weekdays.length;
+      final gap = (plan.weekdays[j] - plan.weekdays[i] + 7) % 7;
+      if (gap != 1) continue;
+      final a = _primary(plan.slots[dayNames[i]] ?? const [], look);
+      final b = _primary(plan.slots[dayNames[j]] ?? const [], look);
+      final shared = a.intersection(b);
+      if (shared.length >= 2) {
+        out.add(
+          'Move ${dayNames[j]} — it trains ${shared.join(' and ')} '
+          'the day after ${dayNames[i]} does.',
+        );
+      }
+    }
+
+    return out;
+  }
+
+  /// How many sets in one day it takes before once a week is worth a word.
+  ///
+  /// C3's own figure: "a muscle needing 12-20 hard sets a week is badly
+  /// served by one session". Under it, one day is a short enough session for
+  /// the last sets to be worth what the first were. The refusal this replaces
+  /// drew the line at [minWeeklySets], which caught every three-day split
+  /// there is.
+  static const int oneDayIsALot = 12;
+
+  /// Things about [plan] worth the lifter knowing, in words for them. Never a
+  /// reason to refuse it, and never sent back to a coach as something to fix.
+  ///
+  /// One so far: a muscle whose whole week is on one day, when that week is a
+  /// lot of sets.
+  static List<String> notes(StandingPlan plan, {ExerciseLookup? catalogue}) {
+    final week = _week(plan, catalogue ?? const _Catalogue());
+    return <String>[
+      for (final entry in week.exposures.entries)
+        if (entry.value == 1)
+          if (week.any[entry.key]?.round() case final int sets?
+              when sets >=
+                  (entry.key == 'Legs' ? oneDayIsALot * 2 : oneDayIsALot))
+            '${entry.key} gets about $sets sets, all on one day. The last '
+                'sets of a long session count for less than the first, so the '
+                'same work over two days usually gets you more.',
+    ];
+  }
+
+  /// The week's sets and days, per muscle.
+  ///
+  /// `direct` is direct work only, for the cap. `any` counts indirect work at
+  /// half, for how much a muscle really gets. `exposures` is the days it is
+  /// trained on at all.
+  static ({
+    Map<String, double> direct,
+    Map<String, double> any,
+    Map<String, int> exposures,
+  })
+  _week(StandingPlan plan, ExerciseLookup look) {
+    final dayNames = plan.dayOrder;
     final directSets = <String, double>{};
-    // Direct or indirect, for the frequency question and the floor.
     final anySets = <String, double>{};
     final exposures = <String, int>{};
     // **Over dayOrder, not over its distinct names.** An Upper/Lower week runs
@@ -208,54 +293,7 @@ abstract final class PlanShape {
       }
     }
 
-    for (final entry in directSets.entries) {
-      final sets = entry.value.round();
-      final cap = capFor(entry.key);
-      if (sets > cap) {
-        out.add(
-          '${entry.key} gets about $sets sets a week; bring it under $cap.',
-        );
-      }
-    }
-
-    // A muscle the plan trains ONCE a week is a poor way to deliver a week's
-    // volume — see C3. A muscle it does not train at all is a choice (nobody
-    // has to train calves) and is left alone.
-    for (final entry in exposures.entries) {
-      final trained = anySets[entry.key]?.round() ?? 0;
-      if (trained >= minWeeklySets && entry.value < 2) {
-        out.add(
-          'Train ${entry.key.toLowerCase()} on a second day; '
-          'once a week is the one thing the evidence is against.',
-        );
-      }
-    }
-
-    // ---- a day between hits ---------------------------------------------
-    //
-    // Only when the two lists agree. A mismatch is already reported above, and
-    // walking `dayNames` by `weekdays.length` past that point is a RangeError
-    // rather than a violation — this crashed on a proposal that gave one day
-    // for a four-day week, which is exactly the malformed input this function
-    // exists to survive.
-    if (dayNames.length != plan.weekdays.length) return out;
-
-    for (var i = 0; i < plan.weekdays.length; i++) {
-      final j = (i + 1) % plan.weekdays.length;
-      final gap = (plan.weekdays[j] - plan.weekdays[i] + 7) % 7;
-      if (gap != 1) continue;
-      final a = _primary(plan.slots[dayNames[i]] ?? const [], look);
-      final b = _primary(plan.slots[dayNames[j]] ?? const [], look);
-      final shared = a.intersection(b);
-      if (shared.length >= 2) {
-        out.add(
-          'Move ${dayNames[j]} — it trains ${shared.join(' and ')} '
-          'the day after ${dayNames[i]} does.',
-        );
-      }
-    }
-
-    return out;
+    return (direct: directSets, any: anySets, exposures: exposures);
   }
 
   static bool isUsable(

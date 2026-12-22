@@ -2014,8 +2014,10 @@ export function providerRequest(opts: {
 /// It may invent the SHAPE. An upper/lower with a dedicated arm day, a week
 /// that gives a lagging body part its own session, a hybrid nobody has a name
 /// for — all fine. `PlanShape` in the app checks what a plan does rather than
-/// what it is called: every muscle trained at volume gets two exposures, nothing
-/// hard on back-to-back days, weekly sets in range, no empty day.
+/// what it is called: nothing hard on back-to-back days, weekly sets in range,
+/// no empty day. A muscle trained once a week was refused there until
+/// December 2026, which refused push / pull / legs on three days; the app
+/// now tells the lifter instead, and this prompt asks for the reason.
 ///
 /// It may not invent MOVEMENTS. Every name has to exist in the catalogue it is
 /// given, because a plan naming something that does not exist renders a
@@ -2049,7 +2051,6 @@ Rules that are checked after you answer, so getting them wrong costs a retry:
   invent, abbreviate or reword a name.
 - Give one day per training day, in the same order as the weekdays provided.
   Days may repeat.
-- Any muscle you train seriously must be trained on at least two days.
 - Do not train the same muscle hard on consecutive days.
 - Four to six movements a day. Compounds first, and mark the ones progress is
   measured in as main lifts.
@@ -2058,6 +2059,11 @@ Rules that are checked after you answer, so getting them wrong costs a retry:
 - Every movement carries its sets and reps: 1 to 10 sets, 1 to 20 reps.
 - A muscle's direct work stays under about 26 sets a week. Legs are four
   muscles under one label, so about 52 there.
+
+Training a muscle on two days is usually the better way to deliver a week's
+work, and it is a judgement, not a rule. Somebody with three days who trains
+push, pull and legs, or asks for it, can have it. When a muscle gets its whole
+week on one day, say so in the reply and say why you chose it.
 
 Sets and reps are yours to prescribe, one movement at a time. They belong to
 the movement and the person, not to the goal alone: a heavy compound takes

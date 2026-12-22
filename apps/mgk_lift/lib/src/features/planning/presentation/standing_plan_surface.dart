@@ -3,6 +3,7 @@ import 'package:mgk_units/mgk_units.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
 import '../../../core/ago.dart';
+import '../domain/plan_shape.dart';
 import '../domain/planned_movement.dart';
 import '../domain/standing_plan.dart';
 
@@ -213,6 +214,36 @@ class _StandingPlanSurfaceState extends State<StandingPlanSurface> {
                 ],
               ),
             ),
+
+            // What the app would say about the week, said once and left with
+            // the lifter. These refused a plan outright until the plan could
+            // be somebody's own.
+            if (PlanShape.notes(plan) case final notes
+                when notes.isNotEmpty) ...<Widget>[
+              const SizedBox(height: AppSpacing.lg),
+              const SectionLabel('Worth knowing'),
+              const SizedBox(height: AppSpacing.sm),
+              AppCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    for (final (i, note) in notes.indexed)
+                      Padding(
+                        padding: EdgeInsets.only(
+                          top: i == 0 ? 0 : AppSpacing.md,
+                        ),
+                        child: Text(
+                          note,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: AppColors.textSecondary,
+                            height: 1.45,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
 
             // A week the lifter put together has no reason to give them for
             // it: they know why. Only a coach's plan says why.

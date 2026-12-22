@@ -20,6 +20,7 @@ Each record uses: **Status · Context · Decision · Consequences.**
 | [0006](0006-lift-opens-with-a-walkthrough.md) | Lift opens with a welcome and a walkthrough over the real app, once | Accepted |
 | [0007](0007-a-session-opens-on-reps-first-then-weight.md) | A session opens on one rule: reps first, then weight | Accepted |
 | [0008](0008-a-plans-day-is-a-saved-workout.md) | A plan's day is a saved workout | Accepted |
+| [0009](0009-once-a-week-is-said-not-refused.md) | A muscle trained once a week is said, not refused | Accepted |
 
 ## Decisions that bind Lift but live in Run's set
 
