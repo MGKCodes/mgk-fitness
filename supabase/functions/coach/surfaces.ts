@@ -16,6 +16,7 @@
 // special-category data. It is turned into prompt text and forgotten.
 
 import type { Surface } from "./limits.ts";
+import { MAX_CHAT_GUIDANCE_CHARS, MAX_GUIDANCE_CHARS } from "./knowledge.ts";
 
 /**
  * Which app a surface belongs to.
@@ -1260,6 +1261,21 @@ const LIFT_CHAT_SCHEMA = {
 
 const MAX_LIFT_HISTORY_TURNS = 20;
 
+/// Eight saved workouts of twelve movements come to about this.
+const MAX_SAVED_CHARS = 3000;
+
+/// What the coach is told about the house guidance it is carrying.
+///
+/// Only when there is some, for the reason the memory's heading is: a coach
+/// told "here is what you know" above an empty space fills it in.
+const LIFT_GUIDANCE_INSTRUCTIONS =
+  `Below is what this app's makers know about training and about how the app
+itself works, checked against the research. Answer from it where it applies.
+Say it in your own words as something you know: do not quote it, name it, or
+mention that you were given it. It is about lifting in general. What this
+lifter actually did is in their log, and where the two seem to disagree about
+them, the log is right.`;
+
 /// What the coach is told about the memory it is carrying.
 ///
 /// Separate from the instructions above because it is only true when there IS
@@ -1278,13 +1294,27 @@ export function liftChatMessages(body: Body): Message[] {
   const message = text(body.message, MAX_MESSAGE_CHARS);
   // Read server-side from `lift.plans` (index.ts), never taken from the client.
   const plan = text(body.plan, MAX_BRIEF_CHARS);
+  // Read server-side from `lift.workouts`, the same way.
+  const saved = text(body.saved, MAX_SAVED_CHARS);
+
+  // Read server-side from `coach.knowledge` (index.ts), guidance only.
+  const guidance = text(body.guidance, MAX_CHAT_GUIDANCE_CHARS);
 
   const system = `${LIFT_PERSONA}\n\n${LIFT_CHAT_INSTRUCTIONS}\n\n` +
     `Today is ${weekdayName(body)}.\n\n` +
+    (guidance ? `${LIFT_GUIDANCE_INSTRUCTIONS}\n\n${guidance}\n\n` : "") +
     (memory ? `${LIFT_MEMORY_INSTRUCTIONS}\n\n${memory}\n\n` : "") +
+    // "Their current plan" is what this said until December 2026, to a coach
+    // talking to somebody who had never started a session from it.
     (plan
-      ? `Their current plan, and what they told you when it was built:\n` +
-        `${plan}\n\n`
+      ? `The plan you built for them, and what they told you then. It is a ` +
+        `plan, not a record: the log below says what they actually train, ` +
+        `and where the two differ the log is their routine.\n${plan}\n\n`
+      : "") +
+    (saved
+      ? `Workouts they have saved for themselves, which they can start a ` +
+        `session from instead of the plan. A session started from one opens ` +
+        `with last time's sets:\n${saved}\n\n`
       : "") +
     `Recent training (most recent first):\n${
       brief || "(no sessions logged yet)"
@@ -2140,7 +2170,7 @@ export function liftPlanMessages(body: Body): Message[] {
   // Guidance comes from coach.knowledge rather than from this file, so a
   // change to how splits are chosen does not need a function deploy. Absent is
   // fine: the rules above are the part that is checked.
-  const guidance = text(body.guidance, MAX_BRIEF_CHARS);
+  const guidance = text(body.guidance, MAX_GUIDANCE_CHARS);
   const catalogue = text(body.catalogue, 24000);
   const days = trainingDays(body.weekdays);
 

@@ -59,7 +59,7 @@ import {
 } from "./surfaces.ts";
 import { UsageStore } from "./usage_store.ts";
 import { EntitlementStore, tierFor } from "./entitlements.ts";
-import { LiftLog, readLiftPlan } from "./lift_log.ts";
+import { LiftLog, readLiftPlan, readSavedWorkouts } from "./lift_log.ts";
 import {
   CoachMemory,
   EMPTY_MEMORY,
@@ -68,7 +68,7 @@ import {
   type StoredTurn,
 } from "./coach_memory.ts";
 import { consentChecked, hasAiConsent } from "./consent.ts";
-import { Knowledge } from "./knowledge.ts";
+import { Knowledge, MAX_CHAT_GUIDANCE_CHARS } from "./knowledge.ts";
 import { conversationRequired, errorCode, parseBody } from "./request.ts";
 
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
@@ -499,16 +499,28 @@ Deno.serve(async (req: Request): Promise<Response> => {
   if (surfaceName === "lift_chat" && memoryStore) {
     // In parallel: the log and the memory are independent reads, and this is on
     // the path of every turn.
-    const [brief, loaded, plan] = await Promise.all([
+    const [brief, loaded, plan, saved, guidance] = await Promise.all([
       new LiftLog(supabaseUrl, anonKey).recent(authHeader),
       memoryStore.read("lift", conversation),
       readLiftPlan(supabaseUrl, anonKey, authHeader),
+      readSavedWorkouts(supabaseUrl, anonKey, authHeader),
+      // What the coach knows about training and about how the app works.
+      // Until December 2026 only plan-building was given any of it, so the
+      // coach people talk to answered from the model's own idea of lifting.
+      new Knowledge(supabaseUrl, anonKey, authHeader).forApp("lift", {
+        kind: "guidance",
+        limit: MAX_CHAT_GUIDANCE_CHARS,
+      }),
     ]);
     memory = loaded;
     body.brief = brief;
+    // Overwritten like the brief: prompt content a client supplies is prompt
+    // content a client controls.
+    body.guidance = guidance;
     // Overwritten like the brief: what the plan says is read as the caller,
     // never taken from the request.
     body.plan = plan;
+    body.saved = saved;
     body.memory = memory.summary;
     body.history = memory.turns;
   }

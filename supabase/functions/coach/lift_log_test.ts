@@ -13,13 +13,16 @@ import {
   LiftLog,
   MAX_LIFT_BRIEF_CHARS,
   readLiftPlan,
+  readSavedWorkouts,
   RECENT_WORKOUTS,
   renderLiftBrief,
   renderLiftLog,
   renderLiftPlan,
   renderLiftTrends,
+  renderSavedWorkouts,
   TREND_LIFTS,
   TREND_WORKOUTS,
+  unitOf,
 } from "./lift_log.ts";
 
 function session(
@@ -375,7 +378,15 @@ Deno.test("the log is read as the caller, in the lift schema", () => {
   // which sessions the coach can see, and a coach that can read somebody
   // else's log is one bypass away from being the worst bug in the product.
   let seen: { url: string; headers: Headers } | null = null;
+  let settings: { url: string; headers: Headers } | null = null;
   const log = new LiftLog("https://db", "anon-key", (url, init) => {
+    // The unit is read alongside, from another schema.
+    if (String(url).includes("/user_settings")) {
+      settings = { url: String(url), headers: new Headers(init?.headers) };
+      return Promise.resolve(
+        new Response(JSON.stringify([{ weight_unit: "kg" }]), { status: 200 }),
+      );
+    }
     seen = { url: String(url), headers: new Headers(init?.headers) };
     return Promise.resolve(
       new Response(
@@ -393,7 +404,9 @@ Deno.test("the log is read as the caller, in the lift schema", () => {
   return log.recent("Bearer caller-jwt", now).then((rendered) => {
     assertEquals(
       rendered,
-      "2026-08-05 Push\n  Bench press: 80kg x5\n\n" +
+      "Weights are in kg, the unit this lifter has the app set to. " +
+        "Talk in kg.\n\n" +
+        "2026-08-05 Push\n  Bench press: 80kg x5\n\n" +
         "Worked out by the app from 1 session. Counted, not estimated:\n" +
         "- Last session 14 hours ago.\n" +
         "- Sessions in each of the last four weeks, oldest first: 0, 0, 0, 1. " +
@@ -409,6 +422,13 @@ Deno.test("the log is read as the caller, in the lift schema", () => {
     assert(call.url.includes("order=started_at.desc"), call.url);
     // Further back than is written out, so a trend has something to be one of.
     assert(call.url.includes(`limit=${TREND_WORKOUTS}`), call.url);
+    // Time and distance, or a plank is a set of nothing.
+    assert(call.url.includes("duration_s,distance_m"), call.url);
+
+    // The unit is the caller's own row too, never the service key's view.
+    const unit = settings!;
+    assertEquals(unit.headers.get("Authorization"), "Bearer caller-jwt");
+    assertEquals(unit.headers.get("Accept-Profile"), "core");
   });
 });
 
@@ -509,4 +529,183 @@ Deno.test("nothing to work around is not read back as a constraint", () => {
       none,
     );
   }
+});
+
+// ---- what a set is ------------------------------------------------------------
+
+Deno.test("a set ticked with nothing in it is not a set", () => {
+  // The app refuses that tick now. Sessions logged before it did are still in
+  // people's histories, where they read as "bodyweight x0" and counted as a
+  // day trained.
+  const empty = { ...working(0, 0) };
+  assertEquals(
+    renderLiftLog([
+      session("Pull", "2026-09-20T18:00:00Z", [
+        { name: "Chin-up", sets: [empty, working(0, 8), empty] },
+        { name: "Face pull", sets: [empty] },
+      ]),
+    ]),
+    "2026-09-20 Pull\n  Chin-up: bodyweight x8",
+  );
+
+  // And a session that was nothing else is not a session, in the trends too.
+  const now = new Date("2026-09-25T18:00:00Z");
+  assertEquals(
+    renderLiftTrends([
+      session("Pull", "2026-09-24T18:00:00Z", [{ name: "Row", sets: [empty] }]),
+    ], now),
+    "",
+  );
+});
+
+Deno.test("a plank is a time and a carry is a distance", () => {
+  const timed = { ...working(0, 0), duration_s: 45 };
+  const long = { ...working(0, 0), duration_s: 150 };
+  const carry = { ...working(20, 0), distance_m: 40 };
+  const both = { ...working(60, 0), distance_m: 20, duration_s: 15 };
+  assertEquals(
+    renderLiftLog([
+      session("Core", "2026-12-01T18:00:00Z", [
+        { name: "Plank", sets: [timed, long] },
+        { name: "Farmer's carry", sets: [carry] },
+        { name: "Sled push", sets: [both] },
+      ]),
+    ]),
+    "2026-12-01 Core\n  Plank: 45s, 2m 30s\n" +
+      "  Farmer's carry: 20kg for 40m\n  Sled push: 60kg for 20m in 15s",
+  );
+});
+
+// ---- the unit -------------------------------------------------------------------
+
+Deno.test("somebody who trains in pounds is shown pounds", () => {
+  // Weights are stored in kilograms whatever was typed. Until December 2026
+  // that is how the coach read them back: a 135 lb bench as 61.23 kg.
+  const rows = [
+    session("Push", "2026-12-20T18:00:00Z", [
+      { name: "Bench press", sets: [working(61.23497, 5)] },
+    ]),
+    session("Push", "2026-12-13T18:00:00Z", [
+      { name: "Bench press", sets: [working(58.96701, 5)] },
+    ]),
+  ];
+  const now = new Date("2026-12-21T18:00:00Z");
+  const out = renderLiftBrief(rows, now, "lb");
+  assert(out.startsWith("Weights are in lb"), out);
+  assert(out.includes("Bench press: 135lb x5"), out);
+  // The trends are the same weights, so they are in the same unit.
+  assert(out.includes("oldest first: 130lb x5, 135lb x5"), out);
+  assert(!out.includes("kg"), out);
+});
+
+Deno.test("an unknown unit claims nothing about the unit", () => {
+  const rows = [
+    session("Push", "2026-12-20T18:00:00Z", [
+      { name: "Bench press", sets: [working(80, 5)] },
+    ]),
+  ];
+  const out = renderLiftBrief(rows, new Date("2026-12-21T18:00:00Z"));
+  assert(!out.includes("Weights are in"), out);
+  assert(out.includes("80kg x5"), out);
+
+  assertEquals(unitOf([{ weight_unit: "kg" }]), "kg");
+  assertEquals(unitOf([{ weight_unit: "lbs" }]), "lb");
+  assertEquals(unitOf([{ weight_unit: "stone" }]), null);
+  assertEquals(unitOf([]), null);
+  assertEquals(unitOf(null), null);
+  // And no line about the unit above an empty log.
+  assertEquals(renderLiftBrief([], new Date(), "lb"), "");
+});
+
+// ---- saved workouts -------------------------------------------------------------
+
+Deno.test("the coach is told how many sessions came from a saved workout", () => {
+  // It is also shown a plan, and without this it cannot know the plan is not
+  // what they train.
+  const from = (id: string | null, at: string) => ({
+    ...session("Push", at, [{ name: "Bench press", sets: [working(80, 5)] }]),
+    template_id: id,
+  });
+  const now = new Date("2026-12-21T18:00:00Z");
+  const out = renderLiftTrends([
+    from("t1", "2026-12-20T18:00:00Z"),
+    from("t1", "2026-12-18T18:00:00Z"),
+    from(null, "2026-12-16T18:00:00Z"),
+  ], now);
+  assert(
+    out.includes(
+      "- 2 of the last 3 sessions were started from a workout they saved " +
+        "themselves.",
+    ),
+    out,
+  );
+
+  // None from a saved workout: nothing said, not "0 of".
+  const none = renderLiftTrends([from(null, "2026-12-20T18:00:00Z")], now);
+  assert(!none.includes("saved"), none);
+});
+
+Deno.test("saved workouts are named with what is in them", () => {
+  const many = Array.from({ length: 14 }, (_, i) => ({ name: `Move ${i + 1}` }));
+  const out = renderSavedWorkouts([
+    { name: "Push", exercises: [{ name: "Bench press" }, { name: "Dips" }] },
+    { name: "Empty", exercises: [] },
+    { name: "Everything", exercises: many },
+  ]);
+  const lines = out.split("\n");
+  assertEquals(lines[0], "- Push: Bench press, Dips");
+  // Nothing in it: a name, which tells a coach nothing.
+  assertEquals(lines.length, 2);
+  assert(lines[1].endsWith("Move 12, and 2 more"), lines[1]);
+  assertEquals(renderSavedWorkouts(null), "");
+});
+
+Deno.test("saved workouts are read as the caller, templates only", async () => {
+  let seen: { url: string; headers: Headers } | null = null;
+  const fake = (url: string | URL | Request, init?: RequestInit) => {
+    seen = { url: String(url), headers: new Headers(init?.headers) };
+    return Promise.resolve(
+      new Response(
+        JSON.stringify([{ name: "Legs", exercises: [{ name: "Squat" }] }]),
+        { status: 200 },
+      ),
+    );
+  };
+  const out = await readSavedWorkouts(
+    "https://db",
+    "anon",
+    "Bearer user-jwt",
+    fake as typeof fetch,
+  );
+  assertEquals(out, "- Legs: Squat");
+  const call = seen!;
+  assertEquals(call.headers.get("Authorization"), "Bearer user-jwt");
+  assertEquals(call.headers.get("Accept-Profile"), "lift");
+  assert(call.url.includes("is_template=eq.true"), call.url);
+  assert(call.url.includes("deleted_at=is.null"), call.url);
+
+  // And a read that fails says nothing; the turn goes ahead.
+  const failing = () => Promise.resolve(new Response("no", { status: 500 }));
+  assertEquals(
+    await readSavedWorkouts("https://db", "a", "Bearer t", failing as typeof fetch),
+    "",
+  );
+});
+
+Deno.test("a plan says how long ago it was built", () => {
+  // Three months old and last week are different claims about what somebody
+  // is doing now.
+  const now = new Date("2026-12-22T12:00:00Z");
+  assertEquals(
+    renderLiftPlan(
+      [{ split: "Push / Pull / Legs", created_at: "2026-10-07T12:00:00Z" }],
+      now,
+    ),
+    "Plan: Push / Pull / Legs, built 11 weeks ago",
+  );
+  // No date, or no clock: nothing claimed.
+  assertEquals(
+    renderLiftPlan([{ split: "Full body" }], now),
+    "Plan: Full body",
+  );
 });

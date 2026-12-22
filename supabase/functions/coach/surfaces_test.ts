@@ -453,6 +453,23 @@ Deno.test("the coach may quote what the app worked out, and nothing it works out
   assertStringIncludes(system, "Do not do sums on them");
 });
 
+Deno.test("the lifting coach answers from the house guidance when it has some", () => {
+  // Only plan-building was given it before, so the coach people talk to
+  // answered from the model's own idea of lifting.
+  const guidance = "## When a set falls short\nHold the weight.";
+  const system = systemOf(
+    liftChatMessages({ brief: LIFT_LOG, guidance, message: "hi" }),
+  );
+  assertStringIncludes(system, guidance);
+  assertStringIncludes(system, "the log is right");
+  // Before the log, which is what the last word should be about.
+  assert(system.indexOf(guidance) < system.indexOf("Recent training"));
+
+  // And with none, no heading for it.
+  const none = systemOf(liftChatMessages({ brief: LIFT_LOG, message: "hi" }));
+  assert(!none.includes("this app's makers"), "absent guidance is not announced");
+});
+
 Deno.test("an empty log says so rather than heading nothing", () => {
   // A lifter with no sessions is a real state on day one, and the prompt tells
   // the coach to ask rather than guess at a training history.
@@ -1587,12 +1604,27 @@ Deno.test("lift chat is told the plan and what was said to build it", () => {
     plan:
       "Plan: Upper / Lower on Mon, Tue, Thu, Fri\nWorking around: left shoulder",
   }));
-  assertStringIncludes(system, "what they told you when it was built");
+  assertStringIncludes(system, "what they told you then");
   assertStringIncludes(system, "Working around: left shoulder");
+  // A plan is not a record. "Their current plan" is what this said to a coach
+  // talking to somebody who had never started a session from it.
+  assertStringIncludes(system, "It is a plan, not a record");
+  assert(!system.includes("Their current plan"));
 
   // No plan, no heading claiming one.
   const none = systemOf(liftChatMessages({ message: "Hello" }));
-  assert(!none.includes("what they told you when it was built"));
+  assert(!none.includes("what they told you then"));
+  assert(!none.includes("saved for themselves"));
+
+  // Saved workouts are the other way a session starts.
+  const saved = systemOf(liftChatMessages({
+    message: "What should I do today?",
+    saved: "- Push: Bench press, Dips",
+  }));
+  assertStringIncludes(saved, "- Push: Bench press, Dips");
+  assert(
+    saved.indexOf("- Push: Bench press") < saved.indexOf("Recent training"),
+  );
 });
 
 Deno.test("lift plan is told the weekdays it is writing for", () => {

@@ -57,8 +57,20 @@ const READ_TIMEOUT_MS = 3000;
  * which reads exactly like a lifter who has logged nothing, so it is worth
  * knowing rather than debugging.
  */
-const SELECT =
-  "name,started_at,exercises(name,sets(reps,weight_kg,set_type,is_completed))";
+const SELECT = "name,started_at,template_id,exercises(name," +
+  "sets(reps,weight_kg,set_type,is_completed,duration_s,distance_m))";
+
+/** The unit a lifter reads their weights in. Stored in kilograms either way. */
+export type Unit = "kg" | "lb";
+
+/** `core.user_settings.weight_unit` holds "kg" or "lbs"; anything else is not
+ *  a unit and the log is rendered as it is stored. */
+export function unitOf(payload: unknown): Unit | null {
+  const row = Array.isArray(payload) ? payload[0] : null;
+  if (typeof row !== "object" || row === null) return null;
+  const stored = (row as Record<string, unknown>).weight_unit;
+  return stored === "kg" ? "kg" : stored === "lbs" ? "lb" : null;
+}
 
 export class LiftLog {
   constructor(
@@ -81,25 +93,123 @@ export class LiftLog {
       const url = `${this.baseUrl}/rest/v1/workouts?select=${SELECT}` +
         `&deleted_at=is.null&is_template=eq.false` +
         `&order=started_at.desc&limit=${TREND_WORKOUTS}`;
-      const res = await this.fetchFn(url, {
-        headers: {
-          // `lift` is not the first exposed schema, so PostgREST needs telling.
-          "Accept-Profile": "lift",
-          "apikey": this.anonKey,
-          "Authorization": authHeader,
-        },
-        signal: AbortSignal.timeout(READ_TIMEOUT_MS),
-      });
+      const [res, unit] = await Promise.all([
+        this.fetchFn(url, {
+          headers: {
+            // `lift` is not the first exposed schema, so PostgREST needs
+            // telling.
+            "Accept-Profile": "lift",
+            "apikey": this.anonKey,
+            "Authorization": authHeader,
+          },
+          signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+        }),
+        this.unit(authHeader),
+      ]);
       if (!res.ok) {
         console.error("coach lift log read failed", res.status);
         return "";
       }
-      return renderLiftBrief(await res.json().catch(() => null), now);
+      return renderLiftBrief(await res.json().catch(() => null), now, unit);
     } catch (e) {
       console.error("coach lift log read error", String(e));
       return "";
     }
   }
+
+  /**
+   * Kilograms or pounds, as the lifter has the app set.
+   *
+   * Until December 2026 the coach was never told, and every weight reached it
+   * in kilograms because that is how they are stored: somebody who trains in
+   * pounds and benches 135 was told about their 61.2 kg bench. Null when it
+   * cannot be read, and the log is then rendered as stored and nothing is
+   * claimed about the unit.
+   */
+  private async unit(authHeader: string): Promise<Unit | null> {
+    try {
+      const res = await this.fetchFn(
+        `${this.baseUrl}/rest/v1/user_settings?select=weight_unit&limit=1`,
+        {
+          headers: {
+            "Accept-Profile": "core",
+            "apikey": this.anonKey,
+            "Authorization": authHeader,
+          },
+          signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+        },
+      );
+      if (!res.ok) return null;
+      return unitOf(await res.json().catch(() => null));
+    } catch (_) {
+      return null;
+    }
+  }
+}
+
+/** How many saved workouts are named to the coach, and movements in each. */
+const SAVED_WORKOUTS = 8;
+const SAVED_MOVEMENTS = 12;
+
+/**
+ * The workouts the lifter has saved for themselves, rendered, or "".
+ *
+ * **Why the chat coach reads them.** A saved workout is the other way a
+ * session starts, and for most people who log it is the only way: in December
+ * 2026 there were eight of them across four people against two active plans,
+ * and the busiest lifter had started forty sessions from his and none from the
+ * plan the coach was describing to him as his. Names and movements only; what
+ * was lifted is in the log.
+ *
+ * Same rules as [LiftLog.recent]: as the caller, and a failed read is nothing
+ * said rather than a refused turn.
+ */
+export async function readSavedWorkouts(
+  baseUrl: string,
+  anonKey: string,
+  authHeader: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<string> {
+  try {
+    const url = `${baseUrl}/rest/v1/workouts?select=name,exercises(name)` +
+      `&deleted_at=is.null&is_template=eq.true` +
+      `&order=updated_at.desc&limit=${SAVED_WORKOUTS}`;
+    const res = await fetchFn(url, {
+      headers: {
+        "Accept-Profile": "lift",
+        "apikey": anonKey,
+        "Authorization": authHeader,
+      },
+      signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+    });
+    if (!res.ok) {
+      console.error("coach saved workouts read failed", res.status);
+      return "";
+    }
+    return renderSavedWorkouts(await res.json().catch(() => null));
+  } catch (e) {
+    console.error("coach saved workouts read error", String(e));
+    return "";
+  }
+}
+
+/** One line a saved workout: its name and what is in it. */
+export function renderSavedWorkouts(payload: unknown): string {
+  const lines: string[] = [];
+  for (const w of asArray(payload).slice(0, SAVED_WORKOUTS)) {
+    const names = asArray(w.exercises)
+      .map((e) => str(e.name).trim())
+      .filter((n) => n !== "");
+    // A saved workout with nothing in it is a name, and tells a coach nothing.
+    if (names.length === 0) continue;
+    const more = names.length - SAVED_MOVEMENTS;
+    lines.push(
+      `- ${str(w.name).trim() || "(unnamed)"}: ` +
+        names.slice(0, SAVED_MOVEMENTS).join(", ") +
+        (more > 0 ? `, and ${more} more` : ""),
+    );
+  }
+  return lines.join("\n");
 }
 
 /**
@@ -107,7 +217,7 @@ export class LiftLog {
  * lifter said when it was built.
  */
 const PLAN_SELECT =
-  "split,day_order,available_weekdays,goal,equipment,injury_notes";
+  "split,day_order,available_weekdays,goal,equipment,injury_notes,created_at";
 
 /**
  * The caller's active plan, rendered, or "" when there is none.
@@ -142,7 +252,7 @@ export async function readLiftPlan(
       console.error("coach lift plan read failed", res.status);
       return "";
     }
-    return renderLiftPlan(await res.json().catch(() => null));
+    return renderLiftPlan(await res.json().catch(() => null), new Date());
   } catch (e) {
     console.error("coach lift plan read error", String(e));
     return "";
@@ -159,7 +269,7 @@ const NOTHING_TO_WORK_AROUND =
  * The plan as a few short lines. A line is left out when its answer is, so a
  * declined question reads as not said rather than as "null".
  */
-export function renderLiftPlan(payload: unknown): string {
+export function renderLiftPlan(payload: unknown, now?: Date): string {
   const row = Array.isArray(payload) ? payload[0] : null;
   if (typeof row !== "object" || row === null) return "";
   const p = row as Record<string, unknown>;
@@ -176,7 +286,13 @@ export function renderLiftPlan(payload: unknown): string {
   if (name) {
     const on = days.length ? ` on ${days.join(", ")}` : "";
     const shape = order.length ? ` (${order.join(", ")})` : "";
-    lines.push(`Plan: ${name}${on}${shape}`);
+    // How old it is, because a plan built three months ago and a plan built
+    // last week are different claims about what somebody is doing now.
+    const built = Date.parse(str(p.created_at));
+    const age = now && Number.isFinite(built)
+      ? `, built ${ago(now.getTime() - built)}`
+      : "";
+    lines.push(`Plan: ${name}${on}${shape}${age}`);
   }
   if (str(p.goal)) lines.push(`Training for: ${str(p.goal)}`);
   if (str(p.equipment)) lines.push(`Trains with: ${str(p.equipment)}`);
@@ -205,7 +321,7 @@ function asList(value: unknown): unknown[] {
  * about someone's training; it is a session they opened and abandoned, and a
  * model handed a row of them will find a pattern in it.
  */
-export function renderLiftLog(payload: unknown): string {
+export function renderLiftLog(payload: unknown, unit: Unit = "kg"): string {
   const rows = Array.isArray(payload) ? payload : [];
 
   const sessions: string[] = [];
@@ -215,12 +331,11 @@ export function renderLiftLog(payload: unknown): string {
 
     const lines: string[] = [];
     for (const e of asArray(w.exercises)) {
-      const sets = asArray(e.sets).filter((s) =>
-        s.is_completed === true && s.set_type !== "warmup"
-      );
+      const sets = asArray(e.sets).filter(counted);
       if (sets.length === 0) continue;
       lines.push(
-        `  ${str(e.name) || "(unnamed)"}: ${sets.map(set).join(", ")}`,
+        `  ${str(e.name) || "(unnamed)"}: ` +
+          sets.map((s) => set(s, unit)).join(", "),
       );
     }
     if (lines.length === 0) continue;
@@ -241,16 +356,40 @@ export function renderLiftLog(payload: unknown): string {
 export function renderLiftBrief(
   payload: unknown,
   now: Date = new Date(),
+  unit: Unit | null = null,
 ): string {
   const rows = Array.isArray(payload) ? payload : [];
-  const trends = renderLiftTrends(rows, now);
+  const shown = unit ?? "kg";
+  const trends = renderLiftTrends(rows, now, TREND_WORKOUTS, shown);
 
   for (let keep = RECENT_WORKOUTS;; keep--) {
-    const brief = [renderLiftLog(rows.slice(0, keep)), trends]
+    const log = renderLiftLog(rows.slice(0, keep), shown);
+    const brief = [
+      // Only when there is a log to be about, and only when the unit is known.
+      unit && (log || trends)
+        ? `Weights are in ${unit}, the unit this lifter has the app set to. ` +
+          `Talk in ${unit}.`
+        : "",
+      log,
+      trends,
+    ]
       .filter((part) => part !== "")
       .join("\n\n");
     if (brief.length <= MAX_LIFT_BRIEF_CHARS || keep <= 1) return brief;
   }
+}
+
+/**
+ * A set that was done: ticked, not a warm-up, and with something in it.
+ *
+ * **Ticked and empty is not a set.** The app refuses that tick now, but
+ * sessions logged before it did are still in people's histories, and here they
+ * read as "bodyweight x0" and counted as a day trained. Reps, or a time, or a
+ * distance: the same test the app's own totals use.
+ */
+function counted(s: Record<string, unknown>): boolean {
+  return s.is_completed === true && s.set_type !== "warmup" &&
+    (num(s.reps) >= 1 || num(s.duration_s) > 0 || num(s.distance_m) > 0);
 }
 
 const DAY_MS = 86_400_000;
@@ -307,10 +446,11 @@ export function renderLiftTrends(
   payload: unknown,
   now: Date = new Date(),
   limit: number = TREND_WORKOUTS,
+  unit: Unit = "kg",
 ): string {
   const rows = Array.isArray(payload) ? payload : [];
 
-  type Session = { at: number; tops: Map<string, Lift> };
+  type Session = { at: number; saved: boolean; tops: Map<string, Lift> };
   type Lift = { name: string; top: Top };
   const sessions: Session[] = [];
 
@@ -320,14 +460,14 @@ export function renderLiftTrends(
     const at = Date.parse(str(w.started_at));
     if (!Number.isFinite(at)) continue;
 
-    // The same test `renderLiftLog` drops a session on: something ticked that
-    // is not a warm-up. A session opened and abandoned is not training.
+    // The same test `renderLiftLog` drops a session on: a set that was done.
+    // A session opened and abandoned is not training.
     let trained = false;
     const tops = new Map<string, Lift>();
     for (const e of asArray(w.exercises)) {
       const name = str(e.name).trim();
       for (const s of asArray(e.sets)) {
-        if (s.is_completed !== true || s.set_type === "warmup") continue;
+        if (!counted(s)) continue;
         trained = true;
         const kg = num(s.weight_kg);
         const reps = num(s.reps);
@@ -340,7 +480,9 @@ export function renderLiftTrends(
         }
       }
     }
-    if (trained) sessions.push({ at, tops });
+    if (trained) {
+      sessions.push({ at, saved: str(w.template_id) !== "", tops });
+    }
   }
   if (sessions.length === 0) return "";
   sessions.sort((a, b) => b.at - a.at);
@@ -365,6 +507,19 @@ export function renderLiftTrends(
     lines.push(
       `- Sessions in each of the last four weeks, oldest first: ` +
         `${weeks.reverse().join(", ")}. The last is the seven days up to now.`,
+    );
+  }
+
+  // Where their sessions come from. Said only when some did come from a saved
+  // workout: the coach is also shown a plan, and without this it has no way to
+  // know the plan is not what they train.
+  const latest = sessions.slice(0, RECENT_WORKOUTS);
+  const fromSaved = latest.filter((s) => s.saved).length;
+  if (fromSaved > 0) {
+    lines.push(
+      `- ${fromSaved} of the last ${count(latest.length, "session")} ` +
+        `${fromSaved === 1 ? "was" : "were"} started from a workout they ` +
+        `saved themselves.`,
     );
   }
 
@@ -397,6 +552,8 @@ export function renderLiftTrends(
     for (let i = tops.length - 2; i >= 0; i--) {
       if (beats(tops[i], best)) best = tops[i];
     }
+    const topSet = (top: Top) =>
+      set({ weight_kg: top.kg, reps: top.reps }, unit);
     const shown = tops.slice(0, TOPS_SHOWN).reverse().map(topSet).join(", ");
     const first = tops[tops.length - 1];
     const run = tops.length > TOPS_SHOWN
@@ -423,10 +580,6 @@ export function renderLiftTrends(
   return lines.join("\n");
 }
 
-function topSet(top: Top): string {
-  return set({ weight_kg: top.kg, reps: top.reps });
-}
-
 function count(n: number, noun: string): string {
   return `${n} ${noun}${n === 1 ? "" : "s"}`;
 }
@@ -450,10 +603,39 @@ function ago(ms: number): string {
  * `lift.sets.weight_kg` defaults to 0 and that is what a chin-up is stored as,
  * so "0kg x8" would read to a model as a loaded lift the lifter failed to load.
  */
-function set(s: Record<string, unknown>): string {
+function set(s: Record<string, unknown>, unit: Unit = "kg"): string {
   const reps = num(s.reps);
   const weight = num(s.weight_kg);
-  return weight > 0 ? `${weight}kg x${reps}` : `bodyweight x${reps}`;
+  const load = weight > 0 ? mass(weight, unit) : "";
+  if (reps >= 1) return load ? `${load} x${reps}` : `bodyweight x${reps}`;
+
+  // A plank or a carry: no reps to count, so the time or the distance is the
+  // set. Until December 2026 these were rendered as "bodyweight x0".
+  const secs = num(s.duration_s);
+  const metres = num(s.distance_m);
+  const done = [
+    metres > 0 ? `${Math.round(metres)}m` : "",
+    secs > 0 ? held(secs) : "",
+  ].filter((part) => part !== "").join(" in ");
+  return load ? `${load} for ${done}` : done;
+}
+
+const KG_PER_LB = 0.45359237;
+
+/**
+ * A weight as the lifter reads it. Pounds to the whole pound, the step the app
+ * shows them in (`MassUnit.pounds.displayStep`), so 61.23 kg is the 135 lb
+ * they typed. Kilograms as stored.
+ */
+function mass(kg: number, unit: Unit): string {
+  return unit === "lb" ? `${Math.round(kg / KG_PER_LB)}lb` : `${kg}kg`;
+}
+
+function held(secs: number): string {
+  const s = Math.round(secs);
+  if (s < 60) return `${s}s`;
+  const rest = s % 60;
+  return `${Math.floor(s / 60)}m` + (rest ? ` ${rest}s` : "");
 }
 
 function asArray(value: unknown): Record<string, unknown>[] {
