@@ -226,7 +226,9 @@ void main() {
         daysPerWeek: 5,
         availableWeekdays: const <int>{1, 2, 3, 4, 5, 6, 7},
       ),
-      builtAt: () => DateTime.now().subtract(const Duration(days: 70)),
+      // Seventy calendar days, not 70 times 24 hours: across the October clock
+      // change, the last hour of the evening lands a day later.
+      builtAt: () => DateTime(today.year, today.month, today.day - 70),
     );
     await openPlan(tester);
 
