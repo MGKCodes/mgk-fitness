@@ -58,7 +58,7 @@ class CoachPage extends StatelessWidget {
         scrim: const <ScrimStop>[(0, 0.4), (0.34, 0.78), (0.56, 1), (1, 1)],
         child: Padding(
           padding: EdgeInsets.only(
-            top: math.max(safe.top - 8, 12),
+            top: math.max(safe.top - 10, 10),
             bottom: KeyboardWatch.isUp(context)
                 ? AppSpacing.md
                 : IconTabBar.heightOf(context) + _aboveTabs,
@@ -74,7 +74,9 @@ class CoachPage extends StatelessWidget {
                   right: 12,
                 ),
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 44),
+                  // The button's height, held with or without one, so the title
+                  // does not move from one state of the tab to the next.
+                  constraints: const BoxConstraints(minHeight: 48),
                   child: Row(
                     children: <Widget>[
                       const CoachBadge(size: 30),

@@ -363,6 +363,10 @@ class _WeekChange extends StatelessWidget {
         for (final change in changes)
           RuledRow(
             height: 54,
+            semanticsLabel:
+                '${single ? '' : '${weekdayLongName(change.weekday)}, '}'
+                '${_kind(change)}, now ${_said(change.before)}, '
+                'instead ${_said(change.after)}',
             cells: <RuledCell>[
               RuledCell(_name(change, withDay: !single)),
               RuledCell.end(_now, _was(change.before)),
@@ -371,6 +375,10 @@ class _WeekChange extends StatelessWidget {
           ),
         RuledRow(
           height: 46,
+          semanticsLabel:
+              'Week total, now ${before.toStringAsFixed(0)} '
+              '${unit.distanceSuffix}, instead ${total.toStringAsFixed(0)} '
+              '${unit.distanceSuffix}',
           cells: <RuledCell>[
             RuledCell(
               Text(
@@ -404,16 +412,20 @@ class _WeekChange extends StatelessWidget {
   }
 
   /// The run, and when the change is to what kind of run it is, both of them.
+  String _kind(SessionChange change) => switch ((change.before, change.after)) {
+    (final b?, final a?) when b.kind != a.kind =>
+      '${kindLabel(b.kind)} to ${kindLabel(a.kind).toLowerCase()}',
+    (final b?, _) => kindLabel(b.kind),
+    (_, final a?) => kindLabel(a.kind),
+    _ => kindLabel(SessionKind.rest),
+  };
+
+  /// A figure for the row's sentence. The table draws it bare, as the design
+  /// has it.
+  String _said(PlannedSession? s) =>
+      s == null ? 'rest' : formatPrescribed(s.distanceMeters, unit);
+
   Widget _name(SessionChange change, {required bool withDay}) {
-    final before = change.before;
-    final after = change.after;
-    final kind = switch ((before, after)) {
-      (final b?, final a?) when b.kind != a.kind =>
-        '${kindLabel(b.kind)} to ${kindLabel(a.kind).toLowerCase()}',
-      (final b?, _) => kindLabel(b.kind),
-      (_, final a?) => kindLabel(a.kind),
-      _ => kindLabel(SessionKind.rest),
-    };
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
       child: Column(
@@ -425,7 +437,7 @@ class _WeekChange extends StatelessWidget {
               style: AppType.text(14, color: AppColors.textQuiet, line: 19),
             ),
           Text(
-            kind,
+            _kind(change),
             style: AppType.text(17, weight: FontWeight.w600, line: 22),
           ),
         ],
@@ -457,18 +469,8 @@ class _WeekChange extends StatelessWidget {
     style: AppType.text(17, weight: weight, color: color),
   );
 
-  /// A bare figure, as the design draws it, that is still read out with its
-  /// unit.
-  Widget _number(double value, TextStyle style) {
-    final text = value.toStringAsFixed(0);
-    return Text(
-      text,
-      semanticsLabel: '$text ${unit.distanceSuffix}',
-      maxLines: 1,
-      softWrap: false,
-      style: style,
-    );
-  }
+  Widget _number(double value, TextStyle style) =>
+      Text(value.toStringAsFixed(0), maxLines: 1, style: style);
 }
 
 /// A run or a target, in one line the runner can check against what they said.

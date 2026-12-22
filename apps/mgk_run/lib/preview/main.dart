@@ -907,7 +907,7 @@ class _ChatPreviewState extends State<_ChatPreview> {
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _openSheet();
+      _openCoach();
       final opener = widget.opener;
       if (opener != null) unawaited(_chat!.send(opener));
     });

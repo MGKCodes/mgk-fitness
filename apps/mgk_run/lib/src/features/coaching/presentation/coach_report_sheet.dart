@@ -35,6 +35,14 @@ class _CoachReportSheetState extends State<CoachReportSheet> {
   bool _sending = false;
   bool _failed = false;
 
+  static const List<CoachReportReason> _reasons = CoachReportReason.values;
+
+  /// Which of the two pills starting at [row] is chosen, if either is.
+  int? _chosenIn(int row) {
+    final int at = _reason == null ? -1 : _reasons.indexOf(_reason!) - row;
+    return at == 0 || at == 1 ? at : null;
+  }
+
   @override
   void dispose() {
     _note.dispose();
@@ -111,21 +119,22 @@ class _CoachReportSheetState extends State<CoachReportSheet> {
                   style: AppType.text(16, color: AppColors.textBody, line: 24),
                 ),
                 const SizedBox(height: AppSpacing.lg),
-                Wrap(
-                  spacing: AppSpacing.sm,
-                  runSpacing: AppSpacing.sm,
-                  children: <Widget>[
-                    for (final reason in CoachReportReason.values)
-                      ChoiceChip(
-                        label: Text(reason.label),
-                        showCheckmark: false,
-                        selected: _reason == reason,
-                        onSelected: _sending
-                            ? null
-                            : (_) => setState(() => _reason = reason),
-                      ),
-                  ],
-                ),
+                // Two to a row: four of these words side by side is too many
+                // for any phone.
+                for (int row = 0; row < _reasons.length; row += 2) ...<Widget>[
+                  if (row > 0) const SizedBox(height: AppSpacing.sm),
+                  ChoicePills(
+                    labels: <String>[
+                      for (final reason in _reasons.skip(row).take(2))
+                        reason.label,
+                    ],
+                    selectedIndex: _chosenIn(row),
+                    onSelected: _sending
+                        ? null
+                        : (int i) =>
+                              setState(() => _reason = _reasons[row + i]),
+                  ),
+                ],
                 const SizedBox(height: AppSpacing.lg),
                 TextField(
                   controller: _note,
@@ -135,8 +144,18 @@ class _CoachReportSheetState extends State<CoachReportSheet> {
                   maxLength: CoachReport.maxNote,
                   maxLengthEnforcement: MaxLengthEnforcement.enforced,
                   textCapitalization: TextCapitalization.sentences,
-                  decoration: const InputDecoration(
+                  style: AppType.text(16, line: 22),
+                  decoration: InputDecoration(
                     hintText: 'Anything else we should know (optional)',
+                    hintStyle: AppType.text(
+                      16,
+                      color: AppColors.textSecondary,
+                      line: 22,
+                    ),
+                    counterStyle: AppType.text(
+                      13,
+                      color: AppColors.textSecondary,
+                    ),
                   ),
                 ),
                 if (_failed) ...<Widget>[

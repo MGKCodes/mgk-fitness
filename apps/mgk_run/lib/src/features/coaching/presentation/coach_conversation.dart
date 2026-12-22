@@ -325,12 +325,14 @@ class _CoachConversationState extends State<CoachConversation> {
                     ),
                   ),
                 ),
-                const RuledCell.end(
-                  28,
-                  Icon(
-                    Icons.arrow_forward,
-                    size: 18,
-                    color: AppColors.textLabel,
+                const RuledCell.fit(
+                  Padding(
+                    padding: EdgeInsets.only(left: AppSpacing.md),
+                    child: Icon(
+                      Icons.arrow_forward,
+                      size: 18,
+                      color: AppColors.textLabel,
+                    ),
                   ),
                 ),
               ],
