@@ -28,6 +28,10 @@ abstract final class AppRadius {
   /// class exists to stop begins again.
   static const double pill = 999;
 
+  /// A message somebody wrote, and the one corner of it that points at them.
+  static const double bubble = 22;
+  static const double bubbleTail = 6;
+
   static const BorderRadius chipAll = BorderRadius.all(Radius.circular(chip));
   static const BorderRadius controlAll = BorderRadius.all(
     Radius.circular(control),
@@ -46,4 +50,8 @@ abstract final class AppSpacing {
   static const double lg = 16;
   static const double xl = 20;
   static const double xxl = 32;
+
+  /// The margin at both sides of a screen in direction F. Between [xl] and
+  /// [xxl], and named for its job so it is not picked as a gap.
+  static const double screen = 24;
 }
