@@ -390,7 +390,7 @@ passes it, and for a screen, Matthew has seen its plates.
 | | Package | Agent | Needs |
 |---|---|---|---|
 | U2 | **Approved 22 December**, with the Finished photograph to be replaced. Row F as plates: Today, Plan, Running, Finished, Coach, built from throwaway widgets in `test/plates/direction_f.dart` | `run-ui` | none |
-| U3 | The pieces in `mgk_ui`, each with a test, and section 10 kept | `run-ui` | U2 approved |
+| U3 | **Merged 22 December**, review notes being fixed on the same branch. The pieces in `mgk_ui` (listed under "Direction F" in its README), each with a test, and section 10 kept. It only adds: nothing existing changed | `run-ui` | U2 approved |
 | P1 | **Merged 22 December.** Steps on a session: the domain type, the derivation (`session_steps.dart`, where every rule is written out), the validator's rules, tests. Eight coaching choices are with Matthew | `run-plan` | none |
 | P2 | Steps stored: local schema, backup tables, restore. From P1's review, also: (1) weeks and revisions the model writes get steps once accepted (`plan_service.dart`, `adaptation_service.dart`), since only the Dart builders derive them today; (2) the total check must not refuse a stored day because paces or rules have moved since it was derived, so settled days skip it or the estimated distance is stored; (3) the validator checks that steps fit their session's kind once steps can come back from storage or a restore; (4) a zero time trial in a stored row must not make the builders throw | `run-plan` | P1 |
 | H1 **P** | The workout channel on iOS 26: start, pause, resume and end with the run; heart rate to Dart; the summary stored; the workout saved to Health; the run unharmed when any of it fails | `run-health` | H0 passed |
@@ -404,7 +404,7 @@ passes it, and for a screen, Matthew has seen its plates.
 | S2 | Plan, week, block, calendar | `run-screen` | U1, U3, P1 |
 | S3 | Running, every numbered plate, three widths, with heart rate | `run-screen` | U3, P1, H1 |
 | S4 | Finished, race, run from the log, with heart rate and calories | `run-screen` | U3, H1 |
-| S5 | Coach as a tab: conversation, consent, report | `run-screen` | U1, U3 |
+| S5 | **Started 22 December, first of the screens**, because it turns the shell into four tabs and the others follow that. Coach as a tab: conversation, consent, report | `run-screen` | U1, U3 |
 | S6 | You, run list, run forms | `run-screen` | U1, U3 |
 | S7 | Arrival, sign-in, paywall, account, settings, legal, delete, tour | `run-screen` | U3 |
 | S8 | Plan setup in one pass | `run-screen` | U3 |
