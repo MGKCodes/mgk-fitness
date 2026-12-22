@@ -18,6 +18,7 @@ import '../data/backup_health_factory.dart';
 import '../domain/backup_consent.dart';
 import '../domain/backup_health.dart';
 import '../../health/domain/workout_source.dart';
+import '../../health/proof/heart_rate_proof_screen.dart';
 import '../../coaching/domain/coach_subscription.dart';
 import '../../coaching/data/entitlement_repository.dart';
 import '../../onboarding/domain/intro_store.dart';
@@ -834,6 +835,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   AppSpacing.lg,
                 ),
                 children: <Widget>[
+                  // The heart rate proof, on this branch only
+                  // (docs/heart-rate-proof.md). Never merged.
+                  SettingsRow(
+                    title: 'Heart rate proof (test build)',
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const HeartRateProofScreen(),
+                      ),
+                    ),
+                  ),
                   // Who this is — a face, a name, and what they are paying,
                   // where there was a heading and a bare address.
                   Entrance(

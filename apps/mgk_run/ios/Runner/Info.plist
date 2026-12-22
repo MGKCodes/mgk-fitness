@@ -121,8 +121,11 @@
 	     whole picture"; nothing ever imported a workout, and steps never reach
 	     the coach. The one read is the step count over a run recorded here
 	     (health_read_types.dart). -->
+	<!-- HEART RATE PROOF, THIS BRANCH ONLY (docs/heart-rate-proof.md): the
+	     proof screen also reads heart rate, active energy and workouts, so the
+	     string says so. -->
 	<key>NSHealthShareUsageDescription</key>
-	<string>Read your step count from Health for the runs you record in Run, to show your steps and cadence on each run.</string>
+	<string>Run reads your step count for the runs you record, to show your steps and cadence. In the heart rate test it also reads your heart rate, active energy and workouts, to show them on the screen.</string>
 	<!-- NSHealthUpdateUsageDescription IS REQUIRED, and removing it fails the
 	     UPLOAD, not the review. 6f71c3c took it out on the reasoning that
 	     health_read_types.dart requests HealthDataAccess.READ (then for WORKOUT
@@ -151,8 +154,10 @@
 	     And say what is true in it. It promised to "save the runs you record
 	     here into Health", which the app has never done; a reviewer reading
 	     the strings finds a feature that does not exist. -->
+	<!-- HEART RATE PROOF, THIS BRANCH ONLY: the note above says nothing is
+	     ever written. The proof screen writes one thing, the workout. -->
 	<key>NSHealthUpdateUsageDescription</key>
-	<string>Run does not save anything to Health. This is listed only because the Health library it uses can write, which Run never asks to do.</string>
+	<string>Run saves the workout you record in the heart rate test to Health.</string>
 	<!-- The run's distance, time and pace on the lock screen while it records.
 	     Drawn by the RunLiveActivity extension. Without this key the request
 	     to start one is refused. -->

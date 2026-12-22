@@ -21,6 +21,7 @@
 		52AA00132ED0000100AA0001 /* RunLiveActivityBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52AA00022ED0000100AA0001 /* RunLiveActivityBundle.swift */; };
 		52AA00142ED0000100AA0001 /* RunLiveActivityWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52AA00032ED0000100AA0001 /* RunLiveActivityWidget.swift */; };
 		52AA00152ED0000100AA0001 /* LiveRunChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52AA00072ED0000100AA0001 /* LiveRunChannel.swift */; };
+		52AA00172ED0000100AA0001 /* WorkoutProofChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52AA00082ED0000100AA0001 /* WorkoutProofChannel.swift */; };
 		52AA00162ED0000100AA0001 /* RunLiveActivity.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 52AA00062ED0000100AA0001 /* RunLiveActivity.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
@@ -90,6 +91,7 @@
 		52AA00052ED0000100AA0001 /* Config.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config.xcconfig; sourceTree = "<group>"; };
 		52AA00062ED0000100AA0001 /* RunLiveActivity.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = RunLiveActivity.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		52AA00072ED0000100AA0001 /* LiveRunChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveRunChannel.swift; sourceTree = "<group>"; };
+		52AA00082ED0000100AA0001 /* WorkoutProofChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutProofChannel.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -175,6 +177,7 @@
 				74858FAE1ED2DC5600515810 /* AppDelegate.swift */,
 				7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */,
 				52AA00072ED0000100AA0001 /* LiveRunChannel.swift */,
+				52AA00082ED0000100AA0001 /* WorkoutProofChannel.swift */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 			);
 			path = Runner;
@@ -362,6 +365,7 @@
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,
 				52AA00152ED0000100AA0001 /* LiveRunChannel.swift in Sources */,
+				52AA00172ED0000100AA0001 /* WorkoutProofChannel.swift in Sources */,
 				52AA00122ED0000100AA0001 /* RunActivityAttributes.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

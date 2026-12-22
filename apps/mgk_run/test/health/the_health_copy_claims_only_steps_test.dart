@@ -48,22 +48,24 @@ void main() {
   }
 
   group('the purpose strings', () {
-    test('the read names steps, and nothing imported or shared', () {
+    test('the read names steps and what the heart rate test reads', () {
       final read = plistString('NSHealthShareUsageDescription').toLowerCase();
 
       expect(read, contains('step count'));
-      for (final claim in <String>['workout', 'training log', 'coach']) {
+      expect(read, contains('heart rate'));
+      expect(read, contains('active energy'));
+      expect(read, contains('workouts'));
+      for (final claim in <String>['training log', 'coach']) {
         expect(read, isNot(contains(claim)), reason: 'still claims "$claim"');
       }
     });
 
-    test('the write says the app never writes', () {
-      // The key has to stay: Apple's upload scan wants it because the Health
-      // library links write APIs (error 90683). What it says is ours.
+    test('the write says a workout is saved, from the heart rate test', () {
+      // This branch only: the proof screen saves the workout it ran.
       final write = plistString('NSHealthUpdateUsageDescription');
 
-      expect(write, isNot(startsWith('Save')));
-      expect(write, contains('does not save anything to Health'));
+      expect(write, contains('saves the workout'));
+      expect(write, contains('heart rate test'));
     });
   });
 

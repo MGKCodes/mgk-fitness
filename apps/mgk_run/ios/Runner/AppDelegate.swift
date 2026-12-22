@@ -17,5 +17,9 @@ import UIKit
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "LiveRunChannel") {
       LiveRunChannel.register(with: registrar.messenger())
     }
+    // The heart rate proof (docs/heart-rate-proof.md). This branch only.
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WorkoutProofChannel") {
+      WorkoutProofChannel.register(with: registrar.messenger())
+    }
   }
 }
