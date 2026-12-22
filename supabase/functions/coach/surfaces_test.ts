@@ -442,6 +442,34 @@ Deno.test("the log goes into the system prompt exactly as rendered", () => {
   assert(!system.includes('\\"'), "the log must not be JSON-encoded");
 });
 
+Deno.test("the coach may quote what the app worked out, and nothing it works out itself", () => {
+  // The rule against stating a number the log does not contain stays whole.
+  // What changed is that the log now arrives with its arithmetic done
+  // (lift_log.ts), and a coach forbidden to count has to be told that those
+  // figures are not its own counting.
+  const system = systemOf(liftChatMessages({ brief: LIFT_LOG, message: "hi" }));
+  assertStringIncludes(system, "Never state a number the log does not contain");
+  assertStringIncludes(system, "What the app worked out counts as the log");
+  assertStringIncludes(system, "Do not do sums on them");
+});
+
+Deno.test("the lifting coach answers from the house guidance when it has some", () => {
+  // Only plan-building was given it before, so the coach people talk to
+  // answered from the model's own idea of lifting.
+  const guidance = "## When a set falls short\nHold the weight.";
+  const system = systemOf(
+    liftChatMessages({ brief: LIFT_LOG, guidance, message: "hi" }),
+  );
+  assertStringIncludes(system, guidance);
+  assertStringIncludes(system, "the log is right");
+  // Before the log, which is what the last word should be about.
+  assert(system.indexOf(guidance) < system.indexOf("Recent training"));
+
+  // And with none, no heading for it.
+  const none = systemOf(liftChatMessages({ brief: LIFT_LOG, message: "hi" }));
+  assert(!none.includes("this app's makers"), "absent guidance is not announced");
+});
+
 Deno.test("an empty log says so rather than heading nothing", () => {
   // A lifter with no sessions is a real state on day one, and the prompt tells
   // the coach to ask rather than guess at a training history.
@@ -1434,11 +1462,40 @@ Deno.test("lift_plan hands over the catalogue and says to copy it exactly", () =
   assertStringIncludes(system, "EXACTLY from the catalogue");
 });
 
-Deno.test("lift_plan does not prescribe sets, reps or weights", () => {
-  // Those come from the lifter's own logged sets. A number from the model would
-  // be a guess wearing a prescription's clothes.
+Deno.test("lift_plan prescribes sets and reps for every movement", () => {
+  // The app reads `sets` and `reps` off each movement and falls back to a
+  // default when they are missing. For four months this prompt told the coach
+  // to say nothing about them and the schema had no field for either, so
+  // every plan it built was the default all the way down. Pinned at both
+  // ends: the prompt asks, and the schema cannot be answered without them.
   const system = systemOf(liftPlanMessages(PLAN_BODY));
-  assertStringIncludes(system, "Say nothing about sets, reps or weights");
+  assertStringIncludes(system, "Sets and reps are yours to prescribe");
+  assertEquals(system.includes("Say nothing about sets"), false);
+
+  // deno-lint-ignore no-explicit-any
+  const schema = SURFACES.lift_plan.schema as any;
+  const movement = schema.properties.days.items.properties.movements.items;
+  for (const field of ["sets", "reps"]) {
+    assertEquals(movement.required.includes(field), true, field);
+    assertEquals(movement.properties[field].type, "integer", field);
+  }
+});
+
+Deno.test("lift_plan never states a weight", () => {
+  // Those come from the lifter's own logged sets. A number from the model would
+  // be a guess wearing a prescription's clothes, and the schema has nowhere to
+  // put one.
+  const system = systemOf(liftPlanMessages(PLAN_BODY));
+  assertStringIncludes(system, "Never a weight");
+
+  // deno-lint-ignore no-explicit-any
+  const schema = SURFACES.lift_plan.schema as any;
+  const movement = schema.properties.days.items.properties.movements.items;
+  assertEquals(movement.additionalProperties, false);
+  assertEquals(
+    Object.keys(movement.properties).sort(),
+    ["is_main", "movement", "reps", "role", "sets"],
+  );
 });
 
 Deno.test("lift_plan is not pushed toward a named split", () => {
@@ -1547,12 +1604,27 @@ Deno.test("lift chat is told the plan and what was said to build it", () => {
     plan:
       "Plan: Upper / Lower on Mon, Tue, Thu, Fri\nWorking around: left shoulder",
   }));
-  assertStringIncludes(system, "what they told you when it was built");
+  assertStringIncludes(system, "what they told you then");
   assertStringIncludes(system, "Working around: left shoulder");
+  // A plan is not a record. "Their current plan" is what this said to a coach
+  // talking to somebody who had never started a session from it.
+  assertStringIncludes(system, "It is a plan, not a record");
+  assert(!system.includes("Their current plan"));
 
   // No plan, no heading claiming one.
   const none = systemOf(liftChatMessages({ message: "Hello" }));
-  assert(!none.includes("what they told you when it was built"));
+  assert(!none.includes("what they told you then"));
+  assert(!none.includes("saved for themselves"));
+
+  // Saved workouts are the other way a session starts.
+  const saved = systemOf(liftChatMessages({
+    message: "What should I do today?",
+    saved: "- Push: Bench press, Dips",
+  }));
+  assertStringIncludes(saved, "- Push: Bench press, Dips");
+  assert(
+    saved.indexOf("- Push: Bench press") < saved.indexOf("Recent training"),
+  );
 });
 
 Deno.test("lift plan is told the weekdays it is writing for", () => {

@@ -16,6 +16,7 @@
 // special-category data. It is turned into prompt text and forgotten.
 
 import type { Surface } from "./limits.ts";
+import { MAX_CHAT_GUIDANCE_CHARS, MAX_GUIDANCE_CHARS } from "./knowledge.ts";
 
 /**
  * Which app a surface belongs to.
@@ -1198,8 +1199,10 @@ ${SET_GOAL_INSTRUCTIONS}
 /// reciting your log is not listening, and a coach that invents a number is
 /// indistinguishable from one that read it.
 const LIFT_CHAT_INSTRUCTIONS = `You are talking to somebody who lifts. Their
-recent sessions are below: working sets only, most recent first. That is what
-they actually did, and it is all you have.
+recent sessions are below: working sets only, most recent first. Under them is
+what the app has worked out from a longer stretch of their log: how often they
+have trained, and how the top set of each lift they repeat has moved. That is
+what they actually did, and it is all you have.
 
 Use the numbers where they change your answer, and nowhere else. Never recite
 the log back at them, never open with a summary of their training, and never
@@ -1210,6 +1213,13 @@ work out a one-rep max, do not convert between units, and never invent a lift
 they did not do. If you are asked something numerical you cannot read straight
 off the log, say you would need to work it out. A confident wrong number is
 worse than no number, because they cannot tell the difference.
+
+What the app worked out counts as the log. Those figures were counted, so say
+them as they stand: when they ask how a lift is going or whether they have
+been consistent, that is where the answer is. Do not do sums on them to get
+further numbers. "Sessions running without beating the one before" is the
+count the app shows them as a lift that has not moved, and a lighter session
+counts toward it: it is a hold, never a step backwards.
 
 If they have logged nothing yet, say so plainly and ask what they have been
 doing. Do not guess at a training history.
@@ -1251,6 +1261,21 @@ const LIFT_CHAT_SCHEMA = {
 
 const MAX_LIFT_HISTORY_TURNS = 20;
 
+/// Eight saved workouts of twelve movements come to about this.
+const MAX_SAVED_CHARS = 3000;
+
+/// What the coach is told about the house guidance it is carrying.
+///
+/// Only when there is some, for the reason the memory's heading is: a coach
+/// told "here is what you know" above an empty space fills it in.
+const LIFT_GUIDANCE_INSTRUCTIONS =
+  `Below is what this app's makers know about training and about how the app
+itself works, checked against the research. Answer from it where it applies.
+Say it in your own words as something you know: do not quote it, name it, or
+mention that you were given it. It is about lifting in general. What this
+lifter actually did is in their log, and where the two seem to disagree about
+them, the log is right.`;
+
 /// What the coach is told about the memory it is carrying.
 ///
 /// Separate from the instructions above because it is only true when there IS
@@ -1269,13 +1294,27 @@ export function liftChatMessages(body: Body): Message[] {
   const message = text(body.message, MAX_MESSAGE_CHARS);
   // Read server-side from `lift.plans` (index.ts), never taken from the client.
   const plan = text(body.plan, MAX_BRIEF_CHARS);
+  // Read server-side from `lift.workouts`, the same way.
+  const saved = text(body.saved, MAX_SAVED_CHARS);
+
+  // Read server-side from `coach.knowledge` (index.ts), guidance only.
+  const guidance = text(body.guidance, MAX_CHAT_GUIDANCE_CHARS);
 
   const system = `${LIFT_PERSONA}\n\n${LIFT_CHAT_INSTRUCTIONS}\n\n` +
     `Today is ${weekdayName(body)}.\n\n` +
+    (guidance ? `${LIFT_GUIDANCE_INSTRUCTIONS}\n\n${guidance}\n\n` : "") +
     (memory ? `${LIFT_MEMORY_INSTRUCTIONS}\n\n${memory}\n\n` : "") +
+    // "Their current plan" is what this said until December 2026, to a coach
+    // talking to somebody who had never started a session from it.
     (plan
-      ? `Their current plan, and what they told you when it was built:\n` +
-        `${plan}\n\n`
+      ? `The plan you built for them, and what they told you then. It is a ` +
+        `plan, not a record: the log below says what they actually train, ` +
+        `and where the two differ the log is their routine.\n${plan}\n\n`
+      : "") +
+    (saved
+      ? `Workouts they have saved for themselves, which they can start a ` +
+        `session from instead of the plan. A session started from one opens ` +
+        `with last time's sets:\n${saved}\n\n`
       : "") +
     `Recent training (most recent first):\n${
       brief || "(no sessions logged yet)"
@@ -1983,6 +2022,14 @@ export function providerRequest(opts: {
 /// memory gets roughly half of them wrong, which is measured rather than
 /// assumed.
 ///
+/// It prescribes SETS AND REPS, per movement. Those are programming judgement:
+/// a hinge and a lateral raise do not want the same prescription, even in one
+/// session with one goal. The app was built to read them from here on
+/// 2026-08-21 (b997cff) and this prompt went on saying "say nothing about sets,
+/// reps or weights" until December, so every plan the coach built came out as
+/// the app's default, three sets of ten, main lifts included. `PlanShape`
+/// bounds what is written here, and counts the week's volume from it.
+///
 /// It does not set weights. `SessionPrescription` derives those from the
 /// lifter's own logged sets; a number from here would be a guess wearing a
 /// prescription's clothes.
@@ -2007,9 +2054,19 @@ Rules that are checked after you answer, so getting them wrong costs a retry:
   measured in as main lifts.
 - Roles are your own words for what a slot is for: "horizontal press",
   "hinge", "lateral raise". They outlive the movement in them.
+- Every movement carries its sets and reps: 1 to 10 sets, 1 to 20 reps.
+- A muscle's direct work stays under about 26 sets a week. Legs are four
+  muscles under one label, so about 52 there.
 
-Say nothing about sets, reps or weights. The app derives those from what this
-person has actually lifted.`;
+Sets and reps are yours to prescribe, one movement at a time. They belong to
+the movement and the person, not to the goal alone: a heavy compound takes
+fewer reps than a lateral raise, training for strength narrows the reps on the
+main lifts, and training for size does not need them pushed up. A movement
+their log suggests is new to them gets fewer sets. The same prescription down
+a whole day is a decision nobody made.
+
+Never a weight, anywhere, including in the reply. The app works that out from
+what this person has actually lifted.`;
 
 const LIFT_PLAN_SCHEMA = {
   type: "object",
@@ -2050,7 +2107,7 @@ const LIFT_PLAN_SCHEMA = {
             items: {
               type: "object",
               additionalProperties: false,
-              required: ["role", "movement", "is_main"],
+              required: ["role", "movement", "is_main", "sets", "reps"],
               properties: {
                 role: {
                   type: "string",
@@ -2067,6 +2124,17 @@ const LIFT_PLAN_SCHEMA = {
                   description:
                     "Whether progress is measured in this movement. Main lifts " +
                     "are never rotated away.",
+                },
+                sets: {
+                  type: "integer",
+                  description:
+                    "Hard sets each time this day runs, 1 to 10. Warm-ups are " +
+                    "not counted.",
+                },
+                reps: {
+                  type: "integer",
+                  description:
+                    "Target reps per set, 1 to 20. Never a weight.",
                 },
               },
             },
@@ -2102,7 +2170,7 @@ export function liftPlanMessages(body: Body): Message[] {
   // Guidance comes from coach.knowledge rather than from this file, so a
   // change to how splits are chosen does not need a function deploy. Absent is
   // fine: the rules above are the part that is checked.
-  const guidance = text(body.guidance, MAX_BRIEF_CHARS);
+  const guidance = text(body.guidance, MAX_GUIDANCE_CHARS);
   const catalogue = text(body.catalogue, 24000);
   const days = trainingDays(body.weekdays);
 

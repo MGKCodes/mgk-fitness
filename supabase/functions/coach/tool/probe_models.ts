@@ -44,7 +44,7 @@ import {
   reasoningFor,
   SURFACES,
 } from "../surfaces.ts";
-import { renderLiftLog, renderLiftPlan } from "../lift_log.ts";
+import { renderLiftBrief, renderLiftPlan } from "../lift_log.ts";
 
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
 
@@ -112,7 +112,7 @@ const working = (weight_kg: number, reps: number) => ({
   is_completed: true,
 });
 
-const LIFT_LOG = renderLiftLog([
+const LIFT_LOG = renderLiftBrief([
   {
     name: "Upper",
     started_at: isoDaysFromNow(-2),

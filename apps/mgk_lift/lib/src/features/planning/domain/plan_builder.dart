@@ -72,16 +72,34 @@ class ProposedSlot {
   final int sets;
   final int reps;
 
-  static ProposedSlot fromJson(Map<String, Object?> json) => ProposedSlot(
-    role: (json['role'] as String? ?? '').trim(),
-    movement: (json['movement'] as String? ?? '').trim(),
-    isMain: json['is_main'] as bool? ?? false,
-    // Defaulted rather than rejected. A missing set count is a plan worth
-    // checking rather than one worth throwing away, and PlanShape will say
-    // so if the volume comes out wrong.
-    sets: (json['sets'] as num?)?.toInt() ?? 3,
-    reps: (json['reps'] as num?)?.toInt() ?? 10,
-  );
+  /// **A missing prescription is filled in; a wrong one is not.**
+  ///
+  /// Missing is a plan worth checking rather than one worth throwing away, so
+  /// it takes the fallback template's prescription for that kind of movement.
+  /// It used to take three sets of ten whatever the movement was, and for four
+  /// months the coach was told to leave both numbers out, so every plan it
+  /// built was three by ten on the main lifts too: a worse prescription than
+  /// the template the coach was there to improve on. A coach function from
+  /// before that was put right still answers without them.
+  ///
+  /// A number that IS given is kept exactly, even a zero. [PlanShape] refuses
+  /// it and says why, which gets a second attempt at the plan instead of a
+  /// quiet correction nobody asked the coach about.
+  static ProposedSlot fromJson(Map<String, Object?> json) {
+    final isMain = json['is_main'] as bool? ?? false;
+    return ProposedSlot(
+      role: (json['role'] as String? ?? '').trim(),
+      movement: (json['movement'] as String? ?? '').trim(),
+      isMain: isMain,
+      sets: _whole(json['sets']) ?? PlanTemplate.setsFor(isMain: isMain),
+      reps: _whole(json['reps']) ?? PlanTemplate.repsFor(isMain: isMain),
+    );
+  }
+
+  /// A number, or nothing. A string or a list where a count should be is a
+  /// count that was not given, not a reason to lose the whole plan to a cast.
+  static int? _whole(Object? value) =>
+      value is num && value.isFinite ? value.round() : null;
 }
 
 /// Builds a plan: ask the coach, check it, ask again, fall back.

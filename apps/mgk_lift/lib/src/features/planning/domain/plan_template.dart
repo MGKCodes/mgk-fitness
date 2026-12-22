@@ -185,6 +185,19 @@ abstract final class PlanTemplate {
     ],
   };
 
+  /// What a movement gets when nobody who knows about programming has said:
+  /// in the fallback plan, and for a coach's movement that arrived without a
+  /// prescription.
+  ///
+  /// **Conservative, and not a recommendation.** It runs when a model was
+  /// unavailable, failed checking twice or left the numbers out, so it should
+  /// be unremarkable rather than clever: per c6-rep-ranges hypertrophy is
+  /// available across a wide range, so a middling one costs nothing, and a
+  /// main lift sits lower because strength is where the load genuinely
+  /// matters.
+  static int setsFor({required bool isMain}) => isMain ? 4 : 3;
+  static int repsFor({required bool isMain}) => isMain ? 6 : 10;
+
   /// Builds every slot for a split.
   ///
   /// [avoid] is matched against the ROLE, not the movement — an intake that
@@ -211,14 +224,8 @@ abstract final class PlanTemplate {
             role: r.role,
             movement: movement,
             isMain: r.main,
-            sets: r.main ? 4 : 3,
-            // **Conservative, and not a recommendation.** The fallback runs
-            // when a model was unavailable or produced something that failed
-            // checking twice, so it should be unremarkable rather than clever:
-            // per c6-rep-ranges hypertrophy is available across a wide range,
-            // so a middling one costs nothing, and a main lift sits lower
-            // because strength is where the load genuinely matters.
-            reps: r.main ? 6 : 10,
+            sets: setsFor(isMain: r.main),
+            reps: repsFor(isMain: r.main),
           ),
         );
       }

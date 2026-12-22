@@ -1,5 +1,10 @@
 import { assertEquals, assertThrows } from "jsr:@std/assert@1";
 import { parse } from "./sync.ts";
+import {
+  MAX_CHAT_GUIDANCE_CHARS,
+  MAX_GUIDANCE_CHARS,
+  renderGuidance,
+} from "../functions/coach/knowledge.ts";
 
 const good = `---
 id: c1-thing
@@ -85,4 +90,54 @@ Deno.test("an empty sources list does not swallow the next key", () => {
 
 Deno.test("a file with no front matter is a hard error", () => {
   assertThrows(() => parse("just a body", "x.md"), Error, "front matter");
+});
+
+// ---- the files themselves -----------------------------------------------------
+
+const here = new URL(".", import.meta.url);
+const canRead =
+  Deno.permissions.querySync({ name: "read", path: here }).state === "granted";
+
+Deno.test({
+  name: "every document parses, is named for its id, and fits in a prompt",
+  // Needs to read the folder, which `deno task check` allows and a bare
+  // `deno test` does not.
+  ignore: !canRead,
+  fn() {
+    const docs = [];
+    for (const sub of ["claims", "guidance"]) {
+      for (const f of Deno.readDirSync(new URL(`${sub}/`, here))) {
+        if (!f.name.endsWith(".md")) continue;
+        const path = `${sub}/${f.name}`;
+        const d = parse(Deno.readTextFileSync(new URL(path, here)), path);
+        assertEquals(`${d.id}.md`, f.name, "a file is named for its id");
+        assertEquals(d.kind, sub === "claims" ? "claim" : "guidance", path);
+        docs.push(d);
+      }
+    }
+    assertEquals(new Set(docs.map((d) => d.id)).size, docs.length, "ids repeat");
+
+    // What does not fit is dropped without a word (`renderGuidance` breaks at
+    // the first document over the limit), so a document added here can
+    // silently remove another from every prompt. In December 2026 nine
+    // documents were 225 characters from doing exactly that.
+    const count = (s: string) =>
+      s.split("\n").filter((l) => l.startsWith("## ")).length;
+    for (const app of ["lift", "run"]) {
+      const rows = docs.filter((d) => d.app === "all" || d.app === app);
+      // The plan builder is given everything.
+      assertEquals(
+        count(renderGuidance(rows, MAX_GUIDANCE_CHARS)),
+        rows.length,
+        `${app}: the documents no longer fit MAX_GUIDANCE_CHARS`,
+      );
+      // A conversation is given the guidance only.
+      const guidance = rows.filter((d) => d.kind === "guidance");
+      assertEquals(
+        count(renderGuidance(guidance, MAX_CHAT_GUIDANCE_CHARS)),
+        guidance.length,
+        `${app}: the guidance no longer fits MAX_CHAT_GUIDANCE_CHARS`,
+      );
+    }
+  },
 });

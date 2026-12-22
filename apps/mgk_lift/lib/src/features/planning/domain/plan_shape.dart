@@ -73,6 +73,20 @@ abstract final class PlanShape {
   /// malformed slot cannot silently count as zero volume.
   static const int assumedSets = 3;
 
+  /// What one slot may prescribe. A guard rail like the weekly band: it catches
+  /// a slip (no sets at all, forty reps), and holds no opinion about which
+  /// prescription inside it suits a movement. That is the coach's to say, from
+  /// the guidance it is given, and [SwapValidator] holds a swap to the same
+  /// band so a movement cannot be swapped into something a plan could not have
+  /// asked for.
+  ///
+  /// The floor is the database's as well: `lift.plan_slots` refuses a zero, so
+  /// a plan let through with one would fail when it was saved.
+  static const int minSets = 1;
+  static const int maxSets = 10;
+  static const int minReps = 1;
+  static const int maxReps = 20;
+
   /// Reasons this plan should not be shown, phrased as instructions so the list
   /// can go straight back to whatever produced it.
   static List<String> violations(
@@ -129,6 +143,22 @@ abstract final class PlanShape {
       }
       if (avoidRoles.contains(s.role)) {
         out.add('Remove the ${s.role} work; this lifter is avoiding it.');
+      }
+      // ---- and prescribed --------------------------------------------
+      // Checked before the volume below is counted from the same numbers:
+      // "chest gets 300 sets a week" is true of a slot given a hundred sets
+      // and no help in finding it.
+      if (s.sets < minSets || s.sets > maxSets) {
+        out.add(
+          'Give "${s.movement}" between $minSets and $maxSets sets; '
+          'it has ${s.sets}.',
+        );
+      }
+      if (s.reps < minReps || s.reps > maxReps) {
+        out.add(
+          'Give "${s.movement}" between $minReps and $maxReps reps; '
+          'it has ${s.reps}.',
+        );
       }
     }
 

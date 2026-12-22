@@ -43,7 +43,25 @@ moves. A dated claim can be audited; an undated one is folklore.
 | c2 | frequency, volume-equated, does little | moderate-high — **supersedes** the 2016 result |
 | c3 | one session is a poor delivery vehicle | moderate — reasoning, not a result |
 | c4 | variation does not beat consistency | moderate |
-| c5 | progressive overload is necessary | high |
+| c5 | progressive overload is necessary, and adding reps counts | high that it must progress; moderate that reps and load are interchangeable |
+| c6 | rep ranges | see the file |
+| c7 | sets do not have to go to failure | moderate-high for strength, moderate for size |
+| c8 | people have about one more rep than they think | moderate |
+| c9 | picking the load by feel works about as well as a fixed plan | moderate-low; untested in beginners |
+| c10 | under a minute of rest costs reps; past two the gain is unproven | moderate / low |
+| c11 | reps fall from set to set, steeply with short rest | high direction, low for the numbers |
+| c12 | warm-up sets have not been shown to add reps at moderate loads | low |
+| c13 | what is trained first gets stronger fastest; order does not change size | moderate |
+| c14 | a scheduled easy week has not been shown to add anything | low |
+| c15 | two or three weeks off costs little; longer comes back | moderate |
+| c16 | very little training still works, and less still holds | moderate |
+| c17 | no rule for adding weight has been tested | high that gains slow; low for any rule |
+
+`c7` to `c17` were added in December 2026 from three literature passes. Where
+only an abstract was read, the claim says less than the paper may: nothing in
+them rests on a number that was not read at its source. `c17` is the one to
+keep in mind when touching `Progression`: the app's rule for moving a weight is
+a convention, and the evidence does not choose between conventions.
 
 `c3` is the weakest thing the app enforces and the first to revisit: it is
 stricter than `c2` justifies on its own, and it is what rejects a bro split.

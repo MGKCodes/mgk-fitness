@@ -66,7 +66,7 @@ and slots into the same `SURFACES` table.
 | `limits.ts`       | **Pure** limit decisions: thresholds, windows, usage accounting. Also unit-tested.      |
 | `consent.ts`      | **Pure** consent check: has the account agreed to its training going to the provider.   |
 | `entitlements.ts` | The tier policy (pure) and the `core.entitlements` read, behind an injectable `fetch`.  |
-| `lift_log.ts`     | Lift's training log: the read (as the caller) and its rendering (pure).                 |
+| `lift_log.ts`     | Lift's training log, unit, plan and saved workouts: the reads (as the caller), their rendering and the trends (pure). |
 | `coach_memory.ts` | The rolling memory and the transcript: read, appended and replaced as the caller.       |
 | `usage_store.ts`  | The durable counters in Postgres, behind an injectable `fetch`.                         |
 | `*_test.ts`       | Deno tests for every pure module and every failure mapping.                             |
@@ -623,9 +623,20 @@ select surface,
  group by surface order by spent desc;
 ```
 
-⚠️ The write function prunes rows older than **31 days**. That must always
-outlive `lookbackSeconds(config)` — add a longer spend window and the prune
-interval moves first, or the new ceiling silently stops binding.
+⚠️ Rows older than **31 days** are deleted, in two places:
+
+- `coach.record_usage` clears the caller's own old rows each time it writes
+  one;
+- a `pg_cron` job, `coach-prune-usage`, calls `coach.prune_usage()` once a day
+  at 03:17 UTC and clears everybody's. This is the one that keeps the privacy
+  policies' "pruned after 31 days" true for somebody who has stopped using the
+  coach: without it their rows waited for a request that never came
+  (`20261222205522_coach_prune_usage.sql`).
+
+Both intervals must always outlive `lookbackSeconds(config)`. Add a longer spend
+window and **both** move first, or the new ceiling silently stops binding.
+Neither writes anything about a row anywhere: `prune_usage` returns a count, and
+`cron.job_run_details` records that the job ran.
 
 `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` are injected
 by the platform — you do not set those. The service-role key is what reads and

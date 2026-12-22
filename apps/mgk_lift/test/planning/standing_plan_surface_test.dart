@@ -82,6 +82,17 @@ void main() {
     });
   });
 
+  testWidgets('a movement says how much of it the plan asks for', (
+    tester,
+  ) async {
+    // Sets and reps were on the session and not on the plan, so nobody could
+    // see what a plan prescribed, or that every coach-built one prescribed the
+    // same thing, without starting a session from it.
+    await pump(tester);
+    expect(find.text('Barbell Bench Press'), findsOneWidget);
+    expect(find.text('3 × 8'), findsOneWidget);
+  });
+
   testWidgets('nothing starts here (R8)', (tester) async {
     // Today's session starts from Track, like every session. Two front doors
     // to the same session could disagree.

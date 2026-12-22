@@ -5,6 +5,7 @@ import '../../stats/domain/training_stats.dart';
 import '../../tracking/data/exercise_lookup.dart';
 import '../../tracking/domain/session.dart';
 import 'plan_proposal.dart';
+import 'plan_shape.dart' show PlanShape;
 import 'planned_movement.dart';
 
 /// Checks a movement the coach offered mid-session, and works out its weight.
@@ -55,10 +56,10 @@ class SwapValidator {
       final usable =
           option.name.isNotEmpty &&
           lookup.find(option.name) != null &&
-          option.sets >= 1 &&
-          option.sets <= 10 &&
-          option.reps >= 1 &&
-          option.reps <= 20 &&
+          option.sets >= PlanShape.minSets &&
+          option.sets <= PlanShape.maxSets &&
+          option.reps >= PlanShape.minReps &&
+          option.reps <= PlanShape.maxReps &&
           (pct == null ||
               (pct >= 40 &&
                   pct <= 100 &&
