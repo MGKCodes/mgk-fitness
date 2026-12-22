@@ -67,14 +67,13 @@ class _CoachReportSheetState extends State<CoachReportSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final insets = MediaQuery.viewInsetsOf(context).bottom;
     return Padding(
       // The keyboard pushes the sheet up rather than covering the note.
       padding: EdgeInsets.only(bottom: insets),
       child: DecoratedBox(
         decoration: const BoxDecoration(
-          color: AppColors.surface,
+          color: AppColors.bg,
           borderRadius: BorderRadius.vertical(
             top: Radius.circular(AppRadius.sheet),
           ),
@@ -83,9 +82,9 @@ class _CoachReportSheetState extends State<CoachReportSheet> {
           top: false,
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
+              AppSpacing.screen,
               0,
-              AppSpacing.lg,
+              AppSpacing.screen,
               AppSpacing.lg,
             ),
             child: Column(
@@ -98,18 +97,18 @@ class _CoachReportSheetState extends State<CoachReportSheet> {
                 ),
                 Text(
                   'Report this reply',
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w700,
+                  style: AppType.text(
+                    24,
+                    weight: FontWeight.w600,
+                    tracking: -0.4,
+                    line: 30,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 Text(
                   'Say what was wrong with it. We keep the reply, your reason '
                   'and any note with your account so we can review it.',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: AppColors.textSecondary,
-                    height: 1.45,
-                  ),
+                  style: AppType.text(16, color: AppColors.textBody, line: 24),
                 ),
                 const SizedBox(height: AppSpacing.lg),
                 Wrap(
@@ -145,26 +144,26 @@ class _CoachReportSheetState extends State<CoachReportSheet> {
                   Text(
                     "That didn't send. Check your connection and try again; "
                     'what you wrote is still here.',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: AppColors.danger,
-                      height: 1.4,
+                    style: AppType.text(
+                      15,
+                      color: AppColors.textBody,
+                      line: 22,
                     ),
                   ),
                 ],
                 const SizedBox(height: AppSpacing.md),
-                PrimaryButton(
+                PillButton(
                   label: 'Send report',
                   busy: _sending,
                   onPressed: _reason == null ? null : _send,
                 ),
-                const SizedBox(height: AppSpacing.xs),
-                Center(
-                  child: AppTextButton(
-                    label: 'Cancel',
-                    onPressed: _sending
-                        ? null
-                        : () => Navigator.of(context).pop(false),
-                  ),
+                const SizedBox(height: 10),
+                PillButton(
+                  label: 'Cancel',
+                  kind: PillButtonKind.quiet,
+                  onPressed: _sending
+                      ? null
+                      : () => Navigator.of(context).pop(false),
                 ),
               ],
             ),

@@ -87,28 +87,23 @@ List<RunSummary> plateLog() {
 
 /// Pumps rather than settles.
 ///
-/// The shell loads its plan, its log and its coach asynchronously and then the
-/// coach mark plays a 3.4-second reveal, so `pumpAndSettle` would either hang
-/// on the animation or land on whichever frame it stopped at. Fixed pumps put
-/// the picture at a chosen moment instead.
+/// The shell loads its plan, its log and its coach asynchronously, and some
+/// screens never stop moving, so `pumpAndSettle` would either hang or land on
+/// whichever frame it stopped at. Fixed pumps put the picture at a chosen
+/// moment instead.
 Future<void> settle(WidgetTester tester) async {
   for (var i = 0; i < 12; i++) {
     await tester.pump(const Duration(milliseconds: 120));
   }
 }
 
-/// Pumps until the coach mark has finished saying its piece and rests.
+/// Pumps until a tab has loaded everything it loads and has stopped moving.
 ///
-/// **A plate of a tab is a plate of the tab, not of the mark mid-sentence.**
-/// The mark plays its line for 3.4 seconds after the shell loads — the
-/// observation for a subscriber, the locked line for everybody else — and
-/// [settle] stops at 1.4 seconds, so every shell plate on the September board
-/// had a half-typed coach line lying across the card at the fold. The line has
-/// plates of its own (`C1`, `C6`); everywhere else waits for it to finish.
+/// Longer than [settle] by several seconds: this once waited for the coach's
+/// line to finish on every tab. The line is gone and the wait still covers the
+/// slowest thing left, so it is kept rather than re-measured.
 Future<void> rest(WidgetTester tester) async {
   await settle(tester);
-  // Past [kCoachLineDuration], which is 6.8 seconds since build 29: the line
-  // is held long enough to read, so a plate has longer to wait for it.
   for (var i = 0; i < 62; i++) {
     await tester.pump(const Duration(milliseconds: 100));
   }
@@ -162,12 +157,12 @@ const List<CoachOffer> plateOffers = <CoachOffer>[
 ///
 /// Lifted out of `flows.dart` when `coach.dart` needed the same shell: the
 /// shell hides a control it cannot honour — no `runEditor` and there is no
-/// "Add a run", no chat client and the coach mark is absent rather than inert —
+/// "Add a run", no chat client and the Coach tab says there is no coach —
 /// so a board built on a half-wired shell shows a smaller app than the one that
 /// ships, and does it silently.
 ///
-/// **The tier is pinned, never inferred.** For an unsubscribed runner the mark
-/// is a door to the gate sheet rather than the conversation, and the shell
+/// **The tier is pinned, never inferred.** For an unsubscribed runner the
+/// Coach tab is a door rather than the conversation, and the shell
 /// defaults to free — so a plate that forgot to say which tier it meant drew a
 /// valid PNG of the wrong screen, which is the one failure a board cannot
 /// notice about itself.
@@ -182,7 +177,7 @@ HomeShell plateApp(
   AppDatabase db,
   DriftPlanStore store,
   List<RunSummary> runs, {
-  int initialTab = 0,
+  int initialTab = HomeTabs.today,
   CoachAccess access = CoachAccess.subscribed,
   AuthRepository? auth,
   AiConsentStore? aiConsent,

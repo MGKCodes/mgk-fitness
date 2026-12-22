@@ -37,6 +37,12 @@ class CoachGateSheet extends StatelessWidget {
     this.onUnlocked,
   });
 
+  /// The words the Coach tab's door shares with this sheet, so the two say the
+  /// same thing.
+  static const String title = 'The coach is part of the subscription';
+  static const String cannotBuy = 'Not available to buy in this build yet.';
+  static const String seePlansLabel = 'See the plans';
+
   /// Null in a build with no RevenueCat key, which is a normal state. See
   /// `AppConfig.canSell`.
   final PurchaseClient? purchases;
@@ -115,7 +121,7 @@ class CoachGateSheet extends StatelessWidget {
                 child: SheetHandle(),
               ),
               Text(
-                'The coach is part of the subscription',
+                title,
                 style: theme.textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.w700,
                 ),
@@ -130,7 +136,7 @@ class CoachGateSheet extends StatelessWidget {
               const SizedBox(height: AppSpacing.lg),
               if (!_canSell) ...<Widget>[
                 Text(
-                  'Not available to buy in this build yet.',
+                  cannotBuy,
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: AppColors.textTertiary,
                   ),
@@ -141,7 +147,7 @@ class CoachGateSheet extends StatelessWidget {
                 width: double.infinity,
                 child: _canSell
                     ? PrimaryButton(
-                        label: 'See the plans',
+                        label: seePlansLabel,
                         onPressed: () => _openPaywall(context),
                       )
                     : PrimaryButton(

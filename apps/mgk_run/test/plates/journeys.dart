@@ -22,6 +22,7 @@ import 'dart:math' as math;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mgk_run/src/features/home/presentation/home_shell.dart';
 import 'package:mgk_run/preview/fake_run_recorder.dart';
 import 'package:mgk_run/src/core/database/app_database.dart';
 import 'package:mgk_run/src/features/coaching/data/drift_plan_store.dart';
@@ -129,7 +130,7 @@ void main() {
     db,
     store,
     const [],
-    initialTab: 2,
+    initialTab: HomeTabs.you,
     historySource: () => DriftRunRepository(db).fetchRuns(),
   );
 

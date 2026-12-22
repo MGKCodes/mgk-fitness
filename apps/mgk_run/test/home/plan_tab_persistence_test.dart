@@ -14,6 +14,7 @@ import 'package:mgk_run/src/features/coaching/domain/stored_plan.dart';
 import 'package:mgk_run/src/features/coaching/domain/plan_history.dart';
 import 'package:mgk_run/src/features/coaching/domain/race_day.dart';
 import 'package:mgk_run/src/features/coaching/domain/training_plan.dart';
+import 'package:mgk_run/src/features/coaching/presentation/coach_tab.dart';
 import 'package:mgk_run/src/features/recording/domain/run_summary.dart';
 import 'package:mgk_run/src/features/home/presentation/home_shell.dart';
 
@@ -141,7 +142,7 @@ void main() {
 
     expect(find.text('No plan — that’s fine'), findsOneWidget);
     expect(find.text('Build a plan'), findsOneWidget);
-    expect(find.byType(CoachButton), findsOneWidget);
+    expect(find.text('Coach'), findsOneWidget);
   });
 
   testWidgets('a stored plan is shown on launch, with no coach and no network', (
@@ -247,8 +248,14 @@ void main() {
     await tester.tap(find.text('Plan'));
     await tester.pumpAndSettle();
 
-    // No coach and no store: the empty state, and no mark at all — a mark
-    // that cannot open anything is worse than no mark.
-    expect(find.byType(CoachButton), findsNothing);
+    expect(find.text('No plan — that’s fine'), findsOneWidget);
+
+    // No coach and no store: the Coach tab says so, and offers nothing to type
+    // into or to buy.
+    await tester.tap(find.text('Coach'));
+    await tester.pumpAndSettle();
+    expect(find.text(kCoachUnavailableCopy), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.byType(PillButton), findsNothing);
   });
 }

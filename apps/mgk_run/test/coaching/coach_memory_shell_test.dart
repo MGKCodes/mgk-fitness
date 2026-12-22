@@ -76,17 +76,17 @@ void main() {
           historySource: () async => const <RunSummary>[],
           chatClient: coach,
           memoryStore: store,
-          initialTab: 1,
+          initialTab: HomeTabs.plan,
         ),
       ),
     );
     await tester.pumpAndSettle();
   }
 
-  /// Opens the dock, whether it is inviting a first word or offering to pick a
+  /// Opens the coach, whether it is inviting a first word or offering to pick a
   /// conversation back up, and says [message].
   Future<void> say(WidgetTester tester, String message) async {
-    await tester.tap(find.byType(CoachButton));
+    await tester.tap(find.text('Coach'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), message);
     await tester.tap(find.byIcon(Icons.arrow_upward).last);
@@ -112,7 +112,7 @@ void main() {
     // The other side of this rule, a relaunch after the window has lapsed, is
     // in coach_sessions_test.
     await pump(tester, store, _RememberingCoach());
-    await tester.tap(find.byType(CoachButton));
+    await tester.tap(find.text('Coach'));
     await tester.pumpAndSettle();
 
     expect(
@@ -123,7 +123,7 @@ void main() {
     expect(find.text('Understood.'), findsOneWidget);
   });
 
-  testWidgets('closing the sheet writes the memory, and it reaches the brief', (
+  testWidgets('leaving the tab writes the memory, and it reaches the brief', (
     tester,
   ) async {
     final store = InMemoryCoachMemoryStore();
@@ -132,14 +132,9 @@ void main() {
     await pump(tester, store, first);
     await say(tester, 'I work nights.');
 
-    // Closing the sheet is what folds what was said into the rolling summary.
+    // Leaving the tab is what folds what was said into the rolling summary.
     // It no longer ends the conversation — that is the session window's job.
-    await tester.tap(
-      find.descendant(
-        of: find.byType(CoachTopBar),
-        matching: find.byTooltip('Close'),
-      ),
-    );
+    await tester.tap(find.text('Today'));
     await tester.pumpAndSettle();
     expect(first.summaries, 1);
 
@@ -182,7 +177,7 @@ void main() {
           ),
           historySource: () async => const <RunSummary>[],
           chatClient: coach,
-          initialTab: 1,
+          initialTab: HomeTabs.plan,
         ),
       ),
     );

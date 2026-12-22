@@ -67,34 +67,14 @@ void main() {
   HomeShell app(
     DriftPlanStore store,
     List<RunSummary> runs, {
-    int initialTab = 0,
+    int initialTab = HomeTabs.today,
     CoachAccess access = CoachAccess.subscribed,
   }) => plateApp(db, store, runs, initialTab: initialTab, access: access);
 
-  /// Taps the coach's mark.
-  ///
-  /// [CoachMarkGlyph] rather than [CoachReveal]: the reveal is a full-width
-  /// `Positioned` that the mark sits at one end of, so its *centre* — where a
-  /// tap by type lands — is out over the tab's scrolling content. The tap
-  /// reported a miss and the plate drew an unopened sheet, which is the failure
-  /// this board is least able to notice: nothing is wrong with the picture
-  /// except that it is of the wrong thing.
-  ///
-  /// **And [CoachMarkGlyph] rather than [CoachButton], which is what this was
-  /// until the locked coach bar landed on 2026-09-10.** A free runner now meets
-  /// a line of locked copy that plays and retracts, and while it is playing the
-  /// reveal renders the open bar — `CoachMarkSurface` and `CoachMarkGlyph` —
-  /// with no `CoachButton` in the tree at all. Every free-tier plate here
-  /// failed on a finder that matched nothing, which is the loud version of this
-  /// failure and the lucky one.
-  ///
-  /// The glyph is the right target on its own merits: it is the mark itself in
-  /// both states, so it is present whether the bar is open or resting, and its
-  /// centre is the mark's centre either way. That is the property the paragraph
-  /// above actually wanted.
+  /// Goes to the Coach tab.
   Future<void> tapCoach(WidgetTester tester) async {
-    await tester.tap(find.byType(CoachMarkGlyph));
-    // Up, then the fake's 650ms think, then the reply painting.
+    await tester.tap(find.text('Coach'));
+    // The tab arriving, then the fake's 650ms think, then the reply painting.
     await settle(tester);
     await settle(tester);
   }
@@ -108,10 +88,10 @@ void main() {
 
   // --- The coach -------------------------------------------------------------
   //
-  // The mark floats over all three tabs, and until now the board could only
-  // show the mark. What opens when it is tapped is the paid product.
+  // A tab of its own since 2.0.0. For a subscriber it is the conversation, and
+  // for everybody else it is the door.
 
-  testWidgets('the conversation, opened from the mark', (tester) async {
+  testWidgets('the conversation, on its tab', (tester) async {
     final store = await seeded();
     final runs = plateLog();
 
@@ -151,7 +131,7 @@ void main() {
     );
   });
 
-  /// **The door a free runner meets instead** — the same mark, the other tier.
+  /// **The door a free runner meets instead** — the same tab, the other tier.
   ///
   /// New with ADR-0030 and never on a board: before it, the app offered the
   /// coach to everybody and let the Edge Function refuse, which surfaced as
@@ -177,7 +157,7 @@ void main() {
 
   /// **The paywall**, reached the way a runner reaches it.
   ///
-  /// Driven rather than built, and driven all the way from the coach mark,
+  /// Driven rather than built, and driven all the way from the Coach tab,
   /// because the route is half the claim: this screen is only ever arrived at
   /// through the gate, and a plate constructed from arguments would prove the
   /// screen renders without proving anybody can get to it.
@@ -277,7 +257,7 @@ void main() {
         coach: FakeCoachService(),
         runEditor: RunEditor(db: db),
         unitSettings: InMemoryUnitSettings(),
-        initialTab: 2,
+        initialTab: HomeTabs.you,
       ),
       pixelRatio: 2,
       drive: (tester) async {
@@ -298,7 +278,7 @@ void main() {
       tester,
       'add-run',
       // Profile holds the log, so Profile is where a missing run is added.
-      app(store, runs, initialTab: 2),
+      app(store, runs, initialTab: HomeTabs.you),
       pixelRatio: 2,
       drive: (tester) async {
         await rest(tester);
@@ -336,7 +316,7 @@ void main() {
     await plate(
       tester,
       'run-list',
-      app(store, runs, initialTab: 2),
+      app(store, runs, initialTab: HomeTabs.you),
       pixelRatio: 2,
       drive: (tester) async {
         await settle(tester);

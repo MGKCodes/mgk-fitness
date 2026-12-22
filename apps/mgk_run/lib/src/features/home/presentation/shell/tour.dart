@@ -9,13 +9,6 @@ mixin _ShellTour on _ShellBase {
   /// The tour, while it is running over the shell.
   RunTour? _tour;
 
-  /// Set from [HomeShell.walkthroughOnOpen] until the tour has started, which
-  /// is a frame later: the coach's mark is drawn at rest for the tour from
-  /// the first frame, rather than starting its line and being cut off.
-  late bool _tourPending = widget.walkthroughOnOpen;
-
-  bool get _touring => _tour != null || _tourPending;
-
   /// Plays the tour over the shell, from [from] (ADR-0050).
   void _startTour({TourStep from = TourStep.today}) {
     if (!mounted || _tour != null) return;
@@ -26,9 +19,9 @@ mixin _ShellTour on _ShellBase {
         if (!mounted) return;
         setState(
           () => _index = switch (place) {
-            TourPlace.home => 0,
-            TourPlace.plan => _planTab,
-            TourPlace.profile => _profileTab,
+            TourPlace.home => HomeTabs.today,
+            TourPlace.plan => HomeTabs.plan,
+            TourPlace.profile => HomeTabs.you,
           },
         );
       },
@@ -36,20 +29,12 @@ mixin _ShellTour on _ShellBase {
       onEnded: _tourEnded,
       from: from,
     );
-    setState(() {
-      _tour = tour;
-      _tourPending = false;
-    });
+    setState(() => _tour = tour);
     tour.start();
   }
 
   void _tourEnded() {
-    if (mounted) {
-      setState(() {
-        _tour = null;
-        _tourPending = false;
-      });
-    }
+    if (mounted) setState(() => _tour = null);
     widget.onWalkthroughEnded?.call();
   }
 

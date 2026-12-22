@@ -158,7 +158,7 @@ void main() {
       controller = ChatController(client: _QuietChat(), brief: (_) async => '');
     });
 
-    Future<void> pumpSheet(WidgetTester tester) async {
+    Future<void> pumpConversation(WidgetTester tester) async {
       await tester.binding.setSurfaceSize(const Size(420, 900));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await controller.openWithNote(reply);
@@ -166,10 +166,7 @@ void main() {
         MaterialApp(
           theme: AppTheme.dark,
           home: Scaffold(
-            body: CoachConversationSheet(
-              controller: controller,
-              reporter: reports,
-            ),
+            body: CoachConversation(controller: controller, reporter: reports),
           ),
         ),
       );
@@ -179,7 +176,7 @@ void main() {
     testWidgets('a long press reports the reply, with a reason and a note', (
       tester,
     ) async {
-      await pumpSheet(tester);
+      await pumpConversation(tester);
 
       await tester.longPress(find.text(reply));
       await tester.pumpAndSettle();
@@ -206,7 +203,7 @@ void main() {
     testWidgets('a report that did not send says so, and keeps what was '
         'written', (tester) async {
       reports.failure = const SocketException('offline');
-      await pumpSheet(tester);
+      await pumpConversation(tester);
 
       await tester.longPress(find.text(reply));
       await tester.pumpAndSettle();
@@ -231,7 +228,7 @@ void main() {
     testWidgets('the runner\'s own messages are not reportable', (
       tester,
     ) async {
-      await pumpSheet(tester);
+      await pumpConversation(tester);
       await controller.send('How am I doing?');
       await tester.pumpAndSettle();
 

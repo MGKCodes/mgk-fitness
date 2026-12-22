@@ -289,7 +289,6 @@ mixin _ShellToday
       _allRuns = sorted;
       _note = CoachNote.forRuns(runs);
       _coachSeen = false;
-      _noteDelivered = false;
       _todayView = today;
       _thisWeek = thisWeek;
       _planProfile = planProfile;
@@ -350,7 +349,7 @@ mixin _ShellToday
       // note opened a plan screen, and the button offering to talk
       // to a coach did too. Only one of them was ever about the
       // plan (ADR-0017).
-      onOpenPlan: () => setState(() => _index = _planTab),
+      onOpenPlan: () => _selectTab(HomeTabs.plan),
       onOpenCoach: _chat == null ? null : _openCoach,
       // The same door the coach mark opens (ADR-0030), reached from
       // the other end. The locked last-run tile tells a free runner

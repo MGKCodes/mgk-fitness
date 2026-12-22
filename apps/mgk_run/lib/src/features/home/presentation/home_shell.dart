@@ -29,13 +29,13 @@ import '../../coaching/domain/coach_note.dart';
 import '../../coaching/domain/plan_shape.dart';
 import '../../coaching/domain/race_day.dart';
 import '../../coaching/domain/race_finish.dart';
-import '../../../core/launch/launch_curtain.dart';
 import '../../coaching/domain/training_history.dart';
 import '../../coaching/domain/week_progress.dart';
 import '../../coaching/domain/goal_draft.dart';
 import '../../coaching/domain/plan_history.dart';
 import 'home_tab.dart';
 import 'home_last_run.dart';
+import 'keyboard_watch.dart';
 import 'plan_tab.dart';
 import '../../coaching/presentation/session_labels.dart';
 import '../../coaching/domain/pace_model.dart';
@@ -48,10 +48,11 @@ import '../../profile/presentation/profile_screen.dart';
 import '../../settings/domain/unit_settings.dart';
 import '../../coaching/presentation/adjust_reasons_sheet.dart';
 import '../../coaching/presentation/chat_controller.dart';
-import '../../coaching/presentation/coach_conversation.dart';
 import '../../coaching/presentation/chat_entry.dart';
 import '../../coaching/presentation/coach_gate_sheet.dart';
+import '../../coaching/presentation/coach_tab.dart';
 import '../../coaching/presentation/plan_finish_screen.dart';
+import '../../coaching/presentation/purchase_screen.dart';
 import '../../coaching/presentation/race_result_sheet.dart';
 import '../../settings/presentation/settings_screen.dart';
 import '../../recording/domain/run_recorder.dart';
@@ -87,25 +88,16 @@ part 'shell/runs.dart';
 part 'shell/today.dart';
 part 'shell/tour.dart';
 
-/// How long Home's coach takes to say its line, start to finish.
-///
-/// About five seconds of it is the line held still. It is a heading and up to
-/// two lines under it, some twenty-five words at the longest, and it is the
-/// first thing on a screen the runner has only just been shown. At the shared
-/// default it was held for under two seconds, which is long enough to see
-/// that something was said and not long enough to read it.
-const Duration kCoachLineDuration = Duration(milliseconds: 6800);
+/// The shell's tabs, by name rather than by number: a re-order would otherwise
+/// silently send a runner to the wrong page.
+abstract final class HomeTabs {
+  static const int today = 0;
+  static const int plan = 1;
+  static const int coach = 2;
+  static const int you = 3;
+}
 
-/// The Plan tab, by name rather than by literal — a re-order that moved it
-/// would otherwise silently send a runner to the wrong page. Profile has no
-/// constant any more: Home stopped linking to the log when its recent-runs
-/// list went, and the nav bar is the only way there now (ADR-0017).
-const int _planTab = 1;
-
-/// Profile's index in the shell's three tabs.
-const int _profileTab = 2;
-
-/// The authenticated app: Home / Coach / Profile tabs.
+/// The authenticated app: the Today, Plan, Coach and You tabs.
 ///
 /// The recorder, history data, coach and plan storage are **injected** so the
 /// real Drift + geolocator + Supabase stack lives only in the iOS build (see
@@ -133,7 +125,7 @@ class HomeShell extends StatefulWidget {
     this.consentStore,
     this.backupHealth,
     this.eraser,
-    this.initialTab = 0,
+    this.initialTab = HomeTabs.today,
     this.justSignedUp = false,
     this.access,
     this.entitlements,
@@ -292,6 +284,7 @@ class HomeShell extends StatefulWidget {
   /// screen later. Null is the platform store.
   final DisclaimerStore? disclaimer;
 
+  /// One of [HomeTabs].
   final int initialTab;
 
   /// Whose training is on this phone. The restore and the backfill wait on its
@@ -365,7 +358,7 @@ class _HomeShellState extends _ShellBase
     // session is the ordinary case: everybody updating to 1.0.2 is signed in.
     unawaited(widget.auth.keepNameBestEffort());
     unawaited(_loadUnit());
-    if (_index == _profileTab) unawaited(_loadBackupState());
+    if (_index == HomeTabs.you) unawaited(_loadBackupState());
     unawaited(_restoreThenLoad());
     if (widget.walkthroughOnOpen) {
       // After the first frame, when the tabs it points at have been laid out.
@@ -400,6 +393,7 @@ class _HomeShellState extends _ShellBase
         case AuthChange.signedIn:
           if (id != null && id == _lastAuthUserId) return;
           _lastAuthUserId = id;
+          _coachAccountChanged();
           unawaited(_refreshAccess());
           unawaited(_identifyForPurchases());
           // A returning account signing in on this phone may still have its
@@ -419,6 +413,7 @@ class _HomeShellState extends _ShellBase
           unawaited(_restoreThenLoad(askConsent: false));
         case AuthChange.signedOut:
           _lastAuthUserId = null;
+          _coachAccountChanged();
           // Drops to free. Nothing to restore and nobody to identify.
           unawaited(_refreshAccess());
         case AuthChange.userUpdated:
@@ -447,7 +442,23 @@ class _HomeShellState extends _ShellBase
       // what was said is under Previous conversations rather than in front of
       // the model as though it were this morning.
       unawaited(_chat!.restore());
+      if (_index == HomeTabs.coach) {
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => unawaited(_enterCoach()),
+        );
+      }
     }
+  }
+
+  @override
+  void _selectTab(int tab) {
+    final from = _index;
+    setState(() => _index = tab);
+    // Refreshed on arrival rather than held current: the record changes
+    // underneath this screen every time a run is pushed.
+    if (tab == HomeTabs.you) unawaited(_loadBackupState());
+    if (from == HomeTabs.coach && tab != HomeTabs.coach) _leaveCoach();
+    if (tab == HomeTabs.coach) unawaited(_enterCoach());
   }
 
   @override
@@ -503,6 +514,7 @@ class _HomeShellState extends _ShellBase
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_authWatch?.cancel());
     _tour?.dispose();
+    _coachDraft.dispose();
     super.dispose();
   }
 
@@ -523,7 +535,7 @@ class _HomeShellState extends _ShellBase
       },
       child: WalkthroughScope(
         targets: _tourTargets,
-        child: _scaffold(context, stats),
+        child: KeyboardWatch(child: _scaffold(context, stats)),
       ),
     );
   }
@@ -532,97 +544,136 @@ class _HomeShellState extends _ShellBase
     return Scaffold(
       body: Stack(
         children: <Widget>[
-          // **No bottom reserve injected here, and there never should have
-          // been one.**
-          //
-          // The shell used to add 64pt of fake `MediaQuery` bottom padding
-          // around this stack, to stop the floating mark sitting on whatever a
-          // tab had scrolled to its floor. That job was already done, in the
-          // one place that can do it: every tab pads the foot of its own scroll
-          // by `kCoachMarkClearance`, which is the mark's own size plus its
-          // margins and predates the reserve. So the 64 was a second mechanism
-          // for a solved problem — and on two of the three tabs it did nothing
-          // at all, because a `ListView` with explicit padding and a
-          // `CustomScrollView` both ignore `MediaQuery.padding` outright.
-          //
-          // The one widget that read it was Plan's `SafeArea`, which does not
-          // opt out of the bottom. There it was not scroll padding at all: it
-          // shortened the scroll **viewport** by 64pt, so the last card was
-          // sliced through mid-row and the strip below it showed the photo
-          // backdrop's own foot — nearly opaque under `ScrimStrength.grounded`
-          // — as a full-width black band above the nav bar, beside the mark
-          // (IMG_4700). Home, whose `SafeArea` passes `bottom: false`, has no
-          // band; Profile, which has no `SafeArea`, has none either. That is
-          // the whole difference between the three screenshots.
-          //
-          // Verified by reading, not on a device: nobody here has an iPhone.
+          // **No bottom reserve injected here.** The shell once added fake
+          // `MediaQuery` bottom padding around this stack, and on Plan it cut
+          // the last card in half above a black band (IMG_4700). Each tab pads
+          // the foot of its own scroll instead (ADR-0033).
           //
           // A `TabStack`, which is an `IndexedStack` that moves: every tab is
-          // still built and kept, and a change of tab slides and fades rather
-          // than cutting.
+          // still built and kept, so a scroll position and a half-written
+          // message survive leaving the tab, and a change of tab slides and
+          // fades rather than cutting.
           TabStack(
             index: _index,
             children: <Widget>[
               _buildHomeTab(context, stats),
               _buildPlanTab(),
+              _buildCoachTab(),
               _buildProfileTab(stats),
             ],
           ),
-          // Floating over every tab, which is the whole point of it: the dock
-          // this replaces could only exist on the Plan tab, so the coach was
-          // present on a third of the app and absent from the rest.
-          // Absent rather than inert when there is no coach behind it. A mark
-          // that cannot open anything is worse than no mark.
-          // **Floating, not `Scaffold.bottomNavigationBar`** (ADR-0033). It no
-          // longer reserves its own height, so every scrolling surface pads its
-          // foot by `kFloatingChromeClearance` instead.
+          // **Floating, not `Scaffold.bottomNavigationBar`** (ADR-0033).
           Positioned(
-            left: AppSpacing.lg,
-            right: AppSpacing.lg,
-            bottom: AppSpacing.lg + MediaQuery.paddingOf(context).bottom,
-            child: FloatingNavBar(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: _ShellTabs(
               selectedIndex: _index,
-              onSelected: (int i) {
-                setState(() => _index = i);
-                // Refreshed on arrival rather than held current: the record
-                // changes underneath this screen every time a run is pushed.
-                if (i == _profileTab) unawaited(_loadBackupState());
-              },
-              destinations: const <NavPillDestination>[
-                NavPillDestination(
-                  icon: Icons.home_outlined,
-                  selectedIcon: Icons.home,
-                  label: 'Home',
-                ),
-                // "Plan", not "Coach". The tab was named for a conversation
-                // that moved out of it — the dock it was built around became a
-                // mark floating over all three tabs. What is left under the
-                // label is the headline, this week, the arc and the calendar
-                // (ADR-0017).
-                //
-                // Not the sparkle either, for the reason `CoachButton` gives
-                // for avoiding it: `Icons.auto_awesome` is on every AI feature
-                // shipped in the last three years, and this tab is not even the
-                // AI one.
-                NavPillDestination(
-                  icon: Icons.calendar_month_outlined,
-                  selectedIcon: Icons.calendar_month,
-                  label: 'Plan',
-                  walkthroughId: TourSpot.planTab,
-                ),
-                NavPillDestination(
-                  icon: Icons.person_outline,
-                  selectedIcon: Icons.person,
-                  label: 'Profile',
-                  walkthroughId: TourSpot.profileTab,
-                ),
-              ],
+              onSelected: _selectTab,
+              hasCoach: _chat != null,
+              coachUnread: _coachUnread,
             ),
           ),
-
-          if (_chat != null) _buildCoachMark(context),
         ],
       ),
+    );
+  }
+}
+
+/// The four tabs, and the ground they stand on.
+class _ShellTabs extends StatelessWidget {
+  const _ShellTabs({
+    required this.selectedIndex,
+    required this.onSelected,
+    required this.hasCoach,
+    required this.coachUnread,
+  });
+
+  final int selectedIndex;
+  final ValueChanged<int> onSelected;
+
+  /// False in a build with no coach behind it, where the tour has nothing to
+  /// introduce.
+  final bool hasCoach;
+
+  /// The coach has noticed something the runner has not been shown.
+  final bool coachUnread;
+
+  /// How far above the tabs a page starts to fade.
+  static const double _fade = 28;
+
+  @override
+  Widget build(BuildContext context) {
+    // The keyboard takes the tabs' place. Riding up with it, they would sit
+    // between the keyboard and the message being written.
+    if (KeyboardWatch.isUp(context)) return const SizedBox.shrink();
+
+    final IconData coach = coachUnread
+        ? Icons.mark_unread_chat_alt_outlined
+        : Icons.forum_outlined;
+    final bar = IconTabBar(
+      selectedIndex: selectedIndex,
+      onSelected: onSelected,
+      destinations: <NavPillDestination>[
+        const NavPillDestination(
+          icon: Icons.home_outlined,
+          selectedIcon: Icons.home_outlined,
+          label: 'Today',
+        ),
+        const NavPillDestination(
+          icon: Icons.calendar_month_outlined,
+          selectedIcon: Icons.calendar_month_outlined,
+          label: 'Plan',
+          walkthroughId: TourSpot.planTab,
+        ),
+        NavPillDestination(
+          icon: coach,
+          selectedIcon: coach,
+          label: 'Coach',
+          walkthroughId: hasCoach ? TourSpot.coach : null,
+        ),
+        const NavPillDestination(
+          icon: Icons.person_outline,
+          selectedIcon: Icons.person_outline,
+          label: 'You',
+          walkthroughId: TourSpot.profileTab,
+        ),
+      ],
+    );
+    // The coach's page ends above the tabs and stands on its own ground.
+    if (selectedIndex == HomeTabs.coach) return bar;
+
+    // The other pages scroll behind the tabs, which have nothing of their own
+    // behind them, so the page fades out before it reaches them.
+    return Stack(
+      children: <Widget>[
+        Positioned.fill(
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: <Color>[
+                    AppColors.bg.withValues(alpha: 0),
+                    AppColors.bg,
+                    AppColors.bg,
+                  ],
+                  stops: <double>[
+                    0,
+                    _fade / (_fade + IconTabBar.heightOf(context)),
+                    1,
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: _fade),
+          child: bar,
+        ),
+      ],
     );
   }
 }

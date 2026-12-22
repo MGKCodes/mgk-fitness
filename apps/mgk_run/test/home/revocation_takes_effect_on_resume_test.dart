@@ -65,7 +65,7 @@ void main() {
           historySource: () async => runs(),
           coach: FakeCoachService(),
           chatClient: chat,
-          initialTab: 2,
+          initialTab: HomeTabs.you,
         ),
       ),
     );
@@ -77,7 +77,8 @@ void main() {
     expect(find.byType(CoachGateSheet), findsNothing);
     expect(chat.asked, isNotEmpty);
 
-    await tester.binding.handlePopRoute();
+    // The answer is on the Coach tab. Back to where the question was asked.
+    await tester.tap(find.text('You'));
     await tester.pumpAndSettle();
 
     // The row is deleted on the server while the app sits in the background.
@@ -120,7 +121,7 @@ void main() {
           auth: FakeAuthRepository(signedIn: true, email: 'sam@example.com'),
           entitlements: entitlements,
           historySource: () async => runs(),
-          initialTab: 2,
+          initialTab: HomeTabs.you,
         ),
       ),
     );

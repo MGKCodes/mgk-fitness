@@ -47,7 +47,7 @@ void main() {
           auth: FakeAuthRepository(signedIn: true, email: 'a@example.com'),
           planStore: store,
           historySource: () async => const [],
-          initialTab: 1,
+          initialTab: HomeTabs.plan,
         ),
       ),
     );

@@ -148,20 +148,37 @@ void main() {
   }
 
   Finder sheet() => find.byType(AiConsentSheet);
-  Finder conversation() => find.byType(CoachConversationSheet);
+  Finder conversation() => find.byType(CoachConversation);
 
   Future<void> tapText(WidgetTester tester, String text) async {
     await tester.tap(find.text(text).last);
     await tester.pumpAndSettle();
   }
 
-  group('the coach mark', () {
+  /// The Coach tab, and then its one button if it has something to settle.
+  ///
+  /// Arriving asks for nothing by itself, so nothing is over the tab until the
+  /// button is pressed.
+  Future<void> askToOpen(WidgetTester tester) async {
+    await tapText(tester, 'Coach');
+    expect(sheet(), findsNothing);
+    expect(find.byType(MedicalDisclaimerScreen), findsNothing);
+    final settle = find.widgetWithText(PillButton, 'Continue');
+    final signIn = find.widgetWithText(PillButton, 'Sign in');
+    for (final button in <Finder>[settle, signIn]) {
+      if (button.evaluate().isEmpty) continue;
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      return;
+    }
+  }
+
+  group('the Coach tab', () {
     testWidgets('asks before the conversation opens, and "Not now" sends '
         'nothing', (tester) async {
       await pumpShell(tester);
 
-      await tester.tap(find.byType(CoachButton));
-      await tester.pumpAndSettle();
+      await askToOpen(tester);
 
       expect(sheet(), findsOneWidget);
       expect(conversation(), findsNothing);
@@ -179,8 +196,7 @@ void main() {
     ) async {
       await pumpShell(tester);
 
-      await tester.tap(find.byType(CoachButton));
-      await tester.pumpAndSettle();
+      await askToOpen(tester);
       await tapText(tester, AiConsentSheet.agreeLabel);
 
       expect(conversation(), findsOneWidget);
@@ -188,15 +204,8 @@ void main() {
       expect(kept, isNotNull);
       expect(kept!.version, kAiConsentVersion);
 
-      await tester.tap(
-        find.descendant(
-          of: find.byType(CoachTopBar),
-          matching: find.byTooltip('Close'),
-        ),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.byType(CoachButton));
-      await tester.pumpAndSettle();
+      await tapText(tester, 'Today');
+      await askToOpen(tester);
 
       expect(sheet(), findsNothing, reason: 'asked once per account');
       expect(conversation(), findsOneWidget);
@@ -209,8 +218,7 @@ void main() {
       auth.userId = 'somebody-else';
       await pumpShell(tester);
 
-      await tester.tap(find.byType(CoachButton));
-      await tester.pumpAndSettle();
+      await askToOpen(tester);
 
       expect(sheet(), findsOneWidget);
     });
@@ -222,8 +230,7 @@ void main() {
       await consent.withdraw();
       await pumpShell(tester);
 
-      await tester.tap(find.byType(CoachButton));
-      await tester.pumpAndSettle();
+      await askToOpen(tester);
 
       expect(sheet(), findsOneWidget);
     });
@@ -237,8 +244,7 @@ void main() {
         auth = FakeAuthRepository();
         await pumpShell(tester, access: CoachAccess.free);
 
-        await tester.tap(find.byType(CoachButton));
-        await tester.pumpAndSettle();
+        await askToOpen(tester);
 
         expect(find.byType(SignInScreen), findsOneWidget);
         expect(find.byType(CoachGateSheet), findsNothing);
@@ -252,8 +258,7 @@ void main() {
       disclaimer = InMemoryDisclaimerStore();
       await pumpShell(tester);
 
-      await tester.tap(find.byType(CoachButton));
-      await tester.pumpAndSettle();
+      await askToOpen(tester);
       await tapText(tester, AiConsentSheet.agreeLabel);
 
       // Two steps, one after the other: where the data goes, then what the
@@ -264,8 +269,7 @@ void main() {
       expect(coach.sent, 0);
 
       // The permission stood; only the disclaimer is asked again.
-      await tester.tap(find.byType(CoachButton));
-      await tester.pumpAndSettle();
+      await askToOpen(tester);
       expect(sheet(), findsNothing);
       expect(find.byType(MedicalDisclaimerScreen), findsOneWidget);
 
@@ -278,7 +282,7 @@ void main() {
   group('every "ask the coach"', () {
     testWidgets('asks before the question is sent, and "Not now" sends '
         'nothing', (tester) async {
-      await pumpShell(tester, tab: 2);
+      await pumpShell(tester, tab: HomeTabs.you);
 
       await tester.tap(find.text('Ask about this'));
       await tester.pumpAndSettle();
@@ -305,8 +309,7 @@ void main() {
       // are what the empty conversation offers.
       await pumpShell(tester, withRuns: false);
 
-      await tester.tap(find.byType(CoachButton));
-      await tester.pumpAndSettle();
+      await askToOpen(tester);
       expect(conversation(), findsOneWidget);
 
       // Taken back while the sheet was open: the chip is one tap, and the
@@ -325,7 +328,7 @@ void main() {
     testWidgets('asks before the price, so nobody pays and then declines', (
       tester,
     ) async {
-      await pumpShell(tester, access: CoachAccess.free, tab: 1);
+      await pumpShell(tester, access: CoachAccess.free, tab: HomeTabs.plan);
 
       await tapText(tester, 'Build a plan');
       expect(sheet(), findsOneWidget);
@@ -342,7 +345,7 @@ void main() {
     });
 
     testWidgets('starts the intake only after agreeing', (tester) async {
-      await pumpShell(tester, tab: 1);
+      await pumpShell(tester, tab: HomeTabs.plan);
 
       await tapText(tester, 'Build a plan');
       expect(sheet(), findsOneWidget);

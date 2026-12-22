@@ -74,7 +74,7 @@ class _PastConversationsSheetState extends State<PastConversationsSheet> {
       height: height,
       child: DecoratedBox(
         decoration: const BoxDecoration(
-          color: AppColors.surface,
+          color: AppColors.bg,
           borderRadius: BorderRadius.vertical(
             top: Radius.circular(AppRadius.sheet),
           ),
@@ -99,20 +99,20 @@ class _PastConversationsSheetState extends State<PastConversationsSheet> {
 
   Widget _header(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(
-      AppSpacing.lg,
+      AppSpacing.screen,
       AppSpacing.xs,
-      AppSpacing.sm,
+      AppSpacing.md,
       AppSpacing.sm,
     ),
     child: Row(
       children: <Widget>[
-        const Expanded(child: SectionLabel('Previous conversations')),
+        Expanded(child: Text('Previous conversations', style: AppType.finding)),
         AppIconButton(
           icon: Icons.close,
           tooltip: 'Close',
           onPressed: () => Navigator.of(context).maybePop(),
           size: 22,
-          color: AppColors.textSecondary,
+          color: AppColors.textQuiet,
         ),
       ],
     ),
@@ -130,35 +130,89 @@ class _PastConversationsSheetState extends State<PastConversationsSheet> {
       );
     }
     if (conversations.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.fromLTRB(
-          AppSpacing.lg,
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.screen,
           0,
-          AppSpacing.lg,
+          AppSpacing.screen,
           AppSpacing.xl,
         ),
         child: Text(
           'Nothing here yet. Conversations you have with your coach are kept '
           'once they end, so you can read them back.',
-          style: TextStyle(color: AppColors.textSecondary, height: 1.45),
+          style: AppType.text(16, color: AppColors.textBody, line: 24),
         ),
       );
     }
 
     final now = DateTime.now();
-    return ListView.builder(
+    return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
+        AppSpacing.screen,
         0,
-        AppSpacing.lg,
+        AppSpacing.screen,
         AppSpacing.lg,
       ),
-      itemCount: conversations.length,
-      itemBuilder: (BuildContext context, int i) => _ConversationRow(
-        conversation: conversations[i],
-        now: now,
-        onTap: () => _open(context, conversations[i]),
+      child: RuledTable(
+        rows: <RuledRow>[
+          for (final conversation in conversations)
+            _row(conversation, now, () => _open(context, conversation)),
+        ],
       ),
+    );
+  }
+
+  /// One row of the list: when it was, how long it ran, and what opened it.
+  ///
+  /// The opening line is what makes this a list a person recognises themselves
+  /// in. A column of dates is a filing cabinet.
+  RuledRow _row(
+    CoachConversationSummary conversation,
+    DateTime now,
+    VoidCallback onTap,
+  ) {
+    final opening = conversation.opening?.trim();
+    final quiet = AppType.text(14, color: AppColors.textLabel, line: 19);
+    return RuledRow(
+      height: 60,
+      onTap: onTap,
+      cells: <RuledCell>[
+        RuledCell(
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        dayLabel(conversation.lastTurnAt, now),
+                        style: quiet,
+                      ),
+                    ),
+                    Text(
+                      conversation.turns == 1
+                          ? '1 message'
+                          : '${conversation.turns} messages',
+                      style: quiet,
+                    ),
+                  ],
+                ),
+                if (opening != null && opening.isNotEmpty) ...<Widget>[
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    opening,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppType.text(16, line: 22),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -169,82 +223,6 @@ class _PastConversationsSheetState extends State<PastConversationsSheet> {
         builder: (_) => PastConversationScreen(
           controller: widget.controller,
           summary: conversation,
-        ),
-      ),
-    );
-  }
-}
-
-/// One row of the list: when it was, how long it ran, and what opened it.
-///
-/// The opening line is what makes this a list a person recognises themselves
-/// in. A column of dates is a filing cabinet.
-class _ConversationRow extends StatelessWidget {
-  const _ConversationRow({
-    required this.conversation,
-    required this.now,
-    required this.onTap,
-  });
-
-  final CoachConversationSummary conversation;
-  final DateTime now;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final opening = conversation.opening?.trim();
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-      child: Material(
-        color: AppColors.elevated,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(AppRadius.card),
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.md),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Text(
-                        dayLabel(conversation.lastTurnAt, now),
-                        style: const TextStyle(
-                          color: AppColors.textTertiary,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 1,
-                        ),
-                      ),
-                    ),
-                    Text(
-                      conversation.turns == 1
-                          ? '1 message'
-                          : '${conversation.turns} messages',
-                      style: const TextStyle(
-                        color: AppColors.textTertiary,
-                        fontSize: 11,
-                      ),
-                    ),
-                  ],
-                ),
-                if (opening != null && opening.isNotEmpty) ...<Widget>[
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    opening,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: AppColors.textPrimary,
-                      height: 1.4,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
         ),
       ),
     );
@@ -290,9 +268,9 @@ class _PastConversationScreenState extends State<PastConversationScreen> {
     final now = DateTime.now();
 
     return Scaffold(
-      backgroundColor: AppColors.bg,
+      backgroundColor: AppColors.ground,
       appBar: AppBar(
-        backgroundColor: AppColors.bg,
+        backgroundColor: AppColors.ground,
         title: Text(dayLabel(widget.summary.lastTurnAt, now)),
       ),
       body: turns == null
@@ -309,9 +287,9 @@ class _PastConversationScreenState extends State<PastConversationScreen> {
                   Expanded(
                     child: ListView(
                       padding: const EdgeInsets.fromLTRB(
-                        AppSpacing.lg,
+                        AppSpacing.screen,
                         AppSpacing.md,
-                        AppSpacing.lg,
+                        AppSpacing.screen,
                         AppSpacing.md,
                       ),
                       children: <Widget>[
@@ -323,20 +301,20 @@ class _PastConversationScreenState extends State<PastConversationScreen> {
                   // Said out loud rather than left to be inferred from a
                   // missing composer. A runner who cannot see why they are not
                   // able to type will assume it is broken.
-                  const Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      AppSpacing.lg,
-                      0,
-                      AppSpacing.lg,
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.screen,
+                      AppSpacing.sm,
+                      AppSpacing.screen,
                       AppSpacing.lg,
                     ),
                     child: Text(
                       'This conversation has ended. Anything you say to your '
                       'coach now starts a new one.',
-                      style: TextStyle(
-                        color: AppColors.textTertiary,
-                        fontSize: 12,
-                        height: 1.4,
+                      style: AppType.text(
+                        14,
+                        color: AppColors.textLabel,
+                        line: 20,
                       ),
                     ),
                   ),
@@ -354,10 +332,16 @@ class _PastConversationScreenState extends State<PastConversationScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        if (crossesDay) DayDivider(label: dayLabel(turn.at, now)),
-        // The suite's bubble, as the live sheet draws it, so a conversation
-        // read back looks like the one that was had.
-        ConversationBubble(text: turn.text, fromCoach: !turn.isUser),
+        if (crossesDay)
+          DayDivider(label: dayLabel(turn.at, now))
+        else if (previous != null)
+          SizedBox(height: turn.isUser ? AppSpacing.xl : AppSpacing.lg),
+        // As the live conversation draws it, so one read back looks like the
+        // one that was had. Selectable: nothing here takes the long press.
+        if (turn.isUser)
+          QuestionBubble(turn.text)
+        else
+          SelectableText(turn.text, style: AppType.answer),
       ],
     );
   }

@@ -10,110 +10,94 @@ import 'chat_controller.dart';
 import 'chat_entry.dart';
 import 'chat_widgets.dart';
 import 'coach_history_sheet.dart';
+import 'coach_page.dart';
 import 'coach_report_sheet.dart';
 
-/// The conversation with the coach, as a sheet.
+/// The conversation with the coach: the Coach tab, once the coach may answer.
 ///
-/// **A sheet, not a dock.** The dock this replaces was a bar bolted to the foot
-/// of one tab: it spent 76px permanently, sat on the block card's caption, read
-/// as a second storey of navigation, and could only ever exist on the Coach
-/// tab. A sheet costs nothing until it is opened and can be opened from
-/// anywhere, which is what lets the coach be present across the app rather than
-/// on one screen of it.
+/// **A tab, where it was a sheet, and before that a dock.** The dock sat on one
+/// screen and spent 76pt of it; the sheet opened from anywhere and hid behind
+/// an unlabelled C. In 2.0.0 the coach is one of the four things the app is.
 ///
-/// The controller is unchanged — it never knew it was in a dock.
-class CoachConversationSheet extends StatefulWidget {
-  const CoachConversationSheet({
+/// The controller is unchanged. It never knew it was in a dock, or a sheet.
+class CoachConversation extends StatefulWidget {
+  const CoachConversation({
     super.key,
     required this.controller,
+    this.draft,
     this.suggestions = const <String>[],
     this.unit = UnitSystem.metric,
     this.beforeSend,
     this.reporter = const SupabaseCoachReports(),
   });
 
-  final ChatController? controller;
+  final ChatController controller;
+
+  /// What the runner is writing, when somebody else has to keep it. Null keeps
+  /// it here, for as long as this is on screen.
+  final TextEditingController? draft;
+
   final List<String> suggestions;
   final UnitSystem unit;
 
   /// Asked before anything typed or tapped here is sent, and nothing is sent
   /// unless it answers true.
   ///
-  /// The sheet only opens once the runner has agreed to the coach sending
-  /// their training, so this is normally a quick yes. It is here so the rule
-  /// belongs to the place things are sent from, rather than to however the
-  /// sheet happened to be opened: a suggestion chip sends on one tap, and a
-  /// tap should not be able to outrun a withdrawn permission. Null asks
-  /// nothing, which is what a test of the sheet on its own wants.
+  /// The conversation only shows once the runner has agreed to the coach
+  /// sending their training, so this is normally a quick yes. It is here so the
+  /// rule belongs to the place things are sent from, rather than to however
+  /// the conversation came to be on screen: a suggestion sends on one tap, and
+  /// a tap should not be able to outrun a withdrawn permission. Null asks
+  /// nothing, which is what a test of the conversation on its own wants.
   final Future<bool> Function()? beforeSend;
 
   /// Where a reply the runner reports goes. A long press on any of the
   /// coach's replies opens the report sheet.
   final CoachReporter reporter;
 
-  /// Opens the conversation.
-  ///
-  /// [opener] is the coach's own observation, seeded as its first turn so the
-  /// conversation starts on something rather than on nothing — see
-  /// [ChatController.openWithNote].
-  static Future<void> show(
-    BuildContext context, {
-    required ChatController? controller,
-    List<String> suggestions = const <String>[],
-    UnitSystem unit = UnitSystem.metric,
-    String? opener,
-    Future<bool> Function()? beforeSend,
-  }) {
-    if (opener != null && controller != null) {
-      unawaited(controller.openWithNote(opener));
-    }
-    // The suite's way of opening the coach, shared with Lift's. The frame
-    // pushes the composer above the keyboard rather than under it.
-    return showCoachSheet<void>(
-      context,
-      builder: (_) => CoachConversationSheet(
-        controller: controller,
-        suggestions: suggestions,
-        unit: unit,
-        beforeSend: beforeSend,
-      ),
-      // Dismissing the sheet folds what was said into the rolling summary. The
-      // dock did this from its collapse handler; a sheet has several ways out —
-      // the button, the scrim, a back gesture — so it hangs off the route
-      // completing instead.
-      //
-      // It does not *end* the conversation. It used to, which meant a runner
-      // who shut the sheet and reopened it two minutes later saw the same
-      // transcript being written into a different stored conversation. What
-      // ends one is the session window lapsing (ADR-0025).
-    ).whenComplete(
-      () => unawaited(controller?.endConversation() ?? Future<void>.value()),
-    );
-  }
-
   @override
-  State<CoachConversationSheet> createState() => _CoachConversationSheetState();
+  State<CoachConversation> createState() => _CoachConversationState();
 }
 
-class _CoachConversationSheetState extends State<CoachConversationSheet> {
-  final TextEditingController _input = TextEditingController();
+class _CoachConversationState extends State<CoachConversation> {
+  late final TextEditingController _input =
+      widget.draft ?? TextEditingController();
   final ScrollController _scroll = ScrollController();
 
-  /// Replies reported from this sheet, so each says so under it.
+  /// Replies reported from here, so each says so under it.
   final Set<ChatEntry> _reported = <ChatEntry>{};
 
-  ChatController? get _c => widget.controller;
+  /// Whether the runner was reading the end, and how tall the view was, so the
+  /// keyboard opening does not leave the last line behind it.
+  bool _atEnd = true;
+  double? _viewport;
+
+  ChatController get _c => widget.controller;
 
   @override
   void initState() {
     super.initState();
-    _c?.addListener(_onChange);
+    _c.addListener(_onChange);
+    // A conversation picked up where it was left opens on the last thing said.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scroll.hasClients) {
+        _scroll.jumpTo(_scroll.position.maxScrollExtent);
+      }
+    });
+  }
+
+  @override
+  void didUpdateWidget(CoachConversation oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller == widget.controller) return;
+    oldWidget.controller.removeListener(_onChange);
+    _c.addListener(_onChange);
   }
 
   @override
   void dispose() {
-    _c?.removeListener(_onChange);
-    _input.dispose();
+    _c.removeListener(_onChange);
+    if (widget.draft == null) _input.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -131,25 +115,22 @@ class _CoachConversationSheetState extends State<CoachConversationSheet> {
     });
   }
 
-  Future<void> _send([String? text]) async {
-    final controller = _c;
-    if (controller == null) return;
-    final message = (text ?? _input.text).trim();
-    if (message.isEmpty || !controller.canSend) return;
+  Future<void> _send() async {
+    final message = _input.text.trim();
+    if (message.isEmpty || !_c.canSend) return;
     // Cleared only once it is going, so a runner who says "Not now" keeps what
     // they typed.
     if (!await _mayAsk() || !mounted) return;
     _input.clear();
-    unawaited(controller.send(message));
+    unawaited(_c.send(message));
   }
 
-  /// A question the runner picked rather than typed. See the chip below for why
-  /// this is not [_send].
+  /// A question the runner picked rather than typed. See [_empty] for why this
+  /// is not [_send].
   Future<void> _ask(String text) async {
-    final controller = _c;
-    if (controller == null || !controller.canSend) return;
+    if (!_c.canSend) return;
     if (!await _mayAsk() || !mounted) return;
-    unawaited(controller.ask(text));
+    unawaited(_c.ask(text));
   }
 
   Future<bool> _mayAsk() async {
@@ -166,172 +147,337 @@ class _CoachConversationSheetState extends State<CoachConversationSheet> {
     if (sent && mounted) setState(() => _reported.add(entry));
   }
 
-  /// The suite's coach sheet (5 October 2026): Lift's glass over a photograph,
-  /// in place of the solid panel this was, and drawn by the same pieces
-  /// (`CoachSheetFrame`, `CoachSheetLayout`, `CoachTopBar`, `CoachComposer`,
-  /// `CoachEmptyState`), so the two apps' coaches look like one product's.
-  ///
-  /// The night road, not the photograph Home shows: the sheet rises over Home,
-  /// and the same image blurred over itself reads as a smear rather than as a
-  /// pane in front of something.
-  @override
-  Widget build(BuildContext context) {
-    final controller = _c;
-    return CoachSheetFrame(
-      photo: 'assets/images/backgrounds/summary.jpg',
-      child: CoachSheetLayout(
-        bar: CoachTopBar(
-          // "[icon] Coach", as Lift's says it: the icon is what tells the two
-          // apps' coaches apart.
-          icon: const AssetImage('assets/images/brand/app_icon.png'),
-          // The way back to what was said before. A conversation ends when
-          // the session window lapses, so opening the app no longer puts last
-          // week's transcript in front of the runner. This is where it went.
-          onHistory: controller == null
-              ? null
-              : () => unawaited(
-                  PastConversationsSheet.show(context, controller: controller),
-                ),
-          onClose: () => Navigator.of(context).maybePop(),
-        ),
-        conversation: controller == null
-            ? const _Offline()
-            : controller.isEmpty && !controller.isBusy
-            ? _empty(controller)
-            : _transcript(controller),
-        footer: controller == null
-            ? null
-            : CoachComposer(
-                controller: _input,
-                enabled: controller.canSend,
-                onSend: () => unawaited(_send()),
-              ),
-      ),
-    );
+  bool _onScroll(ScrollNotification n) {
+    if (n.metrics.axis == Axis.vertical) _atEnd = n.metrics.extentAfter < 1;
+    return false;
   }
 
-  Widget _transcript(ChatController controller) {
-    final entries = controller.entries;
+  bool _onMetrics(ScrollMetricsNotification n) {
+    if (n.metrics.axis != Axis.vertical) return false;
+    final before = _viewport;
+    final now = n.metrics.viewportDimension;
+    _viewport = now;
+    if (before == null || now >= before || !_atEnd) return false;
+    if (_scroll.hasClients) _scroll.jumpTo(_scroll.position.maxScrollExtent);
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) => CoachPage(
+    // The way back to what was said before. A conversation ends when the
+    // session window lapses, so opening the app no longer puts last week's
+    // transcript in front of the runner. This is where it went.
+    trailing: AppIconButton(
+      icon: Icons.history,
+      tooltip: 'Previous conversations',
+      size: 24,
+      color: AppColors.textQuiet,
+      onPressed: () =>
+          unawaited(PastConversationsSheet.show(context, controller: _c)),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Expanded(
+          // A tap on the page puts the keyboard away; a tab has no close
+          // button to do it.
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+            child: NotificationListener<ScrollMetricsNotification>(
+              onNotification: _onMetrics,
+              child: NotificationListener<ScrollNotification>(
+                onNotification: _onScroll,
+                child: _FadedEdges(
+                  child: _c.isEmpty && !_c.isBusy ? _empty() : _transcript(),
+                ),
+              ),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.screen),
+          child: MessageComposer(
+            controller: _input,
+            enabled: _c.canSend,
+            onSend: () => unawaited(_send()),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  /// Settled against the composer: this is a whole screen now, and a short
+  /// exchange belongs near the field the next line is typed in.
+  Widget _column(List<Widget> children) => ConversationView(
+    controller: _scroll,
+    anchor: ConversationAnchor.bottom,
+    padding: const EdgeInsets.symmetric(
+      horizontal: AppSpacing.screen,
+      vertical: _FadedEdges.extent,
+    ),
+    children: children,
+  );
+
+  Widget _transcript() {
+    final entries = _c.entries;
     final now = DateTime.now();
-    final thinking = controller.isBusy || controller.isProposing;
 
     // Built eagerly rather than lazily: a transcript is bounded by what has
     // been said in one conversation, and each row needs the row before it to
     // know whether it crosses a day.
-    return ConversationView(
-      controller: _scroll,
-      // Room for the bar floating over this, so the first turn opens below it.
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
-        CoachTopBar.height,
-        AppSpacing.lg,
-        AppSpacing.lg,
-      ),
-      children: <Widget>[
-        for (int i = 0; i < entries.length; i++)
-          Builder(
-            builder: (BuildContext context) {
-              final entry = entries[i];
-              final previous = i == 0 ? null : entries[i - 1];
-              final at = entry.at;
-              final crossesDay =
-                  at != null &&
-                  previous != null &&
-                  (previous.at == null || !_sameDay(previous.at!, at));
-              final proposal = entry.proposal;
+    return _column(<Widget>[
+      for (int i = 0; i < entries.length; i++)
+        ..._turn(entries[i], i == 0 ? null : entries[i - 1], now),
+      if (_c.isBusy || _c.isProposing) const _Thinking(),
+      // Next to the message it refers to rather than stranded above the
+      // composer.
+      if (_c.error case final String error) _Failure(error),
+    ]);
+  }
 
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  if (crossesDay) DayDivider(label: dayLabel(at, now)),
-                  ConversationBubble(
-                    text: entry.text,
-                    fromCoach: !entry.isUser,
-                    // Only the coach's replies take a report: they are what
-                    // a model wrote, and Play's policy on AI-generated content
-                    // wants them reportable where they are read.
-                    onReport: entry.isUser
-                        ? null
-                        : () => unawaited(_report(entry)),
-                    note: _reported.contains(entry)
-                        ? "Reported. Thanks, we'll take a look."
-                        : null,
-                  ),
-                  // Under the reply, full width, not inside its bubble: an
-                  // offer to change somebody's week should not be a card in
-                  // a bubble in a sheet.
-                  if (proposal != null)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: AppSpacing.md),
-                      child: ProposalCard(
-                        proposal: proposal,
-                        unit: widget.unit,
-                        onApply: () =>
-                            unawaited(controller.applyProposal(entry)),
-                        onDecline: () => controller.declineProposal(entry),
-                      ),
-                    ),
-                ],
-              );
-            },
+  Iterable<Widget> _turn(ChatEntry entry, ChatEntry? previous, DateTime now) {
+    final at = entry.at;
+    final crossesDay =
+        at != null &&
+        previous != null &&
+        (previous.at == null || !_sameDay(previous.at!, at));
+    return <Widget>[
+      if (crossesDay)
+        DayDivider(label: dayLabel(at, now))
+      else if (previous != null)
+        // A question starts something new; an answer belongs to what is
+        // above it.
+        SizedBox(height: entry.isUser ? AppSpacing.xl : AppSpacing.lg),
+      if (entry.isUser)
+        QuestionBubble(entry.text)
+      else ...<Widget>[
+        if (previous != null) const CoachLookedAtLine(),
+        _Answer(
+          text: entry.text,
+          onReport: () => unawaited(_report(entry)),
+          reported: _reported.contains(entry),
+        ),
+        if (entry.proposal case final CoachProposal proposal)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.lg),
+            child: ProposalCard(
+              proposal: proposal,
+              unit: widget.unit,
+              onApply: () => unawaited(_c.applyProposal(entry)),
+              onDecline: () => _c.declineProposal(entry),
+            ),
           ),
-        if (thinking) const ThinkingIndicator(),
-        // Next to the message it refers to, as Lift's says it, rather than
-        // stranded above the composer.
-        if (controller.error case final String error)
-          CoachFailureLine(message: error),
       ],
-    );
+    ];
   }
 
   static bool _sameDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
 
-  /// Nothing said yet. Openers rather than instructions — a runner should not
+  /// Nothing said yet. Openers rather than instructions: a runner should not
   /// have to think of a question before anything has been offered.
-  Widget _empty(ChatController controller) => CoachEmptyState(
-    lead: 'It has read your runs',
-    detail:
-        'Your coach can see your plan and your recent runs. Ask about any of '
-        'it, or start with one of these.',
-    suggestions: widget.suggestions,
-    // `ask`, not `send`: a suggested question starts its own conversation. A
-    // chip is a subject a surface raised rather than the next line of one the
-    // runner was already having, and continuing into it is how a half-finished
-    // exchange about a sore calf becomes the context for "how has my training
-    // been going".
-    onSuggestion: (String suggestion) => unawaited(_ask(suggestion)),
-    trailing: switch (controller.error) {
-      final String error => CoachFailureLine(message: error),
-      null => null,
-    },
+  Widget _empty() => _column(<Widget>[
+    Semantics(
+      header: true,
+      child: Text(
+        'It has read your runs',
+        style: AppType.text(
+          26,
+          weight: FontWeight.w600,
+          tracking: -0.5,
+          line: 32,
+        ),
+      ),
+    ),
+    const SizedBox(height: AppSpacing.sm),
+    Text(
+      'Your coach can see your plan and your recent runs. Ask about any of '
+      'it, or start with one of these.',
+      style: AppType.text(16, color: AppColors.textBody, line: 24),
+    ),
+    if (widget.suggestions.isNotEmpty) ...<Widget>[
+      const SizedBox(height: AppSpacing.lg),
+      RuledTable(
+        rows: <RuledRow>[
+          for (final suggestion in widget.suggestions)
+            RuledRow(
+              height: 56,
+              // `ask`, not `send`: a suggested question starts its own
+              // conversation. It is a subject a surface raised rather than the
+              // next line of one the runner was already having, and continuing
+              // into it is how a half-finished exchange about a sore calf
+              // becomes the context for "how has my training been going".
+              onTap: () => unawaited(_ask(suggestion)),
+              cells: <RuledCell>[
+                RuledCell(
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: AppSpacing.sm,
+                    ),
+                    child: Text(
+                      suggestion,
+                      style: AppType.text(
+                        16,
+                        weight: FontWeight.w500,
+                        line: 22,
+                      ),
+                    ),
+                  ),
+                ),
+                const RuledCell.end(
+                  28,
+                  Icon(
+                    Icons.arrow_forward,
+                    size: 18,
+                    color: AppColors.textLabel,
+                  ),
+                ),
+              ],
+            ),
+        ],
+      ),
+    ],
+    if (_c.error case final String error) _Failure(error),
+  ]);
+}
+
+/// Where the coach will say what it looked at before answering: "Checked
+/// Tuesday's run and this week's plan", between the question and the answer.
+///
+/// **Draws nothing, on purpose.** Nothing tells the app what the coach looked
+/// at yet; that arrives with its lookups. A line written here before then would
+/// be the app claiming something it does not know. When it exists, it goes here
+/// in `AppType.text(14, weight: FontWeight.w500, color: AppColors.textQuiet)`
+/// with `AppSpacing.lg` under it.
+class CoachLookedAtLine extends StatelessWidget {
+  const CoachLookedAtLine({super.key});
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
+}
+
+/// What the coach said: plain text across the page. Only the runner's side has
+/// a bubble.
+class _Answer extends StatelessWidget {
+  const _Answer({
+    required this.text,
+    required this.onReport,
+    required this.reported,
+  });
+
+  final String text;
+
+  /// A model wrote it, and Play's policy on AI-generated content wants it
+  /// reportable where it is read. It takes the long press selection would.
+  final VoidCallback onReport;
+  final bool reported;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: <Widget>[
+      Semantics(
+        onLongPressHint: 'Report this reply',
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onLongPress: onReport,
+          child: Text(text, style: AppType.answer),
+        ),
+      ),
+      if (reported)
+        Padding(
+          padding: const EdgeInsets.only(top: AppSpacing.sm),
+          child: Text(
+            "Reported. Thanks, we'll take a look.",
+            style: AppType.text(14, color: AppColors.textLabel, line: 20),
+          ),
+        ),
+    ],
   );
 }
 
-/// No coach configured for this build. Said plainly rather than offering a
-/// field that cannot send.
-class _Offline extends StatelessWidget {
-  const _Offline();
+/// The coach composing a reply: its orb, with the word beside it.
+class _Thinking extends StatelessWidget {
+  const _Thinking();
 
   @override
-  Widget build(BuildContext context) => const Padding(
-    padding: EdgeInsets.fromLTRB(
-      AppSpacing.lg,
-      CoachTopBar.height + AppSpacing.lg,
-      AppSpacing.lg,
-      AppSpacing.xl,
-    ),
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: AppSpacing.lg),
     child: Row(
       children: <Widget>[
-        Icon(Icons.cloud_off, size: 18, color: AppColors.textTertiary),
-        SizedBox(width: AppSpacing.md),
-        Expanded(
-          child: Text(
-            'The coach is unavailable in this build.',
-            style: TextStyle(color: AppColors.textSecondary),
-          ),
-        ),
+        const CoachOrb(),
+        const SizedBox(width: AppSpacing.sm),
+        Text('Thinking…', style: AppType.text(15, color: AppColors.textLabel)),
       ],
     ),
+  );
+}
+
+/// Why there is no answer, in the server's words where it gave any.
+class _Failure extends StatelessWidget {
+  const _Failure(this.message);
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: AppSpacing.lg),
+    child: Semantics(
+      liveRegion: true,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          const Padding(
+            padding: EdgeInsets.only(top: 2),
+            child: Icon(
+              Icons.error_outline,
+              size: 18,
+              color: AppColors.textQuiet,
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Text(
+              message,
+              style: AppType.text(15, color: AppColors.textBody, line: 22),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Lets the conversation run out under the title and the composer instead of
+/// being cut off by them. [extent] is also the padding at each end, so nothing
+/// is faded once it has been scrolled to.
+class _FadedEdges extends StatelessWidget {
+  const _FadedEdges({required this.child});
+
+  static const double extent = AppSpacing.screen;
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ShaderMask(
+    blendMode: BlendMode.dstIn,
+    shaderCallback: (Rect box) {
+      final double edge = box.height <= 0
+          ? 0
+          : (extent / box.height).clamp(0.0, 0.5);
+      return LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: const <Color>[
+          Color(0x00000000),
+          Color(0xFF000000),
+          Color(0xFF000000),
+          Color(0x00000000),
+        ],
+        stops: <double>[0, edge, 1 - edge, 1],
+      ).createShader(box);
+    },
+    child: child,
   );
 }

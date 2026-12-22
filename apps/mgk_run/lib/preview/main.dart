@@ -49,7 +49,7 @@ import 'package:mgk_run/src/features/coaching/domain/training_plan.dart';
 import 'package:mgk_run/src/features/coaching/presentation/chat_controller.dart';
 import 'package:mgk_run/src/features/coaching/presentation/chat_entry.dart';
 import 'package:mgk_run/src/features/coaching/presentation/plan_screen.dart';
-import 'package:mgk_run/src/features/coaching/presentation/coach_conversation.dart';
+import 'package:mgk_run/src/features/coaching/presentation/coach_tab.dart';
 import 'package:mgk_run/src/features/coaching/presentation/onboarding_controller.dart';
 import 'package:mgk_run/src/features/coaching/presentation/onboarding_screen.dart';
 import 'package:mgk_run/src/features/coaching/presentation/plan_block_screen.dart';
@@ -183,7 +183,7 @@ final Map<String, WidgetBuilder> _screens = <String, WidgetBuilder>{
     historySource: () async => _demoRuns(),
     coach: FakeCoachService(),
     planClient: FakePlanClient(),
-    initialTab: 1,
+    initialTab: HomeTabs.plan,
   ),
   'history-tab': (_) => HomeShell(
     aiConsent: InMemoryAiConsentStore(),
@@ -192,7 +192,7 @@ final Map<String, WidgetBuilder> _screens = <String, WidgetBuilder>{
     historySource: () async => _demoRuns(),
     coach: FakeCoachService(),
     planClient: FakePlanClient(),
-    initialTab: 2,
+    initialTab: HomeTabs.you,
   ),
   // The Plan tab with a plan already on disk, so the week calendar and the
   // planning horizon are visible.
@@ -218,7 +218,7 @@ final Map<String, WidgetBuilder> _screens = <String, WidgetBuilder>{
   'session-brief': (_) => const _SessionBriefPreview(),
   'session-brief-rest': (_) => const _SessionBriefPreview(rest: true),
   // Home with a plan on disk, so the week ribbon and today's session render.
-  'home-planned': (_) => const _SeededCoach(tab: 0),
+  'home-planned': (_) => const _SeededCoach(tab: HomeTabs.today),
   // The docked conversation, opened, with nothing said yet — the state a new
   // runner meets. The suggestions below the invitation are tappable.
   // The conversation against the DEPLOYED coach, so intents can be seen being
@@ -396,7 +396,7 @@ final Map<String, WidgetBuilder> _screens = <String, WidgetBuilder>{
   },
   // The training log, which lives on the Profile page rather than on one of its
   // own. Kept as a key so the log can be reviewed directly.
-  'history': (_) => _shellTab(2, runs: _demoRuns()),
+  'history': (_) => _shellTab(HomeTabs.you, runs: _demoRuns()),
   // The real routing flow against a fake backend: welcome → sign-in (with the
   // debug quick-sign-in buttons) → home, all through the actual AuthGate.
   'app': (_) => AuthGate(
@@ -441,7 +441,7 @@ final Map<String, WidgetBuilder> _screens = <String, WidgetBuilder>{
   // Profile: lifetime totals, what the coach makes of them, records, the goal,
   // then the whole log. The demo set deliberately earns no coach note, so this
   // is the invitation state.
-  'profile': (_) => _shellTab(2, runs: _demoRuns()),
+  'profile': (_) => _shellTab(HomeTabs.you, runs: _demoRuns()),
   // A runner with a past. Every plan Runio built was already on disk and
   // nothing showed them, so three blocks in read as a beginner.
   // The four below render ProfileScreen bare, without HomeShell — so no nav
@@ -475,10 +475,10 @@ final Map<String, WidgetBuilder> _screens = <String, WidgetBuilder>{
   ),
   // The same screen with nothing recorded — the empty state is the common one
   // for a new runner, so it gets its own key rather than being imagined.
-  'profile-empty': (_) => _shellTab(2),
+  'profile-empty': (_) => _shellTab(HomeTabs.you),
   // A log long enough to scroll properly, so the backdrop's parallax clamp and
   // the stagger cap can be seen doing their job rather than assumed.
-  'profile-long': (_) => _shellTab(2, runs: _parkrunHistory()),
+  'profile-long': (_) => _shellTab(HomeTabs.you, runs: _parkrunHistory()),
   // The legal / compliance surfaces (`legal`, `disclaimer-gate`, `disclaimer`,
   // `delete`). Folded in so this one harness serves every screen — they also
   // still have their own entry point in `legal_preview.dart`.
@@ -995,31 +995,35 @@ class _ChatPreviewState extends State<_ChatPreview> {
         onOpenWeek: (_, _) {},
         onBuildPlan: widget.withPlan ? null : () {},
       ),
-      // The mark, so the harness shows what the tab actually carries. The real
-      // one lives on the shell; this stands in for it in the isolated preview.
+      // The way into the conversation. The shell has a tab for it; this stands
+      // in for that in the isolated preview.
       if (!widget.offline)
         Positioned(
           right: AppSpacing.lg,
           bottom: AppSpacing.lg,
-          child: CoachButton(onTap: _openSheet),
+          child: CoachButton(onTap: _openCoach),
         ),
     ],
   );
 
-  /// Opens the conversation the way the shell does, so the previews address the
-  /// sheet rather than a dock that no longer exists.
-  void _openSheet() => unawaited(
-    CoachConversationSheet.show(
-      context,
-      controller: _chat,
-      suggestions: <String>[
-        if (widget.withPlan)
-          'My calf is sore — can we move today’s run?'
-        else
-          'How should I get back into running?',
-        'What could I run a half marathon in?',
-        'How has my training been going?',
-      ],
+  /// Opens the conversation as a page. In the app it is a tab of the shell,
+  /// which this preview does not stand up.
+  void _openCoach() => unawaited(
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => CoachTab(
+          view: CoachTabView.conversation,
+          controller: _chat,
+          suggestions: <String>[
+            if (widget.withPlan)
+              'My calf is sore — can we move today’s run?'
+            else
+              'How should I get back into running?',
+            'What could I run a half marathon in?',
+            'How has my training been going?',
+          ],
+        ),
+      ),
     ),
   );
 }
@@ -1034,7 +1038,7 @@ enum _DemoShape { block, rhythm, horizon }
 
 class _SeededCoach extends StatefulWidget {
   const _SeededCoach({
-    this.tab = 1,
+    this.tab = HomeTabs.plan,
     this.shape = _DemoShape.block,
     this.unit = UnitSystem.metric,
   });

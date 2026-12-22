@@ -88,7 +88,7 @@ void main() {
         planStore: store,
         historySource: () async => runs,
         coach: FakeCoachService(),
-        initialTab: 2,
+        initialTab: HomeTabs.you,
         access: CoachAccess.subscribed,
       ),
       pixelRatio: 2,
@@ -118,7 +118,7 @@ void main() {
         planStore: store,
         historySource: () async => runs,
         coach: FakeCoachService(),
-        initialTab: 2,
+        initialTab: HomeTabs.you,
         access: CoachAccess.subscribed,
       ),
       pixelRatio: 2,
@@ -159,7 +159,7 @@ void main() {
         // A coach that can bend a week, as the shipping app has: without it
         // there is no "Adjust this week" under the week.
         planClient: FakePlanClient(),
-        initialTab: 1,
+        initialTab: HomeTabs.plan,
         access: CoachAccess.subscribed,
       ),
       pixelRatio: 2,
@@ -188,7 +188,7 @@ void main() {
         historySource: () async => runs,
         coach: FakeCoachService(),
         planClient: FakePlanClient(),
-        initialTab: 1,
+        initialTab: HomeTabs.plan,
         access: CoachAccess.subscribed,
       ),
       pixelRatio: 2,
@@ -240,7 +240,7 @@ void main() {
         historySource: () async => runs,
         coach: FakeCoachService(),
         access: CoachAccess.subscribed,
-        initialTab: 1,
+        initialTab: HomeTabs.plan,
       ),
       pixelRatio: 2,
       drive: rest,
@@ -259,7 +259,7 @@ void main() {
     WidgetTester tester,
     String name, {
     required bool hasRuns,
-    int initialTab = 0,
+    int initialTab = HomeTabs.today,
   }) async {
     // No `create` call: the store is empty, so the app decides for itself what
     // a runner with no plan is shown. Nothing here says "empty state" — the
@@ -298,7 +298,12 @@ void main() {
   testWidgets('the Plan tab with no plan — where a plan is asked for', (
     tester,
   ) async {
-    await freeShell(tester, 'shell-plan-empty', hasRuns: true, initialTab: 1);
+    await freeShell(
+      tester,
+      'shell-plan-empty',
+      hasRuns: true,
+      initialTab: HomeTabs.plan,
+    );
   });
 
   testWidgets('and a profile with nothing in it yet', (tester) async {
@@ -306,7 +311,7 @@ void main() {
       tester,
       'shell-profile-empty',
       hasRuns: false,
-      initialTab: 2,
+      initialTab: HomeTabs.you,
     );
   });
 

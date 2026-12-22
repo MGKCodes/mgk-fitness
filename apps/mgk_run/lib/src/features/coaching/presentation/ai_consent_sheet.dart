@@ -69,15 +69,11 @@ class AiConsentSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final body = theme.textTheme.bodyMedium?.copyWith(
-      color: AppColors.textSecondary,
-      height: 1.45,
-    );
+    final body = AppType.text(16, color: AppColors.textBody, line: 24);
     // Solid, like the gate and the conversation: behind a sheet is a scrim.
     return DecoratedBox(
       decoration: const BoxDecoration(
-        color: AppColors.surface,
+        color: AppColors.bg,
         borderRadius: BorderRadius.vertical(
           top: Radius.circular(AppRadius.sheet),
         ),
@@ -103,27 +99,31 @@ class AiConsentSheet extends StatelessWidget {
               // read before it is answered.
               Flexible(
                 child: ScrollEdgeFade(
+                  color: AppColors.bg,
                   child: SingleChildScrollView(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.lg,
+                      horizontal: AppSpacing.screen,
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
                         Text(
                           title,
-                          style: theme.textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.w700,
+                          style: AppType.text(
+                            24,
+                            weight: FontWeight.w600,
+                            tracking: -0.4,
+                            line: 30,
                           ),
                         ),
                         const SizedBox(height: AppSpacing.sm),
                         Text(intro, style: body),
                         const SizedBox(height: AppSpacing.lg),
-                        const SectionLabel('What is sent'),
+                        Text('What is sent', style: AppType.finding),
                         const SizedBox(height: AppSpacing.sm),
                         for (final line in sent) _Point(line, style: body),
                         const SizedBox(height: AppSpacing.md),
-                        const SectionLabel('Never sent'),
+                        Text('Never sent', style: AppType.finding),
                         const SizedBox(height: AppSpacing.sm),
                         for (final line in neverSent) _Point(line, style: body),
                         const SizedBox(height: AppSpacing.md),
@@ -145,21 +145,22 @@ class AiConsentSheet extends StatelessWidget {
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
-                  AppSpacing.sm,
-                  AppSpacing.lg,
+                  AppSpacing.screen,
+                  AppSpacing.md,
+                  AppSpacing.screen,
                   AppSpacing.lg,
                 ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
-                    PrimaryButton(
+                    PillButton(
                       label: agreeLabel,
                       onPressed: () => Navigator.of(context).pop(true),
                     ),
-                    const SizedBox(height: AppSpacing.xs),
-                    AppTextButton(
+                    const SizedBox(height: 10),
+                    PillButton(
                       label: notNowLabel,
+                      kind: PillButtonKind.quiet,
                       onPressed: () => Navigator.of(context).pop(false),
                     ),
                   ],
