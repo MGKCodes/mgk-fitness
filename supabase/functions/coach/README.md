@@ -66,7 +66,7 @@ and slots into the same `SURFACES` table.
 | `limits.ts`       | **Pure** limit decisions: thresholds, windows, usage accounting. Also unit-tested.      |
 | `consent.ts`      | **Pure** consent check: has the account agreed to its training going to the provider.   |
 | `entitlements.ts` | The tier policy (pure) and the `core.entitlements` read, behind an injectable `fetch`.  |
-| `lift_log.ts`     | Lift's training log: the read (as the caller) and its rendering (pure).                 |
+| `lift_log.ts`     | Lift's training log: the read (as the caller), its rendering and its trends (pure).     |
 | `coach_memory.ts` | The rolling memory and the transcript: read, appended and replaced as the caller.       |
 | `usage_store.ts`  | The durable counters in Postgres, behind an injectable `fetch`.                         |
 | `*_test.ts`       | Deno tests for every pure module and every failure mapping.                             |

@@ -18,8 +18,34 @@
 // PRIVACY: this file does not log. What passes through it is somebody's
 // training history.
 
-/** How many sessions the coach is given. */
+/** How many sessions the coach is given set by set. */
 export const RECENT_WORKOUTS = 10;
+
+/**
+ * How many sessions are read, and so how far back a trend can reach.
+ *
+ * More than are written out. Ten sessions is two or three weeks for somebody
+ * training four days, which is enough to see what they did and not enough to
+ * see whether anything is moving; forty is about ten weeks of it. The older
+ * thirty are never sent set by set, only as what [renderLiftTrends] works out
+ * from them.
+ */
+export const TREND_WORKOUTS = 40;
+
+/** How many lifts get a line of their own, most-trained first. */
+export const TREND_LIFTS = 8;
+
+/** How many of a lift's sessions are listed before the first stands for them. */
+const TOPS_SHOWN = 5;
+
+/**
+ * What the two renderings may come to together.
+ *
+ * `surfaces.ts` clips a brief at 8,000 characters from the END, and the trends
+ * are at the end, so [renderLiftBrief] drops the oldest sessions written out
+ * until the whole thing fits rather than let a lift's line be cut in half.
+ */
+export const MAX_LIFT_BRIEF_CHARS = 7600;
 
 const READ_TIMEOUT_MS = 3000;
 
@@ -42,18 +68,19 @@ export class LiftLog {
   ) {}
 
   /**
-   * The caller's recent sessions, newest first, already rendered.
+   * The caller's recent sessions, newest first, and what has been worked out
+   * from a longer stretch of them, already rendered. See [renderLiftBrief].
    *
    * A failed read returns an empty string rather than throwing: the coach can
    * still answer, and `liftChatMessages` says plainly that there is nothing
    * logged. Refusing the turn because the log would not load would be a worse
    * trade than answering without it.
    */
-  async recent(authHeader: string): Promise<string> {
+  async recent(authHeader: string, now: Date = new Date()): Promise<string> {
     try {
       const url = `${this.baseUrl}/rest/v1/workouts?select=${SELECT}` +
         `&deleted_at=is.null&is_template=eq.false` +
-        `&order=started_at.desc&limit=${RECENT_WORKOUTS}`;
+        `&order=started_at.desc&limit=${TREND_WORKOUTS}`;
       const res = await this.fetchFn(url, {
         headers: {
           // `lift` is not the first exposed schema, so PostgREST needs telling.
@@ -67,7 +94,7 @@ export class LiftLog {
         console.error("coach lift log read failed", res.status);
         return "";
       }
-      return renderLiftLog(await res.json().catch(() => null));
+      return renderLiftBrief(await res.json().catch(() => null), now);
     } catch (e) {
       console.error("coach lift log read error", String(e));
       return "";
@@ -203,6 +230,219 @@ export function renderLiftLog(payload: unknown): string {
   }
 
   return sessions.join("\n");
+}
+
+/**
+ * Everything the coach is handed about a lifter's training: the newest
+ * sessions set by set, then what the app worked out from all of them.
+ *
+ * [payload] is the read as it came back, newest first.
+ */
+export function renderLiftBrief(
+  payload: unknown,
+  now: Date = new Date(),
+): string {
+  const rows = Array.isArray(payload) ? payload : [];
+  const trends = renderLiftTrends(rows, now);
+
+  for (let keep = RECENT_WORKOUTS;; keep--) {
+    const brief = [renderLiftLog(rows.slice(0, keep)), trends]
+      .filter((part) => part !== "")
+      .join("\n\n");
+    if (brief.length <= MAX_LIFT_BRIEF_CHARS || keep <= 1) return brief;
+  }
+}
+
+const DAY_MS = 86_400_000;
+const WEEK_MS = 7 * DAY_MS;
+
+/** A session's best set of one lift, and when. */
+type Top = { kg: number; reps: number; at: number };
+
+/**
+ * Heavier, or as heavy for more reps: the rule a personal best uses in the app
+ * (`TopSet.beats`, ADR 0004), with the same gram of tolerance, so a weight
+ * typed in pounds twice is the same weight twice.
+ */
+function beats(a: Top, b: Top): boolean {
+  const d = a.kg - b.kg;
+  if (Math.abs(d) < 0.001) return a.reps > b.reps;
+  return d > 0;
+}
+
+/**
+ * What the log adds up to: how often they have trained, and how the top set of
+ * each lift they repeat has moved.
+ *
+ * ## Why code works this out
+ *
+ * The chat coach is told never to state a number the log does not contain, and
+ * that rule is right: a model asked to count sessions or compare two sets gets
+ * it wrong often enough that nobody can tell which answers to trust. But it
+ * left the coach unable to say the things a coach is for. "Is my bench moving?"
+ * could only be answered by reading ten sessions back at somebody. So the
+ * arithmetic is done here, where a test can check it, and the coach is told
+ * these figures are the log.
+ *
+ * ## The same rules as the app, on purpose
+ *
+ * A lift's top set in a session is its heaviest working set and the most reps
+ * done at that weight (`TrainingStats.topSet`). "Without beating the one
+ * before" is counted the way `SlotHistory.of` counts it, so the number here is
+ * the number the plan screen shows as "not moved in N sessions". A coach that
+ * said four where the app says six would be two sources of one fact. A
+ * bodyweight set has no weight to have gone past, so it is in no top set, as
+ * in the app.
+ *
+ * ## Elapsed time, not dates
+ *
+ * The coach is told the day of the week and not the date, so a date here
+ * would be an invitation to do the subtraction this exists to take away from
+ * it. And this runs in UTC, while Lift does not send the phone's date: "two
+ * days ago" worked out from calendar dates is wrong for somebody training late
+ * in the evening west of Greenwich. Hours, days and seven-day stretches
+ * measured back from [now] are the same everywhere.
+ */
+export function renderLiftTrends(
+  payload: unknown,
+  now: Date = new Date(),
+  limit: number = TREND_WORKOUTS,
+): string {
+  const rows = Array.isArray(payload) ? payload : [];
+
+  type Session = { at: number; tops: Map<string, Lift> };
+  type Lift = { name: string; top: Top };
+  const sessions: Session[] = [];
+
+  for (const raw of rows) {
+    if (typeof raw !== "object" || raw === null) continue;
+    const w = raw as Record<string, unknown>;
+    const at = Date.parse(str(w.started_at));
+    if (!Number.isFinite(at)) continue;
+
+    // The same test `renderLiftLog` drops a session on: something ticked that
+    // is not a warm-up. A session opened and abandoned is not training.
+    let trained = false;
+    const tops = new Map<string, Lift>();
+    for (const e of asArray(w.exercises)) {
+      const name = str(e.name).trim();
+      for (const s of asArray(e.sets)) {
+        if (s.is_completed !== true || s.set_type === "warmup") continue;
+        trained = true;
+        const kg = num(s.weight_kg);
+        const reps = num(s.reps);
+        if (name === "" || kg <= 0 || reps < 1) continue;
+        const candidate = { kg, reps, at };
+        const key = name.toLowerCase();
+        const have = tops.get(key);
+        if (!have || beats(candidate, have.top)) {
+          tops.set(key, { name: have?.name ?? name, top: candidate });
+        }
+      }
+    }
+    if (trained) sessions.push({ at, tops });
+  }
+  if (sessions.length === 0) return "";
+  sessions.sort((a, b) => b.at - a.at);
+
+  const t = now.getTime();
+  const oldest = sessions[sessions.length - 1];
+  const lines: string[] = [
+    `Worked out by the app from ${count(sessions.length, "session")}` +
+    (sessions.length > 1 ? `, the oldest ${ago(t - oldest.at)}` : "") +
+    `. Counted, not estimated:`,
+    `- Last session ${ago(t - sessions[0].at)}.`,
+  ];
+
+  // Only when the read reaches back four weeks. A read cut off at [limit]
+  // inside them would count a week short and call it a fact.
+  if (rows.length < limit || t - oldest.at >= 4 * WEEK_MS) {
+    const weeks = [0, 0, 0, 0];
+    for (const s of sessions) {
+      const i = Math.floor(Math.max(0, t - s.at) / WEEK_MS);
+      if (i < weeks.length) weeks[i]++;
+    }
+    lines.push(
+      `- Sessions in each of the last four weeks, oldest first: ` +
+        `${weeks.reverse().join(", ")}. The last is the seven days up to now.`,
+    );
+  }
+
+  // Each lift's top sets, newest first, as `SlotHistory.of` holds them.
+  const lifts = new Map<string, { name: string; tops: Top[] }>();
+  for (const s of sessions) {
+    for (const [key, lift] of s.tops) {
+      const have = lifts.get(key);
+      if (have) have.tops.push(lift.top);
+      else lifts.set(key, { name: lift.name, tops: [lift.top] });
+    }
+  }
+  // One session of a lift is not a trend, and it is in the sessions above if
+  // it is recent enough to matter.
+  const repeated = [...lifts.values()]
+    .filter((l) => l.tops.length >= 2)
+    .sort((a, b) =>
+      b.tops.length - a.tops.length || b.tops[0].at - a.tops[0].at ||
+      a.name.localeCompare(b.name)
+    );
+
+  for (const lift of repeated.slice(0, TREND_LIFTS)) {
+    const tops = lift.tops;
+    let held = 0;
+    while (held + 1 < tops.length && !beats(tops[held], tops[held + 1])) {
+      held++;
+    }
+    // Oldest first, so the earliest time a weight was reached is the one kept.
+    let best = tops[tops.length - 1];
+    for (let i = tops.length - 2; i >= 0; i--) {
+      if (beats(tops[i], best)) best = tops[i];
+    }
+    const shown = tops.slice(0, TOPS_SHOWN).reverse().map(topSet).join(", ");
+    const first = tops[tops.length - 1];
+    const run = tops.length > TOPS_SHOWN
+      ? `the first was ${topSet(first)}, ${ago(t - first.at)}; ` +
+        `the last ${TOPS_SHOWN}, oldest first: ${shown}`
+      : `oldest first: ${shown}`;
+
+    lines.push(
+      `- ${lift.name}, top set in each of ${count(tops.length, "session")}, ` +
+        `${run}. Best ${topSet(best)}, ${ago(t - best.at)}. ` +
+        (held === 0
+          ? "The last session beat the one before."
+          : `${count(held, "session")} running without beating the one ` +
+            `before.`),
+    );
+  }
+  if (repeated.length > TREND_LIFTS) {
+    lines.push(
+      `- ${count(repeated.length - TREND_LIFTS, "more lift")} with a history ` +
+        `not listed here.`,
+    );
+  }
+
+  return lines.join("\n");
+}
+
+function topSet(top: Top): string {
+  return set({ weight_kg: top.kg, reps: top.reps });
+}
+
+function count(n: number, noun: string): string {
+  return `${n} ${noun}${n === 1 ? "" : "s"}`;
+}
+
+/**
+ * How long ago: hours up to a day and a half, days up to a fortnight, weeks
+ * after it. Coarser as it gets older, because "nine weeks ago" is what a
+ * person would say and "64 days ago" is a number to trip over.
+ */
+function ago(ms: number): string {
+  const hours = Math.max(0, ms) / 3_600_000;
+  if (hours < 1) return "under an hour ago";
+  if (hours < 36) return `${count(Math.round(hours), "hour")} ago`;
+  const days = hours / 24;
+  if (days < 14) return `${count(Math.round(days), "day")} ago`;
+  return `${count(Math.round(days / 7), "week")} ago`;
 }
 
 /**
