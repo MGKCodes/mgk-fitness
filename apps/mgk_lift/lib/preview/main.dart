@@ -132,10 +132,8 @@ class PreviewApp extends StatelessWidget {
       'walkthrough-settings': (_) => _walkthroughAt(WalkthroughStep.settings),
       // These two stay on whatever tab the step before left: Profile, in the
       // walkthrough. Started cold they would sit over Track.
-      'walkthrough-coach': (_) =>
-          _walkthroughAt(WalkthroughStep.coach, tab: 2),
-      'walkthrough-try': (_) =>
-          _walkthroughAt(WalkthroughStep.tryASet, tab: 2),
+      'walkthrough-coach': (_) => _walkthroughAt(WalkthroughStep.coach, tab: 2),
+      'walkthrough-try': (_) => _walkthroughAt(WalkthroughStep.tryASet, tab: 2),
       // In the practice session: the tick, which is the one step that waits
       // for the lifter's own tap. The rest after it is not here: it is shown
       // only once the practice set has been ticked, and started cold there is
@@ -2141,20 +2139,27 @@ class _PlannedSessionPreviewState extends State<_PlannedSessionPreview> {
   final FakeSessionRecorder _recorder = FakeSessionRecorder();
   final List<Session> _log = _planLog(previewNow);
   Session? _session;
+  Map<String, String> _reasons = const <String, String>{};
 
   @override
   void initState() {
     super.initState();
     final plan = planWithHistory(_standingPlan(), _log);
-    SessionFromPlan(_recorder)
-        .start(
-          'Upper',
-          SessionPrescription.forDay(plan.slots['Upper']!),
-          at: previewNow,
-        )
-        .then((session) {
-          if (mounted) setState(() => _session = session);
-        });
+    final movements = SessionPrescription.forDay(
+      plan.slots['Upper']!,
+      log: _log,
+      now: previewNow,
+    );
+    // As `TrackController.openPlanned` hands them to the screen.
+    _reasons = <String, String>{
+      for (final m in movements)
+        if (m.note != null) m.name.trim().toLowerCase(): m.note!,
+    };
+    SessionFromPlan(_recorder).start('Upper', movements, at: previewNow).then((
+      session,
+    ) {
+      if (mounted) setState(() => _session = session);
+    });
   }
 
   @override
@@ -2168,6 +2173,7 @@ class _PlannedSessionPreviewState extends State<_PlannedSessionPreview> {
       session: session,
       now: previewNow,
       log: _log,
+      reasons: _reasons,
       onOpenCoach: () {},
     );
   }

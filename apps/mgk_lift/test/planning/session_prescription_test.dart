@@ -1,121 +1,162 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mgk_lift/src/features/planning/domain/planned_movement.dart';
 import 'package:mgk_lift/src/features/planning/domain/session_prescription.dart';
 import 'package:mgk_lift/src/features/planning/domain/standing_plan.dart';
+import 'package:mgk_lift/src/features/tracking/domain/session.dart';
+import 'package:mgk_units/mgk_units.dart';
+
+const bench = 'Barbell Bench Press';
+final DateTime now = DateTime(2026, 12, 21, 18);
 
 MovementSlot slot({
+  String movement = bench,
   bool main = false,
-  double? kg,
-  int? topReps,
-  int stale = 0,
   int sets = 3,
   int reps = 10,
 }) => MovementSlot(
   id: 's',
   role: 'r',
-  movement: 'Barbell Bench Press',
+  movement: movement,
   isMain: main,
   sets: sets,
   reps: reps,
-  lastTopKg: kg,
-  lastTopReps: topReps,
-  sessionsAtSameTop: stale,
 );
 
+/// A session [daysAgo] days before [now], as `kg x reps` pairs.
+Session did(int daysAgo, List<(double, int)> sets, {String movement = bench}) {
+  final on = now.subtract(Duration(days: daysAgo));
+  return Session(
+    id: 'd$daysAgo-$movement',
+    name: 'Upper',
+    startedAt: on,
+    endedAt: on.add(const Duration(hours: 1)),
+    exercises: <SessionExercise>[
+      SessionExercise(
+        id: 'e',
+        name: movement,
+        orderIndex: 0,
+        sets: <SessionSet>[
+          for (final (kg, reps) in sets)
+            SessionSet(
+              id: 's',
+              setNumber: 1,
+              reps: reps,
+              weightKg: kg,
+              isCompleted: true,
+            ),
+        ],
+      ),
+    ],
+  );
+}
+
+String? equipment(String movement) =>
+    movement.startsWith('Dumbbell') ? 'Dumbbell' : 'Barbell';
+
 void main() {
+  List<PlannedMovement> day(List<MovementSlot> slots, List<Session> log) =>
+      SessionPrescription.forDay(
+        slots,
+        log: log,
+        now: now,
+        equipmentOf: equipment,
+      );
+
   group('what this prescribes, and what it does not', () {
     test('sets and reps come from the slot, untouched', () {
-      // They are a coaching judgement per movement now, not a lookup on the
-      // goal. This only carries them through.
-      final day = SessionPrescription.forDay(<MovementSlot>[
-        slot(main: true, sets: 5, reps: 3, kg: 100, topReps: 3),
-        slot(sets: 2, reps: 20, kg: 10, topReps: 20),
-      ]);
-      expect(day[0].sets, 5);
-      expect(day[0].reps, 3);
-      expect(day[1].sets, 2);
-      expect(day[1].reps, 20);
+      // They are a coaching judgement per movement, not a lookup on the goal.
+      final planned = SessionPrescription.forDay(
+        <MovementSlot>[
+          slot(main: true, sets: 5, reps: 3),
+          slot(movement: 'Dumbbell Lateral Raise', sets: 2, reps: 20),
+        ],
+        log: const <Session>[],
+        now: now,
+      );
+      expect(planned[0].sets, 5);
+      expect(planned[0].reps, 3);
+      expect(planned[1].sets, 2);
+      expect(planned[1].reps, 20);
     });
 
-    test('the weight is the one thing it decides', () {
-      // Because it is the one thing a coach with every bit of programming
-      // knowledge still cannot know about this person.
-      expect(
-        SessionPrescription.target(
-          slot(main: true, kg: 85, topReps: 6),
-        )!.kilograms,
-        87.5,
+    test('the weight is the one thing it decides, and it is the log\'s', () {
+      final planned = day(
+        <MovementSlot>[slot(main: true, reps: 6)],
+        <Session>[
+          did(3, <(double, int)>[(85, 6), (85, 6), (85, 6)]),
+        ],
       );
+      expect(planned[0].target!.kilograms, 87.5);
     });
   });
 
-  group('progression', () {
-    test('a lift that moved gets one increment', () {
+  group('progression is the rule a saved workout uses', () {
+    test('every set at the reps the slot asks for moves the weight', () {
+      final planned = day(
+        <MovementSlot>[slot(reps: 6)],
+        <Session>[
+          did(3, <(double, int)>[(85, 6), (85, 6), (85, 6)]),
+        ],
+      );
+      expect(planned[0].target!.kilograms, 87.5);
       expect(
-        SessionPrescription.target(
-          slot(main: true, kg: 85, topReps: 6),
-        )!.kilograms,
-        87.5,
+        planned[0].note,
+        'Up to 87.5 kg. You got all 3 sets of 6 at 85 kg.',
       );
     });
 
-    test('a lift that has not moved holds', () {
-      // Is this fatigue or is it programming? That is a conversation, not a
-      // number this should improvise.
-      expect(
-        SessionPrescription.target(
-          slot(main: true, kg: 85, topReps: 6, stale: 4),
-        )!.kilograms,
-        85,
+    test('a set short of them holds it', () {
+      final planned = day(
+        <MovementSlot>[slot(reps: 6)],
+        <Session>[
+          did(3, <(double, int)>[(85, 6), (85, 6), (85, 4)]),
+        ],
       );
+      expect(planned[0].target!.kilograms, 85);
+      expect(planned[0].note, '85 kg again. All 3 sets of 6 moves it up.');
     });
 
-    test('accessories move in smaller steps than barbells', () {
-      expect(SessionPrescription.incrementKg(isMain: true), 2.5);
-      expect(SessionPrescription.incrementKg(isMain: false), 1);
-      expect(
-        SessionPrescription.target(slot(kg: 12, topReps: 12))!.kilograms,
-        13,
+    test('heavier for fewer reps is not a reason to go heavier still', () {
+      // The rule this replaced compared top sets, and 100 for three "beat" 95
+      // for ten, so a three-by-ten opened at 102.5.
+      final planned = day(
+        <MovementSlot>[slot()],
+        <Session>[
+          did(3, <(double, int)>[(100, 3), (100, 3), (100, 2)]),
+          did(10, <(double, int)>[(95, 10), (95, 10), (95, 10)]),
+        ],
       );
+      expect(planned[0].target!.kilograms, 100);
+      expect(planned[0].note, contains('again'));
+    });
+
+    test('a big jump asks for two more reps before the weight', () {
+      final planned = day(
+        <MovementSlot>[slot(movement: 'Dumbbell Lateral Raise', reps: 12)],
+        <Session>[
+          did(3, <(double, int)>[
+            (9, 12),
+            (9, 12),
+            (9, 12),
+          ], movement: 'Dumbbell Lateral Raise'),
+        ],
+      );
+      expect(planned[0].target!.kilograms, 9);
+      // The session opens asking for them, not for the slot's twelve.
+      expect(planned[0].reps, 14);
+      expect(planned[0].render(MassUnit.kilograms), '3 × 14 @ 9 kg');
     });
   });
 
   group('when there is no history', () {
-    test('there is no number, and that has not changed', () {
-      expect(SessionPrescription.target(slot()), isNull);
-    });
-
-    test('but there is an instruction, which is new', () {
+    test('there is no number, and an instruction instead', () {
       // A blank field is honest about what the app knows and useless to
       // somebody standing in front of a rack.
-      final advice = SessionPrescription.startingAdvice(slot(reps: 10));
-      expect(advice, contains('10'));
-      expect(advice, contains('comfortably'));
+      final planned = day(<MovementSlot>[slot(reps: 20)], const <Session>[]);
+      expect(planned[0].target, isNull);
+      expect(planned[0].note, contains('20'));
+      expect(planned[0].note, contains('comfortably'));
     });
-
-    test('it names the rep count the slot actually asks for', () {
-      expect(
-        SessionPrescription.startingAdvice(slot(reps: 20)),
-        contains('20'),
-      );
-    });
-
-    test('and it goes away once there is a real number', () {
-      expect(
-        SessionPrescription.startingAdvice(slot(kg: 60, topReps: 8)),
-        isNull,
-      );
-    });
-  });
-
-  test('a stall is worth more than starting advice, and only one is shown', () {
-    // A movement cannot be both stalled and un-started, but the note has one
-    // slot and the ordering should be deliberate rather than incidental.
-    final day = SessionPrescription.forDay(<MovementSlot>[
-      slot(kg: 12, topReps: 12, stale: 6),
-      slot(),
-    ]);
-    expect(day[0].note, contains('Not moved in 6'));
-    expect(day[1].note, contains('comfortably'));
   });
 
   test('the goal no longer picks a scheme', () {

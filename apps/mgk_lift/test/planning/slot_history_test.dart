@@ -268,26 +268,21 @@ void main() {
       expect(slot.sessionsAtSameTop, 0);
     });
 
-    test('a planned session prescribes from it: on one, and held', () {
-      final moved = SessionPrescription.forDay(
-        planWithHistory(
-          upper,
-          _weeks(<(double, int)>[(80, 5)]),
-        ).slots['Upper']!,
+    test('a planned session prescribes from the same log', () {
+      // One set of the three the slot asks for, so the weight holds. The rule
+      // is `Progression`'s, and its own tests cover it; this is that a planned
+      // session reaches it.
+      final log = _weeks(<(double, int)>[(80, 5)]);
+      final day = SessionPrescription.forDay(
+        planWithHistory(upper, log).slots['Upper']!,
+        log: log,
+        now: DateTime(2026, 9, 10, 18),
       );
-      expect(moved[0].target?.kilograms, 82.5);
-      expect(moved[0].note, isNull);
+      expect(day[0].target?.kilograms, 80);
+      expect(day[0].note, '80 kg again. All 3 sets of 5 moves it up.');
       // Never done: no number, and the advice instead.
-      expect(moved[1].target, isNull);
-      expect(moved[1].note, contains('comfortably'));
-
-      final held = SessionPrescription.forDay(
-        planWithHistory(
-          upper,
-          _weeks(<(double, int)>[(80, 5), (80, 5)]),
-        ).slots['Upper']!,
-      );
-      expect(held[0].target?.kilograms, 80);
+      expect(day[1].target, isNull);
+      expect(day[1].note, contains('comfortably'));
     });
 
     test(
@@ -319,11 +314,16 @@ void main() {
 
         final lifted = planWithHistory(plan, log);
         expect(lifted.stalled.map((s) => s.role), <String>['lateral raise']);
-        final day = SessionPrescription.forDay(lifted.slots['Upper']!);
-        expect(day[1].note, 'Not moved in 6 sessions');
         // A stalled squat is a programming problem, not a swap (standing_plan).
         expect(lifted.slots['Upper']![0].sessionsAtSameTop, 6);
+        // What the session opens with is the same weight either way.
+        final day = SessionPrescription.forDay(
+          lifted.slots['Upper']!,
+          log: log,
+          now: DateTime(2026, 10, 22, 18),
+        );
         expect(day[0].target?.kilograms, 80);
+        expect(day[1].target?.kilograms, 12);
       },
     );
   });
@@ -346,15 +346,16 @@ void main() {
     Future<void> logBench() async {
       await recorder.start(name: 'Push', at: DateTime(2026, 10, 22, 18));
       final added = await recorder.addExercise(bench);
-      final s = await recorder.addSet(
-        added.exercises.single.id,
-        reps: 5,
-        weightKg: 80,
-      );
-      await recorder.updateSet(
-        s.exercises.single.sets.single.id,
-        isCompleted: true,
-      );
+      // All three sets the slot asks for, at its five reps: what moves a
+      // weight up (`Progression`). One set of the three would hold it.
+      final id = added.exercises.single.id;
+      for (var i = 0; i < 3; i++) {
+        final s = await recorder.addSet(id, reps: 5, weightKg: 80);
+        await recorder.updateSet(
+          s.exercises.single.sets.last.id,
+          isCompleted: true,
+        );
+      }
       await recorder.finish(at: DateTime(2026, 10, 22, 19));
     }
 

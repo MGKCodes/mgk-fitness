@@ -211,10 +211,14 @@ void main() {
     await recorder.fillFromLibrary(
       workoutId: 'saved-1',
       name: 'Push',
-      movements: seedWorkout(const <TemplateMovement>[
-        TemplateMovement('Barbell Bench Press', repTarget: 8),
-        TemplateMovement('Dumbbell Shoulder Press', sets: 2),
-      ], const <Session>[]),
+      movements: seedWorkout(
+        const <TemplateMovement>[
+          TemplateMovement('Barbell Bench Press', repTarget: 8),
+          TemplateMovement('Dumbbell Shoulder Press', sets: 2),
+        ],
+        const <Session>[],
+        now: DateTime(2026, 8, 12, 18),
+      ),
     );
 
     final session = await recorder.current();
