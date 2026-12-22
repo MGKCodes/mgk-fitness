@@ -9,6 +9,7 @@ import 'package:mgk_units/mgk_units.dart';
 import '../../onboarding/domain/walkthrough_spot.dart';
 import '../data/exercise_lookup.dart';
 import '../domain/previous_performance.dart';
+import '../domain/progression.dart';
 import '../domain/rest_alerts.dart';
 import '../domain/rest_lengths.dart';
 import '../domain/rest_timer.dart';
@@ -58,6 +59,7 @@ class ActiveSessionScreen extends StatefulWidget {
     this.onFinished,
     this.planner,
     this.log = const <Session>[],
+    this.reasons = const <String, String>{},
     this.onSwapped,
     this.onOpenCoach,
     this.startRestOnOpen = false,
@@ -120,6 +122,12 @@ class ActiveSessionScreen extends StatefulWidget {
   /// what this lifter has actually lifted — and so each movement can say what
   /// was lifted on it last time, and seed its first set with it.
   final List<Session> log;
+
+  /// Why a movement opened at the weight it did, by its name in lower case,
+  /// for a session started from a plan, which knows the reps the plan asked
+  /// for and this screen does not. A session from a saved workout works the
+  /// same line out for itself from the workout it kept.
+  final Map<String, String> reasons;
 
   /// Reports a swap that was accepted, so the plan can record that they did
   /// something other than what it asked for. Without this the plan would go on
@@ -286,6 +294,38 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
     () =>
         PreviousPerformance.of(widget.log, name, excludeSessionId: _session.id),
   );
+
+  /// Why this movement opened at the weight it did, or null when there is
+  /// nothing to say: it was added by hand today, or has never been done.
+  ///
+  /// The same call that filled the sets in, made again, so the line cannot
+  /// say one thing and the fields another. Only for a movement the session
+  /// started with: one added by hand opens as last time, and a line saying
+  /// "up to 32 kg" over a field holding 30 would be the app arguing with
+  /// itself.
+  String? _reasonFor(SessionExercise exercise) {
+    final key = exercise.name.trim().toLowerCase();
+    return _reasons.putIfAbsent(key, () {
+      final planned = widget.reasons[key];
+      if (planned != null) return planned;
+      final workout = TemplateMovement.decode(_session.templateSnapshot);
+      if (workout == null) return null;
+      for (final movement in workout) {
+        if (movement.name.trim().toLowerCase() != key) continue;
+        return nextSets(
+          movement,
+          widget.log,
+          now: _session.startedAt,
+          unit: widget.massUnit,
+          equipmentOf: (name) => _lookup.find(name)?.equipment,
+          excludeSessionId: _session.id,
+        ).reason(widget.massUnit);
+      }
+      return null;
+    });
+  }
+
+  final Map<String, String?> _reasons = <String, String?>{};
 
   @override
   void initState() {
@@ -1097,7 +1137,13 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
       () => widget.recorder.fillFromLibrary(
         workoutId: workout.id,
         name: workout.name,
-        movements: seedWorkout(workout.movements, widget.log),
+        movements: seedWorkout(
+          workout.movements,
+          widget.log,
+          now: _clock.value,
+          unit: widget.massUnit,
+          equipmentOf: (name) => _lookup.find(name)?.equipment,
+        ),
         snapshot: TemplateMovement.encode(workout.movements),
       ),
     );
@@ -1564,6 +1610,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
         catalogue: _lookup.find(exercise.name),
         massUnit: widget.massUnit,
         previous: _previousFor(exercise.name),
+        reason: _reasonFor(exercise),
         isCollapsed: _isCollapsed(exercise),
         onToggleCollapsed: () => _toggleCollapsed(exercise),
         onOpenStats: () => _openStats(exercise.name),

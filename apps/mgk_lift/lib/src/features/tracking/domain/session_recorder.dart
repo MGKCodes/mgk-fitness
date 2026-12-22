@@ -47,7 +47,7 @@ abstract interface class SessionRecorder {
   /// compares the session against so the workout can learn from it.
   ///
   /// The sets arrive seeded: each movement's count from the workout, reps from
-  /// its target or from last time, weight from last time — see `seedSets`.
+  /// its target, weight worked out from last time — see `seedWorkout`.
   /// Nothing is ticked. It used to add bare movement names, so a six-movement
   /// workout opened as six empty cards.
   ///

@@ -1574,7 +1574,13 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
     ).openPlanned(
       context,
       day,
-      SessionPrescription.forDay(slots),
+      SessionPrescription.forDay(
+        slots,
+        log: _log,
+        now: widget.today ?? DateTime.now(),
+        unit: _units.mass,
+        equipmentOf: (name) => _catalogue.find(name)?.equipment,
+      ),
       massUnit: _units.mass,
       planner: _gatedPlanner,
       log: _log,

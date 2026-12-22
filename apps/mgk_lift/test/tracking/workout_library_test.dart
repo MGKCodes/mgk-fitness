@@ -37,12 +37,17 @@ void main() {
   Future<Session> startFrom(
     SavedWorkout saved, {
     List<Session> log = const <Session>[],
+    DateTime? now,
   }) async {
     await recorder.start();
     return recorder.fillFromLibrary(
       workoutId: saved.id,
       name: saved.name,
-      movements: seedWorkout(saved.movements, log),
+      movements: seedWorkout(
+        saved.movements,
+        log,
+        now: now ?? DateTime(2026, 12, 21, 18),
+      ),
       snapshot: TemplateMovement.encode(saved.movements),
     );
   }
@@ -317,7 +322,7 @@ void main() {
       );
     });
 
-    test('weights and missing reps come from last time', () async {
+    test('the weight and missing reps are worked out from last time', () async {
       final lastWeek = Session(
         id: 'last',
         name: 'Push',
@@ -354,11 +359,19 @@ void main() {
         ],
       );
 
-      final session = await startFrom(saved, log: <Session>[lastWeek]);
+      final session = await startFrom(
+        saved,
+        log: <Session>[lastWeek],
+        now: DateTime(2026, 9, 27),
+      );
 
+      // It used to copy last time set for set: 20, 22.5, 22.5. Every set
+      // opens at one weight now, the lower of the two done once each, for
+      // the reps the first set got, and stays there until all three sets get
+      // them (`Progression`).
       final sets = session.exercises.single.sets;
-      expect(sets.map((s) => s.weightKg), <double>[20, 22.5, 22.5]);
-      expect(sets.map((s) => s.reps), <int>[12, 10, 10]);
+      expect(sets.map((s) => s.weightKg), <double>[20, 20, 20]);
+      expect(sets.map((s) => s.reps), <int>[12, 12, 12]);
     });
 
     test('records the workout and a snapshot of it on the session', () async {

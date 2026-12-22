@@ -78,6 +78,7 @@ class ExerciseCard extends StatelessWidget {
     this.onSwap,
     this.onRejected,
     this.previous,
+    this.reason,
     this.isCollapsed = false,
     this.onToggleCollapsed,
     this.onOpenStats,
@@ -109,6 +110,11 @@ class ExerciseCard extends StatelessWidget {
   /// not be a screen full of blanks telling somebody what they have not done
   /// yet.
   final PreviousPerformance? previous;
+
+  /// Why the sets opened at the weight they did: "Up to 32 kg. You got all 3
+  /// sets of 10 at 30 kg." Under the last-time line, which it is the reading
+  /// of. Null says nothing.
+  final String? reason;
 
   final MassUnit massUnit;
 
@@ -275,18 +281,6 @@ class ExerciseCard extends StatelessWidget {
                                       color: AppColors.textTertiary,
                                     ),
                                   ),
-                                  if (previous != null) ...<Widget>[
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      _previousLabel(previous!, massUnit),
-                                      style: theme.textTheme.bodySmall
-                                          ?.copyWith(
-                                            color: AppColors.textSecondary,
-                                          ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ],
                                 ],
                               ),
                             ),
@@ -327,6 +321,33 @@ class ExerciseCard extends StatelessWidget {
                 ),
               ],
             ),
+            // What was done last time and what the app made of it, across the
+            // card's whole width. They sat in the header beside the name,
+            // where three icons left them half the card: "Last time · 5 Aug ·
+            // 80 kg…" lost its sets to the ellipsis, on every card.
+            if (!isHeld && (previous != null || reason != null)) ...<Widget>[
+              const SizedBox(height: AppSpacing.sm),
+              if (previous != null)
+                Text(
+                  _previousLabel(previous!, massUnit),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              if (reason != null) ...<Widget>[
+                const SizedBox(height: 2),
+                Text(
+                  reason!,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: AppColors.textPrimary,
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ],
             // Everything below the header goes while the card is carried
             // ([isHeld]), and comes back where it lands.
             if (!isHeld && exercise.sets.isNotEmpty) ...<Widget>[
