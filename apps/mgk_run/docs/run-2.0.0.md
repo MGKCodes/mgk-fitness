@@ -383,7 +383,7 @@ passes it, and for a screen, Matthew has seen its plates.
 | F1, F2 | Section 6. F2 also clears the records already past 31 days | `run-coach-server` | none |
 | H0 | **Built 22 December, not yet compiled or run.** The proof: a throwaway build that starts a workout on an iPhone and shows heart rate from AirPods Pro 3 and the energy figure at the end. On the branch `run/h0-heart-proof`, never merged. It needs the branch pushed, Codemagic's `run-ios-compile` then `run-ios-release` started by hand, and Matthew to follow `docs/heart-rate-proof.md` on his phone | `run-health` | none |
 | U0 | **Done 22 December.** `run/2.0.0` moves to 2.0.0: `pubspec.yaml`, `kAppVersion`, the changelog's `[Unreleased]` line. The README's line about `develop` being 1.1.1 changes at the merge | lead | none |
-| U1 | Split `home_shell.dart` (3,177 lines) into the shell and one file per tab, with no change in behaviour. Every screen package would otherwise collide in it | `run-screen` | U0 |
+| U1 | **Merged 22 December.** `home_shell.dart` (3,177 lines) is now a 628-line shell, `plan_tab.dart`, and ten part files under `shell/` (today, plan, profile, coach, coach_proposals, runs, backup, access, tour, base), with no change in behaviour. Part files cannot hold imports, so a screen package that needs a new one still touches the import list in `home_shell.dart` | `run-screen` | U0 |
 
 **Stage 1. The design system and the foundations**
 
