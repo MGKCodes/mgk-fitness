@@ -438,7 +438,9 @@ class ChatController extends ChangeNotifier {
         for (final part in parts)
           ..._last(await memory.transcript(part.id), part.turns),
       ];
-      if (unfolded.isEmpty) return true;
+      // The coach's own note opens a conversation, and with nothing said back
+      // there is nothing to learn from it. The hour allows six summaries.
+      if (!unfolded.any((t) => t.isUser)) return true;
 
       // Last, so nothing is waited for between the answer and the request.
       if (!await _permitted()) return false;
@@ -451,15 +453,16 @@ class ChatController extends ChangeNotifier {
                 : ChatMessage.coach(t.text),
         ],
       );
-      // Null means "could not rewrite" — keep what we have. An empty string is
-      // a legitimate answer meaning "nothing worth keeping", and is equally not
-      // a reason to throw away a summary that already exists.
-      if (rewritten == null || rewritten.trim().isEmpty) return true;
+      // Null means "could not rewrite" — keep what we have, and ask again.
+      if (rewritten == null) return true;
 
-      await memory.replaceSummary(
-        rewritten.trim(),
-        turnsCovered: unfolded.length,
-      );
+      // An empty string is a legitimate answer meaning "nothing worth keeping".
+      // It is not a reason to throw away a summary that already exists, and it
+      // settles these turns: asked again, the answer would be the same.
+      final text = rewritten.trim();
+      if (text.isNotEmpty) {
+        await memory.replaceSummary(text, turnsCovered: unfolded.length);
+      }
       _owed.removeRange(0, owed);
       // Less what was covered rather than to nothing: a reply that landed
       // while the summary was being written is not in it. And only if this is

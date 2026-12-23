@@ -183,6 +183,43 @@ void main() {
     );
   });
 
+  group('a summary is not asked for when it could only be wasted', () {
+    test('the coach\'s own note, with nothing typed, costs no call', () async {
+      final controller = build();
+      await controller.openWithNote('Longest one yet. Recover properly.');
+      for (var visit = 0; visit < 5; visit++) {
+        await controller.endConversation();
+      }
+      expect(summariser.calls, 0);
+
+      // Answered, the note is part of what is summarised.
+      await controller.send('It felt fine.');
+      await controller.endConversation();
+      expect(summariser.calls, 1);
+      expect(
+        summariser.transcripts.single.first.text,
+        'Longest one yet. Recover properly.',
+      );
+    });
+
+    test('an empty answer settles those turns', () async {
+      final empty = _Summariser('');
+      final controller = build(summarise: empty);
+      await controller.send('Morning.');
+      await controller.endConversation();
+      await controller.endConversation();
+      expect(empty.calls, 1);
+
+      await controller.send('My calf is sore.');
+      await controller.endConversation();
+      expect(empty.calls, 2);
+      expect(
+        empty.transcripts.last.map((m) => m.text),
+        isNot(contains('Morning.')),
+      );
+    });
+  });
+
   group('a failed rewrite keeps what is already known', () {
     test('null leaves the existing summary standing', () async {
       await memory.replaceSummary('A knee that complains on hills.');
