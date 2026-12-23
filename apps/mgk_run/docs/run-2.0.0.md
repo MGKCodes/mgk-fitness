@@ -1,7 +1,10 @@
 # Run 2.0.0: the plan
 
-**Status: 22 December 2026. Nothing is built. Decisions D1 to D7 are made.
-Waiting on D8 (who serves the coach), in section 2. F2 is under way.**
+**Status: 23 December 2026. Decisions D1 to D8 are made. Merged: the design
+pieces, the shell split, session steps and their storage, F2. In hand: the
+Coach tab (review fixes), Today, You, the plan faults F6 and F7. The heart
+rate proof is on TestFlight as build 34 and waits for Matthew's phone. Section
+7.2 has each package's state.**
 
 This is a work document ([the filing rule](README.md)). It carries the state of
 the 2.0.0 release and nothing else does. It is archived to `history/` the day
@@ -39,7 +42,7 @@ Asked and answered on 22 December 2026, except the one marked open.
 | **D5** | Heart rate and calories | Yes, in 2.0.0. Live on iPhone from a workout Run starts. On Android, read from Health Connect after the run. Section 5.5 |
 | **D6** | If the best coach model costs more than the tiers allow | Prices stay. The best model that fits £0.99 and £2.99 is the one used, chosen by a measured bake-off (C6) |
 | **D7** | The shared design package and Lift | Run changes `packages/mgk_ui` as the design needs, in place. Lift is not edited here and is reconciled by Matthew afterwards. All 2.0.0 work collects on the branch `run/2.0.0`, which merges to `develop` once (section 7.1) |
-| **D8** | Who serves the coach, and whether it is sent heart rate | **Open.** The facts are in section 5.6 |
+| **D8** | Who serves the coach, and whether it is sent heart rate | **Claude on Google Cloud direct, and heart rate is sent** (23 December 2026, the lead's recommendation taken). It holds only if the two open cells in section 5.6 check out; if either fails, the fallback is the route as it is today with heart rate kept on the phone |
 
 New photographs, where a screen needs one, are generated with Codex. No other
 image service is used.
@@ -299,7 +302,7 @@ The privacy policy, `compliance.md`, App Privacy on the App Store and Data
 safety on Play all change, in R1. None of it can be exercised from Windows, so
 every H package ends with a list for Matthew to run on his phone.
 
-### 5.6 Who serves the coach (D8, open)
+### 5.6 Who serves the coach (D8)
 
 The coach is sent health data: injuries and effort today, and heart rate if D8
 says so. Read on 22 December 2026 unless dated otherwise:
@@ -314,15 +317,25 @@ Moving to Anthropic direct is cheaper to run and is not safer on paper: the
 same exclusion, and prompts kept where none are kept today. The route whose
 standard terms cover health data is Google Cloud.
 
-Until D8 is made, heart rate stays on the phone and is not in the brief.
-Package C7 does the checking and the move, whichever way it goes.
+**Decided 23 December 2026: Google Cloud direct.** It is the one route whose
+standard terms cover health data. Package C7 first checks the two open cells
+above (whether prompts are kept, and the UK transfer wording), then makes the
+move. The Google Cloud project, its billing and its key are Matthew's to
+create; no key is handled in a session. Until the move is live, heart rate
+stays on the phone and is not in the brief.
 
 ## 6. Fixes owed
 
 From [after-1.0.0.md](after-1.0.0.md) section 4, all past their revisit dates.
 **Each package starts by proving the fault still exists, with a failing
 test.** F2 has been checked and done. F6 to F8 were found while fixing
-tests that depended on the date; how F6 and F7 are fixed is Matthew's ruling.
+tests that depended on the date.
+
+**Ruled 23 December 2026.** F6: weeks are counted from the plan's start
+Monday, so the last week always holds race day, and the validator refuses a
+plan that misses it. Plans already saved stay as they are. F7: a race more
+than 24 weeks off gets easy base weeks first, then the 24-week build timed to
+end on race day. Both are fixed in 2.0.0, on `run/2.0.0`.
 
 | | Fault as recorded | Where |
 |---|---|---|
