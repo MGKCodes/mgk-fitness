@@ -24,6 +24,7 @@ import '../domain/route_metrics.dart';
 import '../domain/run_point.dart';
 import '../domain/run_recorder.dart';
 import '../domain/run_split.dart';
+import '../domain/shown_splits.dart';
 import 'recording_readout.dart';
 import 'report_height.dart';
 import 'route_map.dart';
@@ -257,7 +258,8 @@ class _RecordingScreenState extends State<RecordingScreen> {
 
   /// Laps the runner marked by hand, and where the current one started.
   ///
-  /// Separate from [_splits], which are the automatic kilometre cuts. A manual
+  /// Separate from [_splits], which are the automatic cuts, one to a kilometre
+  /// or a mile. A manual
   /// lap answers a different question — "how was that hill", "how was that
   /// rep" — and a runner who presses the button has said where the boundary is
   /// more precisely than a distance rule ever could.
@@ -307,7 +309,7 @@ class _RecordingScreenState extends State<RecordingScreen> {
       _points.add(point);
       setState(() {
         _distanceM = processedDistanceMeters(_points);
-        _splits = splitsFor(_points);
+        _splits = splitsFor(_points, splitMeters: splitMetersFor(widget.unit));
         _followSteps();
       });
       _feelMilestone();

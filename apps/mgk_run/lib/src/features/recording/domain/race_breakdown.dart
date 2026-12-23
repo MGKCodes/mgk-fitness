@@ -87,10 +87,11 @@ class RaceSection {
 const double kRaceBreakdownLow = 0.9;
 const double kRaceBreakdownHigh = 1.15;
 
-/// How long a section is for a race of [raceMeters]: a kilometre for a 5K, two
-/// for a 10K, and the 5K checkpoints every timed road race uses beyond that.
-double raceSectionMeters(double raceMeters) {
-  if (raceMeters <= 5500) return 1000;
+/// How long a section is for a race of [raceMeters]: one split for a 5K, which
+/// is a kilometre or for a runner in miles a mile, two kilometres for a 10K, and
+/// the 5K checkpoints every timed road race uses beyond that.
+double raceSectionMeters(double raceMeters, {double splitMeters = 1000}) {
+  if (raceMeters <= 5500) return splitMeters;
   if (raceMeters <= 10500) return 2000;
   return 5000;
 }
@@ -108,7 +109,14 @@ const double _foldRemainderBelow = 0.4;
 /// Null when there are no splits (a treadmill run, a hand-entered race, a race
 /// restored without its splits), and when the phone's distance is outside
 /// [kRaceBreakdownLow]..[kRaceBreakdownHigh] of the course.
-RaceBreakdown? raceBreakdownFor(List<RunSplit> splits, double raceMeters) {
+///
+/// [splits] are the stored ones, a kilometre each. [splitMeters] is how long
+/// the runner's own are, and only moves the sections of a 5K.
+RaceBreakdown? raceBreakdownFor(
+  List<RunSplit> splits,
+  double raceMeters, {
+  double splitMeters = 1000,
+}) {
   if (raceMeters <= 0) return null;
 
   // The splits as a ladder: metres covered and milliseconds elapsed at the end
@@ -145,7 +153,7 @@ RaceBreakdown? raceBreakdownFor(List<RunSplit> splits, double raceMeters) {
     return ms.last;
   }
 
-  final step = raceSectionMeters(raceMeters);
+  final step = raceSectionMeters(raceMeters, splitMeters: splitMeters);
   final marks = <double>[];
   for (var m = step; m < raceMeters - 1e-6; m += step) {
     marks.add(m);

@@ -249,7 +249,7 @@ void main() {
   one(
     'log-miles',
     () => finished(
-      easyRun(heart: measured),
+      asRecorded(easyRun(heart: measured), 3),
       just: false,
       unit: UnitSystem.imperial,
     ),
@@ -273,6 +273,83 @@ void main() {
       await tester.tap(map);
       await rest(tester);
     },
+  );
+
+  // --- In miles ---------------------------------------------------------------
+
+  Widget inMiles() => finished(
+    asRecorded(halfMarathon(), 5),
+    just: false,
+    unit: UnitSystem.imperial,
+  );
+  everySize('miles', inMiles, then: (tester) => middle(tester, 'Splits'));
+  everySize(
+    'miles-open',
+    inMiles,
+    then: (tester) async {
+      await press(tester, 'Show all 14 splits');
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, -4000));
+    },
+  );
+  one('miles-whole', inMiles, size: const Size(393, 1700));
+  one(
+    'miles-short',
+    () => finished(
+      asRecorded(easyRun(heart: measured), 3),
+      unit: UnitSystem.imperial,
+    ),
+    size: const Size(393, 1900),
+  );
+  one(
+    'miles-some-heart',
+    () => finished(
+      asRecorded(
+        easyRun(
+          heart: const RunHeart(
+            averageBpm: 151,
+            splitBpm: <int, int>{1: 138, 2: 146, 5: 155, 6: 156, 7: 158},
+          ),
+        ),
+        3,
+      ),
+      just: false,
+      unit: UnitSystem.imperial,
+    ),
+    size: const Size(393, 1900),
+  );
+  one(
+    'miles-no-route',
+    () => finished(
+      easyRun(heart: measured, route: false),
+      just: false,
+      unit: UnitSystem.imperial,
+    ),
+    size: const Size(393, 1100),
+  );
+  one(
+    'miles-map',
+    inMiles,
+    then: (tester) async {
+      final Finder map = find.bySemanticsLabel('Open the map of your route');
+      await tester.ensureVisible(map);
+      await settle(tester);
+      await tester.tap(map);
+      await rest(tester);
+    },
+  );
+  one(
+    'miles-race-5k',
+    () => finished(fiveK, just: false, unit: UnitSystem.imperial),
+    size: const Size(393, 1900),
+  );
+  one(
+    'miles-race-half',
+    () => finished(
+      asRecorded(halfMarathon(race: official), 5),
+      just: false,
+      unit: UnitSystem.imperial,
+    ),
+    size: const Size(393, 2300),
   );
 
   // --- A race -----------------------------------------------------------------

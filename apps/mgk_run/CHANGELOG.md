@@ -58,6 +58,12 @@ This is 2.0.0: a redesign, which is what moves the first number
   had a scale of 1 to 10. A number you gave before stays as it was until you
   press an answer. A run opened from your log says how it felt when it has an
   answer.
+- **Splits are a mile each if you use miles.** They were a kilometre each with
+  a pace per mile. The splits on a finished run, the pins on its map, the
+  sections of a 5K race and the splits on the running screen now count miles.
+  Runs already in your log are shown that way too. A split's average heart rate
+  is worked out from the kilometres it covers. A run with no route shows no
+  splits in miles. Nothing changes in kilometres.
 - **The coach has its own tab.** The tabs are Today, Plan, Coach and You, and
   the C that floated over the other three is gone, with the line it said on
   Home. The conversation keeps its place and a half-written message while you

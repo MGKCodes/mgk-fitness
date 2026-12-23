@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
 import '../domain/run_split.dart';
+import '../domain/shown_splits.dart';
 import 'finished_pieces.dart';
 import 'finished_words.dart';
 
@@ -30,6 +31,7 @@ class FoldedSplits extends StatefulWidget {
     this.initiallyOpen = false,
   });
 
+  /// A kilometre or a mile each, whichever [unit] reads (`shownSplits`).
   final List<RunSplit> splits;
   final UnitSystem unit;
 
@@ -47,10 +49,6 @@ class FoldedSplits extends StatefulWidget {
 
 double _paceSeconds(RunSplit split) =>
     split.duration.inSeconds / (split.distanceMeters / 1000);
-
-/// The last stretch of a run, which is not a kilometre and must not be read as
-/// one.
-bool _isPartial(RunSplit split) => split.distanceMeters < 999;
 
 class _FoldedSplitsState extends State<FoldedSplits> {
   late bool _open = widget.initiallyOpen;
@@ -72,12 +70,12 @@ class _FoldedSplitsState extends State<FoldedSplits> {
       );
     }
 
-    // Whole kilometres only: a 0.69 km sprint for the line must not be crowned
+    // Whole ones only: a 0.69 km sprint for the line must not be crowned
     // the slowest one.
     RunSplit? fastest;
     RunSplit? slowest;
     for (final RunSplit s in splits) {
-      if (_isPartial(s)) continue;
+      if (isPartSplit(s, widget.unit)) continue;
       final double pace = _paceSeconds(s);
       if (fastest == null || pace < _paceSeconds(fastest)) fastest = s;
       if (slowest == null || pace > _paceSeconds(slowest)) slowest = s;
@@ -87,7 +85,7 @@ class _FoldedSplitsState extends State<FoldedSplits> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         heading,
-        _Shape(splits: splits),
+        _Shape(splits: splits, unit: widget.unit),
         const SizedBox(height: AppSpacing.lg),
         RuledTable(
           rows: <RuledRow>[
@@ -123,14 +121,13 @@ class _FoldedSplitsState extends State<FoldedSplits> {
     return RuledRow(
       height: 44,
       semanticsLabel:
-          '$label, kilometre ${split.index}, ${sayPace(pace, widget.unit)}',
+          '$label, ${widget.unit.isMetric ? 'kilometre' : 'mile'} '
+          '${split.index}, ${sayPace(pace, widget.unit)}',
       cells: <RuledCell>[
         RuledCell.label(84, rowName(label)),
         RuledCell(
           Text(
-            // Splits are cut every kilometre whatever the unit (`splitRun`),
-            // so this names the kilometre even beside a pace per mile.
-            'km ${split.index}',
+            '${widget.unit.isMetric ? 'km' : 'mile'} ${split.index}',
             style: AppType.text(15, color: AppColors.textLabel, tabular: true),
           ),
         ),
@@ -176,7 +173,7 @@ class _SplitsTable extends StatelessWidget {
       header: RuledHeader(
         cells: _cells(
           text,
-          which: _column('km'),
+          which: _column(unit.isMetric ? 'km' : 'mile'),
           pace: _column('pace'),
           heart: hasHeart ? _column('bpm') : null,
         ),
@@ -206,7 +203,7 @@ class _SplitsTable extends StatelessWidget {
       Text(name, style: AppType.text(13, color: AppColors.textLabel));
 
   RuledRow _row(RunSplit split, double slowest, bool hasHeart, double text) {
-    final bool partial = _isPartial(split);
+    final bool partial = isPartSplit(split, unit);
     final double seconds = _paceSeconds(split);
     final Pace pace = Pace.secondsPerKilometer(seconds);
     final int? bpm = _bpm(split);
@@ -215,7 +212,7 @@ class _SplitsTable extends StatelessWidget {
       semanticsLabel: <String>[
         partial
             ? 'Last ${sayDistance(split.distanceMeters, unit)}'
-            : 'Kilometre ${split.index}',
+            : '${unit.isMetric ? 'Kilometre' : 'Mile'} ${split.index}',
         sayPace(pace, unit),
         if (bpm != null) 'average heart rate ${sayHeartRate(bpm)}',
       ].join(', '),
@@ -249,9 +246,10 @@ class _SplitsTable extends StatelessWidget {
 /// Every split as one bar, so the shape of the run reads at a glance: taller is
 /// slower, the same way round the list's bars are longer for slower.
 class _Shape extends StatelessWidget {
-  const _Shape({required this.splits});
+  const _Shape({required this.splits, required this.unit});
 
   final List<RunSplit> splits;
+  final UnitSystem unit;
 
   static const double _height = 44;
 
@@ -262,7 +260,7 @@ class _Shape extends StatelessWidget {
     final double quickest = paces.fold<double>(slowest, math.min);
     // Scaled across this run's own range rather than from zero, or every bar
     // of an evenly paced run is the same height and the chart says nothing.
-    // The floor keeps the quickest kilometre visible as a bar.
+    // The floor keeps the quickest one visible as a bar.
     final double range = slowest - quickest;
     return Semantics(
       label: 'Pace of each split, slower is taller',
@@ -282,7 +280,7 @@ class _Shape extends StatelessWidget {
                             ? 0.6
                             : 0.25 + 0.75 * (paces[i] - quickest) / range),
                     decoration: BoxDecoration(
-                      color: _isPartial(splits[i])
+                      color: isPartSplit(splits[i], unit)
                           ? AppColors.choiceEdge
                           : AppColors.textPrimary,
                       borderRadius: BorderRadius.circular(2),

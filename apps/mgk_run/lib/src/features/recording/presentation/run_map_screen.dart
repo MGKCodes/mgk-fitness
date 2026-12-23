@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:mgk_ui/mgk_ui.dart';
+import 'package:mgk_units/mgk_units.dart';
 
 import '../../auth/presentation/photo_page.dart' show PageBar;
 import '../domain/run_point.dart';
@@ -7,15 +8,23 @@ import '../domain/split_marker.dart';
 import 'route_map.dart';
 
 /// A finished run's map in its page: the streets, the route and a pin for each
-/// kilometre. Pressing it opens the same map over the whole screen.
+/// kilometre or mile. Pressing it opens the same map over the whole screen.
 ///
 /// **It is not dragged or zoomed here.** It stands in the middle of a page that
 /// scrolls, and a map that takes the finger stops the page under it.
 class RunMapPreview extends StatelessWidget {
-  const RunMapPreview({super.key, required this.points, required this.markers});
+  const RunMapPreview({
+    super.key,
+    required this.points,
+    required this.markers,
+    this.unit = UnitSystem.metric,
+  });
 
   final List<RunPoint> points;
   final List<SplitMarker> markers;
+
+  /// What a pin counts.
+  final UnitSystem unit;
 
   static const double _height = 200;
 
@@ -24,6 +33,7 @@ class RunMapPreview extends StatelessWidget {
     final RouteMap map = RouteMap(
       points: points,
       splitMarkers: markers,
+      splitUnit: unit,
       interactive: false,
       // Drawn below, outside the button, so that it can still be pressed.
       showCredit: false,
@@ -75,7 +85,8 @@ class RunMapPreview extends StatelessWidget {
 
   void _open(BuildContext context) => Navigator.of(context).push<void>(
     MaterialPageRoute<void>(
-      builder: (_) => RunMapScreen(points: points, markers: markers),
+      builder: (_) =>
+          RunMapScreen(points: points, markers: markers, unit: unit),
     ),
   );
 }
@@ -102,10 +113,18 @@ class _Enlarge extends StatelessWidget {
 
 /// The map of a finished run over the whole screen, to drag and to zoom.
 class RunMapScreen extends StatelessWidget {
-  const RunMapScreen({super.key, required this.points, required this.markers});
+  const RunMapScreen({
+    super.key,
+    required this.points,
+    required this.markers,
+    this.unit = UnitSystem.metric,
+  });
 
   final List<RunPoint> points;
   final List<SplitMarker> markers;
+
+  /// What a pin counts.
+  final UnitSystem unit;
 
   @override
   Widget build(BuildContext context) {
@@ -118,6 +137,7 @@ class RunMapScreen extends StatelessWidget {
           RouteMap(
             points: points,
             splitMarkers: markers,
+            splitUnit: unit,
             creditInsets: EdgeInsets.only(
               right: safe.right + 6,
               bottom: safe.bottom + 4,

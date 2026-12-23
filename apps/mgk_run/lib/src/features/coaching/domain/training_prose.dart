@@ -474,8 +474,8 @@ String? splitsLine(List<RunSplit> splits, UnitSystem unit) {
         s.duration,
       ).format(unit).split(' ').first,
   ];
-  // Always kilometres on the phone, so a runner in miles is told what each
-  // one is: 0.62 mi, as their own splits table has it.
+  // Always kilometres as they are stored, so for a runner in miles it is said
+  // what each one is: 0.62 mi. Their own splits table is cut into miles.
   final each = unit.isMetric
       ? formatStepDistance(length, unit)
       : Distance.meters(length).format(unit);

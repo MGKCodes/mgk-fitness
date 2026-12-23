@@ -10,10 +10,10 @@ import '../../coaching/domain/race_finish.dart';
 import '../../coaching/domain/run_note.dart';
 import '../../coaching/domain/training_plan.dart';
 import '../domain/best_effort.dart';
-import '../domain/live_metrics.dart';
 import '../domain/race_breakdown.dart';
 import '../domain/run_race.dart';
 import '../domain/run_summary.dart';
+import '../domain/shown_splits.dart';
 import 'finished_feel.dart';
 import 'finished_page.dart';
 import 'finished_pieces.dart';
@@ -136,6 +136,16 @@ class _RunSummaryScreenState extends State<RunSummaryScreen> {
   /// The plan closed because this race was marked, which the training section
   /// says so the empty Plan tab is not a surprise.
   late bool _planFinished = widget.planFinished;
+
+  /// The splits in the runner's unit. Kept, because cutting a long run into
+  /// miles walks every fix in it.
+  late ShownSplits _shown = shownSplits(widget.summary, widget.unit);
+
+  @override
+  void didUpdateWidget(RunSummaryScreen old) {
+    super.didUpdateWidget(old);
+    if (old.unit != unit) _shown = shownSplits(_summary, unit);
+  }
 
   RunSummary get summary => _summary;
   UnitSystem get unit => widget.unit;
@@ -322,7 +332,11 @@ class _RunSummaryScreenState extends State<RunSummaryScreen> {
   /// me here. The measures a training run leads with (distance, pace) are
   /// answered by the headline already.
   Widget _buildRace(RunRace race) {
-    final breakdown = raceBreakdownFor(summary.splits, race.distanceMeters);
+    final breakdown = raceBreakdownFor(
+      summary.splits,
+      race.distanceMeters,
+      splitMeters: splitMetersFor(unit),
+    );
     final standing = raceStandingFor(summary, history, unit: unit);
     final raceNote = breakdown == null
         ? null
@@ -437,19 +451,20 @@ class _RunSummaryScreenState extends State<RunSummaryScreen> {
             // Derived here rather than stored: the trace carries every
             // crossing, and the splits below come from the same walk, so the
             // pin on the map and the row in the list can never disagree about
-            // kilometre four.
-            markers: splitMarkersFor(summary.points),
+            // the fourth.
+            markers: _shown.markers,
+            unit: unit,
           ),
         ],
       ),
   ];
 
   List<Widget> _splits() => <Widget>[
-    if (summary.splits.isNotEmpty)
+    if (_shown.splits.isNotEmpty)
       FoldedSplits(
-        splits: summary.splits,
+        splits: _shown.splits,
         unit: unit,
-        heartRates: summary.heart?.splitBpm ?? const <int, int>{},
+        heartRates: _shown.heartRates,
       ),
   ];
 
