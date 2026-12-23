@@ -295,8 +295,13 @@ class ChatController extends ChangeNotifier {
     _error = null;
     _refusal = null;
     _refused = null;
+    accountChanges.value++;
     notifyListeners();
   }
+
+  /// Moved on by [accountChanged], for a page over the conversation that has
+  /// the last account's words on it.
+  final ValueNotifier<int> accountChanges = ValueNotifier<int>(0);
 
   /// Whether the composer should accept another message.
   bool get canSend => !_busy && !_opening;
@@ -444,6 +449,7 @@ class ChatController extends ChangeNotifier {
     // A reply can still be on its way, and has nowhere to go.
     _runner++;
     openRequests.dispose();
+    accountChanges.dispose();
     super.dispose();
   }
 

@@ -6,6 +6,35 @@ import 'chat_controller.dart';
 import 'chat_widgets.dart';
 import 'coach_page.dart';
 
+/// Takes its route away when the account on the phone changes.
+///
+/// A session can expire with one of these open, and it would stay over whatever
+/// came next, the other account's words on it. Removed rather than popped,
+/// because it need not be the top one, and at once rather than slid away.
+mixin _ClosesWithTheAccount<T extends StatefulWidget> on State<T> {
+  ChatController get _conversation;
+
+  late final ValueNotifier<int> _changes = _conversation.accountChanges;
+
+  @override
+  void initState() {
+    super.initState();
+    _changes.addListener(_close);
+  }
+
+  @override
+  void dispose() {
+    _changes.removeListener(_close);
+    super.dispose();
+  }
+
+  void _close() {
+    final route = ModalRoute.of(context);
+    if (route == null || !route.isActive) return;
+    Navigator.of(context).removeRoute(route);
+  }
+}
+
 /// Previous conversations with the coach, and one of them read back.
 ///
 /// **This is where the old behaviour went.** The dock used to reopen on
@@ -43,7 +72,11 @@ class PastConversationsSheet extends StatefulWidget {
   State<PastConversationsSheet> createState() => _PastConversationsSheetState();
 }
 
-class _PastConversationsSheetState extends State<PastConversationsSheet> {
+class _PastConversationsSheetState extends State<PastConversationsSheet>
+    with _ClosesWithTheAccount {
+  @override
+  ChatController get _conversation => widget.controller;
+
   /// Null while loading, empty when there is nothing to show. The two are
   /// different states and a list that draws its empty message during the load
   /// tells a runner with ten conversations that they have none.
@@ -249,7 +282,11 @@ class PastConversationScreen extends StatefulWidget {
   State<PastConversationScreen> createState() => _PastConversationScreenState();
 }
 
-class _PastConversationScreenState extends State<PastConversationScreen> {
+class _PastConversationScreenState extends State<PastConversationScreen>
+    with _ClosesWithTheAccount {
+  @override
+  ChatController get _conversation => widget.controller;
+
   List<CoachTurn>? _turns;
 
   @override

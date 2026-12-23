@@ -107,7 +107,8 @@ This is 2.0.0: a redesign, which is what moves the first number
 - **A conversation with the coach stays with the account it was had on.** What
   had been said, what the coach remembers of it and a plan it was still writing
   could outlast the account, or reach the phone after its data had been removed
-  from it, and the next account would find them there. They no longer do. The
+  from it, and the next account would find them there. They no longer do, and a
+  past conversation left open closes when the account goes. The
   same account signing back in finds its conversation where it was, except for a
   reply that was still loading when it signed out.
 - **A backup still being fetched when you sign out goes no further.** It went on

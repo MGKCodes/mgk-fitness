@@ -14,6 +14,7 @@ import 'package:mgk_run/src/features/coaching/data/plan_client.dart';
 import 'package:mgk_run/src/features/coaching/data/plan_repository.dart';
 import 'package:mgk_run/src/features/coaching/domain/ai_consent.dart';
 import 'package:mgk_run/src/features/coaching/domain/coach_access.dart';
+import 'package:mgk_run/src/features/coaching/domain/coach_memory.dart';
 import 'package:mgk_run/src/features/coaching/domain/intake_conversation.dart';
 import 'package:mgk_run/src/features/coaching/domain/intake_slots.dart';
 import 'package:mgk_run/src/features/coaching/domain/runner_profile.dart';
@@ -299,6 +300,36 @@ void main() {
     await tester.pumpAndSettle();
     expect(coach.sent.last.history, <String>[secret, 'Reply 1.']);
   });
+
+  for (final bool reading in <bool>[false, true]) {
+    testWidgets('${reading ? 'one read back' : 'the list of them'} closes when '
+        'the account goes', (tester) async {
+      // One that ended last week.
+      await memory.appendTurn(
+        conversationId: 'last week',
+        role: CoachRole.user,
+        text: secret,
+        at: DateTime.now().subtract(const Duration(days: 7)),
+      );
+      await pump(tester);
+      await tester.tap(find.byTooltip('Previous conversations'));
+      await tester.pumpAndSettle();
+      if (reading) {
+        await tester.tap(find.text(secret));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('This conversation has ended'), findsOne);
+      }
+      expect(find.textContaining('knee'), findsWidgets);
+
+      // A session that expires, with nobody pressing anything.
+      await signOut(tester);
+      expect(find.text('Previous conversations'), findsNothing);
+      expect(find.textContaining('This conversation has ended'), findsNothing);
+      expect(find.textContaining('knee'), findsNothing);
+      await signIn(tester, 'alex');
+      expect(find.textContaining('knee'), findsNothing);
+    });
+  }
 
   testWidgets('a reply that lands after the phone is erased goes nowhere', (
     tester,
