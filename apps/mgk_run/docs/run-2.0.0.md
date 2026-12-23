@@ -224,8 +224,10 @@ Steps are stored as JSON in `plan_sessions.structure_json`, a nullable column
 that was already in the phone's database and in the backup table and had never
 been used, so there is no schema change on either side (production checked on
 22 December). Stored steps that cannot be read or do not fit their session are
-derived again on load. A day already run that was stored before 2.0.0 has no
-steps and draws as it does now; a day still to come gets its steps on load.
+derived again on load. A week stored before 2.0.0 gets steps the first time it loads, for the days
+not yet run, and they are saved then, so they are still there after the run. A
+day already run at that first load has no steps and draws as it does now. The
+saved steps reach the backup the next time that week is saved.
 
 ### 5.4 Spoken cues (D4)
 
@@ -395,7 +397,7 @@ passes it, and for a screen, Matthew has seen its plates.
 | U2 | **Approved 22 December**, with the Finished photograph to be replaced. Row F as plates: Today, Plan, Running, Finished, Coach, built from throwaway widgets in `test/plates/direction_f.dart` | `run-ui` | none |
 | U3 | **Merged 22 December**, review notes being fixed on the same branch. The pieces in `mgk_ui` (listed under "Direction F" in its README), each with a test, and section 10 kept. It only adds: nothing existing changed | `run-ui` | U2 approved |
 | P1 | **Merged 22 December.** Steps on a session: the domain type, the derivation (`session_steps.dart`, where every rule is written out), the validator's rules, tests. Eight coaching choices are with Matthew | `run-plan` | none |
-| P2 | **Merged 22 December**, review notes being fixed on the same branch. Steps stored in a column that was already there, restored, derived for the model's weeks, and the two rule changes. Left for S2: `plan_arc_screen.dart` calls `riegelPredict` with a time trial that can be zero, which throws | `run-plan` | P1 |
+| P2 | **Merged 23 December**, review notes fixed. Steps stored in a column that was already there, restored, derived for the model's weeks, and the two rule changes. Left for S2: `plan_arc_screen.dart` calls `riegelPredict` with a time trial that can be zero, which throws | `run-plan` | P1 |
 | H1 **P** | The workout channel on iOS 26: start, pause, resume and end with the run; heart rate to Dart; the summary stored; the workout saved to Health; the run unharmed when any of it fails | `run-health` | H0 passed |
 | H2 **P** | The read after the run, on older iPhones and on Android through Health Connect | `run-health` | H1 |
 
