@@ -9,10 +9,10 @@ import '../domain/ai_consent.dart';
 /// Where the runner is asked whether their training may go to the AI provider.
 ///
 /// **Before anything is sent, and before the price.** Every way into the coach
-/// comes through here first: the coach mark, every "ask the coach", and "Build
-/// a plan". It sits after the account, because the answer is kept on one, and
-/// before the paywall, so nobody pays for a coach and then declines to let it
-/// see their training.
+/// comes through here first: the Coach tab's *Continue*, every "ask the coach",
+/// and "Build a plan". It sits after the account, because the answer is kept on
+/// one, and before the paywall, so nobody pays for a coach and then declines to
+/// let it see their training.
 ///
 /// What it says is the privacy policy's OpenRouter paragraph, cut to what a
 /// runner needs in order to decide. It names the gateway and not the model

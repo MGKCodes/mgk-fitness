@@ -270,7 +270,7 @@ void main() {
     );
     // The decision is recorded in the transcript rather than announced and
     // lost: next week, when they wonder why the week changed, it is still here.
-    expect(find.text('Applied — your week is updated'), findsOneWidget);
+    expect(find.text('Applied. Your week is updated.'), findsOneWidget);
     expect(find.text('Change it'), findsNothing);
   });
 

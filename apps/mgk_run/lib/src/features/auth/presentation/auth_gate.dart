@@ -517,9 +517,10 @@ class _AuthGateState extends State<AuthGate> {
     memoryStore: widget.memoryStore,
     memoryMirror: widget.memoryMirror,
     unitSettings: widget.unitSettings,
-    // Read once on launch so the coach mark can say the door is locked before
-    // somebody walks into it. Not the gate — the Edge Function refuses an
-    // unentitled request whatever this says (ADR-0030).
+    // Read on launch, and again on every resume, so the Coach tab opens on the
+    // right thing: the conversation, or the door to the subscription. Not the
+    // gate — the Edge Function refuses an unentitled request whatever this says
+    // (ADR-0030).
     entitlements: widget.entitlements ?? SupabaseEntitlements(),
     // Presents and performs; never asked what the runner owns. The line above
     // is the one that answers that, and the Edge Function is the one that

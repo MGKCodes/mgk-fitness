@@ -142,7 +142,19 @@ void main() {
 
     expect(find.text('No plan — that’s fine'), findsOneWidget);
     expect(find.text('Build a plan'), findsOneWidget);
-    expect(find.text('Coach'), findsOneWidget);
+    // The Coach tab itself, there to be pressed, and not only its name.
+    final tab = find.descendant(
+      of: find.byType(IconTabBar),
+      matching: find.bySemanticsLabel('Coach'),
+    );
+    expect(tab, findsOneWidget);
+    expect(
+      tester.getSemantics(tab),
+      isSemantics(isButton: true, isSelected: false, hasTapAction: true),
+    );
+    await tester.tap(tab);
+    await tester.pumpAndSettle();
+    expect(find.byType(CoachTab), findsOneWidget);
   });
 
   testWidgets('a stored plan is shown on launch, with no coach and no network', (

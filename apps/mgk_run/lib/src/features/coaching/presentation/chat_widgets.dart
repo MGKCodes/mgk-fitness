@@ -167,7 +167,7 @@ class ChatBubble extends StatelessWidget {
 /// The coach's mark. Small, and only on the first of a run of replies — a
 /// stack of identical avatars down the left edge is noise, not identity.
 ///
-/// The **C**, the same letter the floating mark uses. It was
+/// The **C**, the same letter as at the top of the Coach tab. It was
 /// `Icons.auto_awesome` until the two were reconciled: the coach is called
 /// Coach, and wearing the badge every AI feature of the last three years wears
 /// undid the work of reading as a coach rather than a chatbot. See
@@ -251,12 +251,12 @@ class ProposalCard extends StatelessWidget {
           ProposalState.applied => _Outcome(
             icon: Icons.check,
             text: switch (proposal) {
-              ChatProposal() => 'Applied — your week is updated',
+              ChatProposal() => 'Applied. Your week is updated.',
               RunProposal(:final isEdit) =>
                 isEdit ? 'Run updated' : 'Added to your runs',
               GoalProposal(:final shape) =>
                 shape == PlanShape.rhythm
-                    ? 'Plan cleared — no goal set'
+                    ? 'Plan cleared. No goal set.'
                     : 'Plan rebuilt around your new goal',
             },
           ),
@@ -469,8 +469,12 @@ class _WeekChange extends StatelessWidget {
     style: AppType.text(17, weight: weight, color: color),
   );
 
-  Widget _number(double value, TextStyle style) =>
-      Text(value.toStringAsFixed(0), maxLines: 1, style: style);
+  /// The space before it only shows in large text, where the figure is shrunk
+  /// to its column and would otherwise touch the one beside it.
+  Widget _number(double value, TextStyle style) => Padding(
+    padding: const EdgeInsets.only(left: AppSpacing.md),
+    child: Text(value.toStringAsFixed(0), maxLines: 1, style: style),
+  );
 }
 
 /// A run or a target, in one line the runner can check against what they said.
@@ -546,36 +550,42 @@ class _Actions extends StatelessWidget {
   final VoidCallback? onDecline;
   final String? note;
 
+  /// The text size past which half the card's width is too little for a label.
+  static const double _sideBySide = 1.3;
+
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: <Widget>[
-      if (note != null) ...<Widget>[
-        Text(note!, style: AppType.text(15, color: AppColors.textBody)),
-        const SizedBox(height: AppSpacing.md),
-      ],
-      Row(
-        children: <Widget>[
-          Expanded(
-            child: PillButton(
-              label: labels.yes,
-              size: PillButtonSize.compact,
-              onPressed: onApply,
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: PillButton(
-              label: labels.no,
-              size: PillButtonSize.compact,
-              kind: PillButtonKind.quietOnPhoto,
-              onPressed: onDecline,
-            ),
-          ),
+  Widget build(BuildContext context) {
+    final yes = PillButton(
+      label: labels.yes,
+      size: PillButtonSize.compact,
+      onPressed: onApply,
+    );
+    final no = PillButton(
+      label: labels.no,
+      size: PillButtonSize.compact,
+      kind: PillButtonKind.quietOnPhoto,
+      onPressed: onDecline,
+    );
+    final stacked =
+        MediaQuery.textScalerOf(context).scale(16) / 16 > _sideBySide;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        if (note != null) ...<Widget>[
+          Text(note!, style: AppType.text(15, color: AppColors.textBody)),
+          const SizedBox(height: AppSpacing.md),
         ],
-      ),
-    ],
-  );
+        if (stacked) ...<Widget>[yes, const SizedBox(height: 10), no] else
+          Row(
+            children: <Widget>[
+              Expanded(child: yes),
+              const SizedBox(width: 10),
+              Expanded(child: no),
+            ],
+          ),
+      ],
+    );
+  }
 }
 
 /// What was decided, in the place the buttons were. The transcript is a record

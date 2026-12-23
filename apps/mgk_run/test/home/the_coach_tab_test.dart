@@ -357,6 +357,25 @@ void main() {
       expect(called, <String>['apply', 'decline']);
     });
 
+    testWidgets('its buttons go one above the other in large text', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 900);
+      addTearDown(tester.view.reset);
+      Offset at(String label) => tester.getCenter(find.text(label));
+
+      await pumpProposal(tester, <SessionChange>[shorter]);
+      expect(at('Change it').dy, at('Keep 16').dy);
+
+      // At this width half a row breaks "Change" in two.
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpAndSettle();
+      expect(at('Change it').dy, lessThan(at('Keep 16').dy));
+      expect(at('Change it').dx, at('Keep 16').dx);
+    });
+
     testWidgets('names each day when there are several, and a day off', (
       tester,
     ) async {

@@ -191,7 +191,7 @@ class _CoachConversationState extends State<CoachConversation> {
               onNotification: _onMetrics,
               child: NotificationListener<ScrollNotification>(
                 onNotification: _onScroll,
-                child: _FadedEdges(
+                child: CoachFade(
                   child: _c.isEmpty && !_c.isBusy ? _empty() : _transcript(),
                 ),
               ),
@@ -215,10 +215,7 @@ class _CoachConversationState extends State<CoachConversation> {
   Widget _column(List<Widget> children) => ConversationView(
     controller: _scroll,
     anchor: ConversationAnchor.bottom,
-    padding: const EdgeInsets.symmetric(
-      horizontal: AppSpacing.screen,
-      vertical: _FadedEdges.extent,
-    ),
+    padding: CoachFade.padding,
     children: children,
   );
 
@@ -451,38 +448,5 @@ class _Failure extends StatelessWidget {
         ],
       ),
     ),
-  );
-}
-
-/// Lets the conversation run out under the title and the composer instead of
-/// being cut off by them. [extent] is also the padding at each end, so nothing
-/// is faded once it has been scrolled to.
-class _FadedEdges extends StatelessWidget {
-  const _FadedEdges({required this.child});
-
-  static const double extent = AppSpacing.screen;
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => ShaderMask(
-    blendMode: BlendMode.dstIn,
-    shaderCallback: (Rect box) {
-      final double edge = box.height <= 0
-          ? 0
-          : (extent / box.height).clamp(0.0, 0.5);
-      return LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: const <Color>[
-          Color(0x00000000),
-          Color(0xFF000000),
-          Color(0xFF000000),
-          Color(0x00000000),
-        ],
-        stops: <double>[0, edge, 1 - edge, 1],
-      ).createShader(box);
-    },
-    child: child,
   );
 }

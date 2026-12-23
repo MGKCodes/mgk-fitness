@@ -271,7 +271,7 @@ mixin _ShellCoach on _ShellBase, _ShellTour, _ShellAccess {
   static const List<String> _coachSuggestions = <String>[
     'How has my training been going?',
     'What could I run a half marathon in?',
-    'My calf is sore — can we move today’s run?',
+    'My calf is sore. Can we move today’s run?',
   ];
 
   /// The summarise seam, found the same way as the chat seam: [CoachService]

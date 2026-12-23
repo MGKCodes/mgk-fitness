@@ -37,6 +37,16 @@ This is 2.0.0: a redesign, which is what moves the first number
   and waits for you to press *Continue*.
 - **A question asked from another screen opens the Coach tab**, and closes the
   run it was asked from.
+- **An earlier conversation reads back on the Coach tab's own page**, and a
+  long answer fades out before it reaches the title.
+
+### Fixed
+
+- **What you said before withdrawing your permission is not lost to the
+  coach's memory.** Nothing is sent while it is withdrawn, as before; if you
+  give it again before closing the app, the coach catches up.
+- **Opening the Coach tab and typing nothing no longer uses up the coach's
+  allowance.**
 
 ## [1.1.0] — released 2026-10-30, build 33
 

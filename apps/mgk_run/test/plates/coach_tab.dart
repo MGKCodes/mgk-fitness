@@ -13,7 +13,6 @@
 library;
 
 import 'dart:async';
-import 'dart:io';
 
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
@@ -128,10 +127,13 @@ void main() {
     bool canSell = true,
     CoachMemoryStore? memoryStore,
     bool openTab = true,
+    double textScale = 1,
     Future<void> Function(WidgetTester tester)? then,
   }) async {
     final store = DriftPlanStore(db);
     await seedPlan(store);
+    tester.platformDispatcher.textScaleFactorTestValue = textScale;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await plate(
       tester,
       name,
@@ -219,6 +221,22 @@ void main() {
     });
   }
 
+  testWidgets('a change offered, small phone and text twice the size', (
+    tester,
+  ) async {
+    await draw(
+      tester,
+      'coach-tab-change-small-text-2x',
+      size: kSmallPhone,
+      textScale: 2,
+      says: (message) async => ChatTurn(
+        reply: _answer,
+        intent: CoachIntent(kind: CoachIntent.adaptWeek, request: message),
+      ),
+      then: ask,
+    );
+  });
+
   testWidgets('the change made', (tester) async {
     await draw(
       tester,
@@ -283,7 +301,11 @@ void main() {
     await draw(
       tester,
       'coach-tab-offline',
-      says: (_) async => throw const SocketException('offline'),
+      // What `CoachService` throws when a request cannot leave the phone. It
+      // has no words of its own for that yet, so the tab cannot either.
+      says: (_) async => throw const CoachException(
+        'The coach hit a problem. Please try again.',
+      ),
       then: ask,
     );
   });

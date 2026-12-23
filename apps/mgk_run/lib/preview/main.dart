@@ -245,7 +245,7 @@ final Map<String, WidgetBuilder> _screens = <String, WidgetBuilder>{
   // the request goes through the real propose → validate → diff → approve path.
   'coach-chat-adapt': (_) => const _ChatPreview(
     adapt: true,
-    opener: 'My calf is sore — can we move today’s run?',
+    opener: 'My calf is sore. Can we move today’s run?',
   ),
   // No coach configured for this build: the dock says so rather than offering a
   // field that cannot send.
@@ -1017,7 +1017,7 @@ class _ChatPreviewState extends State<_ChatPreview> {
           controller: _chat,
           suggestions: <String>[
             if (widget.withPlan)
-              'My calf is sore — can we move today’s run?'
+              'My calf is sore. Can we move today’s run?'
             else
               'How should I get back into running?',
             'What could I run a half marathon in?',

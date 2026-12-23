@@ -4,6 +4,7 @@ import 'package:mgk_ui/mgk_ui.dart';
 import '../domain/coach_memory.dart';
 import 'chat_controller.dart';
 import 'chat_widgets.dart';
+import 'coach_page.dart';
 
 /// Previous conversations with the coach, and one of them read back.
 ///
@@ -232,7 +233,8 @@ class _PastConversationsSheetState extends State<PastConversationsSheet> {
 /// One past conversation, read back in the order it was spoken.
 ///
 /// A page rather than a sheet over a sheet: this is somewhere a runner reads
-/// rather than glances, and it can be long.
+/// rather than glances, and it can be long. It stands on the Coach tab's own
+/// ground, so it reads as the same conversation, over.
 class PastConversationScreen extends StatefulWidget {
   const PastConversationScreen({
     super.key,
@@ -267,13 +269,10 @@ class _PastConversationScreenState extends State<PastConversationScreen> {
     final turns = _turns;
     final now = DateTime.now();
 
-    return Scaffold(
-      backgroundColor: AppColors.ground,
-      appBar: AppBar(
-        backgroundColor: AppColors.ground,
-        title: Text(dayLabel(widget.summary.lastTurnAt, now)),
-      ),
-      body: turns == null
+    return CoachPage(
+      title: dayLabel(widget.summary.lastTurnAt, now),
+      onBack: () => Navigator.of(context).maybePop(),
+      child: turns == null
           ? const Center(
               child: SizedBox(
                 width: 20,
@@ -281,45 +280,39 @@ class _PastConversationScreenState extends State<PastConversationScreen> {
                 child: CircularProgressIndicator(strokeWidth: 2),
               ),
             )
-          : SafeArea(
-              child: Column(
-                children: <Widget>[
-                  Expanded(
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Expanded(
+                  child: CoachFade(
                     child: ListView(
-                      padding: const EdgeInsets.fromLTRB(
-                        AppSpacing.screen,
-                        AppSpacing.md,
-                        AppSpacing.screen,
-                        AppSpacing.md,
-                      ),
+                      padding: CoachFade.padding,
                       children: <Widget>[
                         for (int i = 0; i < turns.length; i++)
                           _bubble(turns, i, now),
                       ],
                     ),
                   ),
-                  // Said out loud rather than left to be inferred from a
-                  // missing composer. A runner who cannot see why they are not
-                  // able to type will assume it is broken.
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.screen,
-                      AppSpacing.sm,
-                      AppSpacing.screen,
-                      AppSpacing.lg,
-                    ),
-                    child: Text(
-                      'This conversation has ended. Anything you say to your '
-                      'coach now starts a new one.',
-                      style: AppType.text(
-                        14,
-                        color: AppColors.textLabel,
-                        line: 20,
-                      ),
+                ),
+                // Said out loud rather than left to be inferred from a
+                // missing composer. A runner who cannot see why they are not
+                // able to type will assume it is broken.
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.screen,
+                    vertical: AppSpacing.sm,
+                  ),
+                  child: Text(
+                    'This conversation has ended. Anything you say to your '
+                    'coach now starts a new one.',
+                    style: AppType.text(
+                      14,
+                      color: AppColors.textLabel,
+                      line: 20,
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
     );
   }
