@@ -1670,3 +1670,31 @@ Deno.test("lift plan says nothing of a routine when there is none", () => {
   assert(!system.includes("saved for themselves"));
   assert(!system.includes("blank page"));
 });
+
+Deno.test("lift plan can be asked for something other than their routine", () => {
+  const body = {
+    weekdays: [1, 3, 5],
+    profile: {},
+    catalogue: "Barbell Bench Press",
+    saved: "- Push: Barbell Bench Press 4x6",
+  };
+  const different = systemOf(liftPlanMessages({ ...body, different: true }));
+  assertStringIncludes(different, "have asked to see something different");
+  assert(!different.includes("not from a blank page"));
+  // Their routine is still what it is told about them.
+  assertStringIncludes(different, "- Push: Barbell Bench Press 4x6");
+
+  // Only a true flag: anything else is the ordinary build.
+  const ordinary = systemOf(liftPlanMessages({ ...body, different: "yes" }));
+  assert(!ordinary.includes("asked to see something different"));
+  assertStringIncludes(ordinary, "not from a blank page");
+
+  // And with no routine there is nothing to be different from.
+  const none = systemOf(liftPlanMessages({
+    weekdays: [1],
+    profile: {},
+    catalogue: "x",
+    different: true,
+  }));
+  assert(!none.includes("asked to see something different"));
+});

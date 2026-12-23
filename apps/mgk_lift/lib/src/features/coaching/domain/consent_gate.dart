@@ -73,6 +73,7 @@ class ConsentGatedPlanner implements CoachPlanner {
     required List<int> weekdays,
     required List<String> catalogue,
     List<String> violations = const <String>[],
+    bool different = false,
   }) async {
     await _asked();
     return _inner.plan(
@@ -80,6 +81,7 @@ class ConsentGatedPlanner implements CoachPlanner {
       weekdays: weekdays,
       catalogue: catalogue,
       violations: violations,
+      different: different,
     );
   }
 

@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
 import '../../../core/brand.dart';
+import '../../coaching/domain/coach_note.dart';
+import '../../coaching/presentation/coach_note_block.dart';
 import '../../onboarding/domain/walkthrough_spot.dart';
 import '../../planning/domain/standing_plan.dart';
 import '../../stats/domain/training_stats.dart';
@@ -46,7 +48,20 @@ class TrackSurface extends StatelessWidget {
     this.backup,
     this.onBackupAction,
     this.isSignedIn = false,
+    this.noteFor,
+    this.onAskCoach,
   });
+
+  /// What the coach has to say about a planned day before it is started, or
+  /// null for nothing. Asked only for the day the Today card is offering, and
+  /// only while it is still to do.
+  ///
+  /// **Null for anybody who has not bought the coach.** The caller decides
+  /// that, and what is in a note (`CoachNotes.before`); this only places it.
+  final CoachNote? Function(String day)? noteFor;
+
+  /// Sends a note's question to the coach.
+  final ValueChanged<String>? onAskCoach;
 
   /// Where backup stands. A notice appears **only when something needs the
   /// lifter** — see [trackBackupMessage]; null or all well shows nothing.
@@ -180,6 +195,10 @@ class TrackSurface extends StatelessWidget {
                 hasLibrary: onOpenLibrary != null,
                 onStartPlanned: onStartPlanned,
                 isSignedIn: isSignedIn,
+                note: day.kind == _TodayKind.planned && day.plannedDay != null
+                    ? noteFor?.call(day.plannedDay!)
+                    : null,
+                onAskCoach: onAskCoach,
               ),
             ),
             const SizedBox(height: AppSpacing.md),
@@ -414,10 +433,17 @@ class _TodayCard extends StatelessWidget {
     required this.hasLibrary,
     required this.onStartPlanned,
     required this.isSignedIn,
+    this.note,
+    this.onAskCoach,
   });
 
   final DateTime now;
   final _TodayState state;
+
+  /// What the coach noticed about the session this card offers. Under the
+  /// buttons, so the thing the card is for stays where it always is.
+  final CoachNote? note;
+  final ValueChanged<String>? onAskCoach;
 
   /// Whether a session logged now backs up. See [TrackSurface.isSignedIn].
   final bool isSignedIn;
@@ -494,6 +520,12 @@ class _TodayCard extends StatelessWidget {
                 onPressed: onPick,
               ),
             ),
+          ],
+          if (note case final note?) ...<Widget>[
+            const SizedBox(height: AppSpacing.lg),
+            const Divider(height: 1, color: AppColors.elevated),
+            const SizedBox(height: AppSpacing.lg),
+            CoachNoteBlock(note: note, onAsk: onAskCoach),
           ],
         ],
       ),

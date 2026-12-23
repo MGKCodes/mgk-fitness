@@ -1262,7 +1262,7 @@ const LIFT_CHAT_SCHEMA = {
 const MAX_LIFT_HISTORY_TURNS = 20;
 
 /// Eight saved workouts of twelve movements come to about this.
-const MAX_SAVED_CHARS = 3000;
+const MAX_SAVED_CHARS = 4000;
 
 /// What the coach is told about the house guidance it is carrying.
 ///
@@ -2088,15 +2088,33 @@ const LIFT_PLAN_FROM_ROUTINE =
 that, not from a blank page.
 
 - If the workouts they use fit the days they gave you, build that routine: keep
-  their day names and their movements, in their order.
+  their day names exactly as they wrote them, their movements in their order,
+  and the sets and reps shown beside each movement.
 - Change only what you can give a reason for, and name each change and its
-  reason in the reply: "I moved the rows ahead of the curls, because...". No
+  reason in the reply: "I moved the rows ahead of the curls, because...". A
+  changed number of sets or reps is a change and is named like any other. No
   change at all is a good answer when the routine is sound.
 - A movement of theirs that is not in the list below cannot be used. Put the
   closest one that is in its place and say that you did.
 - Build something different only when they have no real routine, when it
   cannot fit their days, or when what they told you asks for a change. Say
   which of those it was.`;
+
+/// Said instead of the above when the app sends `different`: the lifter has
+/// their own routine on the screen as one option, and asked what else there
+/// is. A flag from the client, and harmless to forge: it chooses between two
+/// instructions, both of which end in a plan that is checked.
+const LIFT_PLAN_DIFFERENT =
+  `Those workouts and the log are how this person trains now. They have that
+routine in front of them already and have asked to see something different.
+
+- Build a different arrangement for the same days and goal: another way of
+  dividing the week, not their routine with a movement swapped.
+- Give its days names of their own, not the names of their saved workouts.
+- A movement they already do may stay where it earns its place. What they
+  have been lifting tells you what they can do.
+- Say in the reply, in a sentence or two, what this does that their routine
+  does not, and what it costs them.`;
 
 const LIFT_PLAN_SCHEMA = {
   type: "object",
@@ -2249,7 +2267,7 @@ ${brief || "(no sessions logged yet)"}
       ? `Workouts they have saved for themselves:
 ${saved}
 
-${LIFT_PLAN_FROM_ROUTINE}
+${body.different === true ? LIFT_PLAN_DIFFERENT : LIFT_PLAN_FROM_ROUTINE}
 
 `
       : "") +

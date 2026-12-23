@@ -25,11 +25,16 @@ abstract interface class CoachPlanner {
   /// came back is usable, and [PlanBuilder] runs the loop between them.
   /// [catalogue] is the movement names it may use, filtered to the equipment
   /// this lifter has.
+  ///
+  /// [different] asks for something other than the routine the lifter already
+  /// trains, which they have in front of them as one of their options. It
+  /// means nothing for somebody with no saved workouts.
   Future<PlanProposal> plan({
     required PlanIntake intake,
     required List<int> weekdays,
     required List<String> catalogue,
     List<String> violations,
+    bool different,
   });
 
   /// A mid-session substitution.

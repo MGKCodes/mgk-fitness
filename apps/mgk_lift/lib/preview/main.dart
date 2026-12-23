@@ -13,12 +13,14 @@ import '../src/features/coaching/data/supabase_coach.dart';
 import '../src/features/coaching/data/supabase_coach_memory.dart';
 import '../src/features/coaching/domain/coach.dart';
 import '../src/features/coaching/domain/coach_memory.dart';
+import '../src/features/coaching/domain/coach_note.dart';
 import '../src/features/coaching/presentation/ai_consent_sheet.dart';
 import '../src/features/coaching/presentation/coach_history_sheet.dart';
 import '../src/features/coaching/presentation/coach_memory_screen.dart';
 import '../src/features/coaching/presentation/coach_sheet.dart';
 import '../src/features/planning/domain/coach_planner.dart';
 import '../src/features/planning/domain/intake_flow.dart';
+import '../src/features/planning/domain/plan_builder.dart';
 import '../src/features/planning/domain/plan_intake.dart';
 import '../src/features/planning/domain/session_from_plan.dart';
 import '../src/features/planning/domain/session_prescription.dart';
@@ -29,6 +31,7 @@ import '../src/features/planning/domain/standing_plan.dart';
 import '../src/features/planning/domain/training_split.dart';
 import '../src/features/planning/domain/week_of_workouts.dart';
 import '../src/features/planning/presentation/plan_intake_screen.dart';
+import '../src/features/planning/presentation/plan_options_screen.dart';
 import '../src/features/planning/presentation/swap_sheet.dart';
 import '../src/features/planning/presentation/week_editor_screen.dart';
 import '../src/features/home/presentation/lift_shell.dart';
@@ -307,6 +310,54 @@ class PreviewApp extends StatelessWidget {
         isEntitled: true,
         plans: InMemoryStandingPlanStore(_standingPlan()),
       ),
+      // The coach speaking first on Track (decision 0011), to a subscriber
+      // whose week is their own workouts. A Monday, Pull: the row reached its
+      // reps on every set last week, so it goes up, and that is all of it.
+      'track-note': (_) => LiftShell(
+        recorder: FakeSessionRecorder(),
+        history: FakeHistory(_noteLog()),
+        coach: FakeCoach(),
+        auth: _signedInAuth(),
+        library: InMemoryWorkoutLibrary(_savedWorkouts()),
+        today: DateTime(2026, 8, 17, 18),
+        isEntitled: true,
+        plans: InMemoryStandingPlanStore(_weekOfWorkouts()),
+      ),
+      // The Wednesday after: four push days without the bench getting past
+      // 80 kg for 5, so the note carries the question it leads to.
+      'track-note-ask': (_) => LiftShell(
+        recorder: FakeSessionRecorder(),
+        history: FakeHistory(_noteLog()),
+        coach: FakeCoach(),
+        auth: _signedInAuth(),
+        library: InMemoryWorkoutLibrary(_savedWorkouts()),
+        today: DateTime(2026, 8, 19, 18),
+        isEntitled: true,
+        plans: InMemoryStandingPlanStore(_weekOfWorkouts()),
+      ),
+      // And on the summary: what the session just finished means for the
+      // next one, worked out from it the way the shell does.
+      'session-summary-note': (_) {
+        final log = _noteLog();
+        final session = log.firstWhere((s) => s.id == 'note-pull-7');
+        return SessionSummaryScreen(
+          session: session,
+          log: <Session>[
+            for (final s in log)
+              if (s.startedAt.isBefore(session.startedAt)) s,
+          ],
+          onOpenCoach: () {},
+          onAskCoach: (_) {},
+          coachNote: CoachNotes.after(
+            session: session,
+            log: log,
+            movements: <AskedMovement>[
+              for (final m in _savedWorkouts()[1].movements)
+                AskedMovement(m.name, sets: m.sets, reps: m.repTarget),
+            ],
+          ),
+        );
+      },
       // A Wednesday, which the plan rests on: the Today card says so and what
       // is next, and offers a session without pushing one.
       'track-rest': (_) => LiftShell(
@@ -933,6 +984,24 @@ class PreviewApp extends StatelessWidget {
         ),
         planner: FakePlanner(),
         initialTab: 1,
+      ),
+      // What *Build a plan* shows somebody who already trains from their own
+      // workouts: their routine first, and the coach only if they ask.
+      'plan-options': (_) => PlanOptionsScreen(
+        routine: choicesOf(_weekOfWorkouts(), _savedWorkouts()),
+        saved: _savedWorkouts(),
+        ask: ({required bool different}) async =>
+            _coachOption(different: different),
+      ),
+      // The same with both asked: what the coach would change, a day at a
+      // time and worked out by the app, and something else altogether.
+      'plan-options-asked': (_) => PlanOptionsScreen(
+        routine: choicesOf(_weekOfWorkouts(), _savedWorkouts()),
+        saved: _savedWorkouts(),
+        ask: ({required bool different}) async =>
+            _coachOption(different: different),
+        lookedOver: _coachOption(different: false),
+        different: _coachOption(different: true),
       ),
       // Where that week is set: a workout or rest for each day, one tap each.
       'week-editor': (_) => WeekEditorScreen(
@@ -2245,6 +2314,152 @@ StandingPlan _weekOfWorkouts() {
       DateTime.friday: saved[2],
     },
     startedAt: DateTime(2026, 8, 3),
+  );
+}
+
+/// A log the coach has something to say about, for [_weekOfWorkouts]: Pull on
+/// Mondays with a row that reached its reps on every set last week, and four
+/// Wednesday pushes without the bench getting past 80 kg for 5.
+List<Session> _noteLog() {
+  Session make(
+    String id,
+    DateTime on,
+    String name,
+    String workout,
+    List<(String, double, List<int>)> work,
+  ) => Session(
+    id: id,
+    name: name,
+    templateId: workout,
+    startedAt: on,
+    endedAt: on.add(const Duration(minutes: 52)),
+    exercises: <SessionExercise>[
+      for (final (i, (movement, kg, reps)) in work.indexed)
+        SessionExercise(
+          id: '$id-$i',
+          name: movement,
+          orderIndex: i,
+          sets: <SessionSet>[
+            for (final (j, r) in reps.indexed)
+              SessionSet(
+                id: '$id-$i-$j',
+                setNumber: j + 1,
+                weightKg: kg,
+                reps: r,
+                isCompleted: true,
+              ),
+          ],
+        ),
+    ],
+  );
+
+  Session pull(int daysAgo, double rowKg, List<int> row) => make(
+    'note-pull-$daysAgo',
+    DateTime(2026, 8, 17, 18).subtract(Duration(days: daysAgo)),
+    'Pull',
+    'w2',
+    <(String, double, List<int>)>[
+      ('Barbell Bent Over Row', rowKg, row),
+      ('Lat Pulldown', 55, <int>[10, 8, 7]),
+      ('Dumbbell Bicep Curl', 14, <int>[10, 8, 8]),
+    ],
+  );
+  Session push(int daysAgo, List<int> bench) => make(
+    'note-push-$daysAgo',
+    DateTime(2026, 8, 19, 18).subtract(Duration(days: daysAgo)),
+    'Wednesday push',
+    'w1',
+    <(String, double, List<int>)>[
+      ('Barbell Bench Press', 80, bench),
+      ('Dumbbell Shoulder Press', 22, <int>[10, 8, 7]),
+      ('Cable Fly', 15, <int>[12, 10, 9]),
+      ('Cable Tricep Pushdown', 25, <int>[12, 10, 10]),
+    ],
+  );
+  return <Session>[
+    pull(21, 57.5, <int>[8, 8, 8]),
+    pull(14, 60, <int>[8, 7, 6]),
+    pull(7, 60, <int>[8, 8, 8]),
+    push(28, <int>[5, 5, 4, 4]),
+    push(21, <int>[5, 5, 4, 3]),
+    push(14, <int>[5, 4, 4, 4]),
+    push(7, <int>[5, 5, 4, 3]),
+  ];
+}
+
+/// What the coach comes back with on the options screen: the routine with
+/// three changes it names, or a week that is not the routine at all.
+BuiltPlan _coachOption({required bool different}) {
+  MovementSlot slot(String id, String movement, int sets, int reps) =>
+      MovementSlot(
+        id: id,
+        role: 'movement',
+        movement: movement,
+        isMain: false,
+        sets: sets,
+        reps: reps,
+      );
+  if (different) {
+    return BuiltPlan(
+      fromCoach: true,
+      plan: StandingPlan(
+        id: 'plan-different',
+        name: 'Full body',
+        dayOrder: const <String>['Day A', 'Day B', 'Day A'],
+        weekdays: const <int>[1, 3, 5],
+        rationale:
+            'Three full-body days train everything three times a week '
+            'where your split trains it once. Each session is longer, and '
+            'no day is only the lifts you like.',
+        slots: <String, List<MovementSlot>>{
+          'Day A': <MovementSlot>[
+            slot('a1', 'Barbell Squat', 4, 5),
+            slot('a2', 'Barbell Bench Press', 4, 5),
+            slot('a3', 'Barbell Bent Over Row', 3, 8),
+            slot('a4', 'Cable Tricep Pushdown', 3, 12),
+          ],
+          'Day B': <MovementSlot>[
+            slot('b1', 'Leg Press', 3, 10),
+            slot('b2', 'Dumbbell Shoulder Press', 3, 10),
+            slot('b3', 'Lat Pulldown', 3, 10),
+            slot('b4', 'Dumbbell Bicep Curl', 3, 12),
+          ],
+        },
+      ),
+    );
+  }
+  return BuiltPlan(
+    fromCoach: true,
+    plan: StandingPlan(
+      id: 'plan-looked-over',
+      name: 'Pull / Push / Legs',
+      dayOrder: const <String>['Pull', 'Wednesday push', 'Legs, short'],
+      weekdays: const <int>[1, 3, 5],
+      rationale:
+          'Your routine is sound, so I kept it. Two changes: face pulls on '
+          'pull day, because nothing in your week trains the back of the '
+          'shoulder, and squats down to four sets, because the fifth has '
+          'been falling short for three weeks.',
+      slots: <String, List<MovementSlot>>{
+        'Pull': <MovementSlot>[
+          slot('p1', 'Barbell Bent Over Row', 3, 8),
+          slot('p2', 'Lat Pulldown', 3, 10),
+          slot('p3', 'Cable Face Pull', 3, 15),
+          slot('p4', 'Dumbbell Bicep Curl', 3, 12),
+        ],
+        'Wednesday push': <MovementSlot>[
+          slot('w1', 'Barbell Bench Press', 4, 5),
+          slot('w2', 'Dumbbell Shoulder Press', 3, 10),
+          slot('w3', 'Cable Fly', 3, 12),
+          slot('w4', 'Cable Tricep Pushdown', 3, 12),
+        ],
+        'Legs, short': <MovementSlot>[
+          slot('l1', 'Barbell Squat', 4, 5),
+          slot('l2', 'Leg Press', 3, 10),
+          slot('l3', 'Standing Calf Raise', 4, 15),
+        ],
+      },
+    ),
   );
 }
 

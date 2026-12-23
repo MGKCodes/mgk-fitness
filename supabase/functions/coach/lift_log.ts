@@ -171,7 +171,12 @@ export async function readSavedWorkouts(
   fetchFn: typeof fetch = fetch,
 ): Promise<string> {
   try {
-    const url = `${baseUrl}/rest/v1/workouts?select=name,exercises(name)` +
+    // The sets too: a saved workout keeps one row a set, each carrying the
+    // rep target, so their count and reps are the prescription. And in the
+    // lifter's own order, which the plan builder is asked to keep.
+    const url = `${baseUrl}/rest/v1/workouts` +
+      `?select=name,exercises(name,order_index,sets(reps))` +
+      `&exercises.order=order_index.asc` +
       `&deleted_at=is.null&is_template=eq.true` +
       `&order=updated_at.desc&limit=${SAVED_WORKOUTS}`;
     const res = await fetchFn(url, {
@@ -193,12 +198,25 @@ export async function readSavedWorkouts(
   }
 }
 
-/** One line a saved workout: its name and what is in it. */
+/**
+ * One line a saved workout: its name and what is in it, each movement with
+ * the sets and reps the lifter gave it ("Bench press 4x6", "Dips 3 sets" when
+ * no rep target was set). A movement read without its sets is its name alone.
+ */
 export function renderSavedWorkouts(payload: unknown): string {
   const lines: string[] = [];
   for (const w of asArray(payload).slice(0, SAVED_WORKOUTS)) {
     const names = asArray(w.exercises)
-      .map((e) => str(e.name).trim())
+      .map((e) => {
+        const name = str(e.name).trim();
+        if (name === "") return "";
+        const sets = asArray(e.sets);
+        if (sets.length === 0) return name;
+        const reps = sets.map((s) => Number(s.reps)).find((r) => r > 0);
+        return reps
+          ? `${name} ${sets.length}x${reps}`
+          : `${name} ${sets.length} ${sets.length === 1 ? "set" : "sets"}`;
+      })
       .filter((n) => n !== "");
     // A saved workout with nothing in it is a name, and tells a coach nothing.
     if (names.length === 0) continue;

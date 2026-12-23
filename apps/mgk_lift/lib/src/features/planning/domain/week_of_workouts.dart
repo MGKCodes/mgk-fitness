@@ -261,6 +261,160 @@ List<TemplateMovement> movementsOfDay(List<MovementSlot> slots) =>
         ),
     ];
 
+/// What choosing a coach's version of a day would change in the saved
+/// workout of the same name. Worked out by the app from the two, so every
+/// change is on the screen whether or not the coach mentioned it.
+@immutable
+class DayChanges {
+  const DayChanges({
+    this.added = const <String>[],
+    this.removed = const <String>[],
+    this.changed = const <({String name, String from, String to})>[],
+    this.reordered = false,
+  });
+
+  /// Movements the coach's day has and the workout does not.
+  final List<String> added;
+
+  /// Movements the workout has and the coach's day does not.
+  final List<String> removed;
+
+  /// Movements in both whose sets or reps differ, as "4 × 6" to "3 × 8".
+  final List<({String name, String from, String to})> changed;
+
+  /// Whether the movements in both come in a different order.
+  final bool reordered;
+
+  bool get isEmpty =>
+      added.isEmpty && removed.isEmpty && changed.isEmpty && !reordered;
+}
+
+/// What [day], a coach's version, changes in [mine].
+///
+/// A movement of [mine] with no rep target is not changed by being given
+/// one: the coach has to write reps for everything, so that is its form
+/// being filled in and not a decision. [workoutFromDay] keeps it unset.
+DayChanges changesTo(SavedWorkout mine, List<MovementSlot> day) {
+  String key(String name) => name.trim().toLowerCase();
+  final before = <String, TemplateMovement>{
+    for (final m in mine.movements) key(m.name): m,
+  };
+  final after = <String, MovementSlot>{for (final s in day) key(s.movement): s};
+  final kept = <String>[
+    for (final m in mine.movements)
+      if (after.containsKey(key(m.name))) key(m.name),
+  ];
+  final keptAfter = <String>[
+    for (final s in day)
+      if (before.containsKey(key(s.movement))) key(s.movement),
+  ];
+  var reordered = false;
+  for (var i = 0; i < kept.length && i < keptAfter.length; i++) {
+    if (kept[i] != keptAfter[i]) reordered = true;
+  }
+  return DayChanges(
+    added: <String>[
+      for (final s in day)
+        if (!before.containsKey(key(s.movement))) s.movement,
+    ],
+    removed: <String>[
+      for (final m in mine.movements)
+        if (!after.containsKey(key(m.name))) m.name,
+    ],
+    changed: <({String name, String from, String to})>[
+      for (final m in mine.movements)
+        if (after[key(m.name)] case final s?)
+          if (s.sets != m.sets ||
+              (m.repTarget != null && m.repTarget != s.reps))
+            (
+              name: m.name,
+              from: prescription(m.sets, m.repTarget ?? 0),
+              to: prescription(s.sets, m.repTarget == null ? 0 : s.reps),
+            ),
+    ],
+    reordered: reordered,
+  );
+}
+
+/// [mine] as the coach's [day] would leave it: the coach's movements in the
+/// coach's order with the coach's sets and reps, except that a movement of
+/// [mine] with no rep target stays without one.
+SavedWorkout workoutFromDay(SavedWorkout mine, List<MovementSlot> day) {
+  final before = <String, TemplateMovement>{
+    for (final m in mine.movements) m.name.trim().toLowerCase(): m,
+  };
+  return mine.copyWith(
+    movements: <TemplateMovement>[
+      for (final s in day)
+        switch (before[s.movement.trim().toLowerCase()]) {
+          final m? when m.repTarget == null => TemplateMovement(
+            m.name,
+            sets: s.sets,
+          ),
+          _ => TemplateMovement(
+            s.movement,
+            sets: s.sets,
+            repTarget: s.reps > 0 ? s.reps : null,
+          ),
+        },
+    ],
+  );
+}
+
+/// The saved workout a coach's [day] is a version of: the one of that name,
+/// whatever its case. Null is a day of the coach's own.
+SavedWorkout? workoutNamed(List<SavedWorkout> saved, String day) {
+  final wanted = day.trim().toLowerCase();
+  for (final w in saved) {
+    if (w.name.trim().toLowerCase() == wanted) return w;
+  }
+  return null;
+}
+
+/// A coach's [plan] laid over the lifter's [saved] workouts: every day named
+/// for one of them becomes that workout, changed to what the coach wrote
+/// ([workoutFromDay]), and the plan points at it.
+///
+/// `changed` is the workouts that are different for it, to be saved once the
+/// plan is. A day of the coach's own is left as the coach's.
+({StandingPlan plan, List<SavedWorkout> changed}) coachPlanOverWorkouts(
+  StandingPlan plan,
+  List<SavedWorkout> saved, {
+  RoleOf? roleOf,
+}) {
+  final after = <String, SavedWorkout>{};
+  final changed = <SavedWorkout>[];
+  final ids = <String?>[];
+  for (final day in plan.dayOrder) {
+    final mine = workoutNamed(saved, day);
+    if (mine == null) {
+      ids.add(null);
+      continue;
+    }
+    ids.add(mine.id);
+    if (after.containsKey(mine.id)) continue;
+    final slots = plan.slots[day] ?? const <MovementSlot>[];
+    after[mine.id] = workoutFromDay(mine, slots);
+    if (!changesTo(mine, slots).isEmpty) changed.add(after[mine.id]!);
+  }
+  return (
+    plan: planWithWorkouts(
+      plan.copyWith(workoutIds: ids),
+      after.values.toList(),
+      roleOf: roleOf,
+    ),
+    changed: changed,
+  );
+}
+
+/// Sets and reps as they are written everywhere: "4 × 6", or "3 sets" where
+/// there is no rep target.
+String prescription(int sets, int reps) => reps > 0
+    ? '$sets × $reps'
+    : sets == 1
+    ? '1 set'
+    : '$sets sets';
+
 /// What a week of [days] is called: "Push / Pull / Legs", each name once, or
 /// "Your week" when that would not fit a heading.
 String planNameFor(List<String> days) {
