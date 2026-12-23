@@ -224,6 +224,10 @@ export interface LimitConfig {
  *   than anyone converses, so it never binds in real use. What actually bounds
  *   a long conversation is the spend cap, because the prompt carries the brief
  *   and the history and grows with the exchange.
+ *   A lookup round (lookups.ts) is a `chat` call and is counted here as one: up
+ *   to three calls a turn, so five of the deepest turns fit in the window. It
+ *   has no row of its own because it is not a surface anybody can ask for, and
+ *   a second allowance would be a second conversation's worth of spend.
  * - `summarise` is not a runner action at all: the app condenses a conversation
  *   when one ends. Six an hour covers six conversations plus a retry, and it is
  *   deliberately too low to summarise after every turn — that would be a

@@ -39,10 +39,8 @@
 
 import {
   configFromEnv,
-  decide,
-  type Decision,
+  type Denial,
   isSurface,
-  lookbackSeconds,
   type RecordedUsage,
   usageFromResponse,
   ZERO_USAGE,
@@ -56,8 +54,12 @@ import {
   SURFACES,
   type SurfaceSpec,
   type Tier,
+  today,
 } from "./surfaces.ts";
 import { UsageStore } from "./usage_store.ts";
+import { gate } from "./gate.ts";
+import { lookupState } from "./lookups.ts";
+import { lookupTurn } from "./lookup_turn.ts";
 import { EntitlementStore, tierFor } from "./entitlements.ts";
 import { LiftLog, readLiftPlan, readSavedWorkouts } from "./lift_log.ts";
 import {
@@ -120,7 +122,7 @@ function json(
 // until it clears. The spend cap is a 429 too, not a 402 — it is a rolling
 // window that will clear on its own, so "come back later" is the honest
 // semantics, and `error` distinguishes it from a rate limit.
-function limited(decision: Decision & { allowed: false }): Response {
+function limited(decision: Denial): Response {
   return json(
     {
       error: decision.error,
@@ -160,6 +162,8 @@ async function callProvider(opts: {
   body: Body;
   attribution: { referer: string; title: string };
   fallbackCreditsPerMillionTokens: number;
+  /** Less than the usual ceiling, for a second call inside one request. */
+  timeoutMs?: number;
 }): Promise<ProviderOutcome> {
   const { surface, fallbackCreditsPerMillionTokens: rate } = opts;
   const estimate = (usage: unknown) =>
@@ -196,7 +200,7 @@ async function callProvider(opts: {
       // Aborting throws, which lands in the catch below and is already handled
       // as an unreachable upstream. A timeout and a refused connection are the
       // same thing from here: no answer, and the budget still spent.
-      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+      signal: AbortSignal.timeout(opts.timeoutMs ?? UPSTREAM_TIMEOUT_MS),
     });
   } catch (e) {
     // A throw here spends nothing, but it must still cost rate budget —
@@ -420,41 +424,27 @@ Deno.serve(async (req: Request): Promise<Response> => {
   // a client that could name its tier could buy itself the sharp allowance.
   const limits = configFromEnv((k) => Deno.env.get(k), tier);
   const store = new UsageStore(supabaseUrl, serviceKey);
-  const now = Date.now();
-  const snapshot = await store.window(
-    userId,
-    now - lookbackSeconds(limits) * 1000,
-  );
 
-  // Fail CLOSED. Spending money we cannot account for is the exact failure
-  // ADR-0007 exists to prevent, and the client degrades gracefully: plan
-  // surfaces fall back to the deterministic builder, so a refused call costs a
-  // provisional week, not a broken app. The two codes are distinguished so a
-  // missing migration cannot be mistaken for a database wobble.
-  if (snapshot.status === "not_installed") {
-    return json(
-      { error: "coach_not_configured", reason: "limiter_unavailable" },
-      503,
-    );
-  }
-  if (snapshot.status === "unavailable") {
-    return json({ error: "coach_unavailable" }, 503);
-  }
-
-  const decision = decide(surfaceName, snapshot.rows, now, limits);
-  if (!decision.allowed) {
+  // Fails CLOSED; see gate.ts. A function because a chat turn may ask it twice:
+  // each model call passes it, including a second one inside this request.
+  const refusal = async (): Promise<Response | null> => {
+    const refused = await gate(store, userId, surfaceName, limits);
+    if (!refused) return null;
+    if ("body" in refused) return json(refused.body, 503);
     // Identifiers and counts only — never the request body.
     console.log(
       "coach limited",
       JSON.stringify({
         user: userId,
         surface: surfaceName,
-        error: decision.error,
-        scope: decision.scope,
+        error: refused.denial.error,
+        scope: refused.denial.scope,
       }),
     );
-    return limited(decision);
-  }
+    return limited(refused.denial);
+  };
+  const refused = await refusal();
+  if (refused) return refused;
 
   // 4. Past the gate, so it is worth loading what the prompt needs.
   //
@@ -552,24 +542,24 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   const attribution = ATTRIBUTION[surface.app];
 
-  const result = await callProvider({
-    apiKey,
-    model,
-    surface,
-    body,
-    attribution,
-    fallbackCreditsPerMillionTokens: limits.fallbackCreditsPerMillionTokens,
-  });
+  const callStarted = Date.now();
+  const ask = (spec: SurfaceSpec) =>
+    callProvider({
+      apiKey,
+      model,
+      surface: spec,
+      body,
+      attribution,
+      fallbackCreditsPerMillionTokens: limits.fallbackCreditsPerMillionTokens,
+      // One ceiling for the request, not one per call: the app stops waiting
+      // at 90 seconds however many calls are behind the answer.
+      timeoutMs: Math.max(1, UPSTREAM_TIMEOUT_MS - (Date.now() - callStarted)),
+    });
 
-  // Records the call, then returns the response. Every exit goes through here
-  // so that tokens spent are always tokens counted — including on a refusal or
-  // a malformed reply, which cost exactly as much as a good one.
-  const settle = async (
-    response: Response,
-    usage: RecordedUsage,
-    outcome: string,
-  ): Promise<Response> => {
-    await accountFor(usage, outcome);
+  // Counts one model call: its row in the ledger and its line in the log, which
+  // hold the same things and never what was said.
+  const charge = async (usage: RecordedUsage, outcome: string) => {
+    const written = await accountFor(usage, outcome);
     console.log(
       "coach call",
       JSON.stringify({
@@ -582,6 +572,38 @@ Deno.serve(async (req: Request): Promise<Response> => {
         cost_estimated: usage.costEstimated,
       }),
     );
+    return written;
+  };
+
+  // A Run chat whose app can answer lookups. The answer may be a request for
+  // data instead of a reply, and every call it makes is gated and charged. Any
+  // other request goes on below exactly as it did before lookups existed.
+  const lookups = surfaceName === "chat"
+    ? lookupState(body, today(body))
+    : "none";
+  if (typeof lookups !== "string") {
+    const turn = await lookupTurn({
+      state: lookups,
+      today: today(body),
+      ask,
+      charge,
+      refusal,
+    });
+    if ("refused" in turn) return turn.refused;
+    return json(turn.body, turn.status);
+  }
+
+  const result = await ask(surface);
+
+  // Records the call, then returns the response. Every exit goes through here
+  // so that tokens spent are always tokens counted — including on a refusal or
+  // a malformed reply, which cost exactly as much as a good one.
+  const settle = async (
+    response: Response,
+    usage: RecordedUsage,
+    outcome: string,
+  ): Promise<Response> => {
+    await charge(usage, outcome);
     return response;
   };
 

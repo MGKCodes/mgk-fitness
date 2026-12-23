@@ -17,6 +17,16 @@
 
 import type { Surface } from "./limits.ts";
 import { MAX_CHAT_GUIDANCE_CHARS, MAX_GUIDANCE_CHARS } from "./knowledge.ts";
+import {
+  ANSWER_NOW_INSTRUCTIONS,
+  askingInstructions,
+  asksToLookUp,
+  lookedUpMessage,
+  type LookupName,
+  type LookupState,
+  lookupState,
+  mayAsk,
+} from "./lookups.ts";
 
 /**
  * Which app a surface belongs to.
@@ -129,7 +139,7 @@ export function localDay(body?: Body, now: Date = new Date()): Date {
   return Math.abs(days) <= 1 ? parsed : utc;
 }
 
-function today(body?: Body, now: Date = new Date()): string {
+export function today(body?: Body, now: Date = new Date()): string {
   return localDay(body, now).toISOString().slice(0, 10);
 }
 
@@ -441,13 +451,26 @@ export function chatIntent(raw: unknown): ChatIntent | null {
 
 const MAX_CHAT_HISTORY_TURNS = 20;
 
-export function chatMessages(body: Body): Message[] {
+/**
+ * `lookups` is the state of a turn whose app can answer them, and absent for
+ * every other request, which then gets the messages it always got.
+ */
+export function chatMessages(
+  body: Body,
+  lookups?: { state: LookupState; answerNow: boolean },
+): Message[] {
   const brief = text(body.brief, MAX_BRIEF_CHARS);
   const message = text(body.message, MAX_MESSAGE_CHARS);
+  const lookingUp = !lookups
+    ? ""
+    : (lookups.answerNow
+      ? ANSWER_NOW_INSTRUCTIONS
+      : askingInstructions(lookups.state.offered, today(body))) + "\n\n";
+  const found = lookups ? lookedUpMessage(lookups.state, clamp) : null;
 
   // The brief goes in verbatim. It is rendered prose, written to be read as
   // knowledge; parsing or reformatting it here would undo the point of it.
-  const system = `${RUN_PERSONA}\n\n${CHAT_INSTRUCTIONS}\n\n` +
+  const system = `${RUN_PERSONA}\n\n${CHAT_INSTRUCTIONS}\n\n${lookingUp}` +
     `Today is ${weekdayName(body)}.\n\n` +
     (brief
       ? `The brief:\n${brief}`
@@ -458,6 +481,7 @@ export function chatMessages(body: Body): Message[] {
     { role: "system", content: system },
     ...conversation(body.history, MAX_CHAT_HISTORY_TURNS),
     { role: "user", content: message },
+    ...(found ? [{ role: "user", content: found }] : []),
   ];
 }
 
@@ -465,6 +489,84 @@ export function renderChat(parsed: Record<string, unknown>): unknown {
   return {
     reply: String(parsed.reply).trim(),
     intent: chatIntent(parsed.intent),
+  };
+}
+
+/**
+ * The chat schema with a third thing the model may do: ask for data.
+ *
+ * A structured reply rather than the provider's tool calling. Every surface
+ * already gets its answer through `response_format`, and that is the parameter
+ * `require_parameters` routes on, so any model that can chat here can ask here.
+ * Tools would be a second mechanism with its own routing, and OpenRouter drops
+ * `strict` on a tool for Claude unless a beta header is sent.
+ *
+ * The arguments sit beside the name, all nullable, because a schema that varies
+ * by name is where strict modes differ. There is no `maxItems` and no pattern
+ * for the same reason: `checkRound` counts and checks, whatever the provider
+ * enforced.
+ */
+function chatLookupSchema(offered: readonly LookupName[]): object {
+  const date = (what: string) =>
+    nullable("string", `${what}, as YYYY-MM-DD. Null for any other lookup.`);
+  return {
+    ...CHAT_SCHEMA,
+    required: [...CHAT_SCHEMA.required, "look_up"],
+    properties: {
+      ...CHAT_SCHEMA.properties,
+      reply: {
+        type: "string",
+        description:
+          "What the coach says to the runner. Empty when look_up is not.",
+      },
+      look_up: {
+        type: "array",
+        description:
+          "What to look up before answering. Empty when you are answering.",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          required: ["name", "date", "from", "to", "week"],
+          properties: {
+            name: { type: "string", enum: [...offered] },
+            date: date("get_run: the day"),
+            from: date("list_runs: the first day"),
+            to: date("list_runs: the last day"),
+            week: nullable(
+              "integer",
+              "get_week: the week of the plan, counting from 1. Null for any " +
+                "other lookup.",
+            ),
+          },
+        },
+      },
+    },
+  };
+}
+
+/**
+ * The chat surface for one call of a turn whose app can answer lookups.
+ *
+ * It offers them while the turn has rounds left. After that, or when
+ * `answerNow` says a round was refused, it is the ordinary chat schema, which
+ * has nowhere to put a request: the model cannot ask a third time.
+ */
+export function chatLookupSurface(
+  state: LookupState,
+  answerNow = false,
+): SurfaceSpec {
+  const chat = SURFACES.chat;
+  if (answerNow || !mayAsk(state)) {
+    return {
+      ...chat,
+      messages: (b) => chatMessages(b, { state, answerNow: true }),
+    };
+  }
+  return {
+    ...chat,
+    schema: chatLookupSchema(state.offered),
+    messages: (b) => chatMessages(b, { state, answerNow: false }),
+    valid: (p) => asksToLookUp(p) || chat.valid(p),
   };
 }
 
@@ -2269,10 +2371,12 @@ export const SURFACES: Record<Surface, SurfaceSpec> = {
     app: "run",
     schema: CHAT_SCHEMA,
     maxTokens: 1024,
-    messages: chatMessages,
+    messages: (b) => chatMessages(b),
     // Nothing to say to means nothing to answer, and it would still cost a call.
+    // Neither does a lookup history no app of ours could have (`lookupState`).
     validRequest: (b) =>
-      typeof b.message === "string" && b.message.trim() !== "",
+      typeof b.message === "string" && b.message.trim() !== "" &&
+      lookupState(b, today(b)) !== "bad",
     valid: (p) => typeof p.reply === "string" && p.reply.trim() !== "",
     render: renderChat,
     humanFacing: true,
