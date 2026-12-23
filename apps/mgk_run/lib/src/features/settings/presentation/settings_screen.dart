@@ -751,7 +751,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     // gone by then, and a navigator cannot be looked up from a dead one.
     final navigator = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
-    await widget.auth.signOut();
+    try {
+      await widget.auth.signOut();
+    } on Object {
+      // The session is gone from here even when the server could not be told.
+      if (widget.auth.isSignedIn) rethrow;
+    }
     // After the sign-out, never before: erased while still signed in, the
     // shell rebuilt for the empty phone would claim it for this account and
     // ask about backing it up, a second before the account left.

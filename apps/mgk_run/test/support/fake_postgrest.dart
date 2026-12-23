@@ -55,15 +55,20 @@ class FakePostgrest {
 
   /// Signs [client] in as [userId], whoever it was signed in as before.
   static Future<void> signIn(SupabaseClient client, String userId) =>
+      signInTo(client.auth, userId);
+
+  /// The same for the auth client by itself.
+  static Future<void> signInTo(GoTrueClient auth, String userId) =>
       // An access token that is not a JWT has no expiry to check, so this
       // sets the session without a round trip. It names the account, so a
       // request can be asked who sent it.
-      client.auth.recoverSession(
+      auth.recoverSession(
         jsonEncode(<String, Object?>{
           'access_token': 'token of $userId',
           'token_type': 'bearer',
           'user': <String, Object?>{
             'id': userId,
+            'email': '$userId@example.com',
             'aud': 'authenticated',
             'created_at': '2026-09-01T00:00:00Z',
             'app_metadata': <String, Object?>{},

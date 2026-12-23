@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:mgk_auth/mgk_auth.dart';
 import 'package:mgk_auth/mgk_auth.dart' as account show accountIsNew;
@@ -324,8 +326,31 @@ class AuthRepository {
     );
   }
 
+  /// Ends the session on this phone. Done as soon as it is gone from here.
+  ///
+  /// **Neither held up nor failed by the server.** The library ends the
+  /// session, then tells the server, and throws when it cannot. By then the
+  /// account has left the phone, which is all a caller is asking for, and what
+  /// it does next, erasing the phone perhaps, must not wait for a signal.
   Future<void> signOut() async {
-    await _auth.signOut();
+    final auth = _auth;
+    final gone = Completer<void>();
+    final watch = auth.onAuthStateChange.listen((state) {
+      if (state.event == AuthChangeEvent.signedOut && !gone.isCompleted) {
+        gone.complete();
+      }
+    }, onError: (_) {});
+    try {
+      await Future.any(<Future<void>>[
+        gone.future,
+        auth.signOut().onError((Object error, StackTrace stack) {
+          if (auth.currentSession == null) return;
+          Error.throwWithStackTrace(error, stack);
+        }),
+      ]);
+    } finally {
+      unawaited(watch.cancel());
+    }
     // After, not before: leaving is what matters, and a Google account left
     // remembered only means the next "Continue with Google" skips the chooser.
     await _providers().forget();
