@@ -233,9 +233,9 @@ class SupabaseRunBackup implements RunBackup {
             .from('runs')
             .select('id, run_points(seq), run_splits(seq)')
             .order('id')
-            .order('seq', referencedTable: 'run_points')
+            .order('seq', referencedTable: 'run_points', ascending: false)
             .limit(1, referencedTable: 'run_points')
-            .order('seq', referencedTable: 'run_splits')
+            .order('seq', referencedTable: 'run_splits', ascending: false)
             .limit(1, referencedTable: 'run_splits')
             .range(f, t),
       ),
