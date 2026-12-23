@@ -192,7 +192,7 @@ void main() {
       feel.reload(null);
       await tester.pumpAndSettle();
       expect(find.text('How it felt'), findsNothing);
-      feel.reload(4);
+      feel.reload(6);
       await tester.pumpAndSettle();
       expect(find.bySemanticsLabel('How it felt, Fine'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
