@@ -101,7 +101,6 @@ void main() {
     );
 
     await tester.ensureVisible(offer);
-    await tester.ensureVisible(offer);
     await tester.pumpAndSettle();
     await tester.tap(offer);
     await tester.pumpAndSettle();
