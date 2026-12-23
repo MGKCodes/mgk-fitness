@@ -184,7 +184,7 @@ void main() {
           reps,
           null,
           LiveRun.new,
-          (t, r) => ran(t, r, 1500),
+          (t, r) => ran(t, r, 1350),
           <String>['Pause', 'Skip rep'],
         ),
         'a free run': (
