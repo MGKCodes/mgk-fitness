@@ -24,13 +24,16 @@ import 'package:mgk_run/src/features/coaching/presentation/race_result_sheet.dar
 import 'package:mgk_run/src/features/health/domain/run_heart.dart';
 import 'package:mgk_run/src/features/recording/domain/run_race.dart';
 import 'package:mgk_run/src/features/recording/domain/run_summary.dart';
+import 'package:mgk_run/src/features/coaching/domain/screen_words.dart';
 import 'package:mgk_run/src/features/recording/presentation/finished_feel.dart';
+import 'package:mgk_run/src/features/recording/presentation/finished_review.dart';
 import 'package:mgk_run/src/features/recording/presentation/run_summary_screen.dart';
 import 'package:mgk_units/mgk_units.dart';
 
 import 'arrival_f.dart' show kSideways, notchAtBothSides;
 import 'finished_runs.dart';
 import 'fixture.dart';
+import 'longest_words.dart';
 import 'plate.dart';
 
 const List<(String, Size, double)> _sizes = <(String, Size, double)>[
@@ -89,6 +92,7 @@ void main() {
     Future<RaceSaveOutcome?> Function(RunRace?)? save,
     int? effort,
     bool feelSaves = true,
+    ScreenWords? review,
   }) => RunSummaryScreen(
     summary: run,
     unit: unit,
@@ -101,6 +105,7 @@ void main() {
     onAskCoach: coach ? () {} : null,
     onSaveRace: save ?? (_) async => RaceSaveOutcome.saved,
     feel: RunFeelAnswer(effort: effort, save: (_) async => feelSaves),
+    review: review == null ? null : RunReview('', review),
   );
 
   Future<void> press(WidgetTester tester, String words) async {
@@ -177,6 +182,48 @@ void main() {
     size: const Size(393, 1500),
   );
   one('no-route', () => finished(easyRun(heart: measured, route: false)));
+
+  // --- What the coach wrote about it ------------------------------------------
+
+  // `just` is the same run with the app's own words.
+  const written = ScreenWords(
+    headline: 'The easy one stayed easy',
+    text:
+        'Your second half came in quicker than your first without you forcing '
+        'it, which is what a calm start buys you. Keep the next one as steady.',
+  );
+  everySize(
+    'review',
+    () => finished(
+      easyRun(heart: measured),
+      planned: eightEasy,
+      review: written,
+    ),
+  );
+  everySize(
+    'review-longest',
+    () => finished(
+      easyRun(heart: measured),
+      planned: eightEasy,
+      review: longestReview,
+    ),
+    then: (tester) => middle(tester, longestHeadline),
+  );
+  one(
+    'review-race',
+    () => finished(
+      halfMarathon(race: unofficial),
+      history: halfBlock,
+      plan: halfPlan,
+      review: const ScreenWords(
+        headline: 'You saved some for the end',
+        text:
+            'The start was held back and the finish was the better for it. '
+            'Take the next few days as easily as you like.',
+      ),
+    ),
+    size: const Size(393, 1100),
+  );
 
   // --- How it felt ------------------------------------------------------------
 

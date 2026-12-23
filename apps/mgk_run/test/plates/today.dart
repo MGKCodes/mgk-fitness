@@ -28,6 +28,7 @@ import 'package:mgk_run/src/features/home/presentation/home_tab.dart';
 import 'package:mgk_run/src/features/recording/domain/run_summary.dart';
 import 'package:mgk_units/mgk_units.dart';
 
+import 'longest_words.dart';
 import 'plate.dart';
 
 final DateTime _now = DateTime(2027, 1, 14, 7, 30);
@@ -127,6 +128,7 @@ Widget _today({
   int? daysToRace,
   bool raceCanClose = false,
   UnitSystem unit = UnitSystem.metric,
+  String? coachLine,
 }) {
   final log = runs ?? <RunSummary>[_tuesday];
   final standing = weekStanding(
@@ -192,6 +194,7 @@ Widget _today({
         onUpgrade: () {},
         onAskCoach: asksCoach ? (_) {} : null,
         onPutToCoach: asksCoach ? (_) {} : null,
+        coachLine: coachLine,
         onAddTreadmillRun: () {},
         onCloseRace: raceCanClose ? () {} : null,
       ),
@@ -321,6 +324,54 @@ void main() {
       size: kSmallPhone,
       textScale: 1.6,
       then: scroll(1000),
+    ),
+  );
+
+  // What the coach wrote for the day. `today-session` and `today-rest` are the
+  // same days with the app's own words, and with none.
+  const line =
+      'Tuesday was easy and you kept it that way, so there is room for this.';
+  for (final (String name, String says, Size size, double text)
+      in <(String, String, Size, double)>[
+        ('', line, kPhone, 1),
+        ('-small', line, kSmallPhone, 1),
+        ('-longest', longestLine, kPhone, 1),
+        ('-longest-small', longestLine, kSmallPhone, 1),
+        ('-longest-small-large-text', longestLine, kSmallPhone, 1.6),
+        ('-longest-max', longestLine, kMaxPhone, 1),
+      ]) {
+    testWidgets(
+      'the coach’s line$name',
+      (t) => draw(
+        t,
+        'today-coach-line$name',
+        _today(
+          view: _view(threshold),
+          week: _week(threshold),
+          daysToRace: 45,
+          coachLine: says,
+        ),
+        size: size,
+        textScale: text,
+        // The longest is under the fold on a small phone.
+        then: name.startsWith('-longest-small')
+            ? (t) => t.ensureVisible(find.text(longestLine))
+            : null,
+      ),
+    );
+  }
+  testWidgets(
+    'the coach’s line on a rest day',
+    (t) => draw(
+      t,
+      'today-coach-line-rest',
+      _today(
+        view: _view(null),
+        week: _week(null),
+        daysToRace: 45,
+        coachLine:
+            'Nothing today, and that is on purpose. Tuesday is still settling.',
+      ),
     ),
   );
 

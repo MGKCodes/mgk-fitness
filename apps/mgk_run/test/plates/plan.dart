@@ -34,6 +34,7 @@ import 'package:mgk_run/src/features/recording/domain/run_summary.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
 
+import 'longest_words.dart';
 import 'plate.dart';
 
 final DateTime _now = DateTime(2027, 1, 14, 7, 30);
@@ -151,6 +152,7 @@ Widget _plan(
   bool adjust = true,
   bool build = true,
   UnitSystem unit = UnitSystem.metric,
+  String? coachLine,
 }) {
   final DateTime at = now ?? _now;
   final int index = plan == null
@@ -173,6 +175,7 @@ Widget _plan(
         onOpenCalendar: () {},
         onAskAboutSession: coach ? (_) {} : null,
         onPutToCoach: coach ? (_) {} : null,
+        coachLine: coachLine,
         onAdjustWeek: coach && adjust ? () {} : null,
         unit: unit,
       ),
@@ -343,6 +346,8 @@ void main() {
           );
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 1400));
+          // What was first built down here has still to come in.
+          await tester.pump(const Duration(milliseconds: 1400));
         }
       },
     );
@@ -370,6 +375,29 @@ void main() {
 
   group('the tab', () {
     state('week', () => _plan(_half, week: _week()));
+    // What the coach wrote about it. `week` is the app's own line.
+    for (final (String name, String says, Size size, double text)
+        in <(String, String, Size, double)>[
+          (
+            'coach-line',
+            'This is a week to repeat, not to beat. Sunday is what it is for.',
+            kPhone,
+            1,
+          ),
+          ('coach-line-longest', longestLine, kPhone, 1),
+          ('coach-line-longest-320', longestLine, kSmallPhone, 1),
+          ('coach-line-longest-320-large-text', longestLine, kSmallPhone, 1.6),
+          ('coach-line-longest-430', longestLine, kMaxPhone, 1),
+        ]) {
+      state(
+        name,
+        () => _plan(_half, week: _week(), coachLine: says),
+        size: size,
+        textScale: text,
+        // The longest is under the fold.
+        scroll: says == longestLine ? 5000 : 0,
+      );
+    }
     state('week-foot', () => _plan(_half, week: _week()), scroll: 900);
     state(
       'week-miles',
