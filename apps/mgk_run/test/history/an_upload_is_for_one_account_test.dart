@@ -4,6 +4,7 @@ import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_run/src/core/database/app_database.dart';
+import 'package:mgk_run/src/core/supabase/uploads.dart';
 import 'package:mgk_run/src/features/coaching/data/coach_memory_drift_store.dart';
 import 'package:mgk_run/src/features/coaching/data/coach_memory_mirror.dart';
 import 'package:mgk_run/src/features/coaching/data/coach_memory_repository.dart';
@@ -13,11 +14,13 @@ import 'package:mgk_run/src/features/coaching/domain/plan_builder.dart';
 import 'package:mgk_run/src/features/coaching/domain/runner_profile.dart';
 import 'package:mgk_run/src/features/coaching/domain/session_status.dart';
 import 'package:mgk_run/src/features/coaching/domain/stored_plan.dart';
+import 'package:mgk_run/src/features/history/data/reported_run_backup.dart';
 import 'package:mgk_run/src/features/history/data/supabase_run_backup.dart';
 import 'package:mgk_run/src/features/legal/domain/account_deleter.dart';
 import 'package:mgk_run/src/features/settings/data/backup_eraser.dart';
 import 'package:mgk_run/src/features/settings/data/supabase_unit_settings.dart';
 import 'package:mgk_run/src/features/settings/data/unit_cache.dart';
+import 'package:mgk_run/src/features/settings/domain/backup_health.dart';
 import 'package:mgk_units/mgk_units.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -276,6 +279,22 @@ void main() {
         expect(call.filter('user_id'), 'eq.sam');
       }
     });
+  });
+
+  test('one that fails after its runner has left is not a failing backup '
+      'for the next', () async {
+    await run('run-1');
+    final health = InMemoryBackupHealth();
+    final backup = ReportedRunBackup(
+      inner: SupabaseRunBackup(db: db, client: client),
+      health: health,
+    );
+    during(writeTo('runs'), () async {
+      await samLeaves();
+      server.failing = true;
+    });
+    await expectLater(backup.pushRun('run-1'), throwsA(isA<UploadNotWanted>()));
+    expect((await health.read()).lastFailedAt, isNull);
   });
 
   test("a deleted run is only ever the runner's own", () async {

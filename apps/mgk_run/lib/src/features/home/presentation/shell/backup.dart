@@ -82,7 +82,11 @@ mixin _ShellBackup on _ShellBase, _ShellAccess {
   /// express. Both matter on the launch path, where `initState` and the auth
   /// stream's `initialSession` reach here within a frame of each other -- which
   /// is how build 13 stacked two restores, and behind them two consent dialogs.
+  ///
+  /// **Joined only by the account it is for.** A restore stops when its account
+  /// goes, so another runner who joined it was given nothing.
   Future<void>? _restoring;
+  String? _restoringFor;
 
   /// Loads what the phone already holds, then restores what it does not.
   ///
@@ -97,12 +101,22 @@ mixin _ShellBackup on _ShellBase, _ShellAccess {
   /// appearing out of nowhere". That is true, and it is now only *reached* when
   /// data genuinely did appear out of nowhere -- the second paint happens only
   /// if the restore actually inserted something.
-  Future<void> _restoreThenLoad({bool askConsent = true}) =>
-      _restoring ??= _doRestoreThenLoad(
-        askConsent: askConsent,
-      ).whenComplete(() => _restoring = null);
+  Future<void> _restoreThenLoad({bool askConsent = true}) {
+    final account = widget.auth.currentUserId;
+    final running = _restoring;
+    if (running != null && _restoringFor == account) return running;
+    _restoringFor = account;
+    late final Future<void> mine;
+    mine = _doRestoreThenLoad(account, askConsent: askConsent).whenComplete(() {
+      if (identical(_restoring, mine)) _restoring = null;
+    });
+    return _restoring = mine;
+  }
 
-  Future<void> _doRestoreThenLoad({bool askConsent = true}) async {
+  Future<void> _doRestoreThenLoad(
+    String? account, {
+    required bool askConsent,
+  }) async {
     // The phone's own log, before anything that can block or fail.
     await _refreshHome();
 
@@ -137,6 +151,8 @@ mixin _ShellBackup on _ShellBase, _ShellAccess {
     if (askConsent) await _askConsentIfNeeded();
 
     final RestoreResult? restored = await widget.restore?.restoreAll();
+    // Somebody else's by now, and they have a restore of their own.
+    if (widget.auth.currentUserId != account) return;
     // **Said out loud, because a silent restore and a broken one look the
     // same.** The result used to be discarded here, and every step inside
     // `SupabaseRestore` swallows its own throws by design -- so a runner

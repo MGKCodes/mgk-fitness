@@ -32,6 +32,9 @@ class FakePostgrest {
   /// Called with each request before it is answered.
   Future<void> Function(PostgrestCall call)? onCall;
 
+  /// Answers every request with an error.
+  bool failing = false;
+
   static Future<FakePostgrest> start() async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final fake = FakePostgrest._(server);
@@ -96,7 +99,11 @@ class FakePostgrest {
     await onCall?.call(call);
     answered.add('${call.method} ${call.table}');
     final response = request.response..headers.contentType = ContentType.json;
-    if (call.method == 'GET') {
+    if (failing) {
+      response
+        ..statusCode = 500
+        ..write('{"message":"down"}');
+    } else if (call.method == 'GET') {
       response
         ..statusCode = 200
         ..write(jsonEncode(rows[call.table] ?? const <Object?>[]));

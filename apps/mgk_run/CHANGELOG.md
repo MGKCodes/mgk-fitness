@@ -144,6 +144,9 @@ This is 2.0.0: a redesign, which is what moves the first number
 - **A name saved as you sign out does not come back.** On a slow connection it
   could be put back on a phone whose data had just been removed, and the coach
   would use it for the next runner.
+- **Signing in while another account's backup is still being fetched brings back
+  yours.** On an empty phone it brought back nothing until the app was next
+  opened.
 - **A backup still going up when you sign out stops there.** If somebody else
   signed in on the same phone before it had finished, the rest of your runs,
   routes included, could be saved to their account.
