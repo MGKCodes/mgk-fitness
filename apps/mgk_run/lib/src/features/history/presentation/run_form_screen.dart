@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -187,28 +189,7 @@ class _RunFormScreenState extends State<RunFormScreen> {
   Future<void> _confirmDelete() async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        title: const Text('Delete this run?'),
-        content: const Text(
-          'It is removed from this phone and from your backup, along with '
-          'its route. This cannot be undone.',
-        ),
-        actions: <Widget>[
-          AppTextButton(
-            label: 'Keep it',
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: AppColors.danger,
-              foregroundColor: AppColors.textPrimary,
-            ),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+      builder: (_) => const _DeleteQuestion(),
     );
     if (confirmed != true || !mounted) return;
 
@@ -245,6 +226,7 @@ class _RunFormScreenState extends State<RunFormScreen> {
       initialDate: _startedAt,
       firstDate: now.subtract(const Duration(days: 365 * 5)),
       lastDate: now,
+      currentDate: now,
     );
     if (date == null || !mounted) return;
     final time = await showTimePicker(
@@ -268,10 +250,17 @@ class _RunFormScreenState extends State<RunFormScreen> {
     final issues = _draft.issues(widget.now());
     final valid = issues.isEmpty;
     final unitLabel = widget.unit == UnitSystem.metric ? 'km' : 'mi';
+    final bool keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
 
     return Scaffold(
+      backgroundColor: AppColors.ground,
       appBar: AppBar(
-        title: Text(widget.isEdit ? 'Edit run' : 'Add a run'),
+        backgroundColor: AppColors.ground,
+        titleSpacing: 0,
+        title: Text(
+          widget.isEdit ? 'Edit run' : 'Add a run',
+          style: AppType.text(18, weight: FontWeight.w600),
+        ),
         actions: <Widget>[
           if (widget.isEdit)
             AppIconButton(
@@ -279,76 +268,100 @@ class _RunFormScreenState extends State<RunFormScreen> {
               tooltip: 'Delete this run',
               onPressed: _saving || _deleting ? null : _confirmDelete,
             ),
+          const SizedBox(width: AppSpacing.md),
         ],
       ),
       body: SafeArea(
+        bottom: false,
         child: Column(
           children: <Widget>[
             Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
-                children: <Widget>[
-                  if (widget.isEdit)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 20),
-                      child: Text(
-                        'Changing the numbers here does not change the route. '
-                        'What was recorded stays as it was recorded.',
-                        style: TextStyle(
-                          color: AppColors.textSecondary,
-                          height: 1.4,
+              child: ScrollEdgeFade(
+                color: AppColors.ground,
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.screen,
+                    AppSpacing.sm,
+                    AppSpacing.screen,
+                    AppSpacing.sm,
+                  ),
+                  children: <Widget>[
+                    if (widget.isEdit)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: AppSpacing.xl),
+                        child: Text(
+                          'Changing the numbers here does not change the '
+                          'route. What was recorded stays as it was recorded.',
+                          style: AppType.body,
                         ),
                       ),
+                    _FieldRow(
+                      label: 'When',
+                      issue: _issue('started_at', issues),
+                      field: _whenField(),
                     ),
-                  _labeled('When', _whenField(issues)),
-                  _labeled(
-                    'Distance',
-                    _numberField(_distance, unitLabel, 'distance', issues),
-                  ),
-                  _labeled(
-                    'Time',
-                    _textField(
-                      _duration,
-                      'duration',
-                      issues,
-                      hint: 'mm:ss or h:mm:ss',
+                    _FieldRow(
+                      label: 'Distance',
+                      issue: _issue('distance', issues),
+                      field: _numberField(_distance, 'distance', unitLabel),
                     ),
-                  ),
-                  _labeled('Kind', _typeField(issues)),
-                  _labeled('Effort (optional)', _rpeField(issues)),
-                  _labeled(
-                    'Average heart rate (optional)',
-                    _numberField(_hr, 'bpm', 'avg_hr', issues, decimal: false),
-                  ),
-                  _labeled(
-                    'Notes (optional)',
-                    TextField(
-                      controller: _notes,
-                      onChanged: (_) => setState(() {}),
-                      minLines: 1,
-                      maxLines: 3,
-                      decoration: const InputDecoration(
-                        hintText: 'How did it feel?',
+                    _FieldRow(
+                      label: 'Time',
+                      issue: _issue('duration', issues),
+                      field: _timeField(),
+                    ),
+                    _FieldRow(
+                      label: 'Kind',
+                      issue: _issue('type', issues),
+                      wide: true,
+                      field: _typeField(),
+                    ),
+                    _FieldRow(
+                      label: 'Effort',
+                      optional: true,
+                      issue: _issue('rpe', issues),
+                      wide: true,
+                      field: _rpeField(),
+                    ),
+                    _FieldRow(
+                      label: 'Average heart rate',
+                      optional: true,
+                      issue: _issue('avg_hr', issues),
+                      field: _numberField(_hr, 'avg_hr', 'bpm', decimal: false),
+                    ),
+                    _FieldRow(
+                      label: 'Notes',
+                      optional: true,
+                      wide: true,
+                      last: true,
+                      field: TextField(
+                        controller: _notes,
+                        onChanged: (_) => setState(() {}),
+                        minLines: 1,
+                        maxLines: 3,
+                        cursorColor: AppColors.textPrimary,
+                        scrollPadding: _clear,
+                        style: _entry,
+                        decoration: _decoration(hint: 'How did it feel?'),
                       ),
                     ),
-                  ),
-                  if (_failure != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Text(
-                        _failure!,
-                        style: const TextStyle(
-                          color: AppColors.danger,
-                          fontSize: 13,
-                        ),
+                    if (_failure case final String failure)
+                      Padding(
+                        padding: const EdgeInsets.only(top: AppSpacing.md),
+                        child: _Problem(failure),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
-              child: PrimaryButton(
+              padding: EdgeInsets.fromLTRB(
+                AppSpacing.screen,
+                AppSpacing.sm,
+                AppSpacing.screen,
+                keyboard ? AppSpacing.sm : screenFoot(context),
+              ),
+              child: PillButton(
                 label: _saving
                     ? 'Saving…'
                     : (valid
@@ -365,171 +378,149 @@ class _RunFormScreenState extends State<RunFormScreen> {
 
   // ---- fields --------------------------------------------------------------
 
-  Widget _labeled(String label, Widget field) => Padding(
-    padding: const EdgeInsets.only(bottom: 16),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Padding(
-          padding: const EdgeInsets.only(bottom: 6, left: 2),
-          child: Text(
-            label,
-            style: const TextStyle(
-              color: AppColors.textSecondary,
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
-        field,
-      ],
-    ),
+  /// What is wrong with [field], once the runner has had a chance to cause it.
+  String? _issue(String field, List<RunIssue> issues) =>
+      _touched.contains(field)
+      ? issues.where((i) => i.field == field).firstOrNull?.message
+      : null;
+
+  static final TextStyle _entry = AppType.text(16, line: 20, tabular: true);
+
+  /// Keeps the field being typed in out of the fade at the foot of the list.
+  static const EdgeInsets _clear = EdgeInsets.fromLTRB(20, 20, 20, 48);
+
+  static OutlineInputBorder _border(Color color) => OutlineInputBorder(
+    borderRadius: BorderRadius.circular(_FieldRow.height / 2),
+    borderSide: BorderSide(color: color),
+    gapPadding: 0,
   );
 
-  Widget _issueText(String field, List<RunIssue> issues) {
-    if (!_touched.contains(field)) return const SizedBox.shrink();
-    final issue = issues.where((i) => i.field == field).firstOrNull;
-    if (issue == null) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(top: 6, left: 2),
-      child: Text(
-        issue.message,
-        style: const TextStyle(color: AppColors.danger, fontSize: 12),
-      ),
-    );
-  }
+  /// The composer's field, at this form's height. Every border is named, or the
+  /// theme's own would show through.
+  static InputDecoration _decoration({String? hint, String? unit}) =>
+      InputDecoration(
+        hintText: hint,
+        hintStyle: AppType.text(15, color: AppColors.textLabel, line: 20),
+        hintMaxLines: 2,
+        isDense: true,
+        filled: true,
+        fillColor: AppColors.fieldVeil,
+        constraints: const BoxConstraints(minHeight: _FieldRow.height),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.lg,
+          vertical: (_FieldRow.height - 20) / 2,
+        ),
+        border: _border(AppColors.textTertiary),
+        enabledBorder: _border(AppColors.textTertiary),
+        focusedBorder: _border(AppColors.textPrimary),
+        // The unit as a suffix *icon*, not suffix text: Material draws suffix
+        // text only once a field is focused or filled, so an empty Distance
+        // gave no sign whether it wanted km or miles until the runner had
+        // already started typing.
+        suffixIcon: unit == null
+            ? null
+            : Padding(
+                padding: const EdgeInsets.only(right: AppSpacing.lg),
+                child: Text(
+                  unit,
+                  style: AppType.text(16, color: AppColors.textLabel, line: 20),
+                ),
+              ),
+        suffixIconConstraints: const BoxConstraints(),
+      );
 
-  Widget _whenField(List<RunIssue> issues) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: <Widget>[
-      InkWell(
-        onTap: _pickWhen,
-        borderRadius: BorderRadius.circular(14),
-        child: InputDecorator(
-          decoration: const InputDecoration(),
-          child: Text(
-            _whenLabel(_startedAt),
-            style: const TextStyle(color: AppColors.textPrimary),
+  Widget _whenField() => Semantics(
+    button: true,
+    child: PressScale(
+      onTap: _pickWhen,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: _FieldRow.height),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+        decoration: BoxDecoration(
+          color: AppColors.fieldVeil,
+          border: Border.all(color: AppColors.textTertiary),
+          borderRadius: BorderRadius.circular(_FieldRow.height / 2),
+        ),
+        child: Align(
+          alignment: Alignment.centerRight,
+          heightFactor: 1,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(_whenLabel(_startedAt), style: _entry),
           ),
         ),
       ),
-      _issueText('started_at', issues),
-    ],
+    ),
   );
 
   Widget _numberField(
     TextEditingController c,
-    String suffix,
     String field,
-    List<RunIssue> issues, {
+    String unit, {
     bool decimal = true,
-  }) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: <Widget>[
-      _TouchOnLeave(
-        onLeave: () => _touch(field),
-        child: TextField(
-          controller: c,
-          onChanged: (_) => setState(() => _touched.add(field)),
-          keyboardType: TextInputType.numberWithOptions(decimal: decimal),
-          inputFormatters: <TextInputFormatter>[
-            FilteringTextInputFormatter.allow(
-              decimal ? RegExp(r'[0-9.]') : RegExp(r'[0-9]'),
-            ),
-          ],
-          // The unit as a suffix *icon*, not suffix text: Material draws
-          // suffix text only once a field is focused or filled, so an empty
-          // Distance on Add a run gave no sign whether it wanted km or miles
-          // until the runner had already started typing.
-          decoration: InputDecoration(
-            suffixIcon: Padding(
-              padding: const EdgeInsets.only(right: AppSpacing.lg),
-              child: Text(
-                suffix,
-                style: const TextStyle(
-                  color: AppColors.textTertiary,
-                  fontSize: 16,
-                ),
-              ),
-            ),
-            suffixIconConstraints: const BoxConstraints(),
-          ),
+  }) => _TouchOnLeave(
+    onLeave: () => _touch(field),
+    child: TextField(
+      controller: c,
+      onChanged: (_) => setState(() => _touched.add(field)),
+      keyboardType: TextInputType.numberWithOptions(decimal: decimal),
+      inputFormatters: <TextInputFormatter>[
+        FilteringTextInputFormatter.allow(
+          decimal ? RegExp(r'[0-9.]') : RegExp(r'[0-9]'),
         ),
-      ),
-      _issueText(field, issues),
-    ],
+      ],
+      textAlign: TextAlign.end,
+      cursorColor: AppColors.textPrimary,
+      scrollPadding: _clear,
+      style: _entry,
+      decoration: _decoration(unit: unit),
+    ),
   );
 
-  Widget _textField(
-    TextEditingController c,
-    String field,
-    List<RunIssue> issues, {
-    String? hint,
-  }) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _timeField() => _TouchOnLeave(
+    onLeave: () => _touch('duration'),
+    child: TextField(
+      controller: _duration,
+      onChanged: (_) => setState(() => _touched.add('duration')),
+      keyboardType: TextInputType.datetime,
+      inputFormatters: <TextInputFormatter>[
+        FilteringTextInputFormatter.allow(RegExp(r'[0-9:]')),
+      ],
+      textAlign: TextAlign.end,
+      cursorColor: AppColors.textPrimary,
+      scrollPadding: _clear,
+      style: _entry,
+      decoration: _decoration(hint: 'mm:ss or h:mm:ss'),
+    ),
+  );
+
+  Widget _typeField() => ChoicePills(
+    labels: kRunTypes.map(_typeLabel).toList(),
+    selectedIndex: kRunTypes.contains(_type) ? kRunTypes.indexOf(_type) : null,
+    onSelected: (i) => setState(() => _type = kRunTypes[i]),
+  );
+
+  /// One to ten, in two rows of five. Ten across is 27 points each on a small
+  /// phone, which is a target nobody hits.
+  Widget _rpeField() => Column(
     children: <Widget>[
-      _TouchOnLeave(
-        onLeave: () => _touch(field),
-        child: TextField(
-          controller: c,
-          onChanged: (_) => setState(() => _touched.add(field)),
-          keyboardType: TextInputType.datetime,
-          inputFormatters: <TextInputFormatter>[
-            FilteringTextInputFormatter.allow(RegExp(r'[0-9:]')),
-          ],
-          decoration: InputDecoration(hintText: hint),
+      for (final int from in const <int>[1, 6]) ...<Widget>[
+        if (from > 1) const SizedBox(height: AppSpacing.sm),
+        ChoicePills(
+          labels: <String>[for (int e = from; e < from + 5; e++) '$e'],
+          selectedIndex: switch (_rpe) {
+            final int e when e >= from && e < from + 5 => e - from,
+            _ => null,
+          },
+          // Tapping the chosen effort again clears it, because it is optional
+          // and there would otherwise be no way back to "I would rather not
+          // say".
+          onSelected: (i) => setState(() {
+            _rpe = _rpe == from + i ? null : from + i;
+            _touched.add('rpe');
+          }),
         ),
-      ),
-      _issueText(field, issues),
-    ],
-  );
-
-  Widget _typeField(List<RunIssue> issues) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: <Widget>[
-      Wrap(
-        spacing: 8,
-        children: <Widget>[
-          for (final t in kRunTypes)
-            ChoiceChip(
-              label: Text(_typeLabel(t)),
-              showCheckmark: false,
-              selected: _type == t,
-              onSelected: (_) => setState(() => _type = t),
-            ),
-        ],
-      ),
-      _issueText('type', issues),
-    ],
-  );
-
-  Widget _rpeField(List<RunIssue> issues) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: <Widget>[
-      Row(
-        children: <Widget>[
-          for (var e = 1; e <= 10; e++)
-            Expanded(
-              child: Padding(
-                padding: EdgeInsets.only(right: e == 10 ? 0 : 3),
-                child: ChoiceChip(
-                  label: Center(child: Text('$e')),
-                  showCheckmark: false,
-                  labelPadding: EdgeInsets.zero,
-                  selected: _rpe == e,
-                  // Tapping the chosen effort again clears it, because it is
-                  // optional and there would otherwise be no way back to "I
-                  // would rather not say".
-                  onSelected: (_) => setState(() {
-                    _rpe = _rpe == e ? null : e;
-                    _touched.add('rpe');
-                  }),
-                ),
-              ),
-            ),
-        ],
-      ),
-      _issueText('rpe', issues),
+      ],
     ],
   );
 
@@ -599,6 +590,209 @@ class _RunFormScreenState extends State<RunFormScreen> {
     final hh = d.hour.toString().padLeft(2, '0');
     final mm = d.minute.toString().padLeft(2, '0');
     return '${d.day} ${months[d.month - 1]} ${d.year}, $hh:$mm';
+  }
+}
+
+/// One line of the form: what is asked for, and where it goes. Ruled off from
+/// the one above, as a table is.
+class _FieldRow extends StatelessWidget {
+  const _FieldRow({
+    required this.label,
+    required this.field,
+    this.issue,
+    this.optional = false,
+    this.wide = false,
+    this.last = false,
+  });
+
+  final String label;
+  final Widget field;
+
+  /// What is wrong with it, or null.
+  final String? issue;
+
+  final bool optional;
+
+  /// Puts the field under its label, at the full width.
+  final bool wide;
+
+  final bool last;
+
+  /// A field on one line.
+  static const double height = 44;
+
+  static const double _fieldWidth = 180;
+
+  @override
+  Widget build(BuildContext context) {
+    const BorderSide rule = BorderSide(color: AppColors.hairline);
+    // Large text leaves no room for the two side by side.
+    final bool stacked =
+        wide || MediaQuery.textScalerOf(context).scale(16) > 16 * 1.3;
+    final Widget name = Text.rich(
+      TextSpan(
+        text: label,
+        style: AppType.text(16, weight: FontWeight.w500),
+        children: <InlineSpan>[
+          if (optional)
+            TextSpan(
+              text: ' (optional)',
+              style: AppType.text(14, color: AppColors.textLabel),
+            ),
+        ],
+      ),
+    );
+
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      decoration: BoxDecoration(
+        border: Border(top: rule, bottom: last ? rule : BorderSide.none),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          if (stacked) ...<Widget>[
+            name,
+            const SizedBox(height: AppSpacing.sm),
+            field,
+          ] else
+            Row(
+              children: <Widget>[
+                Expanded(child: name),
+                const SizedBox(width: AppSpacing.md),
+                SizedBox(width: _fieldWidth, child: field),
+              ],
+            ),
+          if (issue case final String issue)
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.sm),
+              child: _Problem(issue),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Something wrong, in words that can be read.
+///
+/// The red is on the mark. Red words on this ground come to 4 to 1, under the
+/// 4.5 that text needs.
+class _Problem extends StatelessWidget {
+  const _Problem(this.message);
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: <Widget>[
+      const Icon(Icons.error_outline, size: 18, color: AppColors.danger),
+      const SizedBox(width: AppSpacing.sm),
+      Expanded(child: Text(message, style: AppType.text(14, line: 20))),
+    ],
+  );
+}
+
+/// Asks before a run is deleted. Pops true for yes.
+class _DeleteQuestion extends StatefulWidget {
+  const _DeleteQuestion();
+
+  @override
+  State<_DeleteQuestion> createState() => _DeleteQuestionState();
+}
+
+class _DeleteQuestionState extends State<_DeleteQuestion> {
+  final ScrollController _words = ScrollController();
+
+  @override
+  void dispose() {
+    _words.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final TextScaler text = MediaQuery.textScalerOf(context);
+    // Large text gets the margins' room, so that a small phone shows the whole
+    // question. "This cannot be undone" is its last line, and has to be read
+    // before Delete is pressed.
+    final bool large = text.scale(16) > 16 * 1.3;
+    return Dialog(
+      insetPadding: large
+          ? const EdgeInsets.symmetric(horizontal: 8, vertical: 4)
+          : null,
+      backgroundColor: AppColors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.sheet),
+      ),
+      child: Padding(
+        padding: large
+            ? const EdgeInsets.symmetric(horizontal: 16, vertical: 12)
+            : const EdgeInsets.all(AppSpacing.screen),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            // Where the words still do not fit, they scroll and the answers
+            // stay. A bar stays beside them and the fade covers most of a line,
+            // so the last one showing cannot pass for the end.
+            Flexible(
+              child: Scrollbar(
+                controller: _words,
+                thumbVisibility: true,
+                child: ScrollEdgeFade(
+                  extent: math.max(36, text.scale(22)),
+                  child: SingleChildScrollView(
+                    controller: _words,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Semantics(
+                          header: true,
+                          child: Text(
+                            'Delete this run?',
+                            style: AppType.text(
+                              22,
+                              weight: FontWeight.w600,
+                              tracking: -0.4,
+                              line: 28,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        Text(
+                          'It is removed from this phone and from your backup, '
+                          'along with its route. This cannot be undone.',
+                          style: AppType.body,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            SizedBox(height: large ? AppSpacing.sm : AppSpacing.xl),
+            AppFilledButton(
+              label: 'Delete',
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.danger,
+                foregroundColor: AppColors.textPrimary,
+                shape: const StadiumBorder(),
+                textStyle: AppType.text(17, weight: FontWeight.w600),
+              ),
+              onPressed: () => Navigator.of(context).pop(true),
+            ),
+            SizedBox(height: large ? AppSpacing.sm : 10),
+            PillButton(
+              label: 'Keep it',
+              kind: PillButtonKind.quietOnPhoto,
+              size: PillButtonSize.compact,
+              onPressed: () => Navigator.of(context).pop(false),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 

@@ -645,7 +645,11 @@ class _ShellTabs extends StatelessWidget {
     if (selectedIndex == HomeTabs.coach) return bar;
 
     // The other pages scroll behind the tabs, which have nothing of their own
-    // behind them, so the page fades out before it reaches them.
+    // behind them, so the page fades out before it reaches them, into the
+    // ground it stands on.
+    final Color ground = selectedIndex == HomeTabs.you
+        ? AppColors.ground
+        : AppColors.bg;
     return Stack(
       children: <Widget>[
         Positioned.fill(
@@ -655,11 +659,7 @@ class _ShellTabs extends StatelessWidget {
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: <Color>[
-                    AppColors.bg.withValues(alpha: 0),
-                    AppColors.bg,
-                    AppColors.bg,
-                  ],
+                  colors: <Color>[ground.withValues(alpha: 0), ground, ground],
                   stops: <double>[
                     0,
                     _fade / (_fade + IconTabBar.heightOf(context)),

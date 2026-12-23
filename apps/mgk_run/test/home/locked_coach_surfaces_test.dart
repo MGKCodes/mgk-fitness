@@ -135,7 +135,7 @@ void main() {
         reason: 'the card stays as a door — removing it hides the paywall',
       );
       // The card's own heading survives, because the card does.
-      expect(find.text('YOUR COACH'), findsOneWidget);
+      expect(find.text('Your coach'), findsOneWidget);
     });
 
     testWidgets('a subscriber gets the reading', (tester) async {
@@ -149,7 +149,7 @@ void main() {
         findsNothing,
         reason: 'a paying runner must get their standing, not an offer',
       );
-      expect(find.text('YOUR COACH'), findsOneWidget);
+      expect(find.text('Your coach'), findsOneWidget);
     });
   });
 }

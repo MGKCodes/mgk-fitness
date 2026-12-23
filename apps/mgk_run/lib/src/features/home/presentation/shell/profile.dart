@@ -1,6 +1,6 @@
 part of '../home_shell.dart';
 
-/// The Profile tab, and Settings behind it.
+/// The You tab, and Settings behind it.
 mixin _ShellProfile
     on
         _ShellBase,
@@ -86,7 +86,7 @@ mixin _ShellProfile
       // its existence. Nothing about it reaches the network, so this
       // costs a free runner no request and no wait.
       standingLocked: !_access.isSubscribed,
-      // Past plans only — the current one is the Coach tab's subject.
+      // Past plans only: the current one is the Plan tab's subject.
       pastPlans: _pastPlans,
       runs: _allRuns,
       unit: _unit,

@@ -1,4 +1,4 @@
-import 'dart:ui' as ui;
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -16,13 +16,14 @@ import '../../coaching/domain/training_standing.dart';
 import 'year_grid.dart';
 import '../../history/presentation/route_thumbnail.dart';
 import '../../history/presentation/run_tile.dart';
+import '../../home/presentation/tab_photo_ground.dart';
 import '../../recording/domain/best_effort.dart';
 import '../../recording/domain/run_point.dart';
 import '../../recording/domain/run_summary.dart';
 import '../domain/runner_stats.dart';
 import '../../onboarding/domain/walkthrough_script.dart' show TourSpot;
 
-/// What the runner has done: their lifetime totals, what their coach makes of
+/// The You tab. What the runner has done: their lifetime totals, what their coach makes of
 /// them, their bests, the goal they are training for, and every run recorded.
 ///
 /// The training log lives here rather than on a page of its own. Totals and a
@@ -52,7 +53,7 @@ import '../../onboarding/domain/walkthrough_script.dart' show TourSpot;
 /// cannot tell an unearned number from a wrong one. The unit is stated once, on
 /// the lifetime figure, where a distance with no unit promises nothing; the
 /// tiles below it are labelled and can stay quiet.
-class ProfileScreen extends StatefulWidget {
+class ProfileScreen extends StatelessWidget {
   const ProfileScreen({
     super.key,
     required this.stats,
@@ -88,7 +89,7 @@ class ProfileScreen extends StatefulWidget {
 
   /// Plans the runner has finished with, oldest first, already labelled.
   ///
-  /// **Past ones only** — the current plan is the whole Coach tab, and listing
+  /// **Past ones only** — the current plan is the Plan tab, and listing
   /// it here as history would read as two plans. Empty for a runner on their
   /// first, which hides the section rather than showing an empty one: "no
   /// previous plans" is not a fact worth a heading.
@@ -134,266 +135,262 @@ class ProfileScreen extends StatefulWidget {
   final VoidCallback? onOpenSettings;
 
   @override
-  State<ProfileScreen> createState() => _ProfileScreenState();
-}
-
-class _ProfileScreenState extends State<ProfileScreen> {
-  final ScrollController _scroll = ScrollController();
-  double _offset = 0;
-
-  /// Read once per build rather than per use, so the year grid's last column
-  /// and its "today" square cannot disagree inside one frame.
-  DateTime get _now => widget.now ?? DateTime.now();
-
-  @override
-  void initState() {
-    super.initState();
-    _scroll.addListener(() {
-      // Parallax: the backdrop drifts at a third of the scroll, so it sits
-      // behind the content rather than travelling with it.
-      final next = _scroll.hasClients ? _scroll.offset : 0.0;
-      if ((next - _offset).abs() > 0.5) setState(() => _offset = next);
-    });
-  }
-
-  @override
-  void dispose() {
-    _scroll.dispose();
-    super.dispose();
-  }
-
-  /// How far the backdrop is allowed to drift, in logical pixels.
-  ///
-  /// The log makes this page scroll for as long as the runner has been running,
-  /// and an unbounded parallax would walk the photograph clean off the top of
-  /// the screen a few hundred rows in, leaving bare charcoal behind the content.
-  /// Clamping keeps the treatment present however deep the scroll goes.
-  static const double _maxDrift = 120;
-
-  @override
   Widget build(BuildContext context) {
-    final stats = widget.stats;
-    final theme = Theme.of(context);
-    final runs = widget.runs;
+    // Read once per build rather than per use, so the year's last column and
+    // its "today" square cannot disagree inside one frame.
+    final DateTime at = now ?? DateTime.now();
+    final EdgeInsets safe = MediaQuery.paddingOf(context);
+    // Only when something pushed this page. As a tab it has nowhere to go back
+    // to.
+    final bool pushed = ModalRoute.of(context)?.impliesAppBarDismissal ?? false;
 
-    return Scaffold(
-      body: PhotoBackdrop(
-        image: 'assets/images/backgrounds/summary.jpg',
-        scrim: ScrimStrength.grounded,
-        alignment: Alignment.topCenter,
-        offset: -(_offset / 3).clamp(0.0, _maxDrift),
-        child: CustomScrollView(
-          controller: _scroll,
-          slivers: <Widget>[
-            SliverAppBar(
-              pinned: true,
-              backgroundColor: Colors.transparent,
-              surfaceTintColor: Colors.transparent,
-              // The log makes this page scroll a long way under a pinned bar,
-              // and a transparent one let run rows collide with the title. Glass
-              // rather than a solid fill because there is always something
-              // behind it here — the photograph at rest, the cards once moving —
-              // which is the one condition that makes the material worth its
-              // cost (docs/history/design-system.md).
-              // `SizedBox.expand`, not a bare `ColoredBox`: a ColoredBox with no
-              // child takes `constraints.smallest`, and the flexible space is
-              // laid out loose — so the filter covered nothing at all and the
-              // bar stayed as transparent as before.
-              flexibleSpace: ClipRect(
-                child: BackdropFilter(
-                  filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-                  child: const SizedBox.expand(
-                    child: ColoredBox(color: Color(0x991A1A1A)),
-                  ),
-                ),
-              ),
-              title: const Text('Profile'),
-              actions: <Widget>[
-                if (widget.onOpenSettings != null)
-                  // What the tour lights for Settings (ADR-0050).
-                  WalkthroughTarget(
-                    id: TourSpot.settings,
-                    child: AppIconButton(
-                      icon: Icons.settings_outlined,
-                      tooltip: 'Settings',
-                      onPressed: widget.onOpenSettings,
-                    ),
-                  ),
-              ],
-            ),
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.xl,
-                AppSpacing.sm,
-                AppSpacing.xl,
-                0,
-              ),
-              sliver: SliverList(
-                delegate: SliverChildListDelegate(<Widget>[
-                  // The lifetime total leads. It is the number the page is
-                  // about, and it says more about a runner than their address
-                  // did. It leads on an empty log too, holding that figure open
-                  // at a dash, with the invitation to record a first run sitting
-                  // under the totals it is describing.
-                  Entrance(
-                    child: _Lifetime(stats: stats, unit: widget.unit),
-                  ),
-
-                  // Under the lifetime figures, because it is about all of
-                  // them. "Is this safe?" is a question you ask while looking
-                  // at the thing you would lose, which is why it is here as
-                  // well as in Settings rather than only there.
-                  if (widget.backup case final ProfileBackupState state)
-                    Padding(
-                      padding: const EdgeInsets.only(top: AppSpacing.md),
-                      child: BackupCard(state: state),
-                    ),
-
-                  // Shown on an empty log as well, which reverses the decision
-                  // this comment used to record. The old reasoning was that the
-                  // standing's empty copy — "record a run… there is nothing to
-                  // compare you against" — only repeated the card above it, and
-                  // on the old screen that was true: those two sentences *were*
-                  // the whole page, one of them an empty state explaining why it
-                  // had nothing to say.
-                  //
-                  // What changed is what sits between them. The runner now
-                  // arrives at this card having read their lifetime figures held
-                  // open above it, so it is no longer a second apology; it is
-                  // the coach claiming a place on the page from day one. Hiding
-                  // it meant a new runner could not tell that anybody was going
-                  // to look at their training at all — the profile of a runner
-                  // with no runs said nothing about them and promised nothing
-                  // either, and a screen that only announces its own emptiness
-                  // is the thing ADR-0019 is trying to keep off a free surface.
-                  //
-                  // Null still hides it, for the reason the field documents: a
-                  // caller that has not worked out a standing, rather than a
-                  // runner without one.
-                  if (widget.standing != null) ...<Widget>[
-                    const SizedBox(height: AppSpacing.xl),
-                    Entrance(
-                      index: 1,
-                      child: _Standing(
-                        standing: widget.standing!,
-                        onAsk: widget.onAskCoach,
-                        locked: widget.standingLocked,
-                      ),
-                    ),
-                  ],
-
-                  const SizedBox(height: AppSpacing.xl),
-                  Entrance(
-                    index: 2,
-                    child: _Records(stats: stats, unit: widget.unit),
-                  ),
-
-                  // The long view, and the reason it is here rather than on
-                  // Home: a year is a fact about the runner, and Home is about
-                  // this week. It is drawn on an empty log too — the shape of
-                  // the year is the promise, and a runner who has recorded
-                  // nothing is exactly the person deciding whether the promise
-                  // is worth anything.
-                  const SizedBox(height: AppSpacing.xl),
-                  Entrance(
-                    index: 3,
-                    child: YearGrid(
-                      weeks: runYear(runs: widget.runs, now: _now),
-                      unit: widget.unit,
-                    ),
-                  ),
-
-                  if (widget.profile != null) ...<Widget>[
-                    const SizedBox(height: AppSpacing.xl),
-                    Entrance(
-                      index: 3,
-                      child: _Goal(
-                        profile: widget.profile!,
-                        unit: widget.unit,
-                        theme: theme,
-                      ),
-                    ),
-                  ],
-
-                  // Only the plans behind them. The current one is already the
-                  // whole Coach tab, and repeating it here as "history" would
-                  // read as two plans.
-                  if (widget.pastPlans.isNotEmpty) ...<Widget>[
-                    const SizedBox(height: AppSpacing.xl),
-                    Entrance(
-                      index: 4,
-                      child: _PastPlans(
-                        plans: widget.pastPlans,
-                        unit: widget.unit,
-                      ),
-                    ),
-                  ],
-
-                  // The log heads itself even when it is empty. A runner who
-                  // has not run has still come to a page about their runs, and
-                  // an unheaded gap at the bottom of it is the thing that made
-                  // the old screen trail off into background.
-                  const SizedBox(height: AppSpacing.xl),
-                  Entrance(
-                    index: 5,
-                    child: _LogHeader(
-                      count: runs.length,
-                      onAdd: widget.onAddRun,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-
-                  // Two rows in the shape a run takes, so the promise reaches
-                  // the level a runner actually reads their training at: not
-                  // "totals will appear" but "each run lands here, with its
-                  // route, its date, how long it took and how fast it was".
-                  if (runs.isEmpty)
-                    const Entrance(index: 6, child: _LogPlaceholder()),
-                ]),
-              ),
-            ),
-
-            // The log is its own sliver rather than more children of the list
-            // above: built lazily, it costs one row per screen no matter how
-            // many years of running sit below the fold.
-            SliverPadding(
-              padding: EdgeInsets.fromLTRB(
-                AppSpacing.xl,
-                0,
-                AppSpacing.xl,
-                // The nav pill and the coach mark both float over this tab, so
-                // the last row of the log needs the room they take together.
-                kFloatingChromeClearance + MediaQuery.paddingOf(context).bottom,
-              ),
-              sliver: SliverList.separated(
-                itemCount: runs.length,
-                separatorBuilder: (_, _) =>
-                    const SizedBox(height: AppSpacing.sm),
-                itemBuilder: (context, i) {
-                  final run = runs[i];
-                  return Entrance(
-                    // Continues the header's sequence, so the first rows arrive
-                    // after the cards above them rather than alongside.
-                    index: i + 5,
-                    child: RunTile(
-                      run: run,
-                      unit: widget.unit,
-                      onTap: widget.onOpenRun == null
-                          ? null
-                          : () => widget.onOpenRun!(run),
-                    ),
-                  );
-                },
-              ),
-            ),
-          ],
+    return Material(
+      color: AppColors.ground,
+      // The Coach tab's photograph, where the Coach tab has it.
+      child: TabPhotoGround(
+        child: Padding(
+          padding: EdgeInsets.only(top: math.max(safe.top - 10, 10)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              _Title(back: pushed, onOpenSettings: onOpenSettings),
+              Expanded(child: _FadeUnderTitle(child: _page(context, at))),
+            ],
+          ),
         ),
       ),
     );
   }
+
+  /// Between one section and the next.
+  static const SizedBox _gap = SizedBox(height: 36);
+
+  /// The last row stops here, clear of where the shell starts to fade the page
+  /// out above its tabs.
+  static const double _aboveTabs = 28;
+
+  Widget _page(BuildContext context, DateTime at) => CustomScrollView(
+    slivers: <Widget>[
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.screen,
+          _FadeUnderTitle.extent,
+          AppSpacing.screen,
+          0,
+        ),
+        sliver: SliverList(
+          delegate: SliverChildListDelegate(<Widget>[
+            // The lifetime total leads. It is the number the page is about. It
+            // leads on an empty log too, holding that figure open at a dash.
+            Entrance(
+              child: _Lifetime(stats: stats, unit: unit),
+            ),
+
+            // Under the lifetime figures, because it is about all of them. "Is
+            // this safe?" is a question you ask while looking at the thing you
+            // would lose, which is why it is here as well as in Settings.
+            if (backup case final ProfileBackupState state)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.lg),
+                child: BackupCard(state: state, now: at),
+              ),
+
+            // Shown on an empty log as well: a new runner should be able to
+            // tell that somebody is going to look at their training. Null
+            // still hides it, for the reason the field documents.
+            if (standing case final TrainingStanding standing) ...<Widget>[
+              _gap,
+              Entrance(
+                index: 1,
+                child: _Standing(
+                  standing: standing,
+                  onAsk: onAskCoach,
+                  locked: standingLocked,
+                ),
+              ),
+            ],
+
+            _gap,
+            Entrance(
+              index: 2,
+              child: _Records(stats: stats, unit: unit),
+            ),
+
+            // The long view, and the reason it is here rather than on Home: a
+            // year is a fact about the runner, and Home is about this week. It
+            // is drawn on an empty log too: the shape of the year is the
+            // promise.
+            _gap,
+            Entrance(
+              index: 3,
+              child: YearGrid(
+                weeks: runYear(runs: runs, now: at),
+                unit: unit,
+              ),
+            ),
+
+            if (profile case final RunnerProfile profile) ...<Widget>[
+              _gap,
+              Entrance(
+                index: 3,
+                child: _Goal(profile: profile, unit: unit, now: at),
+              ),
+            ],
+
+            // Only the plans behind them. The current one is the Plan tab, and
+            // repeating it here as "history" would read as two plans.
+            if (pastPlans.isNotEmpty) ...<Widget>[
+              _gap,
+              Entrance(index: 4, child: _PastPlans(plans: pastPlans)),
+            ],
+
+            // The log heads itself even when it is empty: a runner who has not
+            // run has still come to a page about their runs.
+            _gap,
+            Entrance(
+              index: 5,
+              child: _LogHeader(count: runs.length, onAdd: onAddRun),
+            ),
+
+            // Two rows in the shape a run takes, so the promise reaches the
+            // level a runner actually reads their training at.
+            if (runs.isEmpty)
+              const Entrance(index: 6, child: _LogPlaceholder()),
+          ]),
+        ),
+      ),
+
+      // The log is its own sliver rather than more children of the list above:
+      // built lazily, it costs one row per screen no matter how many years of
+      // running sit below the fold.
+      SliverPadding(
+        padding: EdgeInsets.fromLTRB(
+          AppSpacing.screen,
+          0,
+          AppSpacing.screen,
+          IconTabBar.heightOf(context) + _aboveTabs,
+        ),
+        sliver: SliverList.builder(
+          itemCount: runs.length,
+          itemBuilder: (context, i) => Entrance(
+            // Continues the header's sequence, so the first rows arrive after
+            // the sections above them rather than alongside.
+            index: i + 5,
+            child: RunTile(
+              run: runs[i],
+              unit: unit,
+              last: i == runs.length - 1,
+              onTap: onOpenRun == null ? null : () => onOpenRun!(runs[i]),
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
 }
 
-/// The eyebrow over the training log, with the count beside it and the order
+/// The page's name, where the Coach tab has its own, and the way to Settings.
+class _Title extends StatelessWidget {
+  const _Title({required this.back, required this.onOpenSettings});
+
+  final bool back;
+  final VoidCallback? onOpenSettings;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    // A button's own margin is its touch target, so the row ends nearer the
+    // edge than the text does.
+    padding: EdgeInsets.only(left: back ? 4 : AppSpacing.screen, right: 12),
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 48),
+      child: Row(
+        children: <Widget>[
+          if (back) const BackButton(color: AppColors.textPrimary),
+          Expanded(
+            child: Semantics(
+              header: true,
+              child: Text(
+                'You',
+                style: AppType.text(18, weight: FontWeight.w600),
+              ),
+            ),
+          ),
+          if (onOpenSettings != null)
+            // What the tour lights for Settings (ADR-0050).
+            WalkthroughTarget(
+              id: TourSpot.settings,
+              child: AppIconButton(
+                icon: Icons.settings_outlined,
+                tooltip: 'Settings',
+                color: AppColors.textSoft,
+                onPressed: onOpenSettings,
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Fades the page out as it passes under the title.
+///
+/// A mask rather than a strip of colour: there is a photograph behind, and a
+/// strip would be seen against it.
+class _FadeUnderTitle extends StatelessWidget {
+  const _FadeUnderTitle({required this.child});
+
+  final Widget child;
+
+  static const double extent = AppSpacing.lg;
+
+  @override
+  Widget build(BuildContext context) => ShaderMask(
+    blendMode: BlendMode.dstIn,
+    shaderCallback: (Rect box) => const LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: <Color>[Color(0x00000000), Color(0xFF000000)],
+    ).createShader(Rect.fromLTWH(0, 0, box.width, extent)),
+    child: child,
+  );
+}
+
+/// The name of a section of the page.
+class _Heading extends StatelessWidget {
+  const _Heading(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    header: true,
+    child: Text(text, style: AppType.text(17, weight: FontWeight.w600)),
+  );
+}
+
+/// What a figure is called, in a row of a table.
+Widget _name(String text) =>
+    Text(text, style: AppType.text(16, color: AppColors.textBody));
+
+/// A figure at the end of a row. A dash sits a step back: at full strength
+/// beside a real figure it reads as a value that has gone wrong rather than as
+/// one not set yet.
+Widget _figure(String? value) => Text(
+  value ?? '—',
+  style: AppType.text(
+    17,
+    weight: FontWeight.w300,
+    color: value == null ? AppColors.textLabel : AppColors.textPrimary,
+    tabular: true,
+  ),
+);
+
+RuledRow _row(String name, String? value) => RuledRow(
+  height: 44,
+  cells: <RuledCell>[RuledCell(_name(name)), RuledCell.fit(_figure(value))],
+);
+
+/// The heading over the training log, with the count beside it and the order
 /// stated — a list of runs with no stated order invites the runner to guess.
 ///
 /// With nothing in the log it names the section instead of counting it. "0 runs"
@@ -413,34 +410,37 @@ class _LogHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: <Widget>[
-        SectionLabel(switch (count) {
-          0 => 'Your runs',
-          1 => '1 run',
-          _ => '$count runs',
-        }),
-        if (onAdd != null)
-          TextButton.icon(
-            onPressed: onAdd,
-            icon: const Icon(Icons.add, size: 18),
-            label: const Text('Add a run'),
-            style: TextButton.styleFrom(
-              foregroundColor: AppColors.textSecondary,
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-              visualDensity: VisualDensity.compact,
-            ),
-          )
-        else if (count > 0)
-          Text(
-            'Newest first',
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: AppColors.textTertiary,
-            ),
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 48),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: _Heading(switch (count) {
+              0 => 'Your runs',
+              1 => '1 run',
+              _ => '$count runs',
+            }),
           ),
-      ],
+          if (onAdd != null)
+            AppTextButton(
+              label: 'Add a run',
+              icon: Icons.add,
+              onPressed: onAdd,
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.textPrimary,
+                textStyle: AppType.text(15, weight: FontWeight.w600),
+                // Ends on the margin, where the figures under it end.
+                padding: const EdgeInsets.only(left: AppSpacing.md),
+                minimumSize: const Size(44, 48),
+              ),
+            )
+          else if (count > 0)
+            Text(
+              'Newest first',
+              style: AppType.text(13, color: AppColors.textLabel),
+            ),
+        ],
+      ),
     );
   }
 }
@@ -507,73 +507,66 @@ class _Standing extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final tappable = onAsk != null;
+    final bool tappable = onAsk != null;
+    // One step back when it is not bought, so the locked reading does not pass
+    // for a real one. Still a grey that can be read.
+    final Color? dimmed = locked ? AppColors.textLabel : null;
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        const SectionLabel('Your coach'),
+        const _Heading('Your coach'),
         const SizedBox(height: AppSpacing.md),
-        AppCard(
-          padding: const EdgeInsets.all(AppSpacing.xl),
+        PressScale(
+          enabled: tappable,
+          scale: 0.99,
           onTap: tappable ? () => onAsk!(_opener) : null,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
-                locked ? _lockedHeadline : standing.headline,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  height: 1.25,
-                  // Dimmed to the same token the locked coach bubble uses, so
-                  // the two locked surfaces read as one state of one product.
-                  color: locked ? AppColors.textTertiary : null,
-                ),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              Text(
-                locked ? _lockedDetail : standing.detail,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: locked
-                      ? AppColors.textTertiary
-                      : AppColors.textSecondary,
-                  height: 1.45,
-                ),
-              ),
-              if (tappable) ...<Widget>[
-                const SizedBox(height: AppSpacing.lg),
-                Row(
-                  children: <Widget>[
-                    const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: Center(
-                        child: CoachLetter(
-                          size: 13,
-                          color: AppColors.textSecondary,
+          child: Semantics(
+            button: tappable ? true : null,
+            child: ColoredBox(
+              color: Colors.transparent,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      const CoachBadge(),
+                      const SizedBox(width: 11),
+                      Expanded(
+                        child: Text(
+                          locked ? _lockedHeadline : standing.headline,
+                          style: AppType.finding.copyWith(color: dimmed),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: Text(
-                        'Ask about this',
-                        style: theme.textTheme.labelLarge?.copyWith(
-                          color: AppColors.textSecondary,
-                          fontWeight: FontWeight.w600,
-                        ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    locked ? _lockedDetail : standing.detail,
+                    style: AppType.body.copyWith(color: dimmed),
+                  ),
+                  if (tappable)
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 44),
+                      child: Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: Text(
+                              'Ask about this',
+                              style: AppType.text(15, weight: FontWeight.w600),
+                            ),
+                          ),
+                          const Icon(
+                            Icons.arrow_forward,
+                            size: 18,
+                            color: AppColors.textLabel,
+                          ),
+                        ],
                       ),
                     ),
-                    const Icon(
-                      Icons.chevron_right,
-                      size: 18,
-                      color: AppColors.textTertiary,
-                    ),
-                  ],
-                ),
-              ],
-            ],
+                ],
+              ),
+            ),
           ),
         ),
       ],
@@ -603,106 +596,118 @@ class _Lifetime extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final empty = stats.isEmpty;
-
-    // Placeholders sit a step back from real figures. A dash rendered at full
-    // strength beside a live number would read as a value that had gone wrong;
-    // dimmed, the whole card reads as waiting, which is what it is doing.
-    final waiting = empty ? AppColors.textTertiary : null;
-
-    final heroStyle = theme.textTheme.displayMedium?.copyWith(
-      fontWeight: FontWeight.w700,
-      height: 1,
-      color: waiting,
-      fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+    final bool empty = stats.isEmpty;
+    final double total = Distance.meters(stats.totalMeters).inDisplayUnit(unit);
+    // A tenth of a kilometre is a real distinction on a single run and none at
+    // all on a career. Below ten the decimal is most of the number, so it
+    // stays.
+    String write(double v) => v >= 10 ? '${v.round()}' : v.toStringAsFixed(1);
+    final List<(String, String?)> figures = <(String, String?)>[
+      ('Runs', empty ? null : '${stats.runCount}'),
+      // `305 h`, not `305:32:23`. See [DurationFormat.totalHours].
+      ('Time', empty ? null : stats.totalDuration.totalHours),
+      // A dash here on a log that does have runs is a lapsed streak.
+      (
+        'Streak',
+        stats.currentStreakWeeks <= 0 ? null : '${stats.currentStreakWeeks} wk',
+      ),
+    ];
+    Widget numeral(String value, String said) => ThinNumeral(
+      value,
+      scale: NumeralScale.result,
+      unit: unit.distanceSuffix,
+      semanticsLabel: said,
     );
 
-    // Tightened from `xl` padding and `lg` gaps. Three figures and a headline
-    // were taking a third of the fold on the page that has the most to say, and
-    // the air was not doing any work — the card already reads as one block
-    // because it is a card.
-    return AppCard(
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          const SectionLabel('Lifetime', emphasis: LabelEmphasis.stat),
-          const SizedBox(height: AppSpacing.xs),
-          if (empty)
-            Text('— ${unit.distanceSuffix}', style: heroStyle)
-          else
-            CountUp(
-              value: Distance.meters(stats.totalMeters).inDisplayUnit(unit),
-              // A tenth of a kilometre is a real distinction on a single run
-              // and none at all on a career: `3119.8 km` spends two of its six
-              // glyphs on a hundred metres run some time in March. Below ten
-              // the decimal is most of the number, so it stays.
-              format: (v) => v >= 10
-                  ? '${v.round()} ${unit.distanceSuffix}'
-                  : '${v.toStringAsFixed(1)} ${unit.distanceSuffix}',
-              style: heroStyle,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        const _Heading('Lifetime'),
+        if (empty)
+          // A step back from a real figure, unit and all, which is how the
+          // whole block reads as waiting.
+          Opacity(
+            opacity: 0.6,
+            child: Padding(
+              // A dash has none of the blank a digit is moved back by.
+              padding: EdgeInsets.only(left: NumeralScale.result.inset),
+              child: numeral('—', 'No distance yet'),
             ),
-          const SizedBox(height: AppSpacing.md),
+          )
+        else
+          CountUp(
+            value: total,
+            format: write,
+            // Said at its final value, not at whatever it has climbed to.
+            builder: (value, _) =>
+                numeral(value, '${write(total)} ${unit.distanceSuffix}'),
+          ),
+        const SizedBox(height: AppSpacing.md),
+        // Three across, or a table for somebody reading large text.
+        if (MediaQuery.textScalerOf(context).scale(16) > 16 * 1.3)
+          RuledTable(
+            rows: <RuledRow>[
+              for (final (String label, String? value) in figures)
+                _row(label, value),
+            ],
+          )
+        else
           Row(
-            // Labels on one line. The default centres the three columns against
-            // each other, so the moment one of them shrinks to fit — see the
-            // note on TIME below — its eyebrow drops a few pixels and the row
-            // stops reading as a row.
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Expanded(
-                child: StatBlock(
-                  label: 'Runs',
-                  value: empty ? '—' : '${stats.runCount}',
-                  valueColor: waiting,
-                ),
-              ),
-              Expanded(
-                child: StatBlock(
-                  label: 'Time',
-                  value: empty ? '—' : stats.totalDuration.totalHours,
-                  valueColor: waiting,
-                  // `305 h`, not `305:32:23`. This column has no upper bound
-                  // and a `Text` in a tight `Expanded` clips **silently** — no
-                  // overflow stripe inside a bounded box — so the full reading
-                  // drew straight through the streak beside it and rendered
-                  // `305:32:2353 wk`. `shrinkToFit` was the first fix and it
-                  // only made an unreadable figure smaller; the seconds were
-                  // never worth a glyph on a career. See
-                  // [DurationFormat.totalHours].
-                  shrinkToFit: true,
-                ),
-              ),
-              Expanded(
-                child: StatBlock(
-                  label: 'Streak',
-                  // A dash here on a log that *does* have runs is a lapsed
-                  // streak rather than a placeholder, and keeps its full
-                  // strength: it is a fact about this runner, not a slot.
-                  value: stats.currentStreakWeeks <= 0
-                      ? '—'
-                      : '${stats.currentStreakWeeks} wk',
-                  valueColor: waiting,
-                ),
-              ),
+              for (final (String label, String? value) in figures)
+                _stat(label, value),
             ],
           ),
-          if (empty) ...<Widget>[
-            const SizedBox(height: AppSpacing.lg),
+        if (empty) ...<Widget>[
+          const SizedBox(height: AppSpacing.lg),
+          Text(
+            'Record your first run and your totals, records and streak will '
+            'build here.',
+            style: AppType.body,
+          ),
+        ],
+      ],
+    );
+  }
+
+  /// One of the three figures under the total. Its column has no upper bound on
+  /// what goes in it, so the figure shrinks before it reaches the next one.
+  Widget _stat(String label, String? value) => Expanded(
+    child: MergeSemantics(
+      child: Padding(
+        padding: const EdgeInsets.only(right: AppSpacing.sm),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
             Text(
-              'Record your first run and your totals, records and streak will '
-              'build here.',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: AppColors.textSecondary,
-                height: 1.4,
+              label,
+              style: AppType.text(
+                13,
+                weight: FontWeight.w500,
+                color: AppColors.textLabel,
+              ),
+            ),
+            const SizedBox(height: 2),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                value ?? '—',
+                style: AppType.text(
+                  22,
+                  weight: FontWeight.w300,
+                  color: value == null
+                      ? AppColors.textLabel
+                      : AppColors.textPrimary,
+                  tabular: true,
+                ),
               ),
             ),
           ],
-        ],
+        ),
       ),
-    );
-  }
+    ),
+  );
 }
 
 /// What the runner has trained for before.
@@ -711,53 +716,45 @@ class _Lifetime extends StatelessWidget {
 /// the first plan so they stay put, but a runner scanning their own past reads
 /// the most recent thing first. Two different orderings for two different jobs.
 class _PastPlans extends StatelessWidget {
-  const _PastPlans({required this.plans, required this.unit});
+  const _PastPlans({required this.plans});
 
   final List<LabelledPlan> plans;
-  final UnitSystem unit;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final newestFirst = plans.reversed.toList();
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        const SectionLabel('Before this'),
+        const _Heading('Before this'),
         const SizedBox(height: AppSpacing.md),
-        for (final entry in newestFirst)
-          Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-            child: AppCard(
-              child: Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Column(
+        RuledTable(
+          rows: <RuledRow>[
+            for (final LabelledPlan entry in plans.reversed)
+              RuledRow(
+                height: 64,
+                cells: <RuledCell>[
+                  RuledCell(
+                    Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
                       children: <Widget>[
                         Text(
                           entry.label,
-                          style: theme.textTheme.bodyLarge?.copyWith(
-                            color: AppColors.textPrimary,
-                            fontWeight: FontWeight.w600,
-                          ),
+                          style: AppType.text(17, weight: FontWeight.w500),
                         ),
-                        const SizedBox(height: 2),
+                        const SizedBox(height: 1),
                         Text(
                           _describe(entry.record),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: AppColors.textTertiary,
-                          ),
+                          style: AppType.text(14, color: AppColors.textBody),
                         ),
                       ],
                     ),
                   ),
-                  _OutcomeMark(outcome: entry.record.outcome),
+                  RuledCell.fit(_OutcomeMark(outcome: entry.record.outcome)),
                 ],
               ),
-            ),
-          ),
+          ],
+        ),
       ],
     );
   }
@@ -811,8 +808,9 @@ class _OutcomeMark extends StatelessWidget {
   Widget build(BuildContext context) => switch (outcome) {
     PlanOutcome.raced => const Icon(
       Icons.check,
-      size: 18,
-      color: AppColors.textSecondary,
+      size: 20,
+      color: AppColors.textPrimary,
+      semanticLabel: 'Raced',
     ),
     // Nothing at all for the rest, **including a race they did not start.**
     // An absent mark reads as "no verdict", which is the truth even now that
@@ -829,16 +827,16 @@ class _OutcomeMark extends StatelessWidget {
 /// Personal bests.
 ///
 /// Two kinds of record, kept visibly apart because they are read off different
-/// things. The two cards are facts about **whole runs** — the longest one, and
+/// things. The first two rows are facts about **whole runs** — the longest one, and
 /// the best average pace over one. The table under them is the fastest
 /// continuous 5 km, 10 km, half or full found **inside** a run, cut from the
-/// trace when the run finished (ADR-0026). Putting a 10K time in a card beside
+/// trace when the run finished (ADR-0026). Putting a 10K time in the row under
 /// "longest run" would invite the reading the whole design exists to refuse:
 /// that a 10.18 km run's 58:28 is a 10K record. It is not; the 10K inside it
 /// was about a minute quicker.
 ///
 /// A record a runner has runs but no figure for — every run under a kilometre,
-/// so no pace qualifies — is still simply not shown among the cards. That is a
+/// so no pace qualifies — is still simply not shown. That is a
 /// gap in a real record, and inventing a slot for it would be reporting on a
 /// thing that has not happened yet in the middle of things that have.
 ///
@@ -849,7 +847,7 @@ class _OutcomeMark extends StatelessWidget {
 /// this whole page lives by: a screen with no data states its structure, and a
 /// dash is an absence where a zero would be a claim.
 ///
-/// **Both cards absent is a different case**, and it is only ever the empty
+/// **Both absent is a different case**, and it is only ever the empty
 /// log: anybody with one run has a longest one. So the section holds both bests
 /// open instead of disappearing, because "what does this app consider a record"
 /// is exactly what a runner with nothing recorded wants to know, and the answer
@@ -862,146 +860,77 @@ class _Records extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final longest = stats.longestRunMeters;
-    final fastest = stats.fastestPaceSecondsPerKm;
-    final empty = longest == null && fastest == null;
-    final waiting = empty ? AppColors.textTertiary : null;
+    final double? longest = stats.longestRunMeters;
+    final double? fastest = stats.fastestPaceSecondsPerKm;
+    final bool empty = longest == null && fastest == null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        const SectionLabel('Records'),
+        const _Heading('Records'),
         const SizedBox(height: AppSpacing.md),
-        Row(
-          children: <Widget>[
+        RuledTable(
+          rows: <RuledRow>[
             if (longest != null || empty)
-              Expanded(
-                child: AppCard(
-                  child: StatBlock(
-                    label: 'Longest run',
-                    value: longest == null
-                        ? '—'
-                        : Distance.meters(
-                            longest,
-                          ).format(unit, fractionDigits: 1),
-                    valueColor: waiting,
-                  ),
-                ),
+              _row(
+                'Longest run',
+                longest == null
+                    ? null
+                    : Distance.meters(longest).format(unit, fractionDigits: 1),
               ),
-            if (fastest != null || empty) ...<Widget>[
-              if (longest != null || empty)
-                const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: AppCard(
-                  child: StatBlock(
-                    label: 'Fastest pace',
-                    value: fastest == null
-                        ? '—'
-                        : Pace.secondsPerKilometer(fastest).format(unit),
-                    valueColor: waiting,
-                  ),
-                ),
+            if (fastest != null || empty)
+              _row(
+                'Fastest pace',
+                fastest == null
+                    ? null
+                    : Pace.secondsPerKilometer(fastest).format(unit),
               ),
-            ],
           ],
         ),
-        const SizedBox(height: AppSpacing.lg),
-        // **Labelled, because it stopped being a PB table.** These four rows
-        // used to sit unlabelled under "Records", which made them read as
-        // bests — and a best is the wrong answer to "what is my 5K": it is one
-        // day, by construction the untypical one, and for most runners a number
-        // they set once and cannot repeat. What moves with the training, and so
-        // what this page is for, is the average.
-        const SectionLabel('Typical', emphasis: LabelEmphasis.stat),
-        const SizedBox(height: AppSpacing.sm),
-        // One card holding four rows rather than four more cards. A table is
-        // how runners already read these — a column of distances against a
-        // column of times — and four extra cards would push the year grid off
-        // the fold to say the same thing at three times the height.
-        AppCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              for (var i = 0; i < kRecordDistancesMeters.length; i++)
-                Padding(
-                  padding: EdgeInsets.only(top: i == 0 ? 0 : AppSpacing.md),
-                  child: _RaceRecord(
-                    meters: kRecordDistancesMeters[i],
-                    typical: stats.averageEffortAt(kRecordDistancesMeters[i]),
-                  ),
-                ),
-              // Only for the runner it could bite. A record is read off a
-              // trace, so a race typed in by hand sets none — and the runner
-              // who does that is looking at a marathon in their log and a dash
-              // beside "Marathon", with no way to work out why.
-              if (stats.hasRecordlessRuns) ...<Widget>[
-                const SizedBox(height: AppSpacing.md),
+        const SizedBox(height: AppSpacing.md),
+        // **Named, because it is not a table of bests.** A best is one day, by
+        // construction the untypical one. What moves with the training is the
+        // average.
+        RuledTable(
+          header: RuledHeader(
+            cells: <RuledCell>[
+              RuledCell(
                 Text(
-                  'Averaged from your routes, over every unbroken stretch of '
-                  'each distance inside a run — not the runs’ own times, '
-                  'except a race, which counts its official time. Any other '
-                  'run without a route counts towards none of them.',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: AppColors.textTertiary,
-                    height: 1.4,
+                  'Typical',
+                  style: AppType.text(
+                    13,
+                    weight: FontWeight.w500,
+                    color: AppColors.textBody,
                   ),
                 ),
-              ],
+              ),
             ],
           ),
+          rows: <RuledRow>[
+            for (final double meters in kRecordDistancesMeters)
+              // The name comes from `raceName`: "Half marathon" is shorter and
+              // more accurate than "21 km". Never null for these four, but the
+              // fallback is a distance rather than a crash if a fifth is ever
+              // added to one list and not the other.
+              _row(
+                raceName(meters) ?? formatPrescribed(meters, UnitSystem.metric),
+                stats.averageEffortAt(meters)?.hoursMinutesSeconds,
+              ),
+          ],
         ),
-      ],
-    );
-  }
-}
-
-/// One row of the table: the distance as runners say it, and what it usually
-/// takes.
-///
-/// The name comes from `raceName`, which exists for exactly this — "Half
-/// marathon" is both shorter and more accurate than "21 km", which is a
-/// rounding of 21.0975, or than "13 mi", which is a rounding of 13.1.
-///
-/// The name is rendered as a label rather than as a value, and that is not only
-/// styling: it is what makes "5K" on an empty profile a heading rather than a
-/// number the app has not earned.
-class _RaceRecord extends StatelessWidget {
-  const _RaceRecord({required this.meters, required this.typical});
-
-  final double meters;
-  final Duration? typical;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final time = typical;
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.baseline,
-      textBaseline: TextBaseline.alphabetic,
-      children: <Widget>[
-        Expanded(
-          child: SectionLabel(
-            // Never null for these four — they are the distances `raceName`
-            // was written for — but the fallback is a distance rather than a
-            // crash if a fifth is ever added to one list and not the other.
-            raceName(meters) ?? formatPrescribed(meters, UnitSystem.metric),
-            emphasis: LabelEmphasis.stat,
+        // Only for the runner it could bite. A record is read off a trace, so a
+        // race typed in by hand sets none, and the runner who does that is
+        // looking at a marathon in their log and a dash beside "Marathon".
+        if (stats.hasRecordlessRuns) ...<Widget>[
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            'Averaged from your routes, over every unbroken stretch of '
+            'each distance inside a run — not the runs’ own times, '
+            'except a race, which counts its official time. Any other '
+            'run without a route counts towards none of them.',
+            style: AppType.text(14, color: AppColors.textLabel, line: 20),
           ),
-        ),
-        Text(
-          time == null ? '—' : time.hoursMinutesSeconds,
-          style: theme.textTheme.titleMedium?.copyWith(
-            // A dash sits a step back, the way the held-open figures above it
-            // do: at full strength beside a real time it reads as a value that
-            // has gone wrong rather than as one not set yet.
-            color: time == null ? AppColors.textTertiary : null,
-            fontFeatures: const <ui.FontFeature>[
-              ui.FontFeature.tabularFigures(),
-            ],
-          ),
-        ),
+        ],
       ],
     );
   }
@@ -1009,55 +938,39 @@ class _RaceRecord extends StatelessWidget {
 
 /// What they are training for, if a plan exists.
 class _Goal extends StatelessWidget {
-  const _Goal({required this.profile, required this.unit, required this.theme});
+  const _Goal({required this.profile, required this.unit, required this.now});
 
   final RunnerProfile profile;
   final UnitSystem unit;
-  final ThemeData theme;
+  final DateTime now;
 
   @override
   Widget build(BuildContext context) {
     // Both are optional: a runner keeping a rhythm has neither a goal distance
-    // nor a race day, and the card says so rather than inventing them.
+    // nor a race day, and the table says so rather than inventing them.
     final goalMeters = profile.goalDistanceMeters;
     final goal = goalMeters == null ? null : Distance.meters(goalMeters);
     final event = profile.eventDate;
-    final days = event == null ? null : daysBetweenDates(DateTime.now(), event);
+    final days = event == null ? null : daysBetweenDates(now, event);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        const SectionLabel('Training for'),
+        const _Heading('Training for'),
         const SizedBox(height: AppSpacing.md),
-        AppCard(
-          padding: const EdgeInsets.all(AppSpacing.xl),
-          child: Row(
-            children: <Widget>[
-              Expanded(
-                child: StatBlock(
-                  size: StatSize.large,
-                  label: 'Goal',
-                  value: goal == null
-                      ? '—'
-                      : goal.format(
-                          unit,
-                          fractionDigits: goal.kilometers >= 10 ? 0 : 1,
-                        ),
-                ),
-              ),
-              Expanded(
-                child: StatBlock(
-                  size: StatSize.large,
-                  label: days == null
-                      ? 'Race day'
-                      : (days < 0 ? 'Event was' : 'To go'),
-                  value: days == null
-                      ? 'none set'
-                      : (days < 0 ? '${-days} d ago' : '$days days'),
-                ),
-              ),
-            ],
-          ),
+        RuledTable(
+          rows: <RuledRow>[
+            _row(
+              'Goal',
+              goal?.format(unit, fractionDigits: goal.kilometers >= 10 ? 0 : 1),
+            ),
+            _row(
+              days == null ? 'Race day' : (days < 0 ? 'Event was' : 'To go'),
+              days == null
+                  ? 'none set'
+                  : (days < 0 ? '${-days} d ago' : '$days days'),
+            ),
+          ],
         ),
       ],
     );
@@ -1082,58 +995,25 @@ class _Goal extends StatelessWidget {
 class _LogPlaceholder extends StatelessWidget {
   const _LogPlaceholder();
 
-  /// The second row is quieter than the first, so the log reads as a list that
-  /// carries on rather than as exactly two empty slots waiting to be filled.
-  static const List<double> _fade = <double>[1, 0.55];
+  static const int _rows = 2;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
     return Column(
       children: <Widget>[
-        for (final (i, opacity) in _fade.indexed)
-          Padding(
-            padding: EdgeInsets.only(
-              bottom: i == _fade.length - 1 ? 0 : AppSpacing.sm,
+        for (int i = 0; i < _rows; i++)
+          RunRow(
+            // The real thumbnail, given the route it does not have. It draws
+            // its own "no route" state, the one a treadmill run gets.
+            thumbnail: const RouteThumbnail(points: <RunPoint>[]),
+            last: i == _rows - 1,
+            // The quietest grey text may be. The second row was faded under
+            // it, to 3.4 to 1.
+            detail: Text(
+              'Date  ·  time  ·  pace',
+              style: AppType.text(15, color: AppColors.textLabel),
             ),
-            child: Opacity(
-              opacity: opacity,
-              child: AppCard(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                child: Row(
-                  children: <Widget>[
-                    // The real thumbnail, given the route it does not have. It
-                    // draws its own "no route" state — the same one a treadmill
-                    // run gets — so the placeholder is the component rather than
-                    // a drawing of the component.
-                    const RouteThumbnail(points: <RunPoint>[], size: 52),
-                    const SizedBox(width: AppSpacing.lg),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Text(
-                            '—',
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.textTertiary,
-                            ),
-                          ),
-                          const SizedBox(height: AppSpacing.xs),
-                          Text(
-                            'Date  ·  time  ·  pace',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: AppColors.textTertiary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+            figure: _figure(null),
           ),
       ],
     );

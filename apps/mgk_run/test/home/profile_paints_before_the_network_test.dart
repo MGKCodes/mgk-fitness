@@ -60,7 +60,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.text('3 RUNS'),
+      find.text('3 runs'),
       findsOneWidget,
       reason: 'the phone knew this before the server was asked',
     );
