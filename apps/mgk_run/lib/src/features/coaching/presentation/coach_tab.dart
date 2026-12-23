@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
 
+import '../domain/coach_off.dart';
 import '../domain/plan_gate_copy.dart';
-import 'ai_consent_sheet.dart';
 import 'chat_controller.dart';
 import 'coach_conversation.dart';
 import 'coach_gate_sheet.dart';
@@ -19,7 +19,8 @@ enum CoachTabView {
   /// The way to the subscription, and to signing in.
   door,
 
-  /// The runner has not said their training may go to the AI provider.
+  /// The runner has not agreed to the question as it is asked today, so the
+  /// coach is off.
   permission,
 
   /// They have, and this phone has not had the medical disclaimer accepted.
@@ -41,6 +42,7 @@ class CoachTab extends StatelessWidget {
     this.draft,
     this.suggestions = const <String>[],
     this.unit = UnitSystem.metric,
+    this.subscribed = false,
     this.beforeSend,
     this.onRefused,
     this.onSeePlans,
@@ -61,6 +63,10 @@ class CoachTab extends StatelessWidget {
 
   final List<String> suggestions;
   final UnitSystem unit;
+
+  /// Whether they are paying for the coach, who are told that being off does
+  /// not stop that.
+  final bool subscribed;
 
   /// See [CoachConversation.beforeSend].
   final Future<bool> Function()? beforeSend;
@@ -118,8 +124,10 @@ class CoachTab extends StatelessWidget {
       ),
       CoachTabView.permission => CoachPage(
         child: CoachStatement(
-          title: AiConsentSheet.title,
-          detail: AiConsentSheet.intro,
+          title: CoachOff.title,
+          detail: subscribed
+              ? '${CoachOff.rest}\n\n${CoachOff.subscription}'
+              : CoachOff.rest,
           actions: <Widget>[
             PillButton(label: 'Continue', onPressed: onContinue),
           ],

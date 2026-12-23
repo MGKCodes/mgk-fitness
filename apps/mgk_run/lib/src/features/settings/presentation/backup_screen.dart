@@ -116,6 +116,11 @@ class BackupScreen extends StatelessWidget {
         'backup on your other phones.',
       ),
       const SizedBox(height: AppSpacing.md),
+      const Statement(
+        'Heart rate and calories from Health are kept on this phone and are '
+        'not backed up.',
+      ),
+      const SizedBox(height: AppSpacing.md),
       // "Off, everything stays on this phone" was false twice over: the coach
       // sends training to the AI provider whatever this switch says, and the
       // phone's own backup can hold a copy. What the switch decides is our

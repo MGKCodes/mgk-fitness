@@ -408,6 +408,7 @@ mixin _ShellToday
       onAskCoach: _chat == null ? null : _askCoach,
       onPutToCoach: _chat == null ? null : _putToCoach,
       coachLine: _todayLine,
+      coachIsOff: _coachIsOff,
       // Only with somewhere to write it.
       onAddTreadmillRun: widget.runEditor == null
           ? null

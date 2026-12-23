@@ -166,18 +166,27 @@ class AccountAiConsent implements AiConsentStore {
       final id = _account.userId;
       if (id == null) return null;
       final pending = AiConsent.fromJson(await _readCache(id));
-      if (pending != null) {
+      final stored = AiConsent.fromJson(_account.stored);
+      if (pending != null && _isOutdated(pending, by: stored)) {
+        unawaited(_cache.write(id, null).catchError((Object _) {}));
+      } else if (pending != null) {
         // Not awaited: the answer is already known, and a coach request should
         // not wait on a metadata write to find it out.
         unawaited(_sync(id, pending));
         return pending.isWithdrawal ? null : pending;
       }
-      final stored = AiConsent.fromJson(_account.stored);
       return stored == null || stored.isWithdrawal ? null : stored;
     } catch (_) {
       return null;
     }
   }
+
+  /// Whether [pending] is a yes to an older question than the one the account
+  /// has a yes to: given here with no signal before the app was updated, while
+  /// another phone answered the newer one. Sent, it would take the newer yes
+  /// off the account. A withdrawal is never outdated.
+  static bool _isOutdated(AiConsent pending, {required AiConsent? by}) =>
+      !pending.isWithdrawal && by != null && by.version > pending.version;
 
   @override
   Future<void> grant() => _decide(AiConsent.now(_now()));

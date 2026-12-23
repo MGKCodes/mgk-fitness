@@ -16,6 +16,9 @@ mixin _ShellPlan on _ShellBase, _ShellAccess, _ShellCoach, _ShellWords {
   /// pre-written; nothing reaches disk until the diff has been approved
   /// (CLAUDE.md rule 2).
   Future<void> _adjustThisWeek() async {
+    // Before the reasons: nobody should pick one for a coach that is off.
+    if (_coachIsOff && !await _ensureCoachAccess()) return;
+    if (!mounted) return;
     final request = await AdjustReasonsSheet.show(context);
     if (request == null || !mounted) return;
     // Into the **conversation**, not a modal. The first version of this opened
@@ -44,6 +47,7 @@ mixin _ShellPlan on _ShellBase, _ShellAccess, _ShellCoach, _ShellWords {
       onAskCoach: _askCoach,
       onPutToCoach: _chat == null ? null : _putToCoach,
       coachLine: _planLine,
+      coachIsOff: _coachIsOff,
       onAdjustWeek: _adjustWeek,
       runnerName: _runnerName,
       ensureAccount: _ensureCoachAccess,

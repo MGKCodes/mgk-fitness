@@ -399,6 +399,7 @@ mixin _ShellRuns on _ShellBase, _ShellAccess, _ShellCoach, _ShellWords {
                   feel: feel,
                   review: review,
                 ),
+          coachIsOff: _coachIsOff,
           onAskCoach: _chat == null
               ? null
               : () => _askAboutRun(full, justFinished: justFinished),

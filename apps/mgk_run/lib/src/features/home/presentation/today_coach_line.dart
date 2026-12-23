@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
+import '../../coaching/domain/coach_off.dart';
 import '../../coaching/domain/session_effort.dart';
 import '../../coaching/domain/training_plan.dart';
 import '../../coaching/presentation/coach_reportable.dart';
@@ -26,6 +27,7 @@ class TodayCoachLine extends StatelessWidget {
     required this.session,
     required this.onTap,
     this.written,
+    this.isOff = false,
   }) : assert(session != null || written != null, 'nothing to say');
 
   /// Null on a day with no run, which has only what the coach has written.
@@ -33,15 +35,19 @@ class TodayCoachLine extends StatelessWidget {
 
   /// What the coach wrote about today, or null while it has not.
   final String? written;
+
+  /// The runner has not agreed to what the coach sends, so the line says so.
+  /// Pressing it opens the question, as every way into the coach does.
+  final bool isOff;
   final void Function(String question) onTap;
 
   @override
   Widget build(BuildContext context) {
     final PlannedSession? session = this.session;
     return CoachReportable(
-      reply: written,
+      reply: isOff ? null : written,
       child: CoachBar(
-        line: written ?? todayCoachLine(session!),
+        line: isOff ? CoachOff.line : written ?? todayCoachLine(session!),
         onTap: () => onTap(
           session == null
               ? 'Is there anything I should do today?'

@@ -15,6 +15,7 @@ import 'package:mgk_run/src/features/coaching/data/plan_store.dart';
 import 'package:mgk_run/src/features/coaching/data/screen_words_client.dart';
 import 'package:mgk_run/src/features/coaching/data/screen_words_store.dart';
 import 'package:mgk_run/src/features/coaching/domain/ai_consent.dart';
+import 'package:mgk_run/src/features/coaching/domain/coach_off.dart';
 import 'package:mgk_run/src/features/coaching/domain/coach_access.dart';
 import 'package:mgk_run/src/features/coaching/domain/runner_profile.dart';
 import 'package:mgk_run/src/features/coaching/domain/screen_words.dart';
@@ -182,6 +183,7 @@ void main() {
     ScreenWordsStore? store,
     LocationSource? source,
     Duration Function()? ahead,
+    bool isOpen = true,
   }) async {
     await tester.binding.setSurfaceSize(const Size(420, 1600));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -202,6 +204,7 @@ void main() {
           coach: withCoach ? FakeCoachService() : null,
           screenWords: withClient ? coach : null,
           screenWordsStore: store ?? kept,
+          screenWordsOpen: isOpen,
           recorderFactory: source == null
               ? null
               : () => RecordingRunRecorder(
@@ -233,11 +236,23 @@ void main() {
       expect(tester.takeException(), isNull);
     }
 
-    testWidgets('with the yes everybody has today', (tester) async {
+    testWidgets('with a yes to version 1', (tester) async {
       await aPlan();
       await openForWeeks();
-      await open(tester, agreedTo: kAiConsentVersion);
+      await open(tester, agreedTo: 1);
       await everyTab(tester);
+    });
+
+    testWidgets('with the switch as it ships, and a yes that covers them', (
+      tester,
+    ) async {
+      await aPlan();
+      await openForWeeks();
+      await open(tester, isOpen: kScreenWordsOpen);
+      await everyTab(tester);
+      // The app's own line, and not that the coach is off: it is on.
+      expect(find.byType(TodayCoachLine), findsOneWidget);
+      expect(find.text(CoachOff.line), findsNothing);
     });
 
     testWidgets('with no subscription', (tester) async {

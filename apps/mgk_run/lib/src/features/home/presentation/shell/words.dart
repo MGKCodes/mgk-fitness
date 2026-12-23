@@ -22,6 +22,7 @@ mixin _ShellWords on _ShellBase, _ShellAccess, _ShellCoach {
         consent: _aiConsent,
         account: () => widget.auth.currentUserId,
         mayAsk: _mayWriteWords,
+        isOpen: widget.screenWordsOpen,
         now: widget.now,
       ),
     _ => null,
@@ -62,6 +63,7 @@ mixin _ShellWords on _ShellBase, _ShellAccess, _ShellCoach {
   /// been taken back.
   @override
   void _wordsDue() {
+    unawaited(_readAgreement());
     final words = _words;
     if (words == null || !mounted) return;
     _wordsDay = widget.now();
@@ -77,13 +79,14 @@ mixin _ShellWords on _ShellBase, _ShellAccess, _ShellCoach {
       final visit = _wordsVisit;
       final agreed = await words.isAgreed();
       if (!mounted || visit != _wordsVisit) return;
-      // Everybody, until there is a question that covers these. No plan is
-      // read and nothing is written out for them.
+      // Anybody who has not agreed to the question as it is asked today. No
+      // plan is read and nothing is written out for them.
       if (agreed != true) {
         if (agreed == false) await _takeWordsBack(words);
         return;
       }
       _wordsAreGone = false;
+      if (!words.isOpen) return;
       final since = await words.openSince();
       if (!mounted) return;
       await _readTodayLine(words, ask: since != null && tab == HomeTabs.today);
@@ -428,7 +431,8 @@ mixin _ShellWords on _ShellBase, _ShellAccess, _ShellCoach {
   /// Where what the coach writes of [run] will be put. **Empty, and at once**:
   /// the page of a finished run waits for nothing here. Null where nothing
   /// could ever be written.
-  RunReview? _reviewOf(RunSummary run) => _words == null || run.id == null
+  RunReview? _reviewOf(RunSummary run) =>
+      !(_words?.isOpen ?? false) || run.id == null
       ? null
       : _openReview = RunReview(reviewedRun(run));
 

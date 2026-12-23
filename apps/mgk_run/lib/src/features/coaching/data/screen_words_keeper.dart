@@ -10,6 +10,7 @@ import 'screen_words_store.dart';
 /// The rules are the server's contract ("What the app must do" in
 /// `supabase/functions/coach/README.md`):
 ///
+///  * nothing at all is asked while [kScreenWordsOpen] is false;
 ///  * nothing is sent unless somebody is signed in and subscribed, the coach is
 ///    on, and the account's yes covers these ([AiConsent.coversScreenWords]);
 ///  * one at a time, and once for each run, day and week. A question is
@@ -31,6 +32,7 @@ class ScreenWordsKeeper {
     required AiConsentStore consent,
     required String? Function() account,
     required FutureOr<bool> Function() mayAsk,
+    this.isOpen = kScreenWordsOpen,
     DateTime Function()? now,
   }) : _client = client,
        _store = store,
@@ -38,6 +40,10 @@ class ScreenWordsKeeper {
        _account = account,
        _mayAsk = mayAsk,
        _now = now ?? DateTime.now;
+
+  /// Whether these are written at all. Shut, nothing is asked and nothing is
+  /// shown, whoever has agreed to what. Deleting what was kept still works.
+  final bool isOpen;
 
   final ScreenWordsClient _client;
   final ScreenWordsStore _store;
@@ -89,6 +95,7 @@ class ScreenWordsKeeper {
     required String subject,
     required String about,
   }) async {
+    if (!isOpen) return null;
     try {
       final account = _account();
       if (account == null || !await _isCovered(account)) return null;
@@ -113,6 +120,7 @@ class ScreenWordsKeeper {
     required String about,
     bool onlyIfOwed = false,
   }) {
+    if (!isOpen) return Future<ScreenWords?>.value();
     // Now, and not when its turn comes: by then somebody else may be signed in.
     final String? account;
     try {
@@ -216,6 +224,7 @@ class ScreenWordsKeeper {
   /// record of what was asked went with them, and this keeps a week from being
   /// asked about twice.
   Future<DateTime?> openSince() async {
+    if (!isOpen) return null;
     try {
       final account = _account();
       final answer = await _consent.agreement();

@@ -34,6 +34,7 @@ import '../../coaching/domain/coach_brief.dart';
 import '../../coaching/domain/coach_lookup.dart';
 import '../../coaching/domain/coach_lookup_answers.dart' show keepsWhatWasSet;
 import '../../coaching/domain/coach_note.dart';
+import '../../coaching/domain/coach_off.dart';
 import '../../coaching/domain/prescribed_distance.dart' show fulfils;
 import '../../coaching/domain/screen_prose.dart';
 import '../../coaching/domain/screen_words.dart';
@@ -147,6 +148,7 @@ class HomeShell extends StatefulWidget {
     this.memoryMirror,
     this.screenWords,
     this.screenWordsStore,
+    this.screenWordsOpen = kScreenWordsOpen,
     this.unitSettings,
     this.runEditor,
     this.restore,
@@ -267,6 +269,10 @@ class HomeShell extends StatefulWidget {
 
   /// Where those words are kept, on this phone only.
   final ScreenWordsStore? screenWordsStore;
+
+  /// [kScreenWordsOpen], which a test opens to try them.
+  @visibleForTesting
+  final bool screenWordsOpen;
 
   /// Where the display unit is read and written. Null keeps it in memory for
   /// the session, which is what the preview and widget tests want.

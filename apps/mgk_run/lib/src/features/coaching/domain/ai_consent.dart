@@ -23,7 +23,11 @@ library;
 ///
 /// Raise it when the coach starts sending something new, or sending it
 /// somewhere new, and every runner is asked again before their next request.
-const int kAiConsentVersion = 1;
+///
+/// Version 2 (2.0.0) says that splits and effort are sent, that the coach can
+/// look up older runs, and that the app sends training without being asked. A
+/// yes to version 1 covers none of that, so on this version it opens nothing.
+const int kAiConsentVersion = 2;
 
 /// The first version of the question that covers the words on Run's screens:
 /// the review of a run, the lines on Today and Plan, and the week's check-in.
@@ -32,10 +36,17 @@ const int kAiConsentVersion = 1;
 /// because somebody asked, and version 1 said neither. The server holds the
 /// same line (`403 consent_required`).
 ///
-/// **[kAiConsentVersion] is still below it, so nobody has them yet.** The
-/// question that says so ships with R1, and raising that constant is what opens
-/// them to each runner as they answer.
+/// A yes is not enough by itself: see [kScreenWordsOpen].
 const int kScreenWordsConsentVersion = 2;
+
+/// Whether the coach writes on Run's screens at all.
+///
+/// **Shut, whatever anybody has agreed to.** No review of a run, line on Today,
+/// line on Plan or check-in is asked for while this is false. It is opened by
+/// changing this one word, once a paid test on the real models has counted how
+/// many replies the app's number check drops. The question already covers what
+/// these send, so opening it asks nobody anything new.
+const bool kScreenWordsOpen = false;
 
 /// Where the answer is kept on the account, in auth user metadata.
 ///
@@ -46,7 +57,7 @@ const String kAiConsentMetadataKey = 'run_ai_consent';
 
 /// One answer: which version of the question, and when.
 ///
-/// Stored as `{"version": 1, "at": "<ISO-8601 UTC>"}`. The date is there
+/// Stored as `{"version": 2, "at": "<ISO-8601 UTC>"}`. The date is there
 /// because consent has to be demonstrable, not only true.
 ///
 /// A **withdrawal** is version 0. It only ever exists on the phone, as a

@@ -35,6 +35,14 @@ This is 2.0.0: a redesign, which is what moves the first number
 
 ### Changed
 
+- **Your coach asks you again before it next answers.** It now sends more than
+  when you first agreed: your splits, how hard your runs felt, older runs it
+  looks up to answer you, and training it sends without being asked, to write
+  your plan's next week. The question says all of it, and what is never sent.
+  Until you agree the coach is off and says so. Recording, your log and the
+  plan you have work as before. Settings › Privacy & legal takes it back.
+- *Back up my data* says that heart rate and calories from Health stay on the
+  phone and are not backed up.
 - **Home is now Today, and it opens on the session.** The date and the days
   left to your race are at the top. Under them is what to run, as a runner
   would say it (*4 × 1 km*), with every step: the warm-up, the reps and their
