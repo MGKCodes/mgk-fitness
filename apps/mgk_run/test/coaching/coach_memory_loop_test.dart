@@ -46,23 +46,32 @@ void main() {
   late CoachMemoryRepository memory;
   late _Chat chat;
   late _Summariser summariser;
+  late DateTime clock;
+
+  /// The runner's permission for the AI provider, which a test can withdraw.
+  late bool allowed;
 
   setUp(() {
     store = InMemoryCoachMemoryStore();
     memory = CoachMemoryRepository(store: store);
     chat = _Chat();
     summariser = _Summariser();
+    clock = DateTime(2026, 8, 24, 7, 30);
+    allowed = true;
   });
 
   var ids = 0;
   ChatController build({
     CoachSummariseClient? summarise,
     Future<String> Function(String message)? brief,
+    DateTime Function()? now,
   }) => ChatController(
     client: chat,
     brief: brief ?? (_) async => 'a brief',
     memory: memory,
     summariser: summarise ?? summariser,
+    maySummarise: () async => allowed,
+    now: now,
     newConversationId: () => 'c${ids++}',
   );
 
@@ -207,6 +216,93 @@ void main() {
       // the conversation is dealt with.
       await controller.endConversation();
       expect(failing.calls, 2);
+    });
+  });
+
+  group('without the runner\'s permission nothing is summarised', () {
+    test('and what was said is summarised once it is given again', () async {
+      final controller = build();
+      await controller.send('My calf is sore.');
+      allowed = false;
+      await controller.endConversation();
+      expect(summariser.calls, 0);
+
+      allowed = true;
+      await controller.endConversation();
+      expect(summariser.calls, 1);
+      expect(
+        summariser.transcripts.single.map((m) => m.text),
+        contains('My calf is sore.'),
+      );
+    });
+
+    test('nor when half an hour has passed', () async {
+      final controller = build(now: () => clock);
+      await controller.send('My calf is sore.');
+      allowed = false;
+      clock = clock.add(const Duration(minutes: 31));
+
+      expect(await controller.endStaleConversation(), isTrue);
+      expect(controller.isEmpty, isTrue, reason: 'the conversation still ends');
+      expect(summariser.calls, 0);
+    });
+
+    test('and a conversation that ended meanwhile is not lost to the '
+        'memory', () async {
+      final controller = build(now: () => clock);
+      await controller.send('My calf is sore.');
+      allowed = false;
+      clock = clock.add(const Duration(minutes: 31));
+      await controller.endStaleConversation();
+
+      allowed = true;
+      await controller.send('It is better now.');
+      await controller.endConversation();
+
+      expect(summariser.calls, 1, reason: 'one request for both');
+      expect(summariser.transcripts.single.map((m) => m.text), <String>[
+        'My calf is sore.',
+        'Noted.',
+        'It is better now.',
+        'Noted.',
+      ]);
+
+      await controller.endConversation();
+      expect(summariser.calls, 1);
+    });
+
+    test('with it, half an hour passing does summarise', () async {
+      final controller = build(now: () => clock);
+      await controller.send('My calf is sore.');
+      clock = clock.add(const Duration(minutes: 31));
+
+      expect(await controller.endStaleConversation(), isTrue);
+      expect(summariser.calls, 1);
+    });
+
+    test('a permission that cannot be read is a no', () async {
+      final controller = ChatController(
+        client: chat,
+        brief: (_) async => '',
+        memory: memory,
+        summariser: summariser,
+        maySummarise: () async => throw StateError('unreadable'),
+      );
+      await controller.send('My calf is sore.');
+      await controller.endConversation();
+      expect(summariser.calls, 0);
+    });
+
+    test('and so is a controller given no way to ask', () async {
+      final controller = ChatController(
+        client: chat,
+        brief: (_) async => '',
+        memory: memory,
+        summariser: summariser,
+      );
+      await controller.send('My calf is sore.');
+      await controller.endConversation();
+      expect(summariser.calls, 0);
     });
   });
 

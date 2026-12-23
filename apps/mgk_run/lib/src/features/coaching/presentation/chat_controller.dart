@@ -72,11 +72,13 @@ class ChatController extends ChangeNotifier {
     DateTime Function()? now,
     CoachMemoryRepository? memory,
     CoachSummariseClient? summariser,
+    Future<bool> Function()? maySummarise,
     String Function()? newConversationId,
   }) : _client = client,
        _brief = brief,
        _memory = memory,
        _summariser = summariser,
+       _maySummarise = maySummarise,
        _now = now ?? DateTime.now,
        _newConversationId =
            newConversationId ??
@@ -92,6 +94,13 @@ class ChatController extends ChangeNotifier {
   /// Rewrites the rolling summary. Separate from [_client] because a build can
   /// have a coach that talks without one that remembers.
   final CoachSummariseClient? _summariser;
+
+  /// Whether the runner currently allows their words to go to the AI provider.
+  /// Asked immediately before every summary request.
+  ///
+  /// **Null is a no.** A summary is a request nobody sees being made, so a
+  /// controller built without an answer sends none.
+  final Future<bool> Function()? _maySummarise;
 
   /// How long a conversation stays open with nothing said in it. Injected so a
   /// test can make a session lapse without waiting half an hour.
@@ -125,6 +134,12 @@ class ChatController extends ChangeNotifier {
   /// conversation, which is how a fold can happen twice in one conversation
   /// without handing the summariser anything it has already seen.
   int _unsummarised = 0;
+
+  /// Conversations that ended while the runner's permission was missing, and
+  /// how many of each one's last turns were never folded. Summarised with the
+  /// next conversation once the permission is given again. Kept for as long as
+  /// the app runs, like [_unsummarised].
+  final List<({String id, int turns})> _owed = <({String id, int turns})>[];
 
   /// True while a summary is being written, so two closes cannot race into two
   /// model calls.
@@ -231,10 +246,14 @@ class ChatController extends ChangeNotifier {
   /// folded — they are still in the transcript and still reachable through
   /// recall, so the cost is a stale summary rather than lost words. A boundary
   /// that waited for a summariser to come back would be a boundary the network
-  /// could veto.
+  /// could veto. A fold refused for want of the runner's permission is the
+  /// exception: those turns are remembered as owed ([_owed]).
   Future<void> startNewSession() async {
-    await endConversation();
+    final permitted = await _fold();
     if (_entries.isEmpty && _conversationId == null) return;
+    if (_conversationId case final String id when !permitted) {
+      if (_unsummarised > 0) _owed.add((id: id, turns: _unsummarised));
+    }
     _entries.clear();
     _conversationId = null;
     _unsummarised = 0;
@@ -390,26 +409,39 @@ class ChatController extends ChangeNotifier {
   /// conversation never shows the summariser a turn it has already seen. That
   /// was previously true only as a side effect of resetting the conversation
   /// id, which is exactly the thing that no longer happens here.
-  Future<void> endConversation() async {
+  ///
+  /// **Nothing is sent without the runner's permission**, and this is the one
+  /// place that asks: every summary goes through here, whoever ended the
+  /// conversation and whatever was on screen when they did. Without it the
+  /// turns stay unfolded, and are handed over once it is given again.
+  Future<void> endConversation() => _fold();
+
+  /// See [endConversation]. False when there was something to summarise and the
+  /// runner's permission was missing.
+  Future<bool> _fold() async {
     final memory = _memory;
     final summariser = _summariser;
+    if (memory == null || summariser == null || _summarising) return true;
     final id = _conversationId;
-    if (memory == null || summariser == null || id == null) return;
-    if (_unsummarised == 0 || _summarising) return;
+    final covered = _unsummarised;
+    final owed = _owed.length;
+    final parts = <({String id, int turns})>[
+      ..._owed,
+      if (id != null && covered > 0) (id: id, turns: covered),
+    ];
+    if (parts.isEmpty) return true;
 
     _summarising = true;
-    final covered = _unsummarised;
     try {
       final previous = await memory.summary();
-      final transcript = await memory.transcript(id);
-      // The last `covered` turns are the ones written since the previous fold.
-      // `skip` on a negative count is an error, so the slice is clamped rather
-      // than trusted — a prune between the append and the fold can leave the
-      // transcript shorter than the count of what was appended to it.
-      final from = transcript.length - covered;
-      final unfolded = transcript.skip(from < 0 ? 0 : from).toList();
-      if (unfolded.isEmpty) return;
+      final unfolded = <CoachTurn>[
+        for (final part in parts)
+          ..._last(await memory.transcript(part.id), part.turns),
+      ];
+      if (unfolded.isEmpty) return true;
 
+      // Last, so nothing is waited for between the answer and the request.
+      if (!await _permitted()) return false;
       final rewritten = await summariser.summarise(
         previous: previous?.text,
         transcript: <ChatMessage>[
@@ -422,14 +454,42 @@ class ChatController extends ChangeNotifier {
       // Null means "could not rewrite" — keep what we have. An empty string is
       // a legitimate answer meaning "nothing worth keeping", and is equally not
       // a reason to throw away a summary that already exists.
-      if (rewritten == null || rewritten.trim().isEmpty) return;
+      if (rewritten == null || rewritten.trim().isEmpty) return true;
 
-      await memory.replaceSummary(rewritten.trim(), turnsCovered: covered);
-      _unsummarised = 0;
+      await memory.replaceSummary(
+        rewritten.trim(),
+        turnsCovered: unfolded.length,
+      );
+      _owed.removeRange(0, owed);
+      // Less what was covered rather than to nothing: a reply that landed
+      // while the summary was being written is not in it. And only if this is
+      // still the conversation it was counted in.
+      if (_conversationId == id) _unsummarised -= covered;
+    } on CoachConsentRequiredException {
+      // The account said no where this phone thought yes.
+      return false;
     } catch (_) {
       // Silent on purpose: nothing the runner did failed.
     } finally {
       _summarising = false;
+    }
+    return true;
+  }
+
+  /// The last [count] turns of [transcript]: the ones written since the
+  /// previous fold. `skip` on a negative count is an error, so the slice is
+  /// clamped rather than trusted — a prune between the append and the fold can
+  /// leave the transcript shorter than the count of what was appended to it.
+  static Iterable<CoachTurn> _last(List<CoachTurn> transcript, int count) {
+    final from = transcript.length - count;
+    return transcript.skip(from < 0 ? 0 : from);
+  }
+
+  Future<bool> _permitted() async {
+    try {
+      return await _maySummarise?.call() ?? false;
+    } catch (_) {
+      return false;
     }
   }
 

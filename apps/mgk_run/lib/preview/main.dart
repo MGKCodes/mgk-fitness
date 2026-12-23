@@ -901,6 +901,7 @@ class _ChatPreviewState extends State<_ChatPreview> {
       summariser: client is CoachSummariseClient
           ? client as CoachSummariseClient
           : null,
+      maySummarise: () async => true,
     );
     if (widget.remembered) {
       unawaited(_seedMemory().then((_) => _chat!.restore()));

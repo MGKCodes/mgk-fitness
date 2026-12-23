@@ -65,6 +65,7 @@ void main() {
       brief: (_) async => 'a brief',
       memory: memory,
       summariser: chat,
+      maySummarise: () async => true,
       now: () => clock,
       newConversationId: () => 'c${ids++}',
     );
@@ -186,6 +187,7 @@ void main() {
         brief: (_) async => 'a brief',
         memory: memory,
         summariser: summariser,
+        maySummarise: () async => true,
         now: () => clock,
         newConversationId: () => 'c${ids++}',
       );

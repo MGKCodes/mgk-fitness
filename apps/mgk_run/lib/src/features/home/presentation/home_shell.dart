@@ -436,6 +436,7 @@ class _HomeShellState extends _ShellBase
         onApplyGoal: _applyGoal,
         memory: _memory,
         summariser: _summariser,
+        maySummarise: _aiConsent.isGranted,
       );
       // Picks a conversation back up only if it is still open — within the
       // session window. A launch after longer than that opens on nothing, and
