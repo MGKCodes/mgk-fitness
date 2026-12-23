@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../motion/press_scale.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_radius.dart';
 import '../theme/app_type.dart';
 
 /// Where you write to the coach, and the round button that sends it.
@@ -97,6 +98,7 @@ class MessageComposer extends StatelessWidget {
             child: PressScale(
               enabled: enabled,
               onTap: onSend,
+              focusRadius: AppRadius.pillAll,
               child: Container(
                 width: height,
                 height: height,

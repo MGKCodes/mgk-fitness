@@ -101,6 +101,10 @@ This is 2.0.0: a redesign, which is what moves the first number
 
 ### Fixed
 
+- **The new buttons, rows and tabs work from a keyboard.** Tab reaches them,
+  Enter or Space presses the one it is on, and a white ring shows which that
+  is. In 2.0.0's new design Tab had passed over them. Nothing changes under
+  touch.
 - **The tour lights your week on a small phone.** With a plan it lit the tab bar
   in front of the week instead. On a day with no start button, its last line no
   longer says to press one.

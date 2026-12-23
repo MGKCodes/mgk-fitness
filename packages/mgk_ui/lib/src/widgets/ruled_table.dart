@@ -244,6 +244,11 @@ class _RuledRowBox extends StatelessWidget {
                 haptic: false,
                 scale: 0.99,
                 onTap: row.onTap,
+                // Where a highlighted row's fill would end, so the words do
+                // not stand on the ring.
+                focusInset: EdgeInsets.symmetric(
+                  horizontal: inset - RuledTable.bleed,
+                ),
                 // The gaps between cells are part of the target.
                 child: ColoredBox(color: Colors.transparent, child: said),
               )

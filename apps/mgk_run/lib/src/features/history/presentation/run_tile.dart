@@ -156,6 +156,7 @@ class RunRow extends StatelessWidget {
           haptic: false,
           scale: 0.99,
           onTap: onTap,
+          focusInset: const EdgeInsets.symmetric(horizontal: -10),
           child: Container(
             constraints: const BoxConstraints(minHeight: 68),
             padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),

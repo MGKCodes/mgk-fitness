@@ -37,6 +37,7 @@ abstract final class AppRadius {
     Radius.circular(control),
   );
   static const BorderRadius cardAll = BorderRadius.all(Radius.circular(card));
+  static const BorderRadius pillAll = BorderRadius.all(Radius.circular(pill));
 }
 
 /// Spacing steps, so gaps are chosen from a scale rather than by eye.

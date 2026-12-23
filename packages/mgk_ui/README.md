@@ -188,7 +188,13 @@ that *were* animated had each hand-rolled their own. These are the vocabulary.
   `pumpAndSettle`.
 - **`PressScale`** — a control acknowledging the finger. Wraps anything,
   including widgets with their own gesture handling. Already inside
-  `PrimaryButton` and `DestructiveButton`, so most screens get it free.
+  `PrimaryButton` and `DestructiveButton`, so most screens get it free. With an
+  `onTap` it is also a stop for the keyboard: give it the `focusRadius` of what
+  it wraps.
+- **`KeyboardPress`** — the keyboard's half of `PressScale`, for something with
+  its own touch handling: one stop for Tab, pressed by Enter or Space, ringed
+  while a keyboard is on it. Never round a Material button or a text field,
+  which take focus themselves.
 - **`TypingIndicator`** — three dots, for a **scripted** beat. Distinct from
   `ThinkingIndicator`, which says "Thinking…" and is for a real model call.
   Dots for a beat, words for a wait — using words for a scripted pause would be
