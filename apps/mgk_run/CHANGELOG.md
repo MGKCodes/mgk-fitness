@@ -110,13 +110,50 @@ This is 2.0.0: a redesign, which is what moves the first number
   longer says to press one.
 - **A long price stays in one piece on the Subscribe button,** with its
   "/month", in place of breaking between them.
+- **Your plan keeps its days when you travel.** On a phone taken west, a plan
+  began a day early and race day moved to the day before. Plans already on
+  your phone are put right too.
+- **Race day is the day you chose** in a plan set up before 2.0.0, some of which
+  kept a time with the date.
+- The whole block, the line over your plan and the calendar give a week the same
+  distance: what its days add up to. The block could be a kilometre out, and
+  did not show a week you had changed.
+- A plan built around regular runs asks for the distance you already run. A
+  parkrun or club night with no distance given to it was added on top of the
+  week, so 30 km a week came out as 40, and the plan said 30 over it. A runner
+  whose regular runs are all the days they run is no longer given one more.
+  One with no distance is never cut to a token kilometre by the others.
+  Weeks already written stay as they are, and are now described as what they
+  add up to.
+- **A week you change on its own page is changed on Today too.** Today went on
+  showing the week, and the day's session, as they were.
+- **Opening a week of your plan no longer waits for its backup.** With backup
+  on and a poor connection, Today and Plan could sit loading over a week that
+  was already on the phone. The upload now finishes behind the screen, or is
+  given up on after 30 seconds.
+- **A conversation with the coach stays with the account it was had on.** What
+  had been said, what the coach remembers of it and a plan it was still writing
+  could outlast the account, or reach the phone after its data had been removed
+  from it, and the next account would find them there. They no longer do, and a
+  past conversation left open closes when the account goes. The
+  same account signing back in finds its conversation where it was, except for a
+  reply that was still loading when it signed out.
+- **A backup still going up when you sign out stops there.** If somebody else
+  signed in on the same phone before it had finished, the rest of your runs,
+  routes included, could be saved to their account.
+- **Nothing is backed up while your data is being deleted.** Turning backup off,
+  or deleting your account, while runs were still going up could leave some of
+  them on our server.
+- **A backup still being fetched when you sign out goes no further.** It went on
+  arriving on the phone, even after its data had been removed.
 - **The calendar opens on this week,** whatever the length of the plan or the
   size of your text. Later in a long plan it could open several weeks away.
 - **Plan keeps up with your log.** A run you had just recorded, added, corrected
   or deleted, and a week the coach had changed, did not show there until the
   app was opened again.
 - **A week's heading in the calendar is the sum of its days.** For weeks further
-  off it could be a kilometre or more out.
+  off it could be a kilometre or more out. A new plan's biggest week and longest
+  run are now read off the same days.
 - **Near the end of a plan the calendar shows the weeks before this one,**
   instead of a blank space.
 - **Distances on the Plan screens are never cut off,** on a small phone or in

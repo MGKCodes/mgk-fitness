@@ -573,7 +573,7 @@ From Wednesday 18 February to Tuesday 24 March they ran 4 times, 32 km in all. B
 
     test('one that is over', () {
       expect(answer(3, sessions: ordinary(3)), '''
-Week 3 of 12 of their plan, Monday 16 to Sunday 22 March. It was a deload week of about 40 km. Day by day. A run is checked against its session by distance only. Whether they ran the steps as set is not known, so ask.
+Week 3 of 12 of their plan, Monday 16 to Sunday 22 March. It was a deload week of about 37 km. Day by day. A run is checked against its session by distance only. Whether they ran the steps as set is not known, so ask.
 Monday: Easy run, 6 km at 5:47 to 6:15 /km. They ran 4 km in 24:00 at 6:00 /km, which is off the distance asked for.
 Tuesday: Threshold run, 10 km. 2.5 km easy to warm up, then 5 × 1 km at 4:34 to 4:44 /km, and 90 seconds of jogging after each, then 1.5 km easy to cool down. No run is logged for it.
 Wednesday: Nothing was set. They ran 5 km in 30:00 at 6:00 /km.
@@ -590,7 +590,7 @@ They ran 23 km that week, and 37 km was set in all.''');
         text,
         startsWith(
           'Week 4 of 12 of their plan, Monday 23 to Sunday 29 March, which is '
-          'this week. It is a build week of about 40 km. Day by day.',
+          'this week. It is a build week of about 37 km. Day by day.',
         ),
       );
       expect(text, contains('Today, Thursday: Easy run, 7 km'));

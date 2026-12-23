@@ -1,6 +1,7 @@
 import 'package:mgk_units/mgk_units.dart';
 import '../../recording/domain/run_split.dart';
 import '../../recording/domain/run_summary.dart';
+import 'drawn_week.dart';
 import 'coach_memory.dart';
 import 'pace_model.dart';
 import 'prescribed_distance.dart';
@@ -262,7 +263,7 @@ class CoachBrief {
 
     final paragraphs = <String>[];
 
-    final training = _training(plan, runner, today, unit, readiness);
+    final training = _training(plan, week, runner, today, unit, readiness);
     if (training != null) paragraphs.add(training);
 
     final days = _availableDays(runner);
@@ -317,6 +318,7 @@ class CoachBrief {
   /// What they are training for and where they are in it.
   static String? _training(
     StoredPlan? plan,
+    TrainingWeek? sessions,
     RunnerProfile? profile,
     DateTime today,
     UnitSystem unit,
@@ -343,7 +345,13 @@ class CoachBrief {
     final week = plan.weekIndexOn(anchor);
     final total = plan.skeleton.weeks.length;
     final slot = plan.weekOn(anchor);
-    final volume = spokenDistance(Distance.meters(slot.volumeMeters), unit);
+    // The sum of the days they are looking at.
+    final volume = spokenDistance(
+      Distance.meters(
+        weekAsDrawn(plan, slot, stored: sessions, unit: unit).volumeMeters,
+      ),
+      unit,
+    );
     final goalMeters = plan.profile.goalDistanceMeters;
     final goal = goalMeters == null
         ? null

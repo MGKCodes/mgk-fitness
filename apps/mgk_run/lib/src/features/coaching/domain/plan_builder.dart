@@ -645,7 +645,7 @@ TrainingWeek _buildRhythmWeek(SkeletonWeek slot, RunnerProfile profile) {
 
   for (final c in profile.commitments) {
     // A commitment with no distance is still a run — the runner said they turn
-    // up, not how far. The week's share gives it a length.
+    // up, not how far. It is given its share of the week below.
     committed[c.weekday] = PlannedSession(
       weekday: c.weekday,
       // Timed and repeated is a time trial, not a threshold session — nobody
@@ -662,11 +662,14 @@ TrainingWeek _buildRhythmWeek(SkeletonWeek slot, RunnerProfile profile) {
       if (!committed.containsKey(d)) d,
   ];
   final fillCount = (target - committed.length).clamp(0, fillDays.length);
-  final chosen = _spread(fillDays, fillCount);
+  // None left to choose is none: [_spread] never answers with fewer than one,
+  // and a runner whose commitments were all the days they run got a run more.
+  final chosen = fillCount == 0 ? <int>[] : _spread(fillDays, fillCount);
 
-  // Whatever the commitments do not account for is shared between the filler
-  // runs. A runner whose commitments already exceed the week runs those and
-  // nothing else — their word beats the arithmetic.
+  // Whatever the commitments do not account for is shared between the runs
+  // whose length is ours to choose: the filler runs, and any commitment that
+  // came without a distance. A runner whose commitments already exceed the week
+  // runs those and nothing else — their word beats the arithmetic.
   final committedMeters = committed.values.fold<double>(
     0,
     (sum, s) => sum + s.distanceMeters,
@@ -675,28 +678,69 @@ TrainingWeek _buildRhythmWeek(SkeletonWeek slot, RunnerProfile profile) {
     0.0,
     double.infinity,
   );
-  final perFill = chosen.isEmpty ? 0.0 : remainder / chosen.length;
-  final fill = _rhythmFill(chosen, committed.keys, remainder);
 
-  // The filler runs go on the grid; the commitments do not. A commitment's
-  // distance is the runner's own number — parkrun is 5 km because parkrun is
+  // A commitment with no distance takes an even share, and takes it *out of*
+  // what is left. It used to be given one on top, so a runner of 30 km a week
+  // was asked for 40. Over the days they said they run, even when there are
+  // too few free to hold them all, so that one of them is not the whole week.
+  final open = <PlannedSession>[
+    for (final s in committed.values)
+      if (s.distanceMeters <= 0) s,
+  ];
+  final even =
+      remainder /
+      math.max(
+        1,
+        math.max(
+          open.length + chosen.length,
+          target - (committed.length - open.length),
+        ),
+      );
+  // **And never less than a run worth turning up for.** Stated distances can
+  // leave next to nothing, and a club night came out at 1 km. The least is the
+  // shortest run this runner would be set with nothing committed to; a week
+  // that then comes to more than they usually run says so, as it does when
+  // their own distances are what take it over.
+  final least = prescribeAcross(<double>[
+    for (final weight in _rhythmWeights(math.max(target, committed.length)))
+      weight * slot.volumeMeters,
+  ]).reduce(math.min);
+  final share = math.max(even, least);
+  final fill = _rhythmFill(
+    chosen,
+    committed.keys,
+    remainder - share * open.length,
+  );
+
+  // The runs we choose the length of go on the grid; a stated distance does
+  // not. It is the runner's own number — parkrun is 5 km because parkrun is
   // 5 km — and putting their word on our grid would be the plan correcting them
   // about something they told us.
   //
-  // Apportioned across the fillers together, so what the commitments left over
-  // is still what gets run. Rounding each one alone would lose a kilometre here
-  // and a kilometre there out of the only part of the week the plan controls.
+  // Apportioned together, so what the stated distances left over is still what
+  // gets run. Rounding each one alone would lose a kilometre here and a
+  // kilometre there out of the only part of the week the plan controls.
   final filledDays = fill.keys.toList(growable: false);
-  final fillDistances = prescribeAcross(<double>[
-    for (final day in filledDays) fill[day]!.meters,
-  ]);
+  final fillMeters = <double>[for (final day in filledDays) fill[day]!.meters];
+  final distances = even < least
+      // Held at the least, so not there to be rounded down for the others.
+      ? <double>[for (final _ in open) least, ...prescribeAcross(fillMeters)]
+      : prescribeAcross(<double>[for (final _ in open) share, ...fillMeters]);
   final sessions = <PlannedSession>[
-    ...committed.values,
-    for (var i = 0; i < filledDays.length; i++)
+    for (final s in committed.values)
+      if (s.distanceMeters > 0) s,
+    for (final (i, s) in open.indexed)
       PlannedSession(
-        weekday: filledDays[i],
-        kind: fill[filledDays[i]]!.kind,
-        distanceMeters: fillDistances[i],
+        weekday: s.weekday,
+        kind: s.kind,
+        distanceMeters: distances[i],
+        label: s.label,
+      ),
+    for (final (i, day) in filledDays.indexed)
+      PlannedSession(
+        weekday: day,
+        kind: fill[day]!.kind,
+        distanceMeters: distances[open.length + i],
       ),
     for (final day in _strengthDays(
       available,
@@ -706,32 +750,25 @@ TrainingWeek _buildRhythmWeek(SkeletonWeek slot, RunnerProfile profile) {
       PlannedSession(weekday: day, kind: SessionKind.strength),
   ]..sort((a, b) => a.weekday.compareTo(b.weekday));
 
-  // A commitment with no stated distance would otherwise sit at zero. Give it
-  // the same share as a filler run, so the week adds up and the row is not a
-  // session with no length.
-  final filled = <PlannedSession>[
-    for (final s in sessions)
-      if (s.kind.isRun && s.distanceMeters <= 0)
-        PlannedSession(
-          weekday: s.weekday,
-          kind: s.kind,
-          // A length the plan invented, so it is prescribed on the grid like
-          // any other — the runner did not name this number, we did.
-          distanceMeters: roundPrescribed(
-            perFill > 0 ? perFill : slot.volumeMeters / target,
-          ),
-          label: s.label,
-        )
-      else
-        s,
-  ];
-
   return TrainingWeek(
     skeletonIndex: slot.index,
-    sessions: _stepped(filled, profile),
+    sessions: _stepped(sessions, profile),
     provisional: true,
   );
 }
+
+/// How a rhythm week divides between [runs] of them, longest to shortest. One
+/// takes the lot; beyond that the week tapers.
+List<double> _rhythmWeights(int runs) =>
+    const <int, List<double>>{
+      1: <double>[1.00],
+      2: <double>[0.58, 0.42],
+      3: <double>[0.40, 0.34, 0.26],
+      4: <double>[0.31, 0.27, 0.23, 0.19],
+      5: <double>[0.26, 0.23, 0.20, 0.17, 0.14],
+      6: <double>[0.22, 0.20, 0.18, 0.15, 0.13, 0.12],
+    }[runs] ??
+    <double>[for (var i = 0; i < runs; i++) 1 / runs];
 
 /// The runs that fill a rhythm week around its commitments.
 ///
@@ -754,19 +791,7 @@ Map<int, ({SessionKind kind, double meters})> _rhythmFill(
     return <int, ({SessionKind kind, double meters})>{};
   }
 
-  // Shares from longest to shortest. One free day takes the lot; beyond that
-  // the week tapers toward the commitment.
-  const shares = <int, List<double>>{
-    1: <double>[1.00],
-    2: <double>[0.58, 0.42],
-    3: <double>[0.40, 0.34, 0.26],
-    4: <double>[0.31, 0.27, 0.23, 0.19],
-    5: <double>[0.26, 0.23, 0.20, 0.17, 0.14],
-    6: <double>[0.22, 0.20, 0.18, 0.15, 0.13, 0.12],
-  };
-  final weights =
-      shares[days.length] ??
-      <double>[for (var i = 0; i < days.length; i++) 1 / days.length];
+  final weights = _rhythmWeights(days.length);
 
   // Furthest from a commitment first, so the largest share lands where there is
   // most room around it.

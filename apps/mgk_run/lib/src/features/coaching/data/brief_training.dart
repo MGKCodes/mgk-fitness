@@ -38,10 +38,9 @@ const Duration briefWeekTimeout = Duration(seconds: 3);
 /// context, not a precondition. No answer here comes from the network: a week
 /// not on disk yet is built by rule, as it is when Today draws it.
 ///
-/// **The week is not waited for past [briefWeekTimeout].** `weekFor` saves a
-/// week it had to build and then awaits its push to the backup, which has no
-/// time limit of its own. It is left to finish behind the question, so the week
-/// is on disk for the next one.
+/// **The week is not waited for past [briefWeekTimeout].** It is left to finish
+/// behind the question, so a week that had to be built is on disk for the next
+/// one.
 ///
 /// The splits are read on their own. The run's route is never loaded.
 Future<BriefTraining> loadBriefTraining({

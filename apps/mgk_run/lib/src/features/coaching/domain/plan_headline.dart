@@ -1,6 +1,7 @@
 import 'package:mgk_units/mgk_units.dart';
 import '../../recording/domain/run_summary.dart';
 import '../presentation/session_labels.dart';
+import 'drawn_week.dart';
 import 'plan_shape.dart';
 import 'prescribed_distance.dart';
 import 'race_day.dart';
@@ -215,15 +216,19 @@ class PlanOutlook {
 /// a rhythm has no peak and nothing to taper into, and a card that said "peaks
 /// in week 12, then tapers" over a flat arc would be describing a block the
 /// runner is not on.
+///
+/// [weeks] are the plan's stored weeks by number: what a week comes to is read
+/// off its days ([weeksAsDrawn]).
 PlanOutlook planOutlook(
   StoredPlan plan, {
+  Map<int, TrainingWeek> weeks = const <int, TrainingWeek>{},
   UnitSystem unit = UnitSystem.metric,
   Readiness? readiness,
 }) {
-  final weeks = plan.skeleton.weeks;
-  final peak = weeks.isEmpty
+  final drawn = weeksAsDrawn(plan, stored: weeks, unit: unit);
+  final peak = drawn.isEmpty
       ? null
-      : weeks.reduce((a, b) => a.volumeMeters > b.volumeMeters ? a : b);
+      : drawn.reduce((a, b) => b.volumeMeters > a.volumeMeters ? b : a);
   final peakVolume = peak == null
       ? ''
       : Distance.meters(peak.volumeMeters).format(unit, fractionDigits: 0);
@@ -252,7 +257,9 @@ PlanOutlook planOutlook(
       return PlanOutlook(
         title: 'Your weeks',
         caption:
-            'The same shape every week, at about $peakVolume. It does not '
+            'The same shape every week, at about '
+            '${_usualWeek(drawn, unit)}'
+            '. It does not '
             'build to anything and it does not run out. Ask the coach whenever '
             'you want it changed.',
       );
@@ -262,6 +269,22 @@ PlanOutlook planOutlook(
         caption: 'No plan set yet.',
       );
   }
+}
+
+/// What most of a rhythm's [weeks] come to.
+///
+/// Not the volume it was built from: the runner's own distances can add to more
+/// than that, and one week they had changed is not what the others are.
+String _usualWeek(List<SkeletonWeek> weeks, UnitSystem unit) {
+  final said = <String, int>{};
+  for (final week in weeks) {
+    final far = Distance.meters(
+      week.volumeMeters,
+    ).format(unit, fractionDigits: 0);
+    said[far] = (said[far] ?? 0) + 1;
+  }
+  if (said.isEmpty) return '';
+  return said.entries.reduce((a, b) => b.value > a.value ? b : a).key;
 }
 
 /// The line under a week's dates: what kind of week it is and how far.

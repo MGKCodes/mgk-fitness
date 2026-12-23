@@ -384,7 +384,11 @@ class _PlanTabState extends State<PlanTab> {
           // The same door as every other way into the coach: what is typed
           // into the adjust sheet is sent to it.
           beforeAdjust: widget.ensureAccount,
-          onRevised: (revised) => widget.plans.saveRevisedWeek(plan, revised),
+          onRevised: (revised) async {
+            await widget.plans.saveRevisedWeek(plan, revised);
+            // Today draws the same week, and had what it read before.
+            unawaited(widget.onPlanChanged());
+          },
         ),
       ),
     );

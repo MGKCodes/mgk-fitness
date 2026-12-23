@@ -5,7 +5,7 @@ import 'package:flutter/rendering.dart';
 
 import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
-import '../domain/plan_builder.dart';
+import '../domain/drawn_week.dart';
 import '../domain/plan_headline.dart';
 import '../domain/race_day.dart';
 import '../domain/session_status.dart';
@@ -156,7 +156,7 @@ class PlanCalendarScreen extends StatelessWidget {
     // Worked out once, for the heading and the days under it. The heading was
     // given only a stored week, and otherwise said the plan's own round figure
     // over days that add up to another.
-    final TrainingWeek week = weeks[slot.index] ?? draftWeekFor(plan, slot);
+    final TrainingWeek week = drawnWeek(plan, slot, stored: weeks[slot.index]);
 
     return WeekCalendar(
       week: week,

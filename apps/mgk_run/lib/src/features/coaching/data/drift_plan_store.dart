@@ -56,7 +56,7 @@ class DriftPlanStore implements PlanStore {
           for (final w in weekRows) _skeletonWeekFrom(w, row.id),
         ], profile),
       ),
-      startDate: _dateOnly(row.startDate),
+      startDate: storedDay(row.startDate),
     );
   }
 
@@ -80,11 +80,11 @@ class DriftPlanStore implements PlanStore {
       for (var i = 0; i < rows.length; i++)
         PlanRecord(
           id: rows[i].id,
-          startDate: _dateOnly(rows[i].startDate),
+          startDate: storedDay(rows[i].startDate),
           weeks: rows[i].weeks,
           isActive: rows[i].status == planStatusActive,
           goalDistanceMeters: rows[i].goalDistanceM,
-          eventDate: rows[i].eventDate,
+          eventDate: _raceDay(rows[i]),
           // The next plan's creation is this plan's end. Null for the last row,
           // which is either the current plan or the newest a history has.
           endedAt: i + 1 < rows.length ? rows[i + 1].createdAt : null,
@@ -130,8 +130,9 @@ class DriftPlanStore implements PlanStore {
       plan: PlansCompanion.insert(
         id: plan.id,
         goalDistanceM: Value(p.goalDistanceMeters),
-        eventDate: Value(p.eventDate),
-        startDate: plan.startDate,
+        // Midnight, which is what [storedDay] reads a day back from.
+        eventDate: Value(p.eventDate == null ? null : _dateOnly(p.eventDate!)),
+        startDate: _dateOnly(plan.startDate),
         weeks: plan.skeleton.weeks.length,
         currentWeeklyM: p.currentWeeklyMeters,
         longestRecentM: p.longestRecentMeters,
@@ -190,10 +191,17 @@ class DriftPlanStore implements PlanStore {
   }
 
   @override
-  Future<void> saveWeek(StoredPlan plan, TrainingWeek week) {
+  Future<void> saveWeek(
+    StoredPlan plan,
+    TrainingWeek week,
+  ) => _db.transaction(() async {
+    // A phone erased while the week was being written has no plan to put it in.
+    if (!await _db.hasPlan(plan.id)) {
+      throw PlanStoreException('plan ${plan.id} is not on this device');
+    }
     final runDays = <int>{for (final s in week.runs) s.weekday};
     final strengthDays = <int>{for (final s in week.support) s.weekday};
-    return _db.replaceWeekSessions(
+    await _db.replaceWeekSessions(
       planId: plan.id,
       weekNumber: week.skeletonIndex,
       sessions: <PlanSessionsCompanion>[
@@ -232,7 +240,7 @@ class DriftPlanStore implements PlanStore {
           ),
       ],
     );
-  }
+  });
 
   /// The wire name of a strength-only row.
   static final String _strength = sessionKindToWire(SessionKind.strength);
@@ -293,7 +301,7 @@ class DriftPlanStore implements PlanStore {
 
   RunnerProfile _profileFrom(PlanRow row) => RunnerProfile(
     goalDistanceMeters: row.goalDistanceM,
-    eventDate: row.eventDate,
+    eventDate: _raceDay(row),
     currentWeeklyMeters: row.currentWeeklyM,
     longestRecentMeters: row.longestRecentM,
     daysPerWeek: row.daysPerWeek,
@@ -428,6 +436,10 @@ class DriftPlanStore implements PlanStore {
 
   static String _weekdaysToCsv(Set<int> days) =>
       (days.toList()..sort()).join(',');
+
+  static DateTime? _raceDay(PlanRow row) => row.eventDate == null
+      ? null
+      : storedRaceDay(row.eventDate!, start: row.startDate);
 
   static DateTime _dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 

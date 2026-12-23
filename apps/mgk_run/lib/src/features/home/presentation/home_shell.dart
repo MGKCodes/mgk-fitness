@@ -22,6 +22,7 @@ import '../../coaching/data/purchase_client.dart';
 import '../../coaching/data/ai_consent_factory.dart';
 import '../../coaching/domain/ai_consent.dart';
 import '../../coaching/presentation/ai_consent_sheet.dart';
+import '../../legal/data/account_deletion_service.dart';
 import '../../legal/data/disclaimer_store_factory.dart';
 import '../../legal/domain/disclaimer_store.dart';
 
@@ -400,7 +401,7 @@ class _HomeShellState extends _ShellBase
         case AuthChange.signedIn:
           if (id != null && id == _lastAuthUserId) return;
           _lastAuthUserId = id;
-          _coachAccountChanged();
+          unawaited(_coachAccountChanged());
           unawaited(_refreshAccess());
           unawaited(_identifyForPurchases());
           // A returning account signing in on this phone may still have its
@@ -420,7 +421,7 @@ class _HomeShellState extends _ShellBase
           unawaited(_restoreThenLoad(askConsent: false));
         case AuthChange.signedOut:
           _lastAuthUserId = null;
-          _coachAccountChanged();
+          unawaited(_coachAccountChanged());
           // Drops to free. Nothing to restore and nobody to identify.
           unawaited(_refreshAccess());
         case AuthChange.userUpdated:
@@ -524,6 +525,9 @@ class _HomeShellState extends _ShellBase
     unawaited(_authWatch?.cancel());
     _tour?.dispose();
     _coachDraft.dispose();
+    _chat?.dispose();
+    _plans.dispose();
+    _memory.accountChanged();
     super.dispose();
   }
 

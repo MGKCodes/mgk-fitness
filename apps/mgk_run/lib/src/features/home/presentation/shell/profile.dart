@@ -39,6 +39,7 @@ mixin _ShellProfile
           ensureAccount: _ensureAccount,
           consentStore: widget.consentStore,
           eraser: widget.eraser,
+          deleter: const DeleterThatStopsUploads(AccountDeletionService()),
           // What "Also remove my data from this phone" does when signing out.
           eraseThisPhone: widget.localData?.erase,
           // The same backfill launch runs, from the other moment it matters.

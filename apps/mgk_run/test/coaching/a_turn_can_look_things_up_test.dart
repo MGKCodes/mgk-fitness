@@ -606,7 +606,10 @@ void main() {
         chat = controller;
         await chat.send(question);
         expect(server.bodies, <Object?>[first]);
-        expect(chat.error, 'Please sign in again to use the coach.');
+        // The question was the last runner's, so it is not left here with a
+        // reason beside it for the next one to read.
+        expect(chat.entries, isEmpty);
+        expect(chat.error, isNull);
         expect(chat.refusal, isNull);
         expect(chat.isBusy, isFalse);
       });

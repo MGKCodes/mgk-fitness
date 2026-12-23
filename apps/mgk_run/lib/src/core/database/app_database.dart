@@ -600,6 +600,10 @@ class AppDatabase extends _$AppDatabase {
   Future<bool> hasNoPlan() async =>
       (await (select(plans)..limit(1)).get()).isEmpty;
 
+  Future<bool> hasPlan(String id) async =>
+      await (select(plans)..where((p) => p.id.equals(id))).getSingleOrNull() !=
+      null;
+
   /// Restores the coach's memory: the conversations, then their turns.
   ///
   /// Insert-or-ignore like the rest, which matters more here than anywhere

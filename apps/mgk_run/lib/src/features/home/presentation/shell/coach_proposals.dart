@@ -43,6 +43,7 @@ mixin _ShellCoachProposals on _ShellBase {
   /// nothing reaches disk until [_applyRevision].
   Future<ChatProposal?> _proposeFromChat(String request) async {
     if (!mounted) return null;
+    final same = _plans.sameRunner();
     final plan = await _loadedPlan();
     final client = widget.planClient;
     if (plan == null || client == null) return null;
@@ -54,6 +55,8 @@ mixin _ShellCoachProposals on _ShellBase {
     } on PlanStoreException {
       return null;
     }
+    // This runner's week, which does not go to the coach as somebody else.
+    if (!same()) return null;
 
     // **What has already happened this week, so the revision refits rather
     // than reshuffles.** Without this the adaptation is handed a prescription
@@ -197,8 +200,9 @@ mixin _ShellCoachProposals on _ShellBase {
   /// legal plan is, and the one that got skipped would be this one.
   Future<bool> _applyGoal(GoalProposal proposal) async {
     try {
+      final same = _plans.sameRunner();
       final plan = await _loadedPlan();
-      if (plan == null) return false;
+      if (plan == null || !same()) return false;
 
       // Everything about the runner except the target survives: their days,
       // their volume, their time trial. They changed a race, not themselves.
@@ -244,8 +248,9 @@ mixin _ShellCoachProposals on _ShellBase {
 
   /// Writes a revision the runner approved in the conversation.
   Future<bool> _applyRevision(TrainingWeek week) async {
+    final same = _plans.sameRunner();
     final plan = await _loadedPlan();
-    if (plan == null) return false;
+    if (plan == null || !same()) return false;
     try {
       await _plans.saveRevisedWeek(plan, week);
     } on PlanStoreException {

@@ -169,15 +169,6 @@ mixin _ShellBackup on _ShellBase, _ShellAccess {
     if (mounted && (restored?.restoredAnything ?? false)) await _refreshHome();
   }
 
-  /// Whether whoever is signed in may use what is on this phone. Always true
-  /// signed out, where nothing can be restored or pushed anyway.
-  Future<bool> _mayUseLocalData() async {
-    final guard = widget.localData;
-    final userId = widget.auth.currentUserId;
-    if (guard == null || userId == null) return true;
-    return guard.mayUse(userId);
-  }
-
   /// What came back, in the runner's terms rather than a row count per table.
   String _restoredSentence(RestoreResult r) {
     final parts = <String>[

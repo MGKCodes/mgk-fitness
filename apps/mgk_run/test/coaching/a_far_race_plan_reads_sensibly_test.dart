@@ -100,7 +100,11 @@ void main() {
     testWidgets('$weeks weeks: the arc names them too', (tester) async {
       await pump(
         tester,
-        PlanArcScreen(skeleton: plan.skeleton, profile: plan.profile),
+        PlanArcScreen(
+          skeleton: plan.skeleton,
+          profile: plan.profile,
+          startDate: plan.startDate,
+        ),
       );
       expect(find.text('Base weeks'), findsOneWidget);
       expect(find.textContaining('Weeks 1 to $base'), findsOneWidget);

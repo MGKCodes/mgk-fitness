@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
 import '../data/plan_store.dart';
+import '../domain/drawn_week.dart';
 import '../domain/goal_draft.dart';
 import '../domain/plan_headline.dart';
 import '../domain/plan_shape.dart';
@@ -303,7 +304,8 @@ class _Revealed extends StatelessWidget {
     final theme = Theme.of(context);
     final headline = planHeadline(plan, now, unit: unit);
     final shape = shapeOf(plan.profile);
-    final weeks = plan.skeleton.weeks;
+    // The days added up, as the block and the calendar say them.
+    final drawn = weeksAsDrawn(plan, unit: unit);
 
     return Column(
       mainAxisAlignment: MainAxisAlignment.end,
@@ -348,17 +350,17 @@ class _Revealed extends StatelessWidget {
           const SizedBox(height: AppSpacing.xl),
           const Entrance(index: 3, child: SectionLabel('The shape of it')),
           const SizedBox(height: AppSpacing.md),
-          _Fact(label: 'Length', value: '${weeks.length} weeks'),
+          _Fact(label: 'Length', value: '${drawn.length} weeks'),
           _Fact(
             label: 'Biggest week',
             value: Distance.meters(
-              weeks.map((w) => w.volumeMeters).reduce((a, b) => a > b ? a : b),
+              drawn.map((w) => w.volumeMeters).reduce((a, b) => a > b ? a : b),
             ).format(unit, fractionDigits: 0),
           ),
           _Fact(
             label: 'Longest run',
             value: Distance.meters(
-              weeks.map((w) => w.longRunMeters).reduce((a, b) => a > b ? a : b),
+              drawn.map((w) => w.longRunMeters).reduce((a, b) => a > b ? a : b),
             ).format(unit, fractionDigits: 0),
           ),
         ],

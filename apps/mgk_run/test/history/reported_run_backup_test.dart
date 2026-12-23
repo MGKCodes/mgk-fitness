@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mgk_run/src/core/supabase/uploads.dart';
 import 'package:mgk_run/src/features/history/data/reported_run_backup.dart';
 import 'package:mgk_run/src/features/history/data/run_backup.dart';
 import 'package:mgk_run/src/features/settings/domain/backup_health.dart';
@@ -6,10 +7,12 @@ import 'package:mgk_run/src/features/settings/domain/backup_health.dart';
 /// A backup that does whatever the test needs it to do next.
 class _Backup implements RunBackup {
   bool throws = false;
+  bool unwanted = false;
   bool lands = true;
   final List<String> deleted = <String>[];
 
   T _run<T>(T value) {
+    if (unwanted) throw const UploadNotWanted();
     if (throws) throw StateError('the backup is unreachable');
     return value;
   }
@@ -66,6 +69,17 @@ void main() {
     await expectLater(backup.pushRun('r1'), throwsStateError);
 
     expect((await health.read()).isFailing, isTrue);
+  });
+
+  test('a push stopped because its runner has gone is no failure', () async {
+    // The record may be the next runner's by now, and nothing is wrong.
+    inner.unwanted = true;
+
+    await expectLater(backup.backfill(), throwsA(isA<UploadNotWanted>()));
+
+    final record = await health.read();
+    expect(record.isFailing, isFalse);
+    expect(record.lastSucceededAt, isNull);
   });
 
   test('a push that returns false is a push that did not land', () async {

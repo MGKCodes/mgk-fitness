@@ -37,6 +37,14 @@ class CoachMemoryRepository {
   /// [CoachMemoryRetention] for why both bounds exist.
   final CoachMemoryRetention retention;
 
+  /// Counts the runners this has remembered for, as `PlanRepository` does.
+  int _runner = 0;
+
+  /// The account on this phone has changed, or gone, and nothing more of what
+  /// was being mirrored for it is started: the prune after a turn waits for the
+  /// turn to go up, and by then would be of somebody else's memory.
+  void accountChanged() => _runner++;
+
   // --- the always-loaded tier -------------------------------------------------
 
   /// What the coach remembers about this runner, or null if it has not written
@@ -61,6 +69,7 @@ class CoachMemoryRepository {
     String? model,
     int turnsCovered = 0,
   }) async {
+    final runner = _runner;
     final summary = CoachSummary(
       text: text,
       updatedAt: _now(),
@@ -68,7 +77,7 @@ class CoachMemoryRepository {
       turnsCovered: turnsCovered,
     );
     await _store.saveSummary(summary);
-    await _bestEffort(() => _mirror?.pushSummary(summary));
+    await _bestEffort(runner, () => _mirror?.pushSummary(summary));
     return summary;
   }
 
@@ -91,6 +100,7 @@ class CoachMemoryRepository {
     required String text,
     String kind = coachConversationKindDefault,
   }) async {
+    final runner = _runner;
     final turn = await _store.appendTurn(
       conversationId: conversationId,
       role: role,
@@ -99,8 +109,8 @@ class CoachMemoryRepository {
       at: _now(),
     );
     await _store.prune(retention, now: _now());
-    await _bestEffort(() => _mirror?.pushTurn(turn, kind: kind));
-    await _pushPrune();
+    await _bestEffort(runner, () => _mirror?.pushTurn(turn, kind: kind));
+    await _pushPrune(runner);
     return turn;
   }
 
@@ -164,17 +174,18 @@ class CoachMemoryRepository {
   /// what makes it self-healing. A prune that happened while the device was
   /// offline removes nothing locally next time, so a conditional push would
   /// leave the server holding transcript rows the device erased months ago.
-  Future<void> _pushPrune() async {
+  Future<void> _pushPrune(int runner) async {
     final olderThan = retention.cutoff(_now());
     if (olderThan == null) return;
-    await _bestEffort(() => _mirror?.pushPrune(olderThan: olderThan));
+    await _bestEffort(runner, () => _mirror?.pushPrune(olderThan: olderThan));
   }
 
   /// Runs a mirror push, swallowing anything it throws. The local write has
   /// already committed, so a dead network is not an error the runner needs to
   /// see. Deliberately silent — the coach's memory is health data and
   /// CLAUDE.md rule 6 forbids logging it.
-  Future<void> _bestEffort(Future<void>? Function() push) async {
+  Future<void> _bestEffort(int runner, Future<void>? Function() push) async {
+    if (runner != _runner) return;
     try {
       await push();
     } catch (_) {

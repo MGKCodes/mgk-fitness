@@ -51,6 +51,15 @@ one signed in and the training on the phone is theirs. A no is a no for
 everybody: it can never send anything. A grant written before this, with no
 account attached, reads as unknown and is asked again.
 
+**An upload is for the account it was started for** (`Uploads`). A backfill is
+many requests, and each goes out in the session of whoever is signed in by then.
+Stamping each run with the account signed in at that moment gave the rest of one
+runner's log to the next. An upload now reads its account once, names it on
+every row and filter, and sends nothing more once that account has signed out.
+The next account's own backfill, after it has claimed what is on the phone, is
+a new upload and is theirs. Nothing goes up while the backup or the account is
+being deleted either.
+
 **Leaving can take the training with it.** Signing out offers "Also remove my
 data from this phone", **off by default**: the phone is where the training lives
 (ADR-0004) and an account is its backup, so signing out of the backup is not a
