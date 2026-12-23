@@ -32,7 +32,6 @@ class RunTile extends StatelessWidget {
       run.duration.hoursMinutesSeconds,
       ?_pace(run)?.format(unit),
     ];
-    final bool large = MediaQuery.textScalerOf(context).scale(16) > 16 * 1.3;
     return RunRow(
       thumbnail: RouteThumbnail(points: run.points, type: run.type),
       last: last,
@@ -46,15 +45,7 @@ class RunTile extends StatelessWidget {
             style: AppType.text(17, weight: FontWeight.w500),
           ),
           const SizedBox(height: 1),
-          // One line, or a line each for somebody reading large text. Never
-          // broken inside a figure, which is where the text would break it.
-          for (final String line
-              in large ? figures : <String>[figures.join('  ·  ')])
-            Text(
-              line,
-              softWrap: false,
-              style: AppType.text(14, color: AppColors.textBody, tabular: true),
-            ),
+          _Figures(figures),
         ],
       ),
       figure: Text(
@@ -74,6 +65,59 @@ class RunTile extends StatelessWidget {
       return Pace.from(Distance.meters(run.distanceMeters), run.duration);
     }
     return null;
+  }
+}
+
+/// A run's time and pace: on one line where they fit it, and on a line each
+/// where they do not. The line never breaks inside a figure.
+class _Figures extends StatelessWidget {
+  const _Figures(this.figures);
+
+  final List<String> figures;
+
+  @override
+  Widget build(BuildContext context) {
+    final TextStyle style = AppType.text(
+      14,
+      color: AppColors.textBody,
+      tabular: true,
+    );
+    final String joined = figures.join('  ·  ');
+    final double needed = _widthOf(context, joined, style);
+    return LayoutBuilder(
+      builder: (context, constraints) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          for (final String line
+              in needed <= constraints.maxWidth ? <String>[joined] : figures)
+            // One figure alone outgrows the row only at the largest text a
+            // phone has, where it is drawn a little smaller and still large.
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(line, softWrap: false, style: style),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// How wide [text] is drawn, as the [Text] above draws it.
+  static double _widthOf(BuildContext context, String text, TextStyle style) {
+    TextStyle drawn = DefaultTextStyle.of(context).style.merge(style);
+    if (MediaQuery.boldTextOf(context)) {
+      drawn = drawn.copyWith(fontWeight: FontWeight.bold);
+    }
+    final TextPainter painter = TextPainter(
+      text: TextSpan(text: text, style: drawn),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final double width = painter.width;
+    painter.dispose();
+    return width;
   }
 }
 
@@ -124,7 +168,9 @@ class RunRow extends StatelessWidget {
               children: <Widget>[
                 thumbnail,
                 const SizedBox(width: AppSpacing.md),
-                RuledCell(detail),
+                // Not a RuledCell, which measures its text in a way that
+                // [_Figures] cannot answer.
+                Expanded(child: detail),
                 const SizedBox(width: AppSpacing.sm),
                 RuledCell.end(78, figure),
               ],
