@@ -56,7 +56,7 @@ import 'package:mgk_run/src/features/coaching/presentation/plan_block_screen.dar
 import 'package:mgk_run/src/features/coaching/presentation/plan_calendar_screen.dart';
 import 'package:mgk_run/src/features/coaching/presentation/plan_arc_screen.dart';
 import 'package:mgk_run/src/features/coaching/presentation/session_brief_sheet.dart';
-import 'package:mgk_run/src/features/coaching/presentation/profile_confirmation_screen.dart';
+import 'package:mgk_run/src/features/coaching/presentation/plan_summary_screen.dart';
 import 'package:mgk_run/src/features/coaching/presentation/today_card.dart';
 import 'package:mgk_run/src/features/coaching/presentation/week_detail_screen.dart';
 import 'package:mgk_run/src/features/profile/domain/runner_stats.dart';
@@ -335,29 +335,19 @@ final Map<String, WidgetBuilder> _screens = <String, WidgetBuilder>{
   // intake actually works — 'onboarding' below is a script that ignores what
   // you type, which is useful for animations and useless for the model.
   'onboarding-live': (context) => const _LiveOnboarding(),
-  // The onboarding conversation, driven by a scripted offline coach. Reaching
-  // the end unlocks the editable confirmation screen.
-  'onboarding': (context) => OnboardingScreen(
+  // The setup conversation and its summary, driven by a scripted offline coach.
+  'onboarding': (context) => _SetupPreview(
     controller: OnboardingController(coach: FakeCoachService()),
-    onReview: (slots) => Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => ProfileConfirmationScreen(
-          slots: slots,
-          onConfirm: (_) => ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Profile confirmed — plan generation is next.'),
-            ),
-          ),
-        ),
-      ),
-    ),
   ),
-  // The editable confirmation screen alone, pre-filled with a sane profile.
-  'confirm': (context) => ProfileConfirmationScreen(
-    slots: _demoIntakeSlots(),
-    onConfirm: (_) => ScaffoldMessenger.of(
+  // The summary alone, with a sane set of answers.
+  'confirm': (context) => PlanSummaryScreen(
+    controller: OnboardingController(
+      coach: FakeCoachService(),
+      initialSlots: _demoIntakeSlots(),
+    ),
+    onBuild: (_) => ScaffoldMessenger.of(
       context,
-    ).showSnackBar(const SnackBar(content: Text('Profile confirmed.'))),
+    ).showSnackBar(const SnackBar(content: Text('Answers confirmed.'))),
   ),
   // The plan arc + today's session card, built deterministically. Tap a week to
   // see its sessions and paces; mark today's session done or skipped.
@@ -1638,20 +1628,33 @@ class _LiveOnboardingState extends State<_LiveOnboarding> {
     if (!_ready) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
-    return OnboardingScreen(
+    return _SetupPreview(
       controller: OnboardingController(coach: CoachService()),
-      onReview: (slots) => Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => ProfileConfirmationScreen(
-            slots: slots,
-            onConfirm: (_) => ScaffoldMessenger.of(
-              context,
-            ).showSnackBar(const SnackBar(content: Text('Profile confirmed.'))),
-          ),
-        ),
-      ),
     );
   }
+}
+
+/// The setup conversation, then the summary over it.
+class _SetupPreview extends StatelessWidget {
+  const _SetupPreview({required this.controller});
+
+  final OnboardingController controller;
+
+  @override
+  Widget build(BuildContext context) => OnboardingScreen(
+    controller: controller,
+    onReview: () => Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (page) => PlanSummaryScreen(
+          controller: controller,
+          onBack: () => Navigator.of(page).pop(),
+          onBuild: (_) => ScaffoldMessenger.of(
+            page,
+          ).showSnackBar(const SnackBar(content: Text('Answers confirmed.'))),
+        ),
+      ),
+    ),
+  );
 }
 
 /// The coach conversation against the **deployed** function, signed in as the

@@ -1091,7 +1091,7 @@
       "how": "driven",
       "reach": "G2 › I have a race coming up › an answer",
       "job": "The coach gathers what it needs one question at a time.",
-      "done": "One question per turn, each reflecting what it just heard. The replies are the offline coach's script, so judge the shape, not the words.",
+      "done": "One question per turn. What was understood of each answer stands under it as a line that can be tapped to put it right, and a turn that was not understood has no line. The replies are the offline coach's script, so judge the shape, not the words.",
       "files": [
         "lib/src/features/coaching/presentation/coach_flow.dart",
         "lib/src/features/coaching/presentation/onboarding_screen.dart"
@@ -1101,13 +1101,13 @@
       "file": "plan-confirm",
       "name": "What it heard",
       "how": "driven",
-      "reach": "G3 › Review details",
+      "reach": "G3 › See the summary",
       "job": "Everything the coach heard, handed back to be corrected before anything is built.",
-      "done": "Every value is editable in place, the days chosen match what was said, and Build my plan only lights when the form is complete. Every weekday chip shows its letter whole.",
+      "done": "A short table, not a form: every line is what the plan is built from and opens that one answer. Build my plan only lights when nothing is missing or marked.",
       "files": [
-        "lib/src/features/coaching/presentation/profile_confirmation_screen.dart"
+        "lib/src/features/coaching/presentation/plan_summary_screen.dart"
       ],
-      "changed": "Build 27: M and W were drawn with their right edge faded out."
+      "changed": "2.0.0: a summary in place of the long form."
     },
     "G5": {
       "file": "plan-reveal",
@@ -1115,7 +1115,7 @@
       "how": "driven",
       "reach": "G4 › Build my plan",
       "job": "The plan arrives, with its shape in three numbers.",
-      "done": "Length, biggest week and longest run in whole numbers, the race and the countdown at the top, and one button to the week. The plan starts on the coming Monday, and the line under the race says so ('starts Monday' and its date) rather than naming a week not yet begun.",
+      "done": "Weeks, biggest week and longest run in whole numbers, the race and its date at the top, and one button to the week. The plan starts on the coming Monday, and the line under the race says so ('starts Monday' and its date) rather than naming a week not yet begun.",
       "files": [
         "lib/src/features/coaching/presentation/plan_reveal_screen.dart"
       ],
@@ -1125,14 +1125,14 @@
       "file": "plan-near-race-confirm",
       "name": "A race three weeks out",
       "how": "driven",
-      "reach": "G3 with a race 21 days away › Review details",
-      "job": "The confirmation screen for a race too close to build a block for.",
-      "done": "The test sheet (D18) expects the runner to be told here, before anything is built: 'A plan needs at least 6 weeks before race day. Pick a later race, or build a plan without one.' It is said under the date, with 'Build without a race' below it, and the button reads 'Fix the race date above' and stays dark until the date moves or the race comes out.",
+      "reach": "G3 with a race 21 days away › See the summary",
+      "job": "The summary for a race too close to build a block for.",
+      "done": "The test sheet (D18) expects the runner to be told here, before anything is built: 'A plan needs at least 6 weeks before race day. Pick a later race, or build a plan without one.' It is said under the date, and 'Change the race' and 'Build without a race' stand together where Build my plan would be.",
       "files": [
-        "lib/src/features/coaching/presentation/profile_confirmation_screen.dart"
+        "lib/src/features/coaching/presentation/plan_summary_screen.dart"
       ],
       "isnew": "The six-week rule is new in build 26.",
-      "changed": "Build 27: nothing warned here, and Build my plan was lit."
+      "changed": "2.0.0: said in the conversation as well, as the date is heard."
     },
     "G7": {
       "file": "plan-near-race",

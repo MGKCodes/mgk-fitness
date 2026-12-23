@@ -9,12 +9,13 @@ import 'package:mgk_run/src/features/coaching/domain/plan_validator.dart';
 import 'package:mgk_run/src/features/coaching/domain/runner_profile.dart';
 import 'package:mgk_run/src/features/coaching/domain/stored_plan.dart';
 import 'package:mgk_run/src/features/coaching/presentation/plan_reveal_screen.dart';
-import 'package:mgk_run/src/features/coaching/presentation/profile_confirmation_screen.dart';
+
+import 'support/plan_setup.dart';
 
 /// A race too close to build a block for (test sheet D18, screen board G6 and
 /// G7).
 ///
-/// The confirmation screen lit "Build my plan" for a race three weeks out, and
+/// The form setup used to end with lit "Build my plan" for a race three weeks out, and
 /// building it failed on the skeleton validator, which the reveal then printed
 /// word for word — "[race_day_outside_final_week] race day falls in week 3 of
 /// 6" — under an apology and over a Try again that failed identically. The
@@ -37,27 +38,12 @@ void main() {
     timeTrialDuration: const Duration(minutes: 25),
   );
 
-  group('the confirmation screen', () {
+  group('the summary', () {
     Future<List<RunnerProfile>> pump(WidgetTester tester, DateTime race) async {
       final confirmed = <RunnerProfile>[];
-      await tester.binding.setSurfaceSize(const Size(420, 1600));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.dark,
-          home: ProfileConfirmationScreen(
-            slots: block(race),
-            now: () => now,
-            onConfirm: confirmed.add,
-          ),
-        ),
-      );
-      await tester.pump();
+      await pumpSummary(tester, block(race), now: now, built: confirmed);
       return confirmed;
     }
-
-    FilledButton build(WidgetTester tester) =>
-        tester.widget<FilledButton>(find.byType(FilledButton));
 
     testWidgets('says so where the date is, and will not build', (
       tester,
@@ -66,8 +52,9 @@ void main() {
 
       expect(find.text(kRaceTooCloseMessage), findsOneWidget);
       expect(find.text('Build my plan'), findsNothing);
-      expect(find.text('Fix the race date above'), findsOneWidget);
-      expect(build(tester).onPressed, isNull);
+      // Both ways on, where the button stood.
+      expect(pill(tester, 'Change the race').onPressed, isNotNull);
+      expect(pill(tester, 'Build without a race').onPressed, isNotNull);
       expect(confirmed, isEmpty);
     });
 
@@ -100,7 +87,8 @@ void main() {
       expect(find.text(kRaceTooCloseMessage), findsNothing);
       // Still on screen, so taking the race out can be undone.
       expect(find.text('No race'), findsOneWidget);
-      expect(find.text('Goal distance'), findsOneWidget);
+      expect(find.text('Toward a distance'), findsOneWidget);
+      expect(find.text('Goal'), findsOneWidget);
 
       await tester.tap(find.text('Build my plan'));
       await tester.pump();

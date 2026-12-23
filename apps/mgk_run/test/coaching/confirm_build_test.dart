@@ -1,10 +1,9 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_run/src/features/coaching/domain/intake_slots.dart';
 import 'package:mgk_run/src/features/coaching/domain/plan_shape.dart';
 import 'package:mgk_run/src/features/coaching/domain/runner_profile.dart';
-import 'package:mgk_run/src/features/coaching/presentation/profile_confirmation_screen.dart';
+
+import 'support/plan_setup.dart';
 
 /// "Build my plan" threw a null check and the framework swallowed it, so the
 /// button read as dead. Found by building a real plan, not by reading the code.
@@ -15,25 +14,12 @@ void main() {
     WidgetTester tester,
     IntakeSlots slots,
   ) async {
-    await tester.binding.setSurfaceSize(const Size(420, 1600));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-
-    RunnerProfile? built;
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.dark,
-        home: ProfileConfirmationScreen(
-          slots: slots,
-          now: () => now,
-          onConfirm: (p) => built = p,
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
+    final built = <RunnerProfile>[];
+    await pumpSummary(tester, slots, now: now, built: built);
     await tester.tap(find.text('Build my plan'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull, reason: 'the button must not throw');
-    return built;
+    return built.singleOrNull;
   }
 
   testWidgets('a block with no weekdays given still builds', (tester) async {
@@ -82,8 +68,17 @@ void main() {
     expect(built.daysPerWeek, 0);
   });
 
-  testWidgets('the blank weekday row says blank is allowed', (tester) async {
-    await tapBuild(tester, const IntakeSlots(shape: PlanShape.log));
+  testWidgets('where the weekdays are picked, it says blank is allowed', (
+    tester,
+  ) async {
+    await pumpSummary(
+      tester,
+      const IntakeSlots(shape: PlanShape.horizon, daysPerWeek: 4),
+      now: now,
+    );
+    expect(find.text('4 a week, any day'), findsOneWidget);
+    await tester.tap(find.text('Running days'));
+    await tester.pumpAndSettle();
     expect(find.text('Leave blank if any day works.'), findsOneWidget);
   });
 }

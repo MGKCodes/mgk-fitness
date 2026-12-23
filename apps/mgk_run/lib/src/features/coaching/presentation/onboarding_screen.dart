@@ -1,37 +1,56 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 
 import 'package:mgk_ui/mgk_ui.dart';
+import 'package:mgk_units/mgk_units.dart';
 import '../data/supabase_coach_reports.dart';
 import '../domain/coach_report.dart';
 import '../domain/intake_conversation.dart';
-import '../domain/intake_slots.dart';
-import 'chat_widgets.dart';
+import 'answer_sheets.dart';
+import 'coach_conversation.dart' show CoachAnswer, CoachProblem, CoachThinking;
+import 'coach_page.dart' show CoachFade;
 import 'coach_report_sheet.dart';
 import 'onboarding_controller.dart';
+import 'plan_answers.dart';
+import 'plan_setup_pieces.dart';
 
-/// The slot-filling onboarding conversation — a chat, not a form (onboarding.md).
-/// The coach greets on open, batches its questions, and the input locks the
-/// moment Dart decides the intake is complete (or the turn cap is hit), handing
-/// off to the editable confirmation screen.
+/// The setup conversation: the coach asks, and **each answer is shown as it was
+/// understood, on a line that can be tapped to put it right** (ADR-0056).
+///
+/// It looks as the Coach tab does, because it is the same coach. The lines are
+/// Dart's own reading of the slots and never the model's words, so what is
+/// shown is what the plan will be built from. A turn that gave the coach
+/// nothing new has no line: the coach asks again, and nothing is claimed.
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({
     super.key,
     required this.controller,
     required this.onReview,
     this.onExit,
+    this.opening,
+    this.unit = UnitSystem.metric,
+    this.now = DateTime.now,
     this.reporter = const SupabaseCoachReports(),
   });
 
   final OnboardingController controller;
 
-  /// Called with the gathered slots when the runner taps "Review details".
-  final void Function(IntakeSlots slots) onReview;
+  /// Called when the questions are over and the runner goes on to the summary.
+  final VoidCallback onReview;
 
   /// Called to leave the conversation (a close button in the bar). Null hides
-  /// it — the standalone preview has nowhere to go.
+  /// it: the standalone preview has nowhere to go.
   final VoidCallback? onExit;
+
+  /// The question already answered on the way in, drawn as the first exchange.
+  /// Not part of the transcript, which is what is sent to the coach.
+  final ({String question, String answer})? opening;
+
+  final UnitSystem unit;
+  final DateTime Function() now;
 
   /// Where a reply the runner reports goes; a long press on any of the
   /// coach's replies opens the report sheet, as it does in the conversation.
@@ -43,10 +62,124 @@ class OnboardingScreen extends StatefulWidget {
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
   final _input = TextEditingController();
+  final _inputFocus = FocusNode();
   final _scroll = ScrollController();
+
+  /// On the newest turn, to bring it into view.
+  final GlobalKey _newest = GlobalKey();
+
+  /// On the two ways on from a race too close, which stand together or not at
+  /// all.
+  final GlobalKey _waysOn = GlobalKey();
 
   /// Replies reported from here, so each says so under it.
   final Set<IntakeMessage> _reported = <IntakeMessage>{};
+
+  /// How much of the conversation there was, so a correction further up does
+  /// not send the page to its end.
+  int _seen = 0;
+  bool _wasBusy = false;
+  String? _lastError;
+  double? _viewport;
+
+  OnboardingController get _c => widget.controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _c.addListener(_onChange);
+    _seen = _c.messages.length;
+    _c.start();
+    // Come back to from the summary, it opens on the last thing said.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scroll.hasClients) {
+        _scroll.jumpTo(_scroll.position.maxScrollExtent);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _c.removeListener(_onChange);
+    _input.dispose();
+    _inputFocus.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _onChange() {
+    if (!mounted) return;
+    final bool more =
+        _c.messages.length != _seen ||
+        _c.isBusy != _wasBusy ||
+        _c.error != _lastError;
+    _seen = _c.messages.length;
+    _wasBusy = _c.isBusy;
+    _lastError = _c.error;
+    // An answer put right can make its line taller. At the end of the page,
+    // stay there, or the coach's question is pushed under the field.
+    final bool atEnd = _scroll.hasClients && _scroll.position.extentAfter < 1;
+    setState(() {});
+    if (more) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _showNewest());
+    } else if (atEnd) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_scroll.hasClients) {
+          _scroll.jumpTo(_scroll.position.maxScrollExtent);
+        }
+      });
+    }
+  }
+
+  /// Brings the newest turn into view from its top: what was understood, then
+  /// the next question. Where it all fits, that is the end of the page.
+  void _showNewest() {
+    if (!mounted || !_scroll.hasClients) return;
+    double to = _scroll.position.maxScrollExtent;
+    final RenderObject? turn = _newest.currentContext?.findRenderObject();
+    if (turn != null && turn.attached && !_c.isBusy && _c.error == null) {
+      final RenderAbstractViewport view = RenderAbstractViewport.of(turn);
+      final double top =
+          view.getOffsetToReveal(turn, 0).offset - CoachFade.padding.top;
+      if (top < to) {
+        // It does not all fit. The keyboard has done its work, and what was
+        // heard is worth more than the keys are.
+        if (_c.messages.length > 1) _inputFocus.unfocus();
+        final RenderObject? ways = _waysOn.currentContext?.findRenderObject();
+        final double both = ways == null
+            ? 0
+            : view.getOffsetToReveal(ways, 1).offset + CoachFade.padding.bottom;
+        to = math.min(to, math.max(math.max(top, both), 0));
+      }
+    }
+    unawaited(
+      _scroll.animateTo(
+        to,
+        duration: AppMotion.base,
+        curve: AppMotion.entrance,
+      ),
+    );
+  }
+
+  /// The keyboard opening for the composer takes the room the question was in,
+  /// so the page moves up with it. Not for a sheet's own keyboard, which must
+  /// not move the line the sheet was opened from.
+  bool _onMetrics(ScrollMetricsNotification n) {
+    if (n.metrics.axis != Axis.vertical || n.depth != 0) return false;
+    final double? before = _viewport;
+    final double now = n.metrics.viewportDimension;
+    _viewport = now;
+    if (before == null || now >= before || !_inputFocus.hasFocus) return false;
+    if (_scroll.hasClients) _scroll.jumpTo(_scroll.position.maxScrollExtent);
+    return false;
+  }
+
+  void _submit() {
+    final text = _input.text;
+    if (text.trim().isEmpty || !_c.canSend) return;
+    _input.clear();
+    _c.send(text);
+  }
 
   Future<void> _report(IntakeMessage message) async {
     final sent = await reportCoachReply(
@@ -57,154 +190,216 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     if (sent && mounted) setState(() => _reported.add(message));
   }
 
-  OnboardingController get _c => widget.controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _c.addListener(_onChange);
-    _c.start();
-  }
-
-  void _onChange() {
-    if (!mounted) return;
-    setState(() {});
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scroll.hasClients) {
-        _scroll.animateTo(
-          _scroll.position.maxScrollExtent,
-          duration: const Duration(milliseconds: 250),
-          curve: Curves.easeOut,
-        );
-      }
-    });
-  }
-
-  void _submit() {
-    final text = _input.text;
-    if (text.trim().isEmpty || !_c.canSend) return;
-    _input.clear();
-    _c.send(text);
-  }
-
-  @override
-  void dispose() {
-    _c.removeListener(_onChange);
-    _input.dispose();
-    _scroll.dispose();
-    super.dispose();
-  }
+  void _fix(PlanAnswer answer) => unawaited(
+    fixAnswer(
+      context,
+      controller: _c,
+      answer: answer,
+      unit: widget.unit,
+      now: widget.now,
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
-    // Off the slots themselves, not off a constant. This divided by a
-    // hardcoded 6 — the block count — so a rhythm runner's bar stalled at four
-    // sixths on a conversation that had finished, and a log runner's sat at
-    // zero throughout (ADR-0011).
-    final required = _c.slots.requiredSlots.length;
-    final filled = required - _c.slots.missingRequired.length;
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Your coach'),
-        leading: widget.onExit == null
-            ? null
-            : AppIconButton(
-                icon: Icons.close,
-                tooltip: 'Close',
-                onPressed: widget.onExit,
-              ),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(2),
-          child: LinearProgressIndicator(
-            // A shape with nothing required — a runner who only wants their
-            // runs logged — is finished the moment it is established, so the
-            // bar is full rather than dividing by zero.
-            value: required == 0 ? 1 : filled / required,
-            minHeight: 2,
-            backgroundColor: AppColors.elevated,
-            valueColor: const AlwaysStoppedAnimation<Color>(AppColors.primary),
+    // Off the slots themselves, not off a constant: a routine needs four
+    // answers and a race six (ADR-0011).
+    final int required = _c.slots.requiredSlots.length;
+    final int filled = required - _c.slots.missingRequired.length;
+
+    return PlanSetupPage(
+      leading: widget.onExit == null
+          ? null
+          : AppIconButton(
+              icon: Icons.close,
+              tooltip: 'Close',
+              color: AppColors.textPrimary,
+              onPressed: widget.onExit,
+            ),
+      // Nothing is required of a runner who only wants their runs recorded.
+      under: required == 0
+          ? null
+          : SegmentProgress(
+              total: required,
+              completed: filled,
+              semanticsLabel: '$filled of $required answers',
+            ),
+      body: (context, margins) => GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        excludeFromSemantics: true,
+        onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+        child: NotificationListener<ScrollMetricsNotification>(
+          onNotification: _onMetrics,
+          child: ConversationView(
+            controller: _scroll,
+            anchor: ConversationAnchor.bottom,
+            padding: margins,
+            children: _transcript(),
           ),
         ),
       ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            // Bottom-anchored. A ListView top-anchors, which left the coach's
-            // opening question stranded at the top of the very first screen a
-            // runner ever sees, with a screen of nothing between it and the
-            // box they are meant to type in.
-            //
-            // ConversationView carries the anchoring and nothing else, so this
-            // keeps Run's own bubbles — the same component Lift's two
-            // conversations use, for the same reason.
-            Expanded(
-              child: ConversationView(
-                controller: _scroll,
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
-                  AppSpacing.lg,
-                  AppSpacing.lg,
-                  AppSpacing.sm,
+      foot: _foot(),
+    );
+  }
+
+  Widget _foot() {
+    if (!_c.isFinished) {
+      return MessageComposer(
+        controller: _input,
+        focusNode: _inputFocus,
+        hintText: 'Type your answer',
+        enabled: _c.canSend,
+        onSend: _submit,
+      );
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        // Out of turns with something still missing. The coach's last words may
+        // be a question there is no longer a field to answer in.
+        if (!_c.isBusy && _c.slots.missingRequired.isNotEmpty) ...<Widget>[
+          Text(
+            'That is enough questions. You can fill in the rest in the '
+            'summary.',
+            style: AppType.text(15, color: AppColors.textBody, line: 22),
+          ),
+          const SizedBox(height: AppSpacing.md),
+        ],
+        PillButton(
+          label: 'See the summary',
+          // Not while the last answer is still being read.
+          onPressed: _c.isBusy ? null : widget.onReview,
+        ),
+      ],
+    );
+  }
+
+  List<Widget> _transcript() {
+    final List<IntakeMessage> messages = _c.messages;
+    final IntakeMessage? last = messages.lastOrNull;
+    return <Widget>[
+      if (widget.opening case (
+        :final String question,
+        :final String answer,
+      )) ...<Widget>[
+        Text(question, style: AppType.answer),
+        const SizedBox(height: AppSpacing.xl),
+        QuestionBubble(answer),
+      ],
+      for (final (int i, IntakeMessage message)
+          in messages.indexed) ...<Widget>[
+        if (i > 0 || widget.opening != null)
+          SizedBox(height: message.isUser ? AppSpacing.xl : AppSpacing.lg),
+        // `Entrance` plays once, so what is on screen stays where it is and
+        // only the newcomer moves.
+        Entrance(
+          key: ObjectKey(message),
+          child: KeyedSubtree(
+            key: identical(message, last) ? _newest : null,
+            child: message.isUser
+                ? QuestionBubble(message.text)
+                : _reply(message, newest: identical(message, last)),
+          ),
+        ),
+      ],
+      if (_c.isBusy) const CoachThinking(null),
+      if (_c.error case final String error) ...<Widget>[
+        CoachProblem(error),
+        if (_c.canRetry) ...<Widget>[
+          const SizedBox(height: AppSpacing.md),
+          PillButton(
+            label: 'Try again',
+            size: PillButtonSize.compact,
+            kind: PillButtonKind.quietOnPhoto,
+            onPressed: () => unawaited(_c.retry()),
+          ),
+        ],
+      ],
+    ];
+  }
+
+  /// What was understood, and then what the coach said about it.
+  Widget _reply(IntakeMessage message, {required bool newest}) {
+    final DateTime now = widget.now();
+    final List<PlanAnswer> heard = <PlanAnswer>[
+      for (final PlanAnswer answer in _c.heardIn(message))
+        // One taken away since, by changing the kind of plan, has no line.
+        if (answerValue(answer, _c.slots) != null ||
+            (answer == PlanAnswer.race && _c.raceRemoved))
+          answer,
+    ];
+    final bool tooClose =
+        heard.contains(PlanAnswer.race) && raceIsTooClose(_c.slots, now);
+    final PlanAnswer? corrected = _c.lastCorrected;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        if (heard.isNotEmpty) ...<Widget>[
+          Semantics(
+            // Said as it arrives, whole: the lines under it are buttons, and
+            // are reached one at a time.
+            liveRegion: newest,
+            header: true,
+            label:
+                'What I heard. ${<String>[for (final a in heard) answerSpoken(a, _c.slots, now, unit: widget.unit)].join(' ')}',
+            excludeSemantics: true,
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Text(
+                'What I heard',
+                style: AppType.text(
+                  14,
+                  weight: FontWeight.w500,
+                  color: AppColors.textQuiet,
+                  line: 20,
                 ),
-                children: <Widget>[
-                  // Each turn arrives. `Entrance` plays once per widget, so
-                  // the bubbles already on screen stay exactly where they are
-                  // and only the newcomer moves — re-running the whole
-                  // transcript on every keystroke would make it twitch.
-                  //
-                  // Left at index 0 deliberately. Staggering by position would
-                  // make the tenth message wait for nine beats that have
-                  // already happened; in a growing transcript the only thing
-                  // arriving is the last one.
-                  for (final message in _c.messages)
-                    Entrance(
-                      child: ChatBubble(
-                        text: message.text,
-                        isUser: message.isUser,
-                        onReport: message.isUser
-                            ? null
-                            : () => unawaited(_report(message)),
-                        reported: _reported.contains(message),
-                      ),
-                    ),
-                  if (_c.isBusy) const TypingBubble(),
-                ],
               ),
             ),
-            if (_c.error != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
-                  0,
-                  AppSpacing.lg,
-                  AppSpacing.xs,
+          ),
+          RuledTable(
+            rows: <RuledRow>[
+              for (final PlanAnswer answer in heard)
+                answerRow(
+                  answer,
+                  _c.slots,
+                  controller: _c,
+                  now: now,
+                  unit: widget.unit,
+                  onTap: () => _fix(answer),
                 ),
-                child: Text(
-                  _c.error!,
-                  style: const TextStyle(color: AppColors.danger, fontSize: 13),
-                ),
+            ],
+          ),
+          if (corrected != null && !newest && heard.contains(corrected))
+            SaidAloud(
+              answerSpoken(corrected, _c.slots, now, unit: widget.unit),
+            ),
+          if (tooClose) ...<Widget>[
+            const SizedBox(height: AppSpacing.md),
+            AnswerPair(
+              key: newest ? _waysOn : null,
+              first: PillButton(
+                label: 'Change the race',
+                size: PillButtonSize.compact,
+                onPressed: () => _fix(PlanAnswer.race),
               ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.lg,
-                AppSpacing.xs,
-                AppSpacing.lg,
-                AppSpacing.md,
+              second: PillButton(
+                label: 'Build without a race',
+                size: PillButtonSize.compact,
+                kind: PillButtonKind.quietOnPhoto,
+                onPressed: _c.removeRace,
               ),
-              child: _c.isFinished
-                  ? PrimaryButton(
-                      label: 'Review details',
-                      onPressed: () => widget.onReview(_c.slots),
-                    )
-                  : ChatComposer(
-                      controller: _input,
-                      enabled: _c.canSend,
-                      onSend: _submit,
-                    ),
             ),
           ],
+          const SizedBox(height: AppSpacing.lg),
+        ],
+        CoachAnswer(
+          text: message.text,
+          onReport: () => unawaited(_report(message)),
+          reported: _reported.contains(message),
         ),
-      ),
+      ],
     );
   }
 }
