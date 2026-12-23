@@ -54,9 +54,19 @@ import 'session_labels.dart';
       question: 'Is my week still the right one for me?',
     );
   }
+  if (race != null && daysBetweenDates(today, race) == 0) {
+    // Once there is a run today the race may be behind them, and advice about
+    // the start of it is no use.
+    return runs.any((r) => daysBetweenDates(r.startedAt, today) == 0)
+        ? null
+        : (
+            line: 'Race day. Start slower than feels right.',
+            question: 'How should I pace my race today?',
+          );
+  }
   if (raceWeekdayIn(plan, slot) != null) {
     return (
-      line: 'Race week. The runs are short so that you start fresh.',
+      line: 'Race week. Less running, so that you start fresh.',
       question: 'How should I run the days before my race?',
     );
   }

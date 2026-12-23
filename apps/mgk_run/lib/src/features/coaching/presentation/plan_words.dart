@@ -59,11 +59,11 @@ String _raceDate(DateTime race, DateTime today) =>
     '${dayAndLongDate(race)}${race.year == today.year ? '' : ' ${race.year}'}';
 
 /// What the plan is for, and where the runner is in it, as the Plan tab says
-/// it: "Half marathon", then "Sunday 28 February. Week 6 of 12."
+/// it: "Half marathon", then "Sunday 28 February." and "Week 6 of 12."
 ///
 /// The facts are [planHeadline]'s. A race is given as its date rather than as
 /// a number of days, which Today counts down.
-({String goal, String position}) planTitle(
+({String goal, List<String> position}) planTitle(
   StoredPlan plan,
   DateTime today, {
   UnitSystem unit = UnitSystem.metric,
@@ -94,7 +94,7 @@ String _raceDate(DateTime race, DateTime today) =>
     position: <String>[
       for (final String part in parts)
         '${part[0].toUpperCase()}${part.substring(1)}.',
-    ].join(' '),
+    ],
   );
 }
 

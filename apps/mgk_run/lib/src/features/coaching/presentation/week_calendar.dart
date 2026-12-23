@@ -6,6 +6,7 @@ import '../domain/prescribed_distance.dart';
 import '../domain/session_status.dart';
 import '../domain/stored_plan.dart';
 import '../domain/training_plan.dart';
+import 'column_text.dart';
 import 'plan_words.dart';
 import 'session_labels.dart';
 
@@ -276,16 +277,20 @@ class _Day extends StatelessWidget {
         // Rest days too: a dead cell in the middle of a live row is a worse
         // affordance than a live one that shows a rest day.
         onTap: onTap,
-        child: cell,
+        child: ColumnText(cell),
       ),
     );
   }
 
   /// One line, whole at any text size: it shrinks into the day's width and is
   /// never cut.
-  static Widget _line(String text, TextStyle style) => FittedBox(
-    fit: BoxFit.scaleDown,
-    child: Text(text, softWrap: false, style: style),
+  static Widget _line(String text, TextStyle style) => Padding(
+    // So that two days' figures never touch.
+    padding: const EdgeInsets.symmetric(horizontal: 1.5),
+    child: FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(text, softWrap: false, style: style),
+    ),
   );
 
   String _said() {

@@ -8,6 +8,7 @@ import '../domain/prescribed_distance.dart';
 import '../domain/race_day.dart';
 import '../domain/runner_profile.dart';
 import '../domain/training_plan.dart';
+import 'column_text.dart';
 import 'plan_page_bar.dart';
 import 'session_labels.dart';
 import 'session_steps_table.dart';
@@ -287,14 +288,16 @@ class _Day extends StatelessWidget {
             children: <Widget>[
               RuledCell.label(
                 48,
-                Text(
-                  weekdayName(weekday),
-                  style: AppType.text(
-                    15,
-                    weight: focused ? FontWeight.w600 : FontWeight.w500,
-                    color: focused
-                        ? AppColors.textPrimary
-                        : AppColors.textLabel,
+                ColumnText(
+                  Text(
+                    weekdayName(weekday),
+                    style: AppType.text(
+                      15,
+                      weight: focused ? FontWeight.w600 : FontWeight.w500,
+                      color: focused
+                          ? AppColors.textPrimary
+                          : AppColors.textLabel,
+                    ),
                   ),
                 ),
               ),

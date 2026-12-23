@@ -91,6 +91,7 @@ class _PlanVolumeLineState extends State<PlanVolumeLine>
     final int build = widget.weeks.length - base;
     final TextStyle named = AppType.text(13, color: AppColors.textQuiet);
 
+    if (widget.weeks.length < 2) return const SizedBox.shrink();
     return Semantics(
       label: _said(),
       child: Column(
@@ -114,9 +115,11 @@ class _PlanVolumeLineState extends State<PlanVolumeLine>
           if (base > 0) ...<Widget>[
             const SizedBox(height: 6),
             Row(
+              // One at each end, as the two parts of the line are.
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Expanded(
+                Flexible(
                   child: Text(
                     base == 1 ? '1 base week' : '$base base weeks',
                     style: named,

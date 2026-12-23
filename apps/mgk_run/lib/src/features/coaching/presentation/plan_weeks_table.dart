@@ -3,6 +3,7 @@ import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
 
 import '../domain/training_plan.dart';
+import 'column_text.dart';
 import 'plan_words.dart';
 import 'session_labels.dart';
 
@@ -225,9 +226,15 @@ class _PlanWeeksTableState extends State<PlanWeeksTable> {
         '.';
   }
 
-  static Widget _columnName(String text) => Text(
-    text,
-    style: AppType.text(13, weight: FontWeight.w500, color: AppColors.textBody),
+  static Widget _columnName(String text) => ColumnText(
+    Text(
+      text,
+      style: AppType.text(
+        13,
+        weight: FontWeight.w500,
+        color: AppColors.textBody,
+      ),
+    ),
   );
 
   RuledRow _row(SkeletonWeek week) {

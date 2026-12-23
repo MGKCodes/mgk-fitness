@@ -347,9 +347,17 @@ class _Goal extends StatelessWidget {
         Row(
           children: <Widget>[
             Expanded(
-              child: Text(
-                title.position,
-                style: AppType.text(16, color: AppColors.textSoft),
+              // A line each when they do not fit on one, so that a line never
+              // ends "Week 6 of".
+              child: Wrap(
+                spacing: 5,
+                children: <Widget>[
+                  for (final String part in title.position)
+                    Text(
+                      part,
+                      style: AppType.text(16, color: AppColors.textSoft),
+                    ),
+                ],
               ),
             ),
             if (onOpenBlock != null)

@@ -156,7 +156,8 @@ class SessionBriefSheet extends StatelessWidget {
                 'Effort ${_rpe(effort)} out of 10, ${effort.cue}',
                 style: AppType.text(16, color: AppColors.textBody, line: 23),
               ),
-              const SizedBox(height: AppSpacing.md),
+              if (hasSteps || zone != null)
+                const SizedBox(height: AppSpacing.md),
             ],
             if (hasSteps)
               SessionStepsTable(session: run!, unit: unit)

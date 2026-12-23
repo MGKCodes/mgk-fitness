@@ -107,13 +107,16 @@ class PlanBlockScreen extends StatelessWidget {
                 child: Text(outlook.caption, style: AppType.body),
               ),
             ),
-            const SizedBox(height: AppSpacing.md),
-            _inset(
-              Entrance(
-                index: 2,
-                child: _Summary(plan: plan, today: today, unit: unit),
+            // A rhythm has no length and nothing to count down to.
+            if (progresses) ...<Widget>[
+              const SizedBox(height: AppSpacing.md),
+              _inset(
+                Entrance(
+                  index: 2,
+                  child: _Summary(plan: plan, today: today, unit: unit),
+                ),
               ),
-            ),
+            ],
             for (final (int i, PlanWeekGroup group)
                 in groups.indexed) ...<Widget>[
               const SizedBox(height: 28),

@@ -9,6 +9,7 @@ import '../domain/session_effort.dart';
 import '../domain/session_status.dart';
 import '../domain/stored_plan.dart';
 import '../domain/training_plan.dart';
+import 'column_text.dart';
 import 'plan_words.dart';
 import 'session_labels.dart';
 import 'session_steps_table.dart';
@@ -77,7 +78,7 @@ class WeekList extends StatelessWidget {
   }
 
   static const double _day = 66;
-  static const double _plan = 44;
+  static const double _plan = 40;
   static const double _ran = 52;
 
   double _ranOn(int weekday) {
@@ -112,9 +113,15 @@ class WeekList extends StatelessWidget {
     );
   }
 
-  static Widget _columnName(String text) => Text(
-    text,
-    style: AppType.text(13, weight: FontWeight.w500, color: AppColors.textBody),
+  static Widget _columnName(String text) => ColumnText(
+    Text(
+      text,
+      style: AppType.text(
+        13,
+        weight: FontWeight.w500,
+        color: AppColors.textBody,
+      ),
+    ),
   );
 
   static Widget _figure(
@@ -161,8 +168,8 @@ class WeekList extends StatelessWidget {
         : '';
     final String? under = race != null
         ? (race.detail().isEmpty ? null : race.detail())
-        : isToday && session != null
-        ? _howToday(session)
+        : isToday && isRun
+        ? _howToday(session!)
         : null;
 
     return RuledRow(
@@ -194,13 +201,15 @@ class WeekList extends StatelessWidget {
       cells: <RuledCell>[
         RuledCell.label(
           _day,
-          Text(
-            '${weekdayName(weekday)} ${date.day}',
-            style: AppType.text(
-              15,
-              weight: isToday ? FontWeight.w600 : FontWeight.w500,
-              color: isToday ? AppColors.textPrimary : AppColors.textLabel,
-              tabular: true,
+          ColumnText(
+            Text(
+              '${weekdayName(weekday)} ${date.day}',
+              style: AppType.text(
+                15,
+                weight: isToday ? FontWeight.w600 : FontWeight.w500,
+                color: isToday ? AppColors.textPrimary : AppColors.textLabel,
+                tabular: true,
+              ),
             ),
           ),
         ),
@@ -227,7 +236,7 @@ class WeekList extends StatelessWidget {
                   const SizedBox(height: 1),
                   Text(
                     under,
-                    style: AppType.text(14, color: AppColors.textBody),
+                    style: AppType.text(13, color: AppColors.textBody),
                   ),
                 ],
               ],
