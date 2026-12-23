@@ -7,7 +7,7 @@
 /// a board, and each of it only exists as a *sequence*: a consent sheet drawn
 /// on its own proves nothing about whether it comes before the price.
 ///
-/// So everything here is walked from the coach mark or from the card that
+/// So everything here is walked from the Coach tab or from the card that
 /// offers the coach, through the real `HomeShell` ([plateApp]). What is faked
 /// is only what a phone would answer: the store's reply to a purchase, and — in
 /// one plate, `coach-report-sent` — where a report goes, because the shell has
@@ -37,7 +37,6 @@ import 'package:mgk_run/src/features/coaching/domain/coach_report.dart';
 import 'package:mgk_run/src/features/coaching/presentation/chat_controller.dart';
 import 'package:mgk_run/src/features/coaching/presentation/coach_conversation.dart';
 import 'package:mgk_run/src/features/legal/domain/disclaimer_store.dart';
-import 'package:mgk_ui/mgk_ui.dart';
 
 import 'fixture.dart';
 import 'plate.dart';
@@ -54,9 +53,17 @@ void main() {
     return store;
   }
 
-  /// The mark, tapped where it is drawn. See `flows.dart` for why the glyph.
   Future<void> tapCoach(WidgetTester tester) async {
-    await tester.tap(find.byType(CoachMarkGlyph));
+    await tester.tap(find.text('Coach'));
+    await settle(tester);
+    await settle(tester);
+  }
+
+  /// The Coach tab's door, and through it. Arriving asks for nothing; pressing
+  /// its button asks everything, in order.
+  Future<void> throughTheDoor(WidgetTester tester) async {
+    await tapCoach(tester);
+    await tester.tap(find.text('See the plans'));
     await settle(tester);
     await settle(tester);
   }
@@ -83,7 +90,7 @@ void main() {
       pixelRatio: 2,
       drive: (tester) async {
         await rest(tester);
-        await tapCoach(tester);
+        await throughTheDoor(tester);
       },
     );
   });
@@ -101,7 +108,7 @@ void main() {
       size: kSmallPhone,
       drive: (tester) async {
         await rest(tester);
-        await tapCoach(tester);
+        await throughTheDoor(tester);
       },
     );
   });
@@ -115,7 +122,7 @@ void main() {
       pixelRatio: 2,
       drive: (tester) async {
         await rest(tester);
-        await tapCoach(tester);
+        await throughTheDoor(tester);
         await tester.tap(find.text('Agree'));
         await settle(tester);
         await settle(tester);
@@ -132,7 +139,14 @@ void main() {
       pixelRatio: 2,
       drive: (tester) async {
         await rest(tester);
-        await tapCoach(tester);
+        // From another tab. The Coach tab's own door goes on to the paywall.
+        await tester.tap(find.text('You'));
+        await settle(tester);
+        await tester.ensureVisible(find.text('Ask about this'));
+        await settle(tester);
+        await tester.tap(find.text('Ask about this'));
+        await settle(tester);
+        await settle(tester);
         await tester.tap(find.text('Agree'));
         await settle(tester);
         await settle(tester);
@@ -143,7 +157,7 @@ void main() {
     );
   });
 
-  testWidgets('signed out, the mark asks for an account first', (tester) async {
+  testWidgets('signed out, the account comes first', (tester) async {
     final store = DriftPlanStore(db);
     await plate(
       tester,
@@ -160,7 +174,7 @@ void main() {
       pixelRatio: 2,
       drive: (tester) async {
         await rest(tester);
-        await tapCoach(tester);
+        await throughTheDoor(tester);
       },
     );
   });
@@ -226,8 +240,7 @@ void main() {
   testWidgets('and one that went', (tester) async {
     // **The one plate here with a seam the app does not have.** The shell
     // opens the conversation with its own reporter and offers no way to swap
-    // it, so the conversation is opened directly — the same sheet, over the
-    // same Home — with a reporter that accepts. What it proves is what the
+    // it, so the conversation is opened directly — the same page — with a reporter that accepts. What it proves is what the
     // runner is told afterwards, which is the only part a phone would add.
     final store = await seeded();
     await plate(
@@ -243,13 +256,11 @@ void main() {
         );
         final context = tester.element(find.byType(Scaffold).first);
         unawaited(
-          showModalBottomSheet<void>(
-            context: context,
-            isScrollControlled: true,
-            useSafeArea: true,
-            backgroundColor: Colors.transparent,
-            builder: (_) =>
-                CoachConversationSheet(controller: chat, reporter: _Accepts()),
+          Navigator.of(context).push<void>(
+            MaterialPageRoute<void>(
+              builder: (_) =>
+                  CoachConversation(controller: chat, reporter: _Accepts()),
+            ),
           ),
         );
         await settle(tester);
@@ -290,13 +301,11 @@ void main() {
         );
         final context = tester.element(find.byType(Scaffold).first);
         unawaited(
-          showModalBottomSheet<void>(
-            context: context,
-            isScrollControlled: true,
-            useSafeArea: true,
-            backgroundColor: Colors.transparent,
-            builder: (_) =>
-                CoachConversationSheet(controller: chat, reporter: _Accepts()),
+          Navigator.of(context).push<void>(
+            MaterialPageRoute<void>(
+              builder: (_) =>
+                  CoachConversation(controller: chat, reporter: _Accepts()),
+            ),
           ),
         );
         await settle(tester);

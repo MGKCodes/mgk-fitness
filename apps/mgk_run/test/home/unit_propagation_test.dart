@@ -34,7 +34,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Profile'));
+    await tester.tap(find.text('You'));
     await tester.pumpAndSettle();
   }
 
@@ -77,7 +77,7 @@ void main() {
 
     // Deliberately not on Home — that page is for running, not administration.
     expect(find.byTooltip('Settings'), findsNothing);
-    await tester.tap(find.text('Profile'));
+    await tester.tap(find.text('You'));
     await tester.pumpAndSettle();
     // Profile is about running: the signed-in address is not on it.
     expect(find.text('dev@mgkfitness.mgkcodes.com'), findsNothing);
@@ -129,7 +129,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Profile'));
+    await tester.tap(find.text('You'));
     await tester.pumpAndSettle();
     expect(find.textContaining('km'), findsWidgets);
 

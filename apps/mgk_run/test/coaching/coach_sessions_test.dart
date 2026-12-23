@@ -65,6 +65,7 @@ void main() {
       brief: (_) async => 'a brief',
       memory: memory,
       summariser: chat,
+      maySummarise: () async => true,
       now: () => clock,
       newConversationId: () => 'c${ids++}',
     );
@@ -186,6 +187,7 @@ void main() {
         brief: (_) async => 'a brief',
         memory: memory,
         summariser: summariser,
+        maySummarise: () async => true,
         now: () => clock,
         newConversationId: () => 'c${ids++}',
       );
@@ -325,7 +327,7 @@ void main() {
             historySource: () async => const <RunSummary>[],
             chatClient: coach,
             memoryStore: store,
-            initialTab: 1,
+            initialTab: HomeTabs.plan,
           ),
         ),
       );
@@ -351,7 +353,7 @@ void main() {
       );
 
       await pump(tester, store, _Chat());
-      await tester.tap(find.byType(CoachButton));
+      await tester.tap(find.text('Coach'));
       await tester.pumpAndSettle();
 
       expect(
@@ -401,7 +403,7 @@ void main() {
       );
 
       await pump(tester, store, coach);
-      await tester.tap(find.byType(CoachButton));
+      await tester.tap(find.text('Coach'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'Is my calf a problem?');
       await tester.tap(find.byIcon(Icons.arrow_upward).last);
@@ -430,9 +432,9 @@ void main() {
       );
     });
 
-    /// Mounts the sheet on its own, so the controller under test is one this
+    /// Mounts the conversation on its own, so the controller under test is one this
     /// test holds and can read [ChatController.openRequests] off.
-    Future<ChatController> pumpSheet(WidgetTester tester) async {
+    Future<ChatController> pumpConversation(WidgetTester tester) async {
       final controller = ChatController(
         client: _Chat(),
         brief: (_) async => '',
@@ -445,7 +447,7 @@ void main() {
         MaterialApp(
           theme: AppTheme.dark,
           home: Scaffold(
-            body: CoachConversationSheet(
+            body: CoachConversation(
               controller: controller,
               suggestions: const <String>['How has my training been going?'],
             ),
@@ -459,7 +461,7 @@ void main() {
     testWidgets('a tapped suggestion is a hand-off, not a composed message', (
       tester,
     ) async {
-      final controller = await pumpSheet(tester);
+      final controller = await pumpConversation(tester);
 
       await tester.tap(find.text('How has my training been going?'));
       await tester.pumpAndSettle();
@@ -475,7 +477,7 @@ void main() {
     });
 
     testWidgets('a typed message does not', (tester) async {
-      final controller = await pumpSheet(tester);
+      final controller = await pumpConversation(tester);
 
       await tester.enterText(find.byType(TextField), 'How am I doing?');
       await tester.tap(find.byIcon(Icons.arrow_upward).last);

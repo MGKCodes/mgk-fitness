@@ -5,6 +5,8 @@ import 'package:mgk_run/preview/fake_auth_repository.dart';
 import 'package:mgk_run/src/core/database/app_database.dart';
 import 'package:mgk_run/src/features/coaching/data/coach_client.dart';
 import 'package:mgk_run/src/features/coaching/domain/coach_access.dart';
+import 'package:mgk_run/src/features/coaching/presentation/coach_conversation.dart';
+import 'package:mgk_run/src/features/coaching/presentation/coach_gate_sheet.dart';
 import 'package:mgk_run/src/features/home/presentation/home_shell.dart';
 import 'package:mgk_run/src/features/recording/domain/run_summary.dart';
 import 'package:mgk_ui/mgk_ui.dart';
@@ -29,7 +31,8 @@ class _SilentChat implements CoachChatClient {
 /// The two surfaces that gave the coach's reading away for free.
 ///
 /// Both are computed in Dart, so both cost nothing to produce and neither was
-/// gated: the coach mark sat silent on Home with no way to learn what it was,
+/// gated: the coach's mark sat silent on Home with no way to learn what it was
+/// (it is a tab now, and the tab says),
 /// and Profile's standing card told a free runner where their training stood —
 /// which is the *reading* `coach_access.dart` says the subscription buys.
 ///
@@ -64,52 +67,51 @@ void main() {
     ),
   );
 
-  final lockedLine = CoachReveal.lockedNote.headline;
-
-  /// Pumps to the middle of the reveal, and deliberately **not** to settle.
-  ///
-  /// The bar arrives, holds and retracts into the mark, and on retracting it
-  /// reports itself delivered — so at `pumpAndSettle` the line is correctly
-  /// gone and an assertion there tests the wrong instant. The first pumps let
-  /// the run log land (it is read asynchronously and the reveal is mounted
-  /// behind it); the last lands inside the hold, well after the 272ms arrival
-  /// and well before the retraction.
-  Future<void> pumpToMidReveal(WidgetTester tester) async {
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 50));
-    await tester.pump(kCoachRevealDuration ~/ 3);
-  }
-
-  group('the coach mark says what it is', () {
+  group('the Coach tab says what it is', () {
     testWidgets('a free runner is told the coach costs money', (tester) async {
       await tester.pumpWidget(shellAt(CoachAccess.free));
-      await pumpToMidReveal(tester);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Coach'));
+      await tester.pumpAndSettle();
 
       expect(
-        find.text(lockedLine),
+        find.text(CoachGateSheet.title),
         findsOneWidget,
-        reason:
-            'the mark is the door to the gate sheet and nothing said so — a '
-            'runner could only find out by pressing an unlabelled C',
+        reason: 'the tab is the door, and a door says what is behind it',
       );
-
-      // And it does not outstay: the bar is a sign, not a banner.
-      await tester.pumpAndSettle();
-      expect(find.text(lockedLine), findsNothing);
+      expect(find.byType(CoachConversation), findsNothing);
     });
 
     testWidgets('a subscriber is not sold what they already bought', (
       tester,
     ) async {
       await tester.pumpWidget(shellAt(CoachAccess.subscribed));
-      await pumpToMidReveal(tester);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Coach'));
+      await tester.pumpAndSettle();
 
       expect(
-        find.text(lockedLine),
+        find.text(CoachGateSheet.title),
         findsNothing,
-        reason: 'the locked line must never reach somebody who has paid',
+        reason: 'the door must never reach somebody who has paid',
       );
+    });
+
+    testWidgets('and its reading is flagged only to somebody who bought it', (
+      tester,
+    ) async {
+      // `_note` is worked out on the phone from the run log, so it exists for
+      // everybody. The icon that says there is one is the coach's voice.
+      final unread = find.byIcon(Icons.mark_unread_chat_alt_outlined);
+
+      await tester.pumpWidget(shellAt(CoachAccess.free));
       await tester.pumpAndSettle();
+      expect(unread, findsNothing);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(shellAt(CoachAccess.subscribed));
+      await tester.pumpAndSettle();
+      expect(unread, findsOneWidget);
     });
   });
 
@@ -121,7 +123,7 @@ void main() {
     testWidgets('a free runner gets the door, not the reading', (tester) async {
       await tester.pumpWidget(shellAt(CoachAccess.free));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Profile'));
+      await tester.tap(find.text('You'));
       await tester.pumpAndSettle();
 
       expect(
@@ -136,7 +138,7 @@ void main() {
     testWidgets('a subscriber gets the reading', (tester) async {
       await tester.pumpWidget(shellAt(CoachAccess.subscribed));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Profile'));
+      await tester.tap(find.text('You'));
       await tester.pumpAndSettle();
 
       expect(

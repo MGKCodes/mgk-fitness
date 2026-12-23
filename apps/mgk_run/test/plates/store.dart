@@ -39,6 +39,7 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mgk_run/src/features/home/presentation/home_shell.dart';
 import 'package:mgk_run/preview/fake_run_recorder.dart';
 import 'package:mgk_run/src/core/database/app_database.dart';
 import 'package:mgk_run/src/features/coaching/data/coach_client.dart';
@@ -58,7 +59,6 @@ import 'package:mgk_run/src/features/recording/domain/run_point.dart';
 import 'package:mgk_run/src/features/recording/domain/run_summary.dart';
 import 'package:mgk_run/src/features/recording/presentation/recording_screen.dart';
 import 'package:mgk_run/src/features/recording/presentation/run_summary_screen.dart';
-import 'package:mgk_ui/mgk_ui.dart';
 
 import 'fixture.dart';
 import 'plate.dart';
@@ -515,7 +515,7 @@ void main() {
         await shot(
           tester,
           '4-plan',
-          plateApp(db, store, runs, initialTab: 1),
+          plateApp(db, store, runs, initialTab: HomeTabs.plan),
           drive: rest,
         );
       });
@@ -525,19 +525,16 @@ void main() {
         await shot(
           tester,
           '5-coach',
-          // Over the Plan tab. The coach sheet is 0.88 of the screen since
-          // 1.0.1, and over Home it cut the greeting in half on the Android
-          // phone ("Af"); the Plan bar sits wholly above it.
           plateApp(
             db,
             store,
             runs,
-            initialTab: 1,
+            initialTab: HomeTabs.plan,
             chatClient: const StoreCoach(),
           ),
           drive: (t) async {
             await rest(t);
-            await t.tap(find.byType(CoachMarkGlyph));
+            await t.tap(find.text('Coach'));
             await settle(t);
             await settle(t);
             await t.tap(find.textContaining('half marathon').last);
@@ -552,7 +549,7 @@ void main() {
         await shot(
           tester,
           '6-year',
-          plateApp(db, store, runs, initialTab: 2),
+          plateApp(db, store, runs, initialTab: HomeTabs.you),
           drive: (t) async {
             await rest(t);
             // Down to the records, so the year sits in the middle of the

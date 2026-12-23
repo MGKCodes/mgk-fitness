@@ -35,6 +35,14 @@ class _CoachReportSheetState extends State<CoachReportSheet> {
   bool _sending = false;
   bool _failed = false;
 
+  static const List<CoachReportReason> _reasons = CoachReportReason.values;
+
+  /// Which of the two pills starting at [row] is chosen, if either is.
+  int? _chosenIn(int row) {
+    final int at = _reason == null ? -1 : _reasons.indexOf(_reason!) - row;
+    return at == 0 || at == 1 ? at : null;
+  }
+
   @override
   void dispose() {
     _note.dispose();
@@ -67,14 +75,13 @@ class _CoachReportSheetState extends State<CoachReportSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final insets = MediaQuery.viewInsetsOf(context).bottom;
     return Padding(
       // The keyboard pushes the sheet up rather than covering the note.
       padding: EdgeInsets.only(bottom: insets),
       child: DecoratedBox(
         decoration: const BoxDecoration(
-          color: AppColors.surface,
+          color: AppColors.bg,
           borderRadius: BorderRadius.vertical(
             top: Radius.circular(AppRadius.sheet),
           ),
@@ -83,9 +90,9 @@ class _CoachReportSheetState extends State<CoachReportSheet> {
           top: false,
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
+              AppSpacing.screen,
               0,
-              AppSpacing.lg,
+              AppSpacing.screen,
               AppSpacing.lg,
             ),
             child: Column(
@@ -98,35 +105,36 @@ class _CoachReportSheetState extends State<CoachReportSheet> {
                 ),
                 Text(
                   'Report this reply',
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w700,
+                  style: AppType.text(
+                    24,
+                    weight: FontWeight.w600,
+                    tracking: -0.4,
+                    line: 30,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 Text(
                   'Say what was wrong with it. We keep the reply, your reason '
                   'and any note with your account so we can review it.',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: AppColors.textSecondary,
-                    height: 1.45,
-                  ),
+                  style: AppType.text(16, color: AppColors.textBody, line: 24),
                 ),
                 const SizedBox(height: AppSpacing.lg),
-                Wrap(
-                  spacing: AppSpacing.sm,
-                  runSpacing: AppSpacing.sm,
-                  children: <Widget>[
-                    for (final reason in CoachReportReason.values)
-                      ChoiceChip(
-                        label: Text(reason.label),
-                        showCheckmark: false,
-                        selected: _reason == reason,
-                        onSelected: _sending
-                            ? null
-                            : (_) => setState(() => _reason = reason),
-                      ),
-                  ],
-                ),
+                // Two to a row: four of these words side by side is too many
+                // for any phone.
+                for (int row = 0; row < _reasons.length; row += 2) ...<Widget>[
+                  if (row > 0) const SizedBox(height: AppSpacing.sm),
+                  ChoicePills(
+                    labels: <String>[
+                      for (final reason in _reasons.skip(row).take(2))
+                        reason.label,
+                    ],
+                    selectedIndex: _chosenIn(row),
+                    onSelected: _sending
+                        ? null
+                        : (int i) =>
+                              setState(() => _reason = _reasons[row + i]),
+                  ),
+                ],
                 const SizedBox(height: AppSpacing.lg),
                 TextField(
                   controller: _note,
@@ -136,8 +144,18 @@ class _CoachReportSheetState extends State<CoachReportSheet> {
                   maxLength: CoachReport.maxNote,
                   maxLengthEnforcement: MaxLengthEnforcement.enforced,
                   textCapitalization: TextCapitalization.sentences,
-                  decoration: const InputDecoration(
+                  style: AppType.text(16, line: 22),
+                  decoration: InputDecoration(
                     hintText: 'Anything else we should know (optional)',
+                    hintStyle: AppType.text(
+                      16,
+                      color: AppColors.textSecondary,
+                      line: 22,
+                    ),
+                    counterStyle: AppType.text(
+                      13,
+                      color: AppColors.textSecondary,
+                    ),
                   ),
                 ),
                 if (_failed) ...<Widget>[
@@ -145,26 +163,26 @@ class _CoachReportSheetState extends State<CoachReportSheet> {
                   Text(
                     "That didn't send. Check your connection and try again; "
                     'what you wrote is still here.',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: AppColors.danger,
-                      height: 1.4,
+                    style: AppType.text(
+                      15,
+                      color: AppColors.textBody,
+                      line: 22,
                     ),
                   ),
                 ],
                 const SizedBox(height: AppSpacing.md),
-                PrimaryButton(
+                PillButton(
                   label: 'Send report',
                   busy: _sending,
                   onPressed: _reason == null ? null : _send,
                 ),
-                const SizedBox(height: AppSpacing.xs),
-                Center(
-                  child: AppTextButton(
-                    label: 'Cancel',
-                    onPressed: _sending
-                        ? null
-                        : () => Navigator.of(context).pop(false),
-                  ),
+                const SizedBox(height: 10),
+                PillButton(
+                  label: 'Cancel',
+                  kind: PillButtonKind.quiet,
+                  onPressed: _sending
+                      ? null
+                      : () => Navigator.of(context).pop(false),
                 ),
               ],
             ),

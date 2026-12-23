@@ -210,16 +210,15 @@ void main() {
           chatClient: chat,
           planClient: planClient,
           planStore: store,
-          initialTab: 1,
+          initialTab: HomeTabs.plan,
         ),
       ),
     );
     await tester.pumpAndSettle();
 
-    // The coach is a floating mark now, so the conversation has to be opened
-    // before there is anything to type into — which is the real flow, not a
-    // detour around it.
-    await tester.tap(find.byType(CoachButton));
+    // The conversation is a tab, so the runner goes to it before there is
+    // anything to type into.
+    await tester.tap(find.text('Coach'));
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byType(TextField), message);
@@ -250,7 +249,7 @@ void main() {
     // The diff is on screen — inside the conversation, not in a sheet thrown
     // over it — and nothing has been written yet.
     expect(find.byType(ProposalCard), findsOneWidget);
-    expect(find.text('Apply'), findsOneWidget);
+    expect(find.text('Change it'), findsOneWidget);
     final before = await store.loadWeek(plan, 1);
     expect(
       before!.sessions.map((s) => s.distanceMeters).toList(),
@@ -260,7 +259,7 @@ void main() {
       )).sessions.map((s) => s.distanceMeters).toList(),
     );
 
-    await tester.tap(find.text('Apply'));
+    await tester.tap(find.text('Change it'));
     await tester.pumpAndSettle();
 
     final after = await store.loadWeek(plan, 1);
@@ -271,8 +270,8 @@ void main() {
     );
     // The decision is recorded in the transcript rather than announced and
     // lost: next week, when they wonder why the week changed, it is still here.
-    expect(find.text('Applied — your week is updated'), findsOneWidget);
-    expect(find.text('Apply'), findsNothing);
+    expect(find.text('Applied. Your week is updated.'), findsOneWidget);
+    expect(find.text('Change it'), findsNothing);
   });
 
   // The validator is the gate, not the chat. A proposal it rejects must leave
@@ -298,7 +297,7 @@ void main() {
     );
     expect(find.textContaining('long run'), findsOneWidget);
     expect(find.byType(ProposalCard), findsNothing);
-    expect(find.text('Apply'), findsNothing);
+    expect(find.text('Change it'), findsNothing);
 
     final week = await store.loadWeek(plan, 1);
     expect(
@@ -377,12 +376,12 @@ void main() {
           chatClient: chat,
           planClient: _AdaptRecorder(validRevision),
           planStore: store,
-          initialTab: 1,
+          initialTab: HomeTabs.plan,
         ),
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(CoachButton));
+    await tester.tap(find.text('Coach'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'how am I doing');
     await tester.tap(find.byIcon(Icons.arrow_upward).last);
@@ -408,11 +407,11 @@ void main() {
     );
 
     final before = await store.loadWeek(plan, 1);
-    await tester.tap(find.text('Not this time'));
+    await tester.tap(find.textContaining('Keep'));
     await tester.pumpAndSettle();
 
     expect(find.text('Left as it was'), findsOneWidget);
-    expect(find.text('Apply'), findsNothing);
+    expect(find.text('Change it'), findsNothing);
 
     final after = await store.loadWeek(plan, 1);
     expect(

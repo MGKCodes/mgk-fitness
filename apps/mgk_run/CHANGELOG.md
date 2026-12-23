@@ -23,6 +23,31 @@ This is 2.0.0: a redesign, which is what moves the first number
 [docs/run-2.0.0.md](docs/run-2.0.0.md), and it is built on the branch
 `run/2.0.0`, not on `develop`, until it is ready to merge.
 
+### Changed
+
+- **The coach has its own tab.** The tabs are Today, Plan, Coach and You, and
+  the C that floated over the other three is gone, with the line it said on
+  Home. The conversation keeps its place and a half-written message while you
+  look at another tab, and the tab's icon changes when the coach has noticed
+  something new. A change it suggests is a small table, now and instead, with
+  *Change it* and *Keep* under it.
+- **Opening the coach asks for nothing.** Without a subscription the tab says
+  what needs one and what stays free, and *See the plans* goes
+  straight to the plans. If your permission is still needed, the tab says so
+  and waits for you to press *Continue*.
+- **A question asked from another screen opens the Coach tab**, and closes the
+  run it was asked from.
+- **An earlier conversation reads back on the Coach tab's own page**, and a
+  long answer fades out before it reaches the title.
+
+### Fixed
+
+- **What you said before withdrawing your permission is not lost to the
+  coach's memory.** Nothing is sent while it is withdrawn, as before; if you
+  give it again before closing the app, the coach catches up.
+- **Opening the Coach tab and typing nothing no longer uses up the coach's
+  allowance.**
+
 ## [1.1.0] — released 2026-10-30, build 33
 
 Submitted to both stores on 30 October 2026 from the commit tagged

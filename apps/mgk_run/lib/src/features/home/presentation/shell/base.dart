@@ -43,7 +43,7 @@ abstract class _ShellBase extends State<HomeShell> {
       widget.unitSettings ?? InMemoryUnitSettings();
 
   /// The unit every screen below displays in. Held here, at the one point above
-  /// all three tabs, so changing it in Settings re-renders the whole app rather
+  /// every tab, so changing it in Settings re-renders the whole app rather
   /// than only the screen that was open.
   UnitSystem _unit = UnitSystem.metric;
 
@@ -57,22 +57,14 @@ abstract class _ShellBase extends State<HomeShell> {
 
   CoachNote? _note;
 
-  /// Whether the runner has opened the coach since the note last changed. The
-  /// dot is the only thing the mark can say, so it should only say it once.
+  /// Whether the runner has opened the coach since the note last changed, which
+  /// is what the Coach tab's icon goes by.
   bool _coachSeen = false;
-
-  /// Whether this observation has been *announced*. Separate from [_coachSeen]
-  /// on purpose: the line plays once per observation, and the dot stays until
-  /// the runner actually opens the conversation. Playing it again because they
-  /// switched tabs is how a nice touch becomes the thing everyone disables.
-  bool _noteDelivered = false;
 
   /// The open conversation, held at the shell rather than on a tab.
   ///
-  /// It used to belong to the Plan tab, which was fine while the way in was a
-  /// dock bolted to that tab. The mark floats over all three now, so the
-  /// conversation cannot be the property of one of them — and the transcript
-  /// was never the screen's anyway.
+  /// Every tab can hand it a question, so it is not the property of one of
+  /// them, and the transcript was never the screen's anyway.
   ChatController? _chat;
 
   /// The whole log, not just the three Home shows. A run's note compares it
@@ -113,4 +105,9 @@ abstract class _ShellBase extends State<HomeShell> {
   /// Reloads everything Home displays. The body is Home's ([_ShellToday]);
   /// it is declared here because nearly every part of the shell ends in it.
   Future<void> _refreshHome();
+
+  /// Opens one of [HomeTabs], and does what arriving at it and leaving the one
+  /// before it call for. Everything but the tour goes through here: the tour
+  /// only shows a tab, and must not start anything in it.
+  void _selectTab(int tab);
 }

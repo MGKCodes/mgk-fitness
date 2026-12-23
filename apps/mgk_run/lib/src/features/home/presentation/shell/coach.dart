@@ -1,7 +1,6 @@
 part of '../home_shell.dart';
 
-/// The coach: what it is told, the conversation, and the mark that opens it
-/// from any tab.
+/// The coach: what it is told, its tab, and the way there from the others.
 mixin _ShellCoach on _ShellBase, _ShellTour, _ShellAccess {
   /// The chat seam, explicit if one was injected and otherwise the coach itself.
   CoachChatClient? get _chatClient {
@@ -100,8 +99,8 @@ mixin _ShellCoach on _ShellBase, _ShellTour, _ShellAccess {
   /// whole fix. Six callers reached this method -- adjust-this-week, the
   /// plan-finish screen, ask-about-this-run from both a finished run and the
   /// log, the missed-session card, the Plan tab and Profile -- and not one of
-  /// them checked the tier. Only the coach mark and `HomeTab.onOpenCoach` went
-  /// through [_openCoach], which does. So a free runner had six doors into the
+  /// them checked the tier. Only the coach mark and `HomeTab.onOpenCoach`
+  /// did. So a free runner had six doors into the
   /// paid half, every one of which opened onto an Edge Function 402 rendered as
   /// *"The coach hit a problem. Please try again."* -- the exact sentence
   /// `CoachGateSheet` was built to delete (ADR-0030).
@@ -121,53 +120,150 @@ mixin _ShellCoach on _ShellBase, _ShellTour, _ShellAccess {
     if (!await _ensureCoachAccess()) return;
     final chat = _chat;
     if (chat == null || !mounted) return;
-    unawaited(
-      CoachConversationSheet.show(
-        context,
-        controller: chat,
-        unit: _unit,
-        suggestions: _coachSuggestions,
-        beforeSend: _ensureAiConsent,
-      ),
-    );
+    // The conversation is a tab of the shell, so whatever was open over the
+    // shell closes to show it.
+    final shell = ModalRoute.of(context);
+    Navigator.of(context).popUntil((route) => route == shell || route.isFirst);
+    _coachVisit++;
+    setState(() {
+      _index = HomeTabs.coach;
+      _coachView = CoachTabView.conversation;
+      _coachSeen = true;
+    });
     unawaited(chat.ask(opener));
-    setState(() => _coachSeen = true);
   }
 
-  /// Opens the conversation, wherever the runner is.
-  ///
-  /// At the shell rather than on the Plan tab, which is the whole point of a
-  /// floating mark: the dock it replaces could only ever exist on one screen,
-  /// so the coach was present on a third of the app and absent from the rest.
-  void _openCoach() => unawaited(_openCoachWhenAllowed());
+  void _openCoach() => _selectTab(HomeTabs.coach);
 
-  Future<void> _openCoachWhenAllowed() async {
-    // The door, before the sheet. The Edge Function refuses an unentitled
-    // request anyway (ADR-0030), so this is not the gate — it is the difference
-    // between being told what something costs and watching the app fail.
-    //
-    // Through [_ensureCoachAccess] now, not a tier check of its own. The check
-    // it had skipped the account, so a signed-out runner tapping the mark met
-    // the paywall first, and the paywall refuses a signed-out buyer with
-    // "Sign in first" and nothing to sign in with. It also asked nobody's
-    // permission before the conversation opened.
-    if (!await _ensureCoachAccess()) return;
+  /// What the Coach tab shows. Kept while the runner is elsewhere, so coming
+  /// back does not blink, and decided again each time they arrive.
+  CoachTabView _coachView = CoachTabView.checking;
+
+  /// What the runner is part way through writing. Here rather than in the
+  /// conversation, so it outlives the tab showing them something else.
+  final TextEditingController _coachDraft = TextEditingController();
+
+  /// Counts arrivals. A check that comes back after the runner has left, or
+  /// after a newer one began, changes nothing.
+  int _coachVisit = 0;
+
+  /// The runner has arrived at the Coach tab: decides what it shows.
+  ///
+  /// The order is [_ensureCoachAccess]'s, account then permission then price,
+  /// with one difference: **arriving asks for nothing.** Looking at a tab is
+  /// not asking the coach, so somebody who has something to settle is shown
+  /// what it is and a button that settles it, not a sheet they did not call
+  /// for.
+  ///
+  /// **A conversation already open is not closed under the runner.** The tier
+  /// is read again on every resume and a read that fails says free, so acting
+  /// on it here would put the door over a paying runner's conversation in a
+  /// tunnel. It is acted on the next time they arrive, and the Edge Function
+  /// refuses a withdrawn subscription regardless.
+  Future<void> _enterCoach() async {
     final chat = _chat;
-    if (chat == null || !mounted) return;
+    if (chat == null) return;
+    final visit = ++_coachVisit;
+    bool left() => !mounted || visit != _coachVisit || _index != HomeTabs.coach;
+
+    if (widget.auth.isSignedIn && !_access.isSubscribed) {
+      if (_accessKnown && _coachView == CoachTabView.checking) {
+        setState(() => _coachView = CoachTabView.door);
+      }
+      // Somebody may have bought it since: on another phone, or in a paywall
+      // the server was slow to agree with.
+      await _refreshAccess();
+      if (left()) return;
+    }
+    if (!widget.auth.isSignedIn || !_access.isSubscribed) {
+      setState(() => _coachView = CoachTabView.door);
+      return;
+    }
+
+    final agreed = await _aiConsent.isGranted();
+    final understood = agreed && await _disclaimer.isAcknowledged();
+    if (left()) return;
+    if (!understood) {
+      setState(
+        () => _coachView = agreed
+            ? CoachTabView.disclaimer
+            : CoachTabView.permission,
+      );
+      return;
+    }
+
+    // The coach's latest observation becomes its first turn, so the
+    // conversation starts on something rather than on nothing.
     final note = _note;
-    unawaited(
-      CoachConversationSheet.show(
+    if (note != null) {
+      unawaited(chat.openWithNote('${note.headline} ${note.detail}'));
+    }
+    setState(() {
+      _coachView = CoachTabView.conversation;
+      _coachSeen = true;
+    });
+  }
+
+  /// Leaving folds what was said into the rolling summary, which closing the
+  /// sheet used to do. It does not end the conversation: what ends one is the
+  /// session window lapsing (ADR-0025).
+  void _leaveCoach() {
+    _coachVisit++;
+    if (_coachView == CoachTabView.conversation) _coachSeen = true;
+    unawaited(_chat?.endConversation() ?? Future<void>.value());
+  }
+
+  @override
+  void _accessChanged() {
+    if (_index != HomeTabs.coach) return;
+    if (_coachView == CoachTabView.conversation) return;
+    unawaited(_enterCoach());
+  }
+
+  /// Somebody else, or nobody. What the last runner had settled says nothing
+  /// about this one, and their unsent words are not this one's.
+  void _coachAccountChanged() {
+    if (!mounted) return;
+    _coachDraft.clear();
+    // Their tier has not been read either.
+    _accessKnown = widget.access != null || widget.entitlements == null;
+    setState(() => _coachView = CoachTabView.checking);
+    if (_index == HomeTabs.coach) unawaited(_enterCoach());
+  }
+
+  /// The door's *See the plans*: the account, the permission, then the
+  /// paywall itself. Straight to it, because the door has already said what
+  /// `CoachGateSheet` would.
+  Future<void> _buyCoach() async {
+    final purchases = widget.purchases;
+    final entitlements = widget.entitlements;
+    if (purchases == null || entitlements == null) return;
+    if (!await _ensureAccount()) return;
+    if (!await _ensureAiConsent()) return;
+    if (!_access.isSubscribed) await _refreshAccess();
+    if (!mounted) return;
+    if (!_access.isSubscribed) {
+      final unlocked = await PurchaseScreen.show(
         context,
-        controller: chat,
-        unit: _unit,
-        suggestions: _coachSuggestions,
-        // The coach's latest observation becomes its first turn, so the
-        // conversation starts on something rather than on nothing.
-        opener: note == null ? null : '${note.headline} ${note.detail}',
-        beforeSend: _ensureAiConsent,
-      ),
-    );
-    setState(() => _coachSeen = true);
+        purchases: purchases,
+        entitlements: entitlements,
+      );
+      // Re-read rather than assumed, as the gate sheet has it.
+      if (unlocked) await _refreshAccess();
+    }
+    if (mounted && _index == HomeTabs.coach) await _enterCoach();
+  }
+
+  Future<void> _signInForCoach() async {
+    if (!await _ensureAccount()) return;
+    if (mounted && _index == HomeTabs.coach) await _enterCoach();
+  }
+
+  Future<void> _settleCoachConsent() async {
+    // Whatever the answer: half of it may have been given, by somebody who
+    // agreed and then backed out of the disclaimer.
+    await _ensureAiConsent();
+    if (mounted && _index == HomeTabs.coach) await _enterCoach();
   }
 
   /// Openers for an empty conversation — the questions a runner has whether or
@@ -175,7 +271,7 @@ mixin _ShellCoach on _ShellBase, _ShellTour, _ShellAccess {
   static const List<String> _coachSuggestions = <String>[
     'How has my training been going?',
     'What could I run a half marathon in?',
-    'My calf is sore — can we move today’s run?',
+    'My calf is sore. Can we move today’s run?',
   ];
 
   /// The summarise seam, found the same way as the chat seam: [CoachService]
@@ -188,69 +284,30 @@ mixin _ShellCoach on _ShellBase, _ShellTour, _ShellAccess {
     return coach is CoachSummariseClient ? coach as CoachSummariseClient : null;
   }
 
-  /// Stacked **above** the pill rather than beside it. Both are full
-  /// width — the reveal expands to deliver a note as prose, so
-  /// right-aligning it the way Lift's mark is would break the reveal —
-  /// and two full-width things cannot share the same band.
-  Widget _buildCoachMark(BuildContext context) {
-    return Positioned(
-      left: AppSpacing.lg,
-      right: AppSpacing.lg,
-      bottom:
-          AppSpacing.lg +
-          MediaQuery.paddingOf(context).bottom +
-          kNavPillHeight +
-          AppSpacing.md,
-      // **At rest while the tour is over the shell**, so the tour's
-      // coach step has a C to light and nothing plays under the veil.
-      // The line the reveal would have said is said when it ends.
-      child: _touring
-          ? Align(
-              alignment: Alignment.centerRight,
-              child: WalkthroughTarget(
-                id: TourSpot.coach,
-                child: CoachButton(
-                  hasUnread:
-                      _access.isSubscribed && _note != null && !_coachSeen,
-                  onTap: _openCoach,
-                ),
-              ),
-            )
-          : CoachReveal(
-              // Only an observation the runner has not been shown. Once it
-              // has played the mark rests, and it does not play again until
-              // the coach notices something new.
-              //
-              // **And only for somebody who has bought it.** `_note` is
-              // derived on the device from the run log, so it cost nothing to
-              // compute and was shown to everybody -- which handed a free
-              // runner the coach's reading of them, the thing
-              // `coach_access.dart` says the subscription is. The mark itself
-              // stays: it is the door to the gate sheet, and a door is not
-              // the room.
-              note: _access.isSubscribed && !_noteDelivered ? _note : null,
-              // The locked line, once, for a runner who has not bought the
-              // coach. The mark alone was silent furniture: it is the door to
-              // the gate sheet and nothing on screen said so, so the only way
-              // to find out what it cost was to press an unlabelled C.
-              //
-              // Gated on `_noteDelivered` alongside the paid line, and on the
-              // same flag deliberately — the two share one "has this bar
-              // already played" budget, so a runner who pays mid-session does
-              // not get the locked sign and then the observation.
-              locked: !_access.isSubscribed && !_noteDelivered,
-              hasUnread: _access.isSubscribed && _note != null && !_coachSeen,
-              // Not while the launch animation is over the screen: a line
-              // said behind it was a line nobody read.
-              ready: LaunchCurtain.settledOf(context),
-              // Two sentences, on a screen the runner has only just been
-              // shown. The default is sized for a remark in passing.
-              duration: kCoachLineDuration,
-              onTap: _openCoach,
-              onFinished: () {
-                if (mounted) setState(() => _noteDelivered = true);
-              },
-            ),
+  /// Whether the Coach tab's icon says there is something new. Only to somebody
+  /// who has bought the coach: `_note` is its reading of them, and that is what
+  /// the subscription is.
+  bool get _coachUnread =>
+      _access.isSubscribed &&
+      _note != null &&
+      !_coachSeen &&
+      _index != HomeTabs.coach;
+
+  /// The Coach tab, with everything it draws handed to it.
+  Widget _buildCoachTab() {
+    final canSell = widget.purchases != null && widget.entitlements != null;
+    return CoachTab(
+      view: _coachView,
+      controller: _chat,
+      draft: _coachDraft,
+      suggestions: _coachSuggestions,
+      unit: _unit,
+      beforeSend: _ensureAiConsent,
+      onSeePlans: canSell ? () => unawaited(_buyCoach()) : null,
+      onSignIn: widget.auth.isSignedIn
+          ? null
+          : () => unawaited(_signInForCoach()),
+      onContinue: () => unawaited(_settleCoachConsent()),
     );
   }
 }

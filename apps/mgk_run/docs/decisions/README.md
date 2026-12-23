@@ -28,7 +28,7 @@ Each record uses: **Status · Context · Decision · Consequences.**
 | [0014](0014-model-is-chosen-per-surface-and-per-tier.md) | The model is chosen per surface, and per tier | Amended by [0030](0030-the-coach-is-the-paid-half.md) |
 | [0015](0015-spend-is-capped-over-three-windows.md) | Spend is capped over three windows, not one | Accepted |
 | [0016](0016-a-run-is-editable-its-trace-is-not.md) | A run is editable; its trace is not | Accepted |
-| [0017](0017-the-coach-is-the-entry-point.md) | The coach is the entry point; completion is observed | Amended by [0030](0030-the-coach-is-the-paid-half.md) |
+| [0017](0017-the-coach-is-the-entry-point.md) | The coach is the entry point; completion is observed | Amended by [0030](0030-the-coach-is-the-paid-half.md); superseded in part by [0051](0051-the-coach-is-a-tab.md) |
 | [0018](0018-onboarding-opens-as-a-conversation.md) | Onboarding opens as a conversation; the form comes last | Accepted |
 | [0019](0019-onboarding-is-two-moments.md) | Onboarding is two moments; only the second is about a plan | Accepted |
 | [0020](0020-codemagic-is-the-build-path.md) | Codemagic is the build and submit path | Amended in part by [0039](0039-one-commit-two-stores-and-the-pubspec-owns-the-build-number.md) |
@@ -44,7 +44,7 @@ Each record uses: **Status · Context · Decision · Consequences.**
 | [0030](0030-the-coach-is-the-paid-half.md) | The coach is the paid half, on both apps | Amended in part by [0032](0032-identity-is-an-event-and-the-tier-is-re-read.md) |
 | [0031](0031-the-in-run-map-pans-and-follow-is-a-mode.md) | The in-run map pans, and following is a mode | Accepted |
 | [0032](0032-identity-is-an-event-and-the-tier-is-re-read.md) | Identity is an event, and the tier is re-read on resume | Amended in part by [0035](0035-the-phones-training-belongs-to-one-account.md) |
-| [0033](0033-the-bottom-chrome-floats.md) | The bottom chrome floats, and every surface pads for it | Accepted |
+| [0033](0033-the-bottom-chrome-floats.md) | The bottom chrome floats, and every surface pads for it | Superseded in part by [0051](0051-the-coach-is-a-tab.md), in Run |
 | [0034](0034-a-plan-starts-on-the-coming-monday.md) | A plan starts on the coming Monday | Accepted |
 | [0035](0035-the-phones-training-belongs-to-one-account.md) | The phone's training belongs to one account | Accepted |
 | [0036](0036-the-coach-asks-before-it-sends.md) | The coach asks before it sends | Accepted |
@@ -61,4 +61,5 @@ Each record uses: **Status · Context · Decision · Consequences.**
 | [0047](0047-email-first-a-code-to-confirm-a-name-on-the-account.md) | Email first, a code to confirm, and a name on the account | Accepted |
 | [0048](0048-contributions-come-in-under-an-app-store-permission.md) | Contributions come in under an app store permission | Accepted |
 | [0049](0049-a-race-is-a-run.md) | A race is a run, with or without a plan | Accepted |
-| [0050](0050-run-tours-the-app-after-the-intro.md) | Run tours the app after the intro | Accepted |
+| [0050](0050-run-tours-the-app-after-the-intro.md) | Run tours the app after the intro | Superseded in part by [0051](0051-the-coach-is-a-tab.md) |
+| [0051](0051-the-coach-is-a-tab.md) | The coach is a tab | Accepted |

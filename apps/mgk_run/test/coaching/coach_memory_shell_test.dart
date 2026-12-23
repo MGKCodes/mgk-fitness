@@ -8,6 +8,7 @@ import 'package:mgk_run/src/features/home/presentation/home_shell.dart';
 import 'package:mgk_run/src/features/recording/domain/run_summary.dart';
 import 'package:mgk_run/src/features/coaching/domain/coach_access.dart';
 import 'package:mgk_run/src/features/coaching/domain/ai_consent.dart';
+import 'package:mgk_run/src/features/coaching/presentation/ai_consent_sheet.dart';
 import 'package:mgk_run/src/features/legal/domain/disclaimer_store.dart';
 
 /// A coach that answers, remembers the brief, and can rewrite a memory.
@@ -44,8 +45,9 @@ void main() {
   Future<void> pump(
     WidgetTester tester,
     CoachMemoryStore store,
-    _RememberingCoach coach,
-  ) async {
+    _RememberingCoach coach, {
+    AiConsentStore? consent,
+  }) async {
     await tester.binding.setSurfaceSize(const Size(420, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -62,7 +64,7 @@ void main() {
           // Already agreed, and the disclaimer already read: what the coach
           // asks before it sends anything is pinned in
           // the_coach_asks_before_anything_leaves_test.dart.
-          aiConsent: InMemoryAiConsentStore.granted(),
+          aiConsent: consent ?? InMemoryAiConsentStore.granted(),
           disclaimer: InMemoryDisclaimerStore(acknowledged: true),
           // The coach is the paid half now (ADR-0030), so a test that
           // opens it has to say it bought one. Pinned rather than read:
@@ -76,17 +78,17 @@ void main() {
           historySource: () async => const <RunSummary>[],
           chatClient: coach,
           memoryStore: store,
-          initialTab: 1,
+          initialTab: HomeTabs.plan,
         ),
       ),
     );
     await tester.pumpAndSettle();
   }
 
-  /// Opens the dock, whether it is inviting a first word or offering to pick a
+  /// Opens the coach, whether it is inviting a first word or offering to pick a
   /// conversation back up, and says [message].
   Future<void> say(WidgetTester tester, String message) async {
-    await tester.tap(find.byType(CoachButton));
+    await tester.tap(find.text('Coach'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), message);
     await tester.tap(find.byIcon(Icons.arrow_upward).last);
@@ -112,7 +114,7 @@ void main() {
     // The other side of this rule, a relaunch after the window has lapsed, is
     // in coach_sessions_test.
     await pump(tester, store, _RememberingCoach());
-    await tester.tap(find.byType(CoachButton));
+    await tester.tap(find.text('Coach'));
     await tester.pumpAndSettle();
 
     expect(
@@ -123,7 +125,7 @@ void main() {
     expect(find.text('Understood.'), findsOneWidget);
   });
 
-  testWidgets('closing the sheet writes the memory, and it reaches the brief', (
+  testWidgets('leaving the tab writes the memory, and it reaches the brief', (
     tester,
   ) async {
     final store = InMemoryCoachMemoryStore();
@@ -132,14 +134,9 @@ void main() {
     await pump(tester, store, first);
     await say(tester, 'I work nights.');
 
-    // Closing the sheet is what folds what was said into the rolling summary.
+    // Leaving the tab is what folds what was said into the rolling summary.
     // It no longer ends the conversation — that is the session window's job.
-    await tester.tap(
-      find.descendant(
-        of: find.byType(CoachTopBar),
-        matching: find.byTooltip('Close'),
-      ),
-    );
+    await tester.tap(find.text('Today'));
     await tester.pumpAndSettle();
     expect(first.summaries, 1);
 
@@ -158,6 +155,37 @@ void main() {
       reason: 'the rolling summary is the tier that is always loaded',
     );
   });
+
+  testWidgets(
+    'leaving the tab sends nothing once the permission is withdrawn',
+    (tester) async {
+      final store = InMemoryCoachMemoryStore();
+      final consent = InMemoryAiConsentStore.granted();
+      final coach = _RememberingCoach();
+      await pump(tester, store, coach, consent: consent);
+      await say(tester, 'I work nights.');
+
+      // Settings, as a runner would: away from the tab, withdraw, and back to a
+      // page that asks for the permission again.
+      await consent.withdraw();
+      await tester.tap(find.text('Today'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Coach'));
+      await tester.pumpAndSettle();
+      expect(find.text(AiConsentSheet.title), findsOneWidget);
+      await tester.tap(find.text('Today'));
+      await tester.pumpAndSettle();
+      expect(coach.summaries, 0);
+
+      // Given again, the conversation reaches the memory after all.
+      await consent.grant();
+      await tester.tap(find.text('Coach').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Today'));
+      await tester.pumpAndSettle();
+      expect(coach.summaries, 1);
+    },
+  );
 
   testWidgets('a build with no memory store still talks', (tester) async {
     // The shell falls back to an in-memory store, so a coach with nowhere to
@@ -182,7 +210,7 @@ void main() {
           ),
           historySource: () async => const <RunSummary>[],
           chatClient: coach,
-          initialTab: 1,
+          initialTab: HomeTabs.plan,
         ),
       ),
     );

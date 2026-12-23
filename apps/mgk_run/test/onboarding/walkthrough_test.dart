@@ -179,7 +179,7 @@ void main() {
     expect(recorders, 0, reason: 'no run, no GPS, nothing on the lock screen');
   });
 
-  testWidgets('a build with no coach passes over the C', (tester) async {
+  testWidgets('a build with no coach passes over the coach', (tester) async {
     await gate(tester);
     await throughIntro(tester);
     for (var i = 0; i < 4; i++) {
@@ -279,7 +279,7 @@ void main() {
     await shell(tester);
     expect(overlay(), findsNothing);
 
-    await tester.tap(find.text('Profile'));
+    await tester.tap(find.text('You'));
     await frames(tester);
     await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();

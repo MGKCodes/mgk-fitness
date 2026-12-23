@@ -22,13 +22,28 @@ mixin _ShellAccess on _ShellBase {
     ).whenComplete(() => _resolvingAccess = null);
   }
 
+  /// Whether the tier has been answered once since launch. Before that, `free`
+  /// is only what the shell starts with, and is not worth drawing a door on.
+  late bool _accessKnown = widget.access != null || widget.entitlements == null;
+
+  void _adoptAccess(CoachAccess resolved) {
+    if (!mounted) return;
+    _accessKnown = true;
+    if (resolved == _access) return;
+    setState(() => _access = resolved);
+    _accessChanged();
+  }
+
+  /// The tier is not what it was. The Coach tab's ([_ShellCoach]) to act on.
+  void _accessChanged();
+
   /// The tier read in flight, or null. Every resume asks, so this is what keeps
   /// a burst of them to one round trip; see [didChangeAppLifecycleState].
   Future<void>? _resolvingAccess;
 
   Future<void> _doResolveAccess(EntitlementRepository source) async {
     final resolved = await source.access();
-    if (mounted && resolved != _access) setState(() => _access = resolved);
+    _adoptAccess(resolved);
   }
 
   /// Tells RevenueCat who this is, so a purchase can be attributed.
@@ -71,12 +86,12 @@ mixin _ShellAccess on _ShellBase {
   /// **Permission goes between the account and the price.** After the account,
   /// because the answer is kept on one; before the price, because asking after
   /// it means somebody can pay for a coach and then decline to let it see their
-  /// training. Every way into the coach comes through here now -- the mark and
+  /// training. Every way into the coach comes through here now -- the tab's door and
   /// every "ask the coach" as well as "Build a plan" -- so the order is stated
   /// once.
   ///
   /// **The tier is re-read only when it says no.** That is the case the re-read
-  /// exists for. Re-reading a subscriber on every open would cost the mark a
+  /// exists for. Re-reading a subscriber on every open would cost it a
   /// round trip each time, and a read that fails resolves to free, so a paying
   /// runner on a bad connection would be shown the paywall for the coach they
   /// own. A withdrawn subscription is still caught: the tier is re-read on
@@ -103,9 +118,9 @@ mixin _ShellAccess on _ShellBase {
 
   /// The door a free runner meets, from either end.
   ///
-  /// Two callers: the coach mark, and the locked last-run card's offer. One
-  /// method because they should open the same thing -- a second surface saying
-  /// the same words differently is how two paywalls drift apart.
+  /// What somebody on another tab meets: the locked last-run card's offer, and
+  /// every "ask the coach". The Coach tab draws the same door as a page
+  /// ([CoachTabView.door]), in the same words.
   void _showCoachGate() {
     unawaited(
       CoachGateSheet.show(
@@ -127,7 +142,7 @@ mixin _ShellAccess on _ShellBase {
     final source = widget.entitlements;
     if (source == null) return;
     final resolved = await source.access();
-    if (mounted && resolved != _access) setState(() => _access = resolved);
+    _adoptAccess(resolved);
   }
 
   /// Signs the runner in, or up, when something actually needs an account.

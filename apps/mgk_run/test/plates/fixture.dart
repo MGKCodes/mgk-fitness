@@ -19,6 +19,7 @@ import 'package:mgk_run/preview/fake_purchases.dart';
 import 'package:mgk_run/src/core/database/app_database.dart';
 import 'package:mgk_run/src/features/auth/data/auth_repository.dart';
 import 'package:mgk_run/src/features/coaching/data/coach_client.dart';
+import 'package:mgk_run/src/features/coaching/data/coach_memory_store.dart';
 import 'package:mgk_run/src/features/coaching/data/drift_plan_store.dart';
 import 'package:mgk_run/src/features/coaching/data/purchase_client.dart';
 import 'package:mgk_run/src/features/coaching/domain/ai_consent.dart';
@@ -27,6 +28,7 @@ import 'package:mgk_run/src/features/history/data/run_editor.dart';
 import 'package:mgk_run/src/features/home/presentation/home_shell.dart';
 import 'package:mgk_run/src/features/legal/domain/disclaimer_store.dart';
 import 'package:mgk_run/src/features/settings/domain/unit_settings.dart';
+import 'package:mgk_run/src/features/coaching/data/plan_client.dart';
 import 'package:mgk_run/src/features/coaching/data/plan_repository.dart';
 import 'package:mgk_run/src/features/coaching/data/plan_store.dart';
 import 'package:mgk_run/src/features/coaching/domain/coach_offer.dart';
@@ -87,28 +89,23 @@ List<RunSummary> plateLog() {
 
 /// Pumps rather than settles.
 ///
-/// The shell loads its plan, its log and its coach asynchronously and then the
-/// coach mark plays a 3.4-second reveal, so `pumpAndSettle` would either hang
-/// on the animation or land on whichever frame it stopped at. Fixed pumps put
-/// the picture at a chosen moment instead.
+/// The shell loads its plan, its log and its coach asynchronously, and some
+/// screens never stop moving, so `pumpAndSettle` would either hang or land on
+/// whichever frame it stopped at. Fixed pumps put the picture at a chosen
+/// moment instead.
 Future<void> settle(WidgetTester tester) async {
   for (var i = 0; i < 12; i++) {
     await tester.pump(const Duration(milliseconds: 120));
   }
 }
 
-/// Pumps until the coach mark has finished saying its piece and rests.
+/// Pumps until a tab has loaded everything it loads and has stopped moving.
 ///
-/// **A plate of a tab is a plate of the tab, not of the mark mid-sentence.**
-/// The mark plays its line for 3.4 seconds after the shell loads — the
-/// observation for a subscriber, the locked line for everybody else — and
-/// [settle] stops at 1.4 seconds, so every shell plate on the September board
-/// had a half-typed coach line lying across the card at the fold. The line has
-/// plates of its own (`C1`, `C6`); everywhere else waits for it to finish.
+/// Longer than [settle] by several seconds: this once waited for the coach's
+/// line to finish on every tab. The line is gone and the wait still covers the
+/// slowest thing left, so it is kept rather than re-measured.
 Future<void> rest(WidgetTester tester) async {
   await settle(tester);
-  // Past [kCoachLineDuration], which is 6.8 seconds since build 29: the line
-  // is held long enough to read, so a plate has longer to wait for it.
   for (var i = 0; i < 62; i++) {
     await tester.pump(const Duration(milliseconds: 100));
   }
@@ -162,12 +159,12 @@ const List<CoachOffer> plateOffers = <CoachOffer>[
 ///
 /// Lifted out of `flows.dart` when `coach.dart` needed the same shell: the
 /// shell hides a control it cannot honour — no `runEditor` and there is no
-/// "Add a run", no chat client and the coach mark is absent rather than inert —
+/// "Add a run", no chat client and the Coach tab says there is no coach —
 /// so a board built on a half-wired shell shows a smaller app than the one that
 /// ships, and does it silently.
 ///
-/// **The tier is pinned, never inferred.** For an unsubscribed runner the mark
-/// is a door to the gate sheet rather than the conversation, and the shell
+/// **The tier is pinned, never inferred.** For an unsubscribed runner the
+/// Coach tab is a door rather than the conversation, and the shell
 /// defaults to free — so a plate that forgot to say which tier it meant drew a
 /// valid PNG of the wrong screen, which is the one failure a board cannot
 /// notice about itself.
@@ -182,15 +179,19 @@ HomeShell plateApp(
   AppDatabase db,
   DriftPlanStore store,
   List<RunSummary> runs, {
-  int initialTab = 0,
+  int initialTab = HomeTabs.today,
   CoachAccess access = CoachAccess.subscribed,
   AuthRepository? auth,
   AiConsentStore? aiConsent,
   DisclaimerStore? disclaimer,
   PurchaseClient? purchases,
+  bool canSell = true,
   RunRecorder Function()? recorderFactory,
   Future<List<RunSummary>> Function()? historySource,
   CoachChatClient? chatClient,
+  PlanClient? planClient,
+  bool withCoach = true,
+  CoachMemoryStore? memoryStore,
 }) => HomeShell(
   // Where the start screen finds the runner. A test has no phone to ask, and
   // without an answer the screen draws its "Finding you" state, which is a
@@ -216,13 +217,16 @@ HomeShell plateApp(
   planStore: store,
   historySource: historySource ?? () async => runs,
   recorderFactory: recorderFactory,
-  coach: FakeCoachService(),
+  // Without one there is no conversation at all, which is a build with no
+  // backend behind it.
+  coach: withCoach ? FakeCoachService() : null,
   // Who answers in the conversation, when it is not the fake above. The
   // store's pictures bring their own (`store.dart`).
   chatClient: chatClient,
   // Without one the Plan tab has no "Adjust this week", which is the control
   // the shipping app has there.
-  planClient: FakePlanClient(),
+  planClient: planClient ?? FakePlanClient(),
+  memoryStore: memoryStore,
   runEditor: RunEditor(db: db),
   unitSettings: InMemoryUnitSettings(),
   initialTab: initialTab,
@@ -231,7 +235,7 @@ HomeShell plateApp(
   disclaimer: disclaimer ?? InMemoryDisclaimerStore(acknowledged: true),
   // A shop, so the gate draws the state that ships rather than the state a
   // build with no RevenueCat key falls back to.
-  purchases: purchases ?? FakePurchases(offers: plateOffers),
+  purchases: canSell ? purchases ?? FakePurchases(offers: plateOffers) : null,
   entitlements: FakeEntitlements(access),
 );
 

@@ -65,7 +65,7 @@ void main() {
           historySource: () async => runs(),
           coach: FakeCoachService(),
           chatClient: chat,
-          initialTab: 2,
+          initialTab: HomeTabs.you,
         ),
       ),
     );
@@ -77,15 +77,26 @@ void main() {
     expect(find.byType(CoachGateSheet), findsNothing);
     expect(chat.asked, isNotEmpty);
 
-    await tester.binding.handlePopRoute();
+    // The answer is on the Coach tab. Back to where the question was asked.
+    await tester.tap(find.text('You'));
     await tester.pumpAndSettle();
 
     // The row is deleted on the server while the app sits in the background.
     entitlements.answer = CoachAccess.free;
     chat.asked.clear();
 
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    // Every state a phone passes through: a text field on the screen checks
+    // that none is skipped.
+    for (final state in const <AppLifecycleState>[
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Ask about this'));
@@ -120,7 +131,7 @@ void main() {
           auth: FakeAuthRepository(signedIn: true, email: 'sam@example.com'),
           entitlements: entitlements,
           historySource: () async => runs(),
-          initialTab: 2,
+          initialTab: HomeTabs.you,
         ),
       ),
     );
