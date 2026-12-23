@@ -23,6 +23,8 @@ mixin _ShellProfile
           auth: widget.auth,
           // *Show me around*: the tour again, over this shell (ADR-0050).
           onShowAround: _showAround,
+          spokenCues: _spokenCues,
+          onSpokenCues: _onSpokenCues,
           // The first run on record: what "since" on the account means here.
           memberSince: RunnerStats.from(_allRuns).firstRunAt,
           // The name row edits both homes through this, so it works for a

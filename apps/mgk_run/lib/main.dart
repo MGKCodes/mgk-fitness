@@ -49,6 +49,9 @@ import 'src/features/recording/data/geolocator_location_source.dart';
 import 'src/features/recording/data/platform_live_readout.dart';
 import 'src/features/recording/data/recording_run_recorder.dart';
 import 'src/features/recording/data/run_recovery.dart';
+import 'src/features/voice/data/file_voice_setting.dart';
+import 'src/features/voice/data/plugin_run_speaker.dart';
+import 'src/features/voice/domain/run_speaker.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -214,6 +217,9 @@ class _AppRoot extends StatefulWidget {
 }
 
 class _AppRootState extends State<_AppRoot> {
+  /// One for the app: the plugin under it is one channel.
+  final RunSpeaker _speaker = PluginRunSpeaker();
+
   DevPersona? _persona;
 
   /// Held rather than created in [build]: a future rebuilt on every frame would
@@ -327,6 +333,8 @@ class _AppRootState extends State<_AppRoot> {
       workoutWarmUp: defaultTargetPlatform == TargetPlatform.iOS
           ? HealthWarmUp()
           : null,
+      speaker: _speaker,
+      voiceSetting: FileVoiceSetting(),
       // **The log is read from the phone** (ADR-0023). This was Supabase, which
       // meant a recorded run appeared only if it had been mirrored — so
       // declining backup, or losing a push, made a runner's own runs invisible

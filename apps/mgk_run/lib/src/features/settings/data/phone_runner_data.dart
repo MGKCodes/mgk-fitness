@@ -23,8 +23,8 @@ import '../domain/profile_photo.dart';
 ///
 /// Beside the database: the profile photo, the name the coach uses, the backup
 /// answer and the record of the last push. The medical-disclaimer marker, the
-/// intro marker and the distance unit stay -- they describe the install and a
-/// display preference, not the person who used it.
+/// intro marker, the distance unit and whether cues are spoken stay -- they
+/// describe the install and how it is used, not the person who used it.
 class PhoneRunnerData implements LocalTrainingData, PhoneCoachMemory {
   PhoneRunnerData({
     required AppDatabase db,

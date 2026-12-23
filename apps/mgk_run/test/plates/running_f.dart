@@ -150,6 +150,7 @@ void main() {
     bool racing = true,
     bool somewhere = true,
     Future<void>? asking,
+    bool cues = false,
   }) => RunStartScreen(
     onStart: () {},
     onCancel: () {},
@@ -160,6 +161,8 @@ void main() {
     initialRaceMeters: race,
     onRaceChanged: racing ? (_) {} : null,
     countInAfter: asking,
+    spokenCues: cues,
+    onSpokenCues: (_) {},
   );
 
   Future<void> found(WidgetTester tester) async {
@@ -174,6 +177,12 @@ void main() {
     everySize: true,
   );
   shot('start-easy', () => start(session: easy), drive: found);
+  shot(
+    'start-cues-on',
+    () => start(session: easy, cues: true),
+    drive: found,
+    everySize: true,
+  );
   shot(
     'start-no-steps',
     () => start(
@@ -200,12 +209,13 @@ void main() {
   );
   shot(
     'start-panned',
-    start,
+    () => start(cues: true),
     drive: (tester) async {
       await found(tester);
       tester.widget<RouteMap>(find.byType(RouteMap)).onUserPan!();
       await tester.pump();
     },
+    everySize: true,
   );
   shot(
     'start-waiting-for-health',

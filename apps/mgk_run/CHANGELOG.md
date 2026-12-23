@@ -51,6 +51,12 @@ This is 2.0.0: a redesign, which is what moves the first number
   same button is *Undo*. It works for a jog and the warm-up too. Your distance,
   time, splits and laps are not touched. *Lap* is on the panel you pull up, and
   is beside *Pause* on every other run.
+- **Run can talk to you.** With *Spoken cues* on, it says each step as it starts,
+  when a rep or a jog is nearly over, and when your pace has been off for a
+  while. On any other run it says each kilometre or mile and its pace, and in a
+  race what you are on for. It uses your phone's own voice, works with the
+  screen locked and with no signal, and your music goes quiet while it speaks.
+  It is off until you turn it on, at the start of a run or in Settings.
 - **A finished run and a finished race have a new page.** Your route is drawn on
   the photograph, with the distance or the race time under it, then the coach's
   line, a record if you set one, and your figures by name. The map of the

@@ -19,6 +19,10 @@ import '../../coaching/presentation/session_labels.dart';
 import '../../coaching/presentation/session_steps_table.dart';
 import '../../health/domain/run_heart.dart';
 import '../../settings/presentation/settings_pieces.dart' show StatementDialog;
+import '../../voice/domain/cue_words.dart';
+import '../../voice/domain/run_cues.dart';
+import '../../voice/domain/run_speaker.dart';
+import '../../voice/presentation/cue_voice.dart';
 import '../domain/live_metrics.dart';
 import '../domain/route_metrics.dart';
 import '../domain/run_point.dart';
@@ -153,6 +157,7 @@ class RecordingScreen extends StatefulWidget {
     this.tileUrlTemplate,
     this.attribution,
     this.raceMeters,
+    this.speaker,
   });
 
   /// The basemap and its credit. Null takes [AppConfig.current], which is what
@@ -179,6 +184,9 @@ class RecordingScreen extends StatefulWidget {
   /// instead is the two things a racing runner looks down for: how far is
   /// left, and what the finish will be at this pace.
   final double? raceMeters;
+
+  /// Says the cues out loud. Null when the runner has not turned them on.
+  final RunSpeaker? speaker;
 
   /// The runner's derived training zones. Null when they have no time trial to
   /// derive one from, and then the pace is simply a number with no verdict
@@ -246,6 +254,68 @@ class _RecordingScreenState extends State<RecordingScreen> {
       ? null
       : StepFollower(widget.plannedSession!.steps);
 
+  /// Null for a run with nothing spoken.
+  late final CueVoice? _voice = switch (widget.speaker) {
+    null => null,
+    final RunSpeaker speaker => CueVoice(speaker),
+  };
+
+  late final RunCues _cues = () {
+    final PlannedSession? session = widget.plannedSession;
+    final double meters = session?.distanceMeters ?? 0;
+    return RunCues(
+      unit: widget.unit,
+      stepped: _stepped,
+      sessionName: session == null ? null : sessionName(session),
+      sessionMeters: meters <= 0 ? null : prescribedMeters(meters, widget.unit),
+      raceMeters: widget.raceMeters,
+    );
+  }();
+
+  /// The run's clock when it was last resumed.
+  Duration? _resumedAt;
+
+  /// Says whatever this moment calls for. Called as the run goes on and never
+  /// as the screen is drawn: with the phone locked nothing is drawn.
+  void _speak({bool now = false}) {
+    final CueVoice? voice = _voice;
+    if (voice == null || !_recording || _finishing) return;
+    if (_problem != null || _points.isEmpty) return;
+    final String? line = _cues.next(_moment());
+    if (line != null) voice.say(line, now: now);
+  }
+
+  CueMoment _moment() {
+    final StepFollower? steps = _stepped ? _follower : null;
+    // The live pace is taken over a window that still has the rest in it.
+    final Duration? resumed = _resumedAt;
+    final bool rested = resumed != null && _elapsed - resumed < kLivePaceWindow;
+    return CueMoment(
+      elapsed: _elapsed,
+      meters: _distanceM,
+      step: steps?.current,
+      stepIndex: steps?.index ?? 0,
+      leftMeters: steps?.leftMeters,
+      leftTime: steps?.leftTime,
+      splits: _splits,
+      pace: _warmedUp && !rested ? _current : null,
+      band: _band,
+      capped: _effortCapped,
+    );
+  }
+
+  /// Pausing and going on again, which are pressed without looking.
+  void _speakStatus(RecorderStatus from, RecorderStatus to) {
+    if (_finishing) return;
+    if (from == RecorderStatus.recording && to == RecorderStatus.paused) {
+      _voice?.say(CueWords.paused, now: true);
+    } else if (from == RecorderStatus.paused &&
+        to == RecorderStatus.recording) {
+      _resumedAt = _elapsed;
+      _voice?.say(CueWords.resumed, now: true);
+    }
+  }
+
   /// Running while a skip can still be taken back.
   Timer? _undoSkip;
 
@@ -269,6 +339,7 @@ class _RecordingScreenState extends State<RecordingScreen> {
       _skipSettling?.cancel();
       _skipSettling = Timer(kSkipSettles, () => _skipSettling = null);
     });
+    _speak(now: true);
   }
 
   void _unskipStep() {
@@ -280,6 +351,8 @@ class _RecordingScreenState extends State<RecordingScreen> {
       _undoSkip?.cancel();
       _undoSkip = null;
     });
+    final String? line = _cues.wentBack(_moment());
+    if (line != null) _voice?.say(line, now: true);
   }
 
   /// Whether Skip, or the Undo that follows it, is at the foot of the screen in
@@ -361,9 +434,12 @@ class _RecordingScreenState extends State<RecordingScreen> {
         _followSteps();
       });
       _feelMilestone();
+      _speak();
     });
     _statusSub = widget.recorder.statusChanges.listen((status) {
+      final RecorderStatus before = _status;
       setState(() => _status = status);
+      _speakStatus(before, status);
       _syncTicker();
     });
     _problemSub = widget.recorder.problems.listen(
@@ -386,6 +462,7 @@ class _RecordingScreenState extends State<RecordingScreen> {
         if (!mounted) return;
         setState(_followSteps);
         _feelSignal();
+        _speak();
       });
     } else {
       _ticker?.cancel();
@@ -395,6 +472,7 @@ class _RecordingScreenState extends State<RecordingScreen> {
 
   @override
   void dispose() {
+    _voice?.close();
     // Belt and braces. Every path that leaves this screen on purpose --
     // _finish (stop) and _cancel's confirmed dialog (discard) -- has already
     // settled the recorder by the time it gets here, and the PopScope above
@@ -655,7 +733,7 @@ class _RecordingScreenState extends State<RecordingScreen> {
     // A margin proportional to the band, so it scales with the runner rather
     // than being a fixed number of seconds that means different things at
     // 4:00 /km and at 7:00 /km.
-    final margin = (slow - fast) * 0.15;
+    final margin = (slow - fast) * kPaceMarginShare;
 
     if (_standing == PaceStanding.inBand) {
       if (now > slow + margin) return PaceStanding.under;
@@ -789,6 +867,7 @@ class _RecordingScreenState extends State<RecordingScreen> {
   Future<void> _finish() async {
     if (_finishing) return; // already settling this run — see [_finishing]
     setState(() => _finishing = true);
+    _voice?.close();
     unawaited(AppHaptics.commit());
     await widget.recorder.stop();
     if (!mounted) return;
@@ -820,6 +899,7 @@ class _RecordingScreenState extends State<RecordingScreen> {
       ),
     );
     if (discard != true) return;
+    _voice?.close();
     await widget.recorder.discard();
     if (mounted) widget.onCancel?.call();
   }

@@ -152,6 +152,7 @@ void main() {
     String? name = 'Sam',
     CoachSubscription subscription = _coach,
     BackupConsent backup = BackupConsent.granted,
+    bool cues = false,
   }) => pushed(
     SettingsScreen(
       unit: UnitSystem.metric,
@@ -171,10 +172,29 @@ void main() {
       photoStore: const _NoPhoto(),
       health: _Health(),
       onShowAround: () {},
+      spokenCues: cues,
+      onSpokenCues: (_) {},
     ),
   );
 
   everySize('settings-f', settings);
+  everySize(
+    'settings-f-cues',
+    () => settings(cues: true),
+    then: (tester) async {
+      final Finder row = find.text('Spoken cues');
+      await into(tester, row);
+      await Scrollable.ensureVisible(tester.element(row), alignment: 0.5);
+    },
+  );
+  everySize(
+    'settings-f-cues-sheet',
+    settings,
+    then: (tester) async {
+      await into(tester, find.text('Spoken cues'));
+      await tester.tap(find.text('Spoken cues'));
+    },
+  );
 
   for (final (String name, Widget Function() screen)
       in <(String, Widget Function())>[

@@ -65,6 +65,8 @@ mixin _ShellRuns on _ShellBase, _ShellCoach {
               // target on this screen is the one the run will be held to.
               paces: profile == null ? null : pacesFor(profile),
               locate: widget.startLocator,
+              spokenCues: _spokenCues,
+              onSpokenCues: _onSpokenCues,
               initialRaceMeters: raceToday,
               // Only where a race can be written down afterwards: a build with
               // no editor would show a race it then forgets.
@@ -146,6 +148,7 @@ mixin _ShellRuns on _ShellBase, _ShellCoach {
       // an empty one.
       plannedSession: session,
       raceMeters: raceMeters,
+      speaker: _spokenCues ? widget.speaker : null,
       // The coach's numbers, so the screen can say whether the runner is inside
       // the band today's session asked for. Derived in Dart from the profile's
       // time trial and null without one, which the screen renders as no verdict

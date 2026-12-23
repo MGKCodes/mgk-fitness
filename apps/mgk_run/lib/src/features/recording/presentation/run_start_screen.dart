@@ -128,6 +128,8 @@ class RunStartScreen extends StatefulWidget {
     this.onCountIn,
     this.countInAfter,
     this.waitAtMost = kHealthAskLimit,
+    this.spokenCues = false,
+    this.onSpokenCues,
   });
 
   /// Called once the count-in has finished and recording should begin.
@@ -195,6 +197,12 @@ class RunStartScreen extends StatefulWidget {
   /// How long after the screen opens [countInAfter] can hold the count back.
   final Duration waitAtMost;
 
+  /// Whether the run about to start will be spoken to.
+  final bool spokenCues;
+
+  /// Turns that on and off, as the row in Settings does. Null hides it.
+  final ValueChanged<bool>? onSpokenCues;
+
   @override
   State<RunStartScreen> createState() => _RunStartScreenState();
 }
@@ -232,6 +240,13 @@ class _RunStartScreenState extends State<RunStartScreen> {
   late double? _race = widget.onRaceChanged == null
       ? null
       : widget.initialRaceMeters;
+
+  late bool _spoken = widget.spokenCues;
+
+  void _toggleSpoken() {
+    setState(() => _spoken = !_spoken);
+    widget.onSpokenCues?.call(_spoken);
+  }
 
   void _chooseRace(double? meters) {
     if (meters == _race) return;
@@ -471,6 +486,10 @@ class _RunStartScreenState extends State<RunStartScreen> {
                       tooltip: 'Recentre',
                     ),
                   ),
+                if (widget.onSpokenCues != null) ...<Widget>[
+                  const SizedBox(width: AppSpacing.sm),
+                  _VoicePill(on: _spoken, onPressed: _toggleSpoken),
+                ],
               ],
             ),
           ),
@@ -561,6 +580,54 @@ class _OnMap extends StatelessWidget {
       shape: BoxShape.circle,
     ),
     child: child,
+  );
+}
+
+/// Turns spoken cues on and off, and says which they are.
+class _VoicePill extends StatelessWidget {
+  const _VoicePill({required this.on, required this.onPressed});
+
+  final bool on;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    button: true,
+    toggled: on,
+    label: 'Spoken cues',
+    onTap: onPressed,
+    excludeSemantics: true,
+    child: PressScale(
+      onTap: onPressed,
+      focusRadius: AppRadius.pillAll,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 48),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.lg,
+          vertical: AppSpacing.sm,
+        ),
+        decoration: BoxDecoration(
+          color: AppColors.groundLive.withValues(alpha: 0.72),
+          borderRadius: BorderRadius.circular(AppRadius.pill),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Icon(
+              on ? Icons.volume_up : Icons.volume_off,
+              size: 20,
+              color: AppColors.textPrimary,
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Text(
+              on ? 'Cues on' : 'Cues off',
+              style: AppType.text(15, weight: FontWeight.w600),
+            ),
+          ],
+        ),
+      ),
+    ),
   );
 }
 

@@ -464,7 +464,7 @@ passes it, and for a screen, Matthew has seen its plates.
 | | Package | Agent | Needs |
 |---|---|---|---|
 | R1 **P** | The consent sheet, privacy policy and `compliance.md` say what is now sent, read and written. Health purpose strings. Generated pages rebuilt. The website copy goes to `main` first | `run-coach-app` | C1 to C7, H1, H2 |
-| V1 | **Built 23 December, on `run/v1-spoken-cues`, not merged.** *Skip rep*, *Skip jog* or *Skip* stands where *Lap* was while a session has a step to go to, and *Lap* is then on the opened panel. It starts the next step from where the runner is; for 6 seconds the same button is *Undo*. Nothing recorded changes: a test records the same run with and without skips and compares every stored row. | `run-screen` | S3 |
+| V1 | **Built 23 December, on `run/v1-spoken-cues`, not merged.** *Skip rep*, *Skip jog* or *Skip* stands where *Lap* was while a session has a step to go to, and *Lap* is then on the opened panel. It starts the next step from where the runner is; for 6 seconds the same button is *Undo*. Nothing recorded changes: a test records the same run with and without skips and compares every stored row. Spoken cues: each step as it starts, 100 m to go in a rep, the last ten seconds of a jog, pace outside the range for 20 seconds (at most every 2 minutes, never in a jog), each kilometre or mile on any other run, and the time a race is on for. Every line is in `voice/domain/cue_words.dart`. **Off until the runner turns them on**, on the start screen or in Settings; kept on the phone and not backed up. Heart rate is never spoken. The voice is the phone's own, through `flutter_tts`, imported by one file. iOS needs the `audio` background mode for it, which App Review looks at (below). **Not heard on any phone yet, and not compiled for iOS.** Open: whether they are off to begin with; whether a podcast should pause and not only go quiet | `run-screen` | S3 |
 | R2 | Store pictures, listings, App Privacy and Data safety answers, and the screen board, from the new plates | lead | all S, R1 |
 | R3 | `develop` merged in, Lift reconciled by Matthew, `run/2.0.0` merged to `develop`. A release build on a phone, every paid path once against production, then submit | Matthew and lead | everything |
 
@@ -509,6 +509,22 @@ passes it, and for a screen, Matthew has seen its plates.
     notes and the plan, and the next account to sign in on the phone gets them.
     The coach conversations, what the coach remembers, the injuries in the
     profile, the name the coach uses and the photo are removed from the phone.
+
+**What R1 and R2 must say because of V1**, none of it about what is sent:
+
+1. App Review notes: the app now has the `audio` background mode, and it is for
+   spoken cues during a run and nothing else. Nothing silent is played. They are
+   off until turned on, so a reviewer hears nothing without the steps: sign in,
+   *Record a run*, press *Cues off* so that it reads *Cues on* (the phone says
+   "Spoken cues on."), *Start*, lock the phone, and go one kilometre. *Pause*
+   and *Resume* are spoken too. Attach a screen recording with sound: apps like
+   this one have been turned down under guideline 2.5.4 until they sent one.
+2. The background location paragraph in `app-store-listing.md` stays true.
+3. Listings may say that Run can speak a session's steps, splits and pace, with
+   the phone's own voice.
+4. Privacy: the lines are spoken by the phone's own speech service and Run sends
+   nothing for them. The switch is kept on the phone. No new permission on
+   either store.
 
 The places that change together: `ai_consent_sheet.dart` (lines 35 and 36),
 `kAiConsentVersion`, `privacy-policy.md` and `legal_copy.dart` (the summary

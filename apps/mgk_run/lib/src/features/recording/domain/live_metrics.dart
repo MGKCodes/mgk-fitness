@@ -12,6 +12,11 @@ import 'split_marker.dart';
 /// one a cumulative average answers, which is "how has the whole run gone".
 const Duration kLivePaceWindow = Duration(seconds: 30);
 
+/// How far outside a range to hold a pace has to go before it is called
+/// outside, as a share of how wide the range is. The running screen and the
+/// spoken cues both go by it, so neither says what the other does not.
+const double kPaceMarginShare = 0.15;
+
 /// Below this much movement over [kLivePaceWindow], there is no honest pace to
 /// report. A runner covers ~90 m in thirty seconds at 5:30/km; 25 m is walking
 /// pace and below, where the quotient is mostly noise.
