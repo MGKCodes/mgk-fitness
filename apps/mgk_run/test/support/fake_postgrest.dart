@@ -26,6 +26,9 @@ class FakePostgrest {
   final Map<String, List<Map<String, Object?>>> rows =
       <String, List<Map<String, Object?>>>{};
 
+  /// Called with each request before it is answered.
+  Future<void> Function(PostgrestCall call)? onCall;
+
   static Future<FakePostgrest> start() async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final fake = FakePostgrest._(server);
@@ -76,6 +79,7 @@ class FakePostgrest {
       body: text.isEmpty ? null : jsonDecode(text),
     );
     calls.add(call);
+    await onCall?.call(call);
     final response = request.response..headers.contentType = ContentType.json;
     if (call.method == 'GET') {
       response

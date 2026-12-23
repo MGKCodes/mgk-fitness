@@ -80,17 +80,38 @@ class SupabaseRestore implements DataRestore {
   /// Never throws: a restore that fails halfway has still restored the first
   /// half, and every write is repeatable, so the next attempt continues rather
   /// than starting again.
+  ///
+  /// **For the account signed in when it starts, and no other** (ADR-0035). It
+  /// is dozens of reads over a phone's connection, and the account can sign
+  /// out and the phone be erased between any two, so who is here is looked at
+  /// again before each write.
   @override
   Future<RestoreResult> restoreAll() async {
     if (!(await _consent.read()).allowsBackup) return RestoreResult.skipped();
     final result = RestoreResult();
-    await _guard(() async => result.runs = await _restoreRuns());
-    await _guard(() async => result.plans = await _restorePlan());
-    await _guard(() async => result.turns = await _restoreMemory());
+    final account = _account;
+    await _guard(
+      account,
+      () async => result.runs = await _restoreRuns(account),
+    );
+    await _guard(
+      account,
+      () async => result.plans = await _restorePlan(account),
+    );
+    await _guard(
+      account,
+      () async => result.turns = await _restoreMemory(account),
+    );
     return result;
   }
 
-  Future<int> _restoreRuns() async {
+  String? get _account => _client.auth.currentUser?.id;
+
+  void _mustStillBe(String? account) {
+    if (_account != account) throw StateError('the account changed');
+  }
+
+  Future<int> _restoreRuns(String? account) async {
     final rows = await fetchAllPages(
       (f, t) => _run
           .from('runs')
@@ -100,6 +121,7 @@ class SupabaseRestore implements DataRestore {
     );
     if (rows.isEmpty) return 0;
 
+    _mustStillBe(account);
     final added = await _db.restoreRuns(<RunsCompanion>[
       for (final r in rows) _runCompanion(r),
     ]);
@@ -110,12 +132,12 @@ class SupabaseRestore implements DataRestore {
         .map((r) => r['id'] as String)
         .toList();
     for (final id in recent) {
-      await _guard(() => _restoreTrace(id));
+      await _guard(account, () => _restoreTrace(account, id));
     }
     return added;
   }
 
-  Future<void> _restoreTrace(String runId) async {
+  Future<void> _restoreTrace(String? account, String runId) async {
     final points = await fetchAllPages(
       (f, t) => _run
           .from('run_points')
@@ -125,6 +147,7 @@ class SupabaseRestore implements DataRestore {
           .range(f, t),
     );
     if (points.isNotEmpty) {
+      _mustStillBe(account);
       await _db.restoreRunPoints(<RunPointsCompanion>[
         for (final p in points)
           RunPointsCompanion.insert(
@@ -148,6 +171,7 @@ class SupabaseRestore implements DataRestore {
           .range(f, t),
     );
     if (splits.isEmpty) return;
+    _mustStillBe(account);
     await _db.restoreRunSplits(<RunSplitsCompanion>[
       for (final s in splits)
         RunSplitsCompanion.insert(
@@ -165,7 +189,7 @@ class SupabaseRestore implements DataRestore {
   /// A device that already has one is not waiting to be told what its plan is,
   /// and pulling a second would leave two rows fighting over which is active —
   /// a partial unique index the local database would then refuse.
-  Future<int> _restorePlan() async {
+  Future<int> _restorePlan(String? account) async {
     if (!await _db.hasNoPlan()) return 0;
 
     final rows = await _run
@@ -187,6 +211,7 @@ class SupabaseRestore implements DataRestore {
           _run.from('plan_sessions').select().eq('plan_id', planId).range(f, t),
     );
 
+    _mustStillBe(account);
     await _db.restorePlan(
       plan: _planCompanion(plan),
       weeks: <PlanWeeksCompanion>[
@@ -218,7 +243,7 @@ class SupabaseRestore implements DataRestore {
   /// runner's. Summaries and conversations are filtered on their `app`
   /// column; turns have none, so they are fetched for this app's
   /// conversations and no others.
-  Future<int> _restoreMemory() async {
+  Future<int> _restoreMemory(String? account) async {
     if (!await _db.hasNoCoachMemory()) return 0;
 
     final summaryRows = await _coach
@@ -228,6 +253,7 @@ class SupabaseRestore implements DataRestore {
         .limit(1);
     if (summaryRows.isNotEmpty) {
       final row = Map<String, dynamic>.from(summaryRows.first);
+      _mustStillBe(account);
       await _db.restoreCoachSummary(
         CoachSummariesCompanion.insert(
           summary: row['summary'] as String,
@@ -265,6 +291,7 @@ class SupabaseRestore implements DataRestore {
       );
     }
 
+    _mustStillBe(account);
     await _db.restoreCoachMemory(
       conversations: <CoachConversationsCompanion>[
         for (final row in convoRows)
@@ -409,8 +436,9 @@ class SupabaseRestore implements DataRestore {
   /// nobody promised, and failing loudly would block the app on a network it
   /// does not need. Every write is repeatable, so a partial restore is simply
   /// continued next time.
-  Future<void> _guard(Future<void> Function() body) async {
+  Future<void> _guard(String? account, Future<void> Function() body) async {
     try {
+      _mustStillBe(account);
       await body().timeout(timeout);
     } on Object {
       // Deliberate — see above. A TimeoutException lands here like any other
