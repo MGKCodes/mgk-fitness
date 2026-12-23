@@ -13,6 +13,15 @@ mixin _ShellCoach on _ShellBase, _ShellTour, _ShellAccess {
     return coach is CoachChatClient ? coach as CoachChatClient : null;
   }
 
+  /// What the phone holds for a lookup the coach has asked for. Never throws.
+  Future<String> _answerLookup(CoachLookup lookup, DateTime today) =>
+      CoachLookupReader(
+        plans: _plans,
+        runs: widget.historySource,
+        editor: widget.runEditor,
+        unit: _unit,
+      ).answer(lookup, today);
+
   /// Everything the coach knows about this runner, as prose (`CoachBrief`).
   ///
   /// Written per turn from storage rather than from this widget's fields: a run
@@ -258,6 +267,27 @@ mixin _ShellCoach on _ShellBase, _ShellTour, _ShellAccess {
     });
   }
 
+  /// The server, or a permission withdrawn since, stopped a turn: on its first
+  /// call or, when the coach was looking something up, a later one. The runner
+  /// meets the page they would have met on arriving.
+  ///
+  /// Their question goes back in the message box, so once it is settled it is
+  /// one press from being asked again.
+  void _coachRefused(CoachRefusal refusal) {
+    // A check already under way was made before this was known.
+    _coachVisit++;
+    _chat?.settleRefusal();
+    _offerToCoach(refusal.question);
+    switch (refusal.kind) {
+      case CoachRefusalKind.subscription:
+        setState(() => _coachView = CoachTabView.door);
+        // The other tabs draw from the same tier.
+        unawaited(_refreshAccess());
+      case CoachRefusalKind.permission:
+        setState(() => _coachView = CoachTabView.permission);
+    }
+  }
+
   /// Leaving folds what was said into the rolling summary, which closing the
   /// sheet used to do. It does not end the conversation: what ends one is the
   /// session window lapsing (ADR-0025).
@@ -279,6 +309,7 @@ mixin _ShellCoach on _ShellBase, _ShellTour, _ShellAccess {
   void _coachAccountChanged() {
     if (!mounted) return;
     _coachDraft.clear();
+    _chat?.settleRefusal();
     // Their tier has not been read either.
     _accessKnown = widget.access != null || widget.entitlements == null;
     setState(() => _coachView = CoachTabView.checking);
@@ -357,6 +388,7 @@ mixin _ShellCoach on _ShellBase, _ShellTour, _ShellAccess {
       suggestions: _coachSuggestions,
       unit: _unit,
       beforeSend: _ensureAiConsent,
+      onRefused: _coachRefused,
       onSeePlans: canSell ? () => unawaited(_buyCoach()) : null,
       onSignIn: widget.auth.isSignedIn
           ? null

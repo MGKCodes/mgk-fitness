@@ -9,6 +9,7 @@ import '../../auth/presentation/sign_in_screen.dart';
 import '../../coaching/data/adaptation_service.dart';
 import '../../coaching/data/brief_training.dart';
 import '../../coaching/data/coach_client.dart';
+import '../../coaching/data/coach_lookup_reader.dart';
 import '../../coaching/data/coach_memory_repository.dart';
 import '../../coaching/data/coach_memory_store.dart';
 import '../../coaching/domain/coach_memory.dart';
@@ -26,6 +27,7 @@ import '../../legal/domain/disclaimer_store.dart';
 
 import '../../coaching/domain/coach_access.dart';
 import '../../coaching/domain/coach_brief.dart';
+import '../../coaching/domain/coach_lookup.dart';
 import '../../coaching/domain/coach_note.dart';
 import '../../coaching/domain/plan_shape.dart';
 import '../../coaching/domain/race_day.dart';
@@ -442,6 +444,7 @@ class _HomeShellState extends _ShellBase
         memory: _memory,
         summariser: _summariser,
         maySummarise: _aiConsent.isGranted,
+        lookUp: _answerLookup,
       );
       // Picks a conversation back up only if it is still open — within the
       // session window. A launch after longer than that opens on nothing, and

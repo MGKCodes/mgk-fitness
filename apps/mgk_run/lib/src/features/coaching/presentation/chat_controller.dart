@@ -9,6 +9,17 @@ import '../domain/coach_memory.dart';
 import '../domain/training_plan.dart';
 import 'chat_entry.dart';
 
+/// What the runner has to settle before the coach may answer.
+enum CoachRefusalKind { subscription, permission }
+
+/// A turn that was refused, and the question it was refused on.
+class CoachRefusal {
+  const CoachRefusal(this.kind, this.question);
+
+  final CoachRefusalKind kind;
+  final String question;
+}
+
 /// Drives the open coach conversation — the one a runner can ask anything, as
 /// opposed to the slot-filling intake in `onboarding_controller.dart`.
 ///
@@ -197,6 +208,7 @@ class ChatController extends ChangeNotifier {
   /// [ask] is closing the old conversation and has not sent its question yet.
   bool _opening = false;
   String? _error;
+  CoachRefusal? _refusal;
 
   /// The transcript so far, oldest first — the wire view.
   List<ChatMessage> get messages =>
@@ -228,6 +240,21 @@ class ChatController extends ChangeNotifier {
   /// the runner — [CoachLimitException] carries its own wording so an allowance
   /// that has run out does not read as "something went wrong".
   String? get error => _error;
+
+  /// Set when the last turn was refused for want of the subscription or of the
+  /// runner's permission, on whichever call of the turn that came. [error] says
+  /// it in words; this is for whoever can settle it, who then calls
+  /// [settleRefusal].
+  CoachRefusal? get refusal => _refusal;
+
+  /// The runner has been shown what to settle, so the line saying so goes. The
+  /// question stays where it was asked.
+  void settleRefusal() {
+    if (_refusal == null) return;
+    _refusal = null;
+    _error = null;
+    notifyListeners();
+  }
 
   /// Whether the composer should accept another message.
   bool get canSend => !_busy && !_opening;
@@ -543,6 +570,7 @@ class ChatController extends ChangeNotifier {
     _entries.add(ChatEntry(message: ChatMessage.user(trimmed), at: askedAt));
     _busy = true;
     _error = null;
+    _refusal = null;
     notifyListeners();
 
     // Written before the call goes out, not after it comes back: a question
@@ -580,6 +608,17 @@ class ChatController extends ChangeNotifier {
       intent = turn.intent;
     } on CoachException catch (e) {
       _error = e.message;
+      _refusal = switch (e) {
+        CoachNotEntitledException() => CoachRefusal(
+          CoachRefusalKind.subscription,
+          trimmed,
+        ),
+        CoachConsentRequiredException() => CoachRefusal(
+          CoachRefusalKind.permission,
+          trimmed,
+        ),
+        _ => null,
+      };
     } catch (_) {
       _error = 'The coach hit a problem. Please try again.';
     } finally {

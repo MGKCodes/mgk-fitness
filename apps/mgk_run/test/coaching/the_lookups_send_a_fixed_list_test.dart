@@ -163,8 +163,15 @@ void main() {
       expect(answers[0], contains('5 km in 25:00 at 5:00 /km'));
       expect(answers[0], contains('5:01, 5:00, 4:59, 4:58 and 4:57'));
       expect(answers[0], contains('the effort at 6 out of 10'));
-      expect(answers[1], contains('Monday 21 December: 5 km in 25:00'));
+      expect(
+        answers[1],
+        contains(
+          'Monday 21 December: 5 km in 25:00 at 5:00 /km. '
+          'They put the effort at 6 out of 10.',
+        ),
+      );
       expect(answers[2], contains('By the week'));
+      expect(answers[2], isNot(contains('effort')));
       expect(answers[3], contains('They ran 5 km in 25:00'));
       expect(answers[4], contains('5K in 25:00'));
 
@@ -236,6 +243,10 @@ void main() {
         editor: _Broken(db: db),
       ).answer(DayLookup(DateTime(2026, 12, 21)), now);
       expect(text, 'On Monday 21 December they ran 5 km in 25:00 at 5:00 /km.');
+      expect(
+        await reader(editor: _Broken(db: db)).answer(lookups[1], now),
+        endsWith('Monday 21 December: 5 km in 25:00 at 5:00 /km.'),
+      );
     });
 
     test(

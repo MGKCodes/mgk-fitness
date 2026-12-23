@@ -300,19 +300,33 @@ void main() {
     RunsBetween(DateTime(2026, 12, 14), DateTime(2026, 12, 20)),
     const WeekLookup(5),
   ];
-  for (final (String name, List<CoachLookup> round, String? reply, Size size)
-      in <(String, List<CoachLookup>, String?, Size)>[
-        ('coach-tab-looking', oneRun, null, kPhone),
-        ('coach-tab-looking-small', several, null, kSmallPhone),
-        ('coach-tab-looked', several.take(2).toList(), _answer, kPhone),
+  final everything = <CoachLookup>[...several, const RecordsLookup()];
+  for (final (
+        String name,
+        List<CoachLookup> round,
+        String? reply,
+        Size size,
+        double textScale,
+      )
+      in <(String, List<CoachLookup>, String?, Size, double)>[
+        ('coach-tab-looking', oneRun, null, kPhone, 1),
+        ('coach-tab-looking-small', several, null, kSmallPhone, 1),
+        ('coach-tab-looking-text-1-5x', several, null, kPhone, 1.5),
+        ('coach-tab-looking-small-text-1-5x', several, null, kSmallPhone, 1.5),
+        ('coach-tab-looked', several.take(2).toList(), _answer, kPhone, 1),
+        ('coach-tab-looked-small', everything, _answer, kSmallPhone, 1),
+        ('coach-tab-looked-text-1-5x', everything, _answer, kPhone, 1.5),
         (
-          'coach-tab-looked-small',
-          <CoachLookup>[...several, const RecordsLookup()],
+          'coach-tab-looked-small-text-1-5x',
+          everything,
           _answer,
           kSmallPhone,
+          1.5,
         ),
       ]) {
     testWidgets(name, (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = textScale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       final chat = ChatController(
         client: _LooksUp(round, reply: reply),
         brief: (_) async => '',
@@ -385,7 +399,8 @@ void main() {
     await draw(
       tester,
       'coach-tab-error',
-      says: (_) async => throw const CoachConsentRequiredException(),
+      says: (_) async =>
+          throw const CoachException('Please sign in again to use the coach.'),
       then: ask,
     );
   });

@@ -48,6 +48,9 @@ This is 2.0.0: a redesign, which is what moves the first number
   answers. It says what it is looking at while you wait, and under the answer
   what it looked at. It is given distances, times, paces, splits and how a run
   felt, and never your route, your notes, your heart rate or a run's name.
+- **A question the coach could not take is kept.** If your subscription has ended
+  or your permission is needed, the tab shows what to settle, and your question
+  is back in the message box when you have.
 - **The coach knows your week.** It is told each session with its steps, what
   you ran against it, and your last run's splits and the effort you gave it.
 - **Opening the coach asks for nothing.** Without a subscription the tab says

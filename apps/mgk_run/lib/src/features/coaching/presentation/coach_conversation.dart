@@ -29,6 +29,7 @@ class CoachConversation extends StatefulWidget {
     this.suggestions = const <String>[],
     this.unit = UnitSystem.metric,
     this.beforeSend,
+    this.onRefused,
     this.reporter = const SupabaseCoachReports(),
   });
 
@@ -51,6 +52,10 @@ class CoachConversation extends StatefulWidget {
   /// a tap should not be able to outrun a withdrawn permission. Null asks
   /// nothing, which is what a test of the conversation on its own wants.
   final Future<bool> Function()? beforeSend;
+
+  /// Called when a turn came back refused for something the runner can settle,
+  /// or when this opens on one that did. Null leaves it as a line of words.
+  final ValueChanged<CoachRefusal>? onRefused;
 
   /// Where a reply the runner reports goes. A long press on any of the
   /// coach's replies opens the report sheet.
@@ -84,7 +89,16 @@ class _CoachConversationState extends State<CoachConversation> {
       if (_scroll.hasClients) {
         _scroll.jumpTo(_scroll.position.maxScrollExtent);
       }
+      // One that arrived while the runner was on another tab.
+      _handOverRefusal();
     });
+  }
+
+  void _handOverRefusal() {
+    if (!mounted) return;
+    if (_c.refusal case final CoachRefusal refusal) {
+      widget.onRefused?.call(refusal);
+    }
   }
 
   @override
@@ -106,6 +120,7 @@ class _CoachConversationState extends State<CoachConversation> {
   void _onChange() {
     if (!mounted) return;
     setState(() {});
+    _handOverRefusal();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!_scroll.hasClients) return;
       _scroll.animateTo(

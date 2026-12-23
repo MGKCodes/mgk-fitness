@@ -40,6 +40,10 @@ const String lookupUnreadable =
 /// for three months does not fit in an answer.
 const int listedRangeDays = 28;
 
+/// Whether [from] to [to] is short enough to give a run at a time.
+bool isListedRange(DateTime from, DateTime to) =>
+    daysBetweenDates(from, to) < listedRangeDays;
+
 /// A run, with the two things about it that its summary does not hold.
 class RunAsAsked {
   const RunAsAsked(this.run, {this.splits = const <RunSplit>[], this.effort});
@@ -104,10 +108,15 @@ String _detail(RunAsAsked one, UnitSystem unit) {
     '${runProse(one.run, unit)}.',
     // The brief's rule: splits a correction has left behind are not this run's.
     if (splitsFit(one.splits, one.run)) ?splitsLine(one.splits, unit),
-    if (effort != null && effort >= 1 && effort <= 10)
-      'They put the effort at $effort out of 10.',
+    ?_effortSaid(effort),
   ].join(' ');
 }
+
+/// Null for a run nobody scored, and for a score that is not one.
+String? _effortSaid(int? effort) =>
+    effort != null && effort >= 1 && effort <= 10
+    ? 'They put the effort at $effort out of 10.'
+    : null;
 
 String? _setFor(
   DateTime date,
@@ -156,11 +165,15 @@ String? _setFor(
 ///
 /// Up to [listedRangeDays] days they are given a run at a time, unless there
 /// are so many that they would not fit. Otherwise by the week.
+///
+/// [efforts] is out of 10, by run id. It is said of a run given on its own, and
+/// left out of a week.
 String rangeAnswer({
   required DateTime from,
   required DateTime to,
   required List<RunSummary> runs,
   required DateTime today,
+  Map<String, int> efforts = const <String, int>{},
   UnitSystem unit = UnitSystem.metric,
 }) {
   final within = <RunSummary>[
@@ -177,11 +190,14 @@ String rangeAnswer({
   final opening =
       '$span they ran ${_times(within.length)}, '
       '${_total(within, unit)} in all.';
-  if (daysBetweenDates(from, to) < listedRangeDays) {
+  if (isListedRange(from, to)) {
     final listed = <String>[
       opening,
       for (final run in within)
-        '${dateWords(run.startedAt, today)}: ${runProse(run, unit)}.',
+        <String>[
+          '${dateWords(run.startedAt, today)}: ${runProse(run, unit)}.',
+          ?_effortSaid(efforts[run.id]),
+        ].join(' '),
     ].join('\n');
     if (listed.length <= maxLookupAnswerChars) return listed;
   }

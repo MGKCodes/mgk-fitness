@@ -73,7 +73,9 @@ RunSummary ran(
   Duration duration, {
   List<BestEffort> bests = const <BestEffort>[],
   RunRace? race,
+  String? id,
 }) => RunSummary(
+  id: id,
   startedAt: at,
   duration: duration,
   distanceMeters: meters,
@@ -97,6 +99,7 @@ List<RunSummary> daily(DateTime last, int count) => <RunSummary>[
       addDays(last, -i).add(const Duration(hours: 7)),
       10000,
       const Duration(minutes: 55),
+      id: 'run-$i',
     ),
 ];
 
@@ -286,27 +289,48 @@ The session set for that day: Threshold run, 10 km. 2.5 km easy to warm up, then
   });
 
   group('list_runs', () {
-    String answer(DateTime from, DateTime to, List<RunSummary> runs) =>
-        rangeAnswer(from: from, to: to, runs: runs, today: today);
+    String answer(
+      DateTime from,
+      DateTime to,
+      List<RunSummary> runs, {
+      Map<String, int> efforts = const <String, int>{},
+    }) => rangeAnswer(
+      from: from,
+      to: to,
+      runs: runs,
+      today: today,
+      efforts: efforts,
+    );
 
     test('a short range is a run at a time', () {
       expect(
-        answer(DateTime(2026, 3, 16), DateTime(2026, 3, 22), <RunSummary>[
-          ran(DateTime(2026, 3, 23), 9000, const Duration(minutes: 50)),
-          ran(
-            DateTime(2026, 3, 22, 23, 59),
-            14000,
-            const Duration(minutes: 84),
-          ),
-          ran(DateTime(2026, 3, 18, 7), 6000, const Duration(minutes: 33)),
-          ran(DateTime(2026, 3, 16), 5100, const Duration(minutes: 30)),
-          ran(DateTime(2026, 3, 15, 22), 8000, const Duration(minutes: 50)),
-        ]),
+        answer(
+          DateTime(2026, 3, 16),
+          DateTime(2026, 3, 22),
+          <RunSummary>[
+            ran(DateTime(2026, 3, 23), 9000, const Duration(minutes: 50)),
+            ran(
+              DateTime(2026, 3, 22, 23, 59),
+              14000,
+              const Duration(minutes: 84),
+              id: 'long',
+            ),
+            ran(
+              DateTime(2026, 3, 18, 7),
+              6000,
+              const Duration(minutes: 33),
+              id: 'easy',
+            ),
+            ran(DateTime(2026, 3, 16), 5100, const Duration(minutes: 30)),
+            ran(DateTime(2026, 3, 15, 22), 8000, const Duration(minutes: 50)),
+          ],
+          efforts: const <String, int>{'easy': 3, 'long': 7},
+        ),
         '''
 From Monday 16 to Sunday 22 March they ran 3 times, 25.1 km in all.
 Monday 16 March: 5.1 km in 30:00 at 5:53 /km.
-Wednesday 18 March: 6 km in 33:00 at 5:30 /km.
-Sunday 22 March: 14 km in 1:24:00 at 6:00 /km.''',
+Wednesday 18 March: 6 km in 33:00 at 5:30 /km. They put the effort at 3 out of 10.
+Sunday 22 March: 14 km in 1:24:00 at 6:00 /km. They put the effort at 7 out of 10.''',
       );
     });
 
@@ -333,7 +357,13 @@ From Wednesday 18 February to Tuesday 24 March they ran 4 times, 32 km in all. B
     test('28 days are listed and 29 are not', () {
       final end = DateTime(2026, 3, 25);
       final runs = daily(end, 40);
-      final listed = answer(addDays(end, -27), end, runs);
+      final listed = answer(
+        addDays(end, -27),
+        end,
+        runs,
+        efforts: <String, int>{for (var i = 0; i < 40; i++) 'run-$i': 10},
+      );
+      expect('out of 10'.allMatches(listed), hasLength(28));
       expect(listed, isNot(contains('By the week')));
       expect('\n'.allMatches(listed), hasLength(28));
       expect(answer(addDays(end, -28), end, runs), contains('By the week'));
@@ -350,7 +380,13 @@ From Wednesday 18 February to Tuesday 24 March they ran 4 times, 32 km in all. B
 
     test('93 days of running every day fits, whole', () {
       final end = DateTime(2026, 3, 25);
-      final text = answer(addDays(end, -92), end, daily(end, 93));
+      final text = answer(
+        addDays(end, -92),
+        end,
+        daily(end, 93),
+        efforts: const <String, int>{'run-0': 9},
+      );
+      expect(text, isNot(contains('effort')));
       expect(text.length, lessThan(maxLookupAnswerChars));
       expect(text, contains('they ran 93 times, 930 km in all.'));
       expect(

@@ -65,6 +65,15 @@ class CoachLookupReader {
           to: to,
           runs: log,
           today: today,
+          // Not read for a range given by the week, which does not say them.
+          efforts: isListedRange(from, to)
+              ? await _efforts(<RunSummary>[
+                  for (final run in log)
+                    if (daysBetweenDates(from, run.startedAt) >= 0 &&
+                        daysBetweenDates(run.startedAt, to) >= 0)
+                      run,
+                ])
+              : const <String, int>{},
           unit: unit,
         );
       case WeekLookup(:final week):
@@ -121,7 +130,6 @@ class CoachLookupReader {
     final editor = this.editor;
     if (id == null || editor == null) return RunAsAsked(run);
     var splits = const <RunSplit>[];
-    int? effort;
     try {
       if (editor case final RunDetailSource details) {
         splits = await details.splitsOf(id);
@@ -129,11 +137,24 @@ class CoachLookupReader {
     } catch (_) {
       // Said with less.
     }
+    return RunAsAsked(run, splits: splits, effort: await _effortOf(id));
+  }
+
+  Future<Map<String, int>> _efforts(List<RunSummary> runs) async {
+    final read = await Future.wait(<Future<(String, int?)>>[
+      for (final run in runs)
+        if (run.id case final String id)
+          _effortOf(id).then((effort) => (id, effort)),
+    ]);
+    return <String, int>{for (final (id, effort) in read) id: ?effort};
+  }
+
+  /// Out of 10, or null when none was given or it will not load.
+  Future<int?> _effortOf(String id) async {
     try {
-      effort = (await editor.draftOf(id))?.rpe;
+      return (await editor?.draftOf(id))?.rpe;
     } catch (_) {
-      // Said with less.
+      return null;
     }
-    return RunAsAsked(run, splits: splits, effort: effort);
   }
 }
