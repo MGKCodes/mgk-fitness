@@ -6,6 +6,7 @@ import 'package:mgk_run/src/features/coaching/domain/training_plan.dart';
 import 'package:mgk_run/src/features/recording/domain/run_recorder.dart';
 import 'package:mgk_run/src/features/recording/presentation/recording_readout.dart';
 import 'package:mgk_run/src/features/recording/presentation/recording_screen.dart';
+import 'package:mgk_run/src/features/recording/presentation/running_pieces.dart';
 import 'package:mgk_units/mgk_units.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
@@ -245,8 +246,13 @@ void main() {
         findsNothing,
         reason: '$problem',
       );
-      // What is true stays: nothing has been recorded.
-      expect(find.text('0.00'), findsOneWidget, reason: '$problem');
+      // Nor a figure. This asked for a `0.00`, as the one true thing about a
+      // run with nothing in it. Under the reason it was the largest thing on
+      // the screen, and it says that something is being measured.
+      expect(find.text('0.00'), findsNothing, reason: '$problem');
+      expect(find.text('0:00'), findsNothing, reason: '$problem');
+      expect(find.byType(LeadingFigure), findsNothing, reason: '$problem');
+      expect(find.byType(PeekFigures), findsNothing, reason: '$problem');
 
       await recorder.stop();
     }

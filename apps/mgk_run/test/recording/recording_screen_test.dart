@@ -26,6 +26,21 @@ const Size kSmallPhone = Size(320, 568);
 PillButtonKind kindOf(WidgetTester tester, String label) =>
     tester.widget<PillButton>(find.widgetWithText(PillButton, label)).kind;
 
+/// [label]'s button has [icon] in front of the word, is 64 tall or more, and a
+/// screen reader is told the word once.
+void expectControl(WidgetTester tester, String label, IconData icon) {
+  final Finder button = find.widgetWithText(PillButton, label);
+  final Finder glyph = find.descendant(of: button, matching: find.byIcon(icon));
+  expect(glyph, findsOneWidget, reason: label);
+  expect(
+    tester.getRect(glyph).right,
+    lessThan(tester.getRect(find.text(label)).left),
+    reason: label,
+  );
+  expect(tester.getSize(button).height, greaterThanOrEqualTo(64));
+  expect(tester.getSemantics(button).label, label);
+}
+
 void main() {
   testWidgets(
     'shows live stats and controls, and time advances while recording',
@@ -68,15 +83,12 @@ void main() {
       expect(kindOf(tester, 'Pause'), PillButtonKind.filled);
       expect(kindOf(tester, 'Lap'), PillButtonKind.quiet);
       expect(find.text('Finish'), findsNothing);
-      // Words and no glyphs, as the approved design draws them. What the
-      // build 13 field test asked for was a control that can be hit while
-      // moving, and that is now in the size: each is at least 64 tall.
-      for (final label in <String>['Pause', 'Lap']) {
-        expect(
-          tester.getSize(find.widgetWithText(PillButton, label)).height,
-          greaterThanOrEqualTo(64),
-        );
-      }
+      // Told apart at a glance and hit while moving, both asked for off the
+      // build 13 field test: a glyph beside the word, on a button at least 64
+      // tall. **Both**, not one: the word is asserted above, because an
+      // icon alone asks somebody out of breath to recognise it.
+      expectControl(tester, 'Pause', Icons.pause);
+      expectControl(tester, 'Lap', Icons.flag_outlined);
 
       // Advance: fixes land, so the label settles to Recording, the clock
       // moves off the recorder's wall time, and distance leaves zero.
@@ -419,6 +431,8 @@ void main() {
       // ending the run is the one they have to look for.
       expect(kindOf(tester, 'Finish'), PillButtonKind.quiet);
       expect(kindOf(tester, 'Resume'), PillButtonKind.filled);
+      expectControl(tester, 'Finish', Icons.sports_score);
+      expectControl(tester, 'Resume', Icons.play_arrow);
 
       await recorder.stop();
     });

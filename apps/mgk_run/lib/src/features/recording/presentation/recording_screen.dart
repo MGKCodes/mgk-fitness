@@ -1105,7 +1105,7 @@ class _RecordingScreenState extends State<RecordingScreen> {
     ),
     progress: _progress,
     distance: _paceLeads ? _distanceM : null,
-    showFigures: !_peeking,
+    showFigures: !_peeking && !_neverStarted,
     onCancel: widget.onCancel == null ? null : _cancel,
   );
 
@@ -1160,7 +1160,7 @@ class _RecordingScreenState extends State<RecordingScreen> {
                         _problemLine(),
                         const SizedBox(height: AppSpacing.lg),
                       ],
-                      _figure(band, current),
+                      if (!_neverStarted) _figure(band, current),
                     ],
                   ),
                 ),
@@ -1249,7 +1249,10 @@ class _RecordingScreenState extends State<RecordingScreen> {
     final PanelStops stops = PanelStops.of(
       height,
       figures: without + (brief ? briefHeight : 0),
-      peek: _handleHeight + PeekFigures.heightAt(text) + AppSpacing.sm,
+      // Nor anything to pull the panel down to.
+      peek: _neverStarted
+          ? double.infinity
+          : _handleHeight + PeekFigures.heightAt(text) + AppSpacing.sm,
     );
 
     /// How much of the map the panel leaves showing.
@@ -1400,7 +1403,9 @@ class _RecordingScreenState extends State<RecordingScreen> {
                   _problemLine(),
                   const SizedBox(height: AppSpacing.lg),
                 ],
-                figure,
+                // A run that never started has no distance: a large 0.00 under
+                // the reason said that something was being measured.
+                if (!_neverStarted) figure,
                 if (brief)
                   SizedBox(
                     height: briefHeight,
@@ -1436,9 +1441,7 @@ class _RecordingScreenState extends State<RecordingScreen> {
     required double text,
   }) =>
       _handleHeight +
-      20 * text +
-      NumeralScale.live.line +
-      24 * text +
+      (_neverStarted ? 0 : 20 * text + NumeralScale.live.line + 24 * text) +
       (rows == 0 ? 0 : AppSpacing.lg + rows * (rowHeight + 1) + 1) +
       (_problem == null ? 0 : 150 * text) +
       AppSpacing.sm;

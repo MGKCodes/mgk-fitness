@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
@@ -465,6 +463,10 @@ class PeekFigures extends StatelessWidget {
 /// going.** Finish used to stand beside Pause, the easiest thing on the screen
 /// to hit and the only one that cannot be undone. So a run is paused first, and
 /// the white button is always the one that can be taken back.
+///
+/// **An icon beside each word**, asked for off a field test: told apart at a
+/// glance by somebody moving. Beside and not instead, because nobody out of
+/// breath should have to guess at a glyph.
 class RunningControls extends StatelessWidget {
   const RunningControls({
     super.key,
@@ -502,27 +504,12 @@ class RunningControls extends StatelessWidget {
         onPressed: onLeave,
       );
     }
-    return LayoutBuilder(
-      builder: (context, box) => MediaQuery.withClampedTextScaling(
-        maxScaleFactor: math.max(
-          1,
-          ((box.maxWidth - AppSpacing.md) / 2 - 2 * AppSpacing.lg) / _widest,
-        ),
-        child: _pair(),
-      ),
-    );
-  }
-
-  /// How wide `Resume` is at the ordinary text size, with a little over. Two
-  /// buttons side by side on a narrow phone stop growing before it breaks.
-  static const double _widest = 68;
-
-  Widget _pair() {
     return Row(
       children: <Widget>[
         Expanded(
           child: PillButton(
             label: recording ? 'Pause' : 'Resume',
+            icon: recording ? Icons.pause : Icons.play_arrow,
             size: PillButtonSize.live,
             onPressed: finishing ? null : onTogglePause,
           ),
@@ -532,12 +519,14 @@ class RunningControls extends StatelessWidget {
           child: recording
               ? PillButton(
                   label: 'Lap',
+                  icon: Icons.flag_outlined,
                   size: PillButtonSize.live,
                   kind: PillButtonKind.quiet,
                   onPressed: onLap,
                 )
               : PillButton(
                   label: 'Finish',
+                  icon: Icons.sports_score,
                   size: PillButtonSize.live,
                   kind: PillButtonKind.quiet,
                   busy: finishing,
