@@ -106,6 +106,22 @@ String? weekKind(StoredPlan plan, SkeletonWeek slot) {
   return slot.isDeload ? 'Deload' : phaseLabel(slot.phase);
 }
 
+/// What stands under "Race day": the race by name, and the time to expect on a
+/// line of its own.
+///
+/// On one line with the name it broke wherever the row ran out, which on most
+/// phones left "min" by itself. The spaces inside the time do not break, so
+/// larger text cannot do it either. Null when there is nothing to say.
+String? raceLines(RaceDayEntry race, {String after = ''}) {
+  final Duration? time = race.expected;
+  final List<String> lines = <String>[
+    ?race.raceName,
+    if (time != null)
+      'About ${aboutRaceTime(time).replaceAll(' ', '\u00A0')}$after',
+  ];
+  return lines.isEmpty ? null : lines.join('\n');
+}
+
 /// A distance as a screen reader says it: "6 kilometres", "1 mile".
 String sayDistance(String figure, UnitSystem unit) {
   final String word = unit.isMetric ? 'kilometre' : 'mile';

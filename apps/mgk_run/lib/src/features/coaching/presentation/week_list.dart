@@ -167,7 +167,7 @@ class WeekList extends StatelessWidget {
         ? prescribedValue(session!.distanceMeters, unit).toStringAsFixed(0)
         : '';
     final String? under = race != null
-        ? (race.detail().isEmpty ? null : race.detail())
+        ? raceLines(race)
         : isToday && isRun
         ? _howToday(session!)
         : null;
@@ -187,7 +187,7 @@ class WeekList extends StatelessWidget {
         '${weekdayLongName(weekday)} ${date.day}',
         if (isToday) 'today',
         if (name.isNotEmpty) name,
-        ?under,
+        if (race != null) race.detail() else ?under,
         if (planned.isNotEmpty) 'planned ${sayDistance(planned, unit)}',
         if (ran > 0)
           'ran ${sayDistance(_exact(ran), unit)}'

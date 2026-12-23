@@ -26,7 +26,6 @@ class SessionBriefSheet extends StatelessWidget {
     this.paces,
     this.unit = UnitSystem.metric,
     this.onAskCoach,
-    this.now,
   });
 
   /// The session, or null for a rest day — which gets a brief of its own,
@@ -40,11 +39,6 @@ class SessionBriefSheet extends StatelessWidget {
   /// Opens the conversation with this session in hand.
   final void Function(String opener)? onAskCoach;
 
-  /// The clock, injected so [_title] is testable. Only ever compared against
-  /// [date] — the brief needs to know whether it is looking at today, not what
-  /// the time is anywhere else.
-  final DateTime? now;
-
   /// Shows the brief as a bottom sheet.
   static Future<void> show(
     BuildContext context, {
@@ -53,7 +47,6 @@ class SessionBriefSheet extends StatelessWidget {
     TrainingPaces? paces,
     UnitSystem unit = UnitSystem.metric,
     void Function(String opener)? onAskCoach,
-    DateTime? now,
   }) => showModalBottomSheet<void>(
     context: context,
     backgroundColor: Colors.transparent,
@@ -64,29 +57,18 @@ class SessionBriefSheet extends StatelessWidget {
       paces: paces,
       unit: unit,
       onAskCoach: onAskCoach,
-      now: now,
     ),
   );
 
   SessionKind get _kind => session?.kind ?? SessionKind.rest;
 
-  /// What to head the brief with.
+  /// What to head the brief with: the session, as Today and the week name it.
   ///
-  /// The brief is always opened on a named date, which is what lets it tell
-  /// today from Friday — and on today, and only today, there is an hour to put
-  /// in front of the activity. Tapping Friday gets "Threshold run"; tapping
-  /// today gets "Afternoon threshold run". The distinction is
-  /// [sessionNameAt]'s, and it is the reason this screen takes a clock at all.
-  String _title() {
-    final s = session;
-    if (s == null) return kindLabel(SessionKind.rest);
-    final clock = now ?? DateTime.now();
-    final isToday =
-        date.year == clock.year &&
-        date.month == clock.month &&
-        date.day == clock.day;
-    return isToday ? sessionNameAt(s, clock) : sessionName(s);
-  }
+  /// **No time of day, even today.** It put "Morning threshold run" here over
+  /// the "Threshold run" that Today says, from the hour on the clock. The plan
+  /// does not know when the runner means to go.
+  String get _title =>
+      session == null ? kindLabel(SessionKind.rest) : sessionName(session!);
 
   @override
   Widget build(BuildContext context) {
@@ -137,7 +119,7 @@ class SessionBriefSheet extends StatelessWidget {
               Semantics(
                 header: true,
                 child: Text(
-                  reps == null ? _title() : '${_title()}, $distance',
+                  reps == null ? _title : '$_title, $distance',
                   style: AppType.text(17, weight: FontWeight.w600),
                 ),
               ),
@@ -145,7 +127,7 @@ class SessionBriefSheet extends StatelessWidget {
             ] else
               Semantics(
                 header: true,
-                child: Text(_title(), style: AppType.title),
+                child: Text(_title, style: AppType.title),
               ),
 
             // Skipped where it would only repeat the title: rest and strength

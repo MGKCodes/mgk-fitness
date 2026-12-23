@@ -51,6 +51,7 @@ mixin _ShellPlan on _ShellBase, _ShellAccess, _ShellCoach {
       unit: _unit,
       onPlanChanged: _refreshHome,
       onAskCoach: _askCoach,
+      onPutToCoach: _chat == null ? null : _putToCoach,
       onAdjustWeek: _adjustWeek,
       runnerName: _runnerName,
       ensureAccount: _ensureCoachAccess,

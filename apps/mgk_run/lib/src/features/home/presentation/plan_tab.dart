@@ -45,6 +45,7 @@ class PlanTab extends StatefulWidget {
     this.memory,
     this.summariser,
     this.onAskCoach,
+    this.onPutToCoach,
     this.onAdjustWeek,
     this.runnerName,
     this.ensureAccount,
@@ -112,6 +113,10 @@ class PlanTab extends StatefulWidget {
   /// a session brief. Owned by the shell now that the coach floats over every
   /// tab rather than being docked to this one.
   final void Function(String opener)? onAskCoach;
+
+  /// Opens the Coach tab with a question written and not sent: what the
+  /// coach's line under the week does. Null draws no line.
+  final void Function(String question)? onPutToCoach;
 
   @override
   State<PlanTab> createState() => _PlanTabState();
@@ -367,12 +372,10 @@ class _PlanTabState extends State<PlanTab> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    }
+    if (_loading) return const PlanLoading();
 
     final error = _error;
-    if (error != null) return _PlanUnreadable(onRetry: _retry);
+    if (error != null) return PlanUnreadable(onRetry: _retry);
 
     final plan = _plan;
     final today = _today;
@@ -393,6 +396,7 @@ class _PlanTabState extends State<PlanTab> {
       plan: plan,
       paces: paces,
       onAskAboutSession: widget.onAskCoach,
+      onPutToCoach: widget.onPutToCoach,
       onAdjustWeek: widget.onAdjustWeek,
       // Every run, not a cached handful: a rhythm counts how many times the
       // runner has turned up since the plan began, and a short list would
@@ -455,52 +459,3 @@ class _PlanTabState extends State<PlanTab> {
 const String kWeekUnopenedMessage =
     'That week could not be opened. Your plan is still saved, so try again '
     'in a moment.';
-
-/// Shown when a plan is on disk but could not be read — a schema mismatch or a
-/// corrupt row. Deliberately distinct from [_PlanEmpty]: the runner's block may
-/// still be recoverable, so this must not read as "you have no plan".
-class _PlanUnreadable extends StatelessWidget {
-  const _PlanUnreadable({required this.onRetry});
-
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Scaffold(
-      appBar: AppBar(title: const Text('Plan')),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              const Icon(
-                Icons.warning_amber_outlined,
-                size: 40,
-                color: AppColors.textTertiary,
-              ),
-              const SizedBox(height: 12),
-              Text(
-                "Couldn't open your plan",
-                style: theme.textTheme.titleMedium,
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Your plan is still saved. Try again, and if it keeps failing '
-                'your coach can rebuild it.',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: AppColors.textSecondary,
-                ),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 24),
-              FilledButton(onPressed: onRetry, child: const Text('Try again')),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}

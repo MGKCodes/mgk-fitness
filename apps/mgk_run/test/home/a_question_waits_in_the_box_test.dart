@@ -13,6 +13,7 @@ import 'package:mgk_run/src/features/coaching/domain/coach_access.dart';
 import 'package:mgk_run/src/features/coaching/domain/runner_profile.dart';
 import 'package:mgk_run/src/features/coaching/presentation/coach_conversation.dart';
 import 'package:mgk_run/src/features/coaching/presentation/coach_gate_sheet.dart';
+import 'package:mgk_run/src/features/coaching/presentation/plan_coach_line.dart';
 import 'package:mgk_run/src/features/home/presentation/home_shell.dart';
 import 'package:mgk_run/src/features/home/presentation/today_coach_line.dart';
 import 'package:mgk_run/src/features/legal/domain/disclaimer_store.dart';
@@ -44,7 +45,7 @@ class _Chat implements CoachChatClient {
 }
 
 /// A question that is put in the message box instead of being sent: the one
-/// from Today's coach line always, and any other while the coach is answering.
+/// from the coach's line on Today or Plan always, and any other while the coach is answering.
 void main() {
   late _Chat chat;
   setUp(() => chat = _Chat());
@@ -203,6 +204,92 @@ void main() {
     ) async {
       await pumpShell(tester, access: CoachAccess.free);
       await tapLine(tester);
+      expect(find.byType(CoachGateSheet), findsOneWidget);
+      expect(chat.asked, isEmpty);
+      expect(find.byType(CoachConversation), findsNothing);
+      expect(find.byType(TextField), findsNothing);
+    });
+  });
+
+  group('the coach’s line on Plan', () {
+    // Which question the line writes depends on the day the test is run.
+    Future<void> tapPlanLine(WidgetTester tester) async {
+      await tester.ensureVisible(find.byType(PlanCoachLine));
+      await tester.pump();
+      await tester.tap(find.byType(PlanCoachLine));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    testWidgets('opens the tab with its question ready, and sends nothing', (
+      tester,
+    ) async {
+      await pumpShell(tester, tab: HomeTabs.plan);
+      final String asks = tester
+          .widget<PlanCoachLine>(find.byType(PlanCoachLine))
+          .says
+          .question;
+      await tapPlanLine(tester);
+
+      expect(find.byType(CoachConversation), findsOneWidget);
+      expect(chat.asked, isEmpty);
+      expect(box(tester).text, asks);
+      expect(
+        box(tester).selection,
+        TextSelection.collapsed(offset: asks.length),
+      );
+
+      await send(tester);
+      expect(chat.asked, <String>[asks]);
+      expect(box(tester).text, isEmpty);
+    });
+
+    testWidgets('keeps what the runner had typed', (tester) async {
+      await pumpShell(tester, tab: HomeTabs.plan);
+      await goTo(tester, 'Coach');
+      await tester.enterText(find.byType(TextField), 'What about Tues');
+      await goTo(tester, 'Plan');
+      await tapPlanLine(tester);
+
+      expect(chat.asked, isEmpty);
+      expect(box(tester).text, 'What about Tues');
+    });
+
+    testWidgets('no permission yet: asked for it, and nothing is ready', (
+      tester,
+    ) async {
+      await pumpShell(
+        tester,
+        consent: InMemoryAiConsentStore(),
+        tab: HomeTabs.plan,
+      );
+      await tapPlanLine(tester);
+      expect(find.byType(CoachConversation), findsNothing);
+      expect(find.text('Not now'), findsOneWidget);
+      await tester.tap(find.text('Not now'));
+      await tester.pumpAndSettle();
+
+      expect(chat.asked, isEmpty);
+      expect(find.byType(CoachConversation), findsNothing);
+      await goTo(tester, 'Coach');
+      expect(find.byType(TextField), findsNothing);
+    });
+
+    testWidgets('no disclaimer yet: nothing is sent and nothing is ready', (
+      tester,
+    ) async {
+      await pumpShell(tester, acknowledged: false, tab: HomeTabs.plan);
+      await tapPlanLine(tester);
+      expect(chat.asked, isEmpty);
+      expect(find.byType(CoachConversation), findsNothing);
+      expect(find.byType(TextField), findsNothing);
+    });
+
+    testWidgets('no subscription: the door, and nothing is ready', (
+      tester,
+    ) async {
+      await pumpShell(tester, access: CoachAccess.free, tab: HomeTabs.plan);
+      await tapPlanLine(tester);
       expect(find.byType(CoachGateSheet), findsOneWidget);
       expect(chat.asked, isEmpty);
       expect(find.byType(CoachConversation), findsNothing);

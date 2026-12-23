@@ -1,5 +1,6 @@
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_run/src/core/database/app_database.dart';
 import 'package:mgk_run/src/features/coaching/data/adaptation_service.dart';
@@ -513,11 +514,54 @@ void main() {
       );
 
       expect(find.text('Race day'), findsOneWidget);
-      expect(find.text('Half marathon · about 1 h 41 min'), findsOneWidget);
+      expect(
+        find.text('Half marathon\nAbout 1\u00A0h\u00A041\u00A0min'),
+        findsOneWidget,
+      );
       // On its row, and in the week's total: the days before it are whole.
       expect(find.text('21.1'), findsOneWidget);
       expect(find.text('Long run'), findsNothing);
     });
+
+    // It read "about 1 h 41" and then "min" on a line by itself.
+    for (final width in <double>[320, 393, 430]) {
+      for (final ran in <bool>[false, true]) {
+        testWidgets('the time stays on one line at ${width.toInt()}'
+            '${ran ? ', with a column for what was run' : ''}', (tester) async {
+          final plan = planFor(runner());
+          final slot = plan.skeleton.weeks.last;
+          tester.view
+            ..physicalSize = Size(width, 900)
+            ..devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
+          await tester.pumpWidget(
+            MaterialApp(
+              home: Scaffold(
+                body: WeekList(
+                  week: draftWeekFor(plan, slot),
+                  weekStart: mondayOf(race),
+                  raceDay: raceDayIn(plan, slot),
+                  now: ran ? mondayOf(race) : null,
+                ),
+              ),
+            ),
+          );
+
+          final line = tester.renderObject<RenderParagraph>(
+            find.descendant(
+              of: find.textContaining('Half marathon'),
+              matching: find.byType(RichText),
+            ),
+          );
+          final text = line.text.toPlainText();
+          final time = RegExp(r'1\s*h\s*41\s*min').firstMatch(text)!;
+          final boxes = line.getBoxesForSelection(
+            TextSelection(baseOffset: time.start, extentOffset: time.end),
+          );
+          expect(boxes.map((box) => box.top.round()).toSet(), hasLength(1));
+        });
+      }
+    }
 
     testWidgets('the calendar marks the day', (tester) async {
       final plan = planFor(runner());
@@ -552,7 +596,9 @@ void main() {
       expect(find.text('Week ${slot.index} · Race week'), findsOneWidget);
       expect(find.text('Race day'), findsOneWidget);
       expect(
-        find.text('Half marathon · about 1 h 41 min, on your time trial'),
+        find.text(
+          'Half marathon\nAbout 1\u00A0h\u00A041\u00A0min, on your time trial',
+        ),
         findsOneWidget,
       );
     });

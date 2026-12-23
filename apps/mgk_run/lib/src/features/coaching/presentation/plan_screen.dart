@@ -193,7 +193,6 @@ class PlanScreen extends StatelessWidget {
             paces: paces,
             unit: unit,
             onAskCoach: onAskAboutSession,
-            now: today,
           ),
           raceDay: raceDayIn(plan, slot),
         ),
@@ -220,6 +219,69 @@ class PlanScreen extends StatelessWidget {
       ],
     ];
   }
+}
+
+/// The tab while the plan is being read off the phone.
+///
+/// The tab's own page with nothing on it yet, so the plan arrives into the
+/// place it was going to be.
+class PlanLoading extends StatelessWidget {
+  const PlanLoading({super.key});
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
+    children: <Widget>[
+      const _PlanPage(children: <Widget>[]),
+      Center(
+        child: Semantics(
+          label: 'Opening your plan',
+          child: const SizedBox.square(
+            dimension: 28,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              color: AppColors.textSoft,
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
+/// The tab when there is a plan on the phone and it could not be read.
+///
+/// Not the page for a runner with no plan: the block may still be there, so
+/// this must not read as "you have no plan" or offer to build another.
+class PlanUnreadable extends StatelessWidget {
+  const PlanUnreadable({super.key, required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => _PlanPage(
+    children: <Widget>[
+      _inset(
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Semantics(
+              header: true,
+              child: Text("Couldn't open your plan", style: AppType.title),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              'Your plan is still saved. Try again, and if it keeps failing '
+              'your coach can rebuild it.',
+              style: AppType.text(16, color: AppColors.textSoft, line: 24),
+            ),
+            const SizedBox(height: 22),
+            PillButton(label: 'Try again', onPressed: onRetry),
+          ],
+        ),
+      ),
+    ],
+  );
 }
 
 Widget _inset(Widget child) => Padding(

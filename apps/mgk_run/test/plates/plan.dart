@@ -21,6 +21,7 @@ import 'package:mgk_run/src/features/coaching/domain/session_status.dart';
 import 'package:mgk_run/src/features/coaching/domain/session_steps.dart';
 import 'package:mgk_run/src/features/coaching/domain/stored_plan.dart';
 import 'package:mgk_run/src/features/coaching/domain/training_plan.dart';
+import 'package:mgk_run/src/features/coaching/presentation/adjust_reasons_sheet.dart';
 import 'package:mgk_run/src/features/coaching/presentation/plan_arc_screen.dart';
 import 'package:mgk_run/src/features/coaching/presentation/plan_block_screen.dart';
 import 'package:mgk_run/src/features/coaching/presentation/plan_calendar_screen.dart';
@@ -247,7 +248,6 @@ Widget _brief(
     date: DateTime(2027, 1, day),
     paces: trial ? _paces : null,
     unit: unit,
-    now: _now,
     onAskCoach: coach ? (_) {} : null,
   ),
 );
@@ -471,6 +471,38 @@ void main() {
     state('loading-week', () => _plan(_half, loading: true));
     state('no-coach', () => _plan(_half, week: _week(), coach: false));
     state('no-adjust', () => _plan(_half, week: _week(), adjust: false));
+    for (final (String at, Size size) in <(String, Size)>[
+      ('-320', kSmallPhone),
+      ('-430', kMaxPhone),
+    ]) {
+      state(
+        'race-week$at',
+        () => _plan(_half, now: DateTime(2027, 2, 24, 8)),
+        size: size,
+      );
+    }
+    state(
+      'race-week-large-text',
+      () => _plan(_half, now: DateTime(2027, 2, 24, 8)),
+      textScale: 1.6,
+      scroll: 400,
+    );
+    state(
+      'loading',
+      () => const PlanLoading(),
+      // Where the ring is most of the way round.
+      then: (tester) async {
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 650));
+      },
+    );
+    state('unreadable', () => PlanUnreadable(onRetry: () {}));
+    state(
+      'unreadable-320',
+      () => PlanUnreadable(onRetry: () {}),
+      size: kSmallPhone,
+      textScale: 1.6,
+    );
     state('none', () => _plan(null));
     state('none-no-coach', () => _plan(null, build: false, coach: false));
     state('none-320', () => _plan(null), size: kSmallPhone);
@@ -750,6 +782,17 @@ void main() {
         focused: 7,
       ),
     );
+    state(
+      'week-detail-race-320',
+      () => week(
+        _drawn(_half, 12),
+        of: _half.skeleton.weeks.last,
+        race: raceDayIn(_half, _half.skeleton.weeks.last),
+        focused: 7,
+      ),
+      size: kSmallPhone,
+      scroll: 2000,
+    );
   });
 
   group('adjusting a week', () {
@@ -793,6 +836,11 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
       }
     }
+
+    Widget reasons() => _over((context) => AdjustReasonsSheet.show(context));
+    state('adjust-reasons', reasons, then: _open);
+    state('adjust-reasons-320', reasons, size: kSmallPhone, then: _open);
+    state('adjust-reasons-large-text', reasons, textScale: 1.6, then: _open);
 
     state('adjust-ask', () => sheet(null), then: _open);
     state('adjust-failed', () => sheet(null), then: ask);

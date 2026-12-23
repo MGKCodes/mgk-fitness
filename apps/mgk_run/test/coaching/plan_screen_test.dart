@@ -9,6 +9,7 @@ import 'package:mgk_run/src/features/coaching/domain/session_status.dart';
 import 'package:mgk_run/src/features/coaching/domain/stored_plan.dart';
 import 'package:mgk_run/src/features/coaching/domain/training_plan.dart';
 import 'package:mgk_run/src/features/coaching/presentation/plan_screen.dart';
+import 'package:mgk_run/src/features/coaching/presentation/session_brief_sheet.dart';
 import 'package:mgk_run/src/features/recording/domain/run_summary.dart';
 
 void main() {
@@ -269,20 +270,22 @@ void main() {
     }
   });
 
-  // Today is the exception, and only today: the brief opened on it is looking
-  // at a session whose hour is the clock's.
-  testWidgets("today's brief is the one place with an hour to give", (
+  // It once put the hour on the clock in front of today's session, over the
+  // plain name Today gives the same one.
+  testWidgets("today's brief names the session as Today does, with no hour", (
     tester,
   ) async {
     await pumpCoach(tester);
 
-    // `now` is the Saturday at midnight, so the occasion is a morning one.
     await tester.tap(find.text('Sat 25'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Morning '), findsOneWidget);
+    expect(find.byType(SessionBriefSheet), findsOneWidget);
+    for (final word in <String>['Morning', 'Afternoon', 'Evening']) {
+      expect(find.textContaining(word), findsNothing);
+    }
   });
 
-  testWidgets('and a brief opened on any other day has none', (tester) async {
+  testWidgets('nor has a brief opened on any other day', (tester) async {
     await pumpCoach(tester);
 
     await tester.tap(find.text('Thu 23'));

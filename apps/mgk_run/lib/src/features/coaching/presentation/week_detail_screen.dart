@@ -10,6 +10,7 @@ import '../domain/runner_profile.dart';
 import '../domain/training_plan.dart';
 import 'column_text.dart';
 import 'plan_page_bar.dart';
+import 'plan_words.dart';
 import 'session_labels.dart';
 import 'session_steps_table.dart';
 import 'week_adjust_sheet.dart';
@@ -270,9 +271,7 @@ class _Day extends StatelessWidget {
         ? formatPrescribed(run.distanceMeters, unit)
         : '';
     final String under = race != null
-        ? (race.expected == null
-              ? race.detail()
-              : '${race.detail()}, on your time trial')
+        ? raceLines(race, after: ', on your time trial') ?? ''
         : run != null && run.steps.isEmpty
         // No steps to say it: a day already run before sessions had them.
         ? _target(run.kind)

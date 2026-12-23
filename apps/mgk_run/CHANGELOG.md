@@ -63,7 +63,9 @@ This is 2.0.0: a redesign, which is what moves the first number
   your weekly distance are at the top, and pressing them opens the whole block.
   Under them the week is a table: each day, its session, how far the plan asked
   for and how far you went, with a total. *Adjust this week* and *Calendar* are
-  under it. Pressing a day opens that session with every step.
+  under it. Pressing a day opens that session with every step, under the name
+  Today gives it. A line from the coach about the week is there too, and
+  pressing it opens the Coach tab with a question written and not sent.
 - **The calendar, a week and the whole block are in the new design too.** The
   block lists each week's distance and its long run. A plan for a far-off race
   names its base weeks and folds them, so the build is not eighty rows down.
