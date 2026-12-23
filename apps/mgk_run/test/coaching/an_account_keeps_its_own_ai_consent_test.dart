@@ -80,13 +80,13 @@ void main() {
 
   test('only a yes to version 2 covers the words on the screens', () async {
     expect(await store.agreement(), isNull);
-    await store.grant();
-    expect((await store.agreement())!.coversScreenWords, isFalse);
 
     Map<String, Object> yes(int version) => <String, Object>{
       'version': version,
       'at': '2027-01-04T08:00:00.000Z',
     };
+    accounts.metadata['runner-a'] = yes(1);
+    expect((await store.agreement())!.coversScreenWords, isFalse);
     accounts.metadata['runner-a'] = yes(kScreenWordsConsentVersion);
     final fresh = AccountAiConsent(
       account: accounts,
@@ -135,6 +135,54 @@ void main() {
     };
 
     expect(await store.isGranted(), isFalse);
+  });
+
+  test('a yes to version 1 is not enough, and is still on record', () async {
+    accounts.metadata['runner-a'] = <String, Object?>{
+      'version': 1,
+      'at': '2026-10-01T08:00:00.000Z',
+    };
+
+    expect(kAiConsentVersion, 2);
+    expect(await store.isGranted(), isFalse);
+    // Which is how the question knows to say why it is asked again.
+    expect((await store.agreement())!.version, 1);
+    expect(accounts.writes, 0, reason: 'reading it changes nothing');
+
+    await store.grant();
+    expect(accounts.metadata['runner-a'], <String, Object>{
+      'version': 2,
+      'at': '2026-09-29T08:00:00.000Z',
+    });
+  });
+
+  test('a yes to a later question, from a newer app, is a yes', () async {
+    accounts.metadata['runner-a'] = <String, Object?>{
+      'version': kAiConsentVersion + 1,
+      'at': '2027-06-01T08:00:00.000Z',
+    };
+
+    expect(await store.isGranted(), isTrue);
+  });
+
+  test('an old yes waiting here does not take a newer one off the '
+      'account', () async {
+    // Given with no signal before the app was updated, while another phone
+    // answered version 2.
+    await cache.write('runner-a', <String, Object?>{
+      'version': 1,
+      'at': '2026-09-20T08:00:00.000Z',
+    });
+    final Object newer = <String, Object?>{
+      'version': 2,
+      'at': '2026-09-28T08:00:00.000Z',
+    };
+    accounts.metadata['runner-a'] = newer;
+
+    expect(await store.isGranted(), isTrue);
+    await settle();
+    expect(accounts.metadata['runner-a'], newer);
+    expect(await cache.read('runner-a'), isNull);
   });
 
   test('an answer nobody can read is no answer', () async {

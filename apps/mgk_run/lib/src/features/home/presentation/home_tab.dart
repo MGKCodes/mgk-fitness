@@ -65,6 +65,7 @@ class HomeTab extends StatelessWidget {
     this.missed,
     this.onAskCoach,
     this.onPutToCoach,
+    this.coachIsOff = false,
     this.coachLine,
     this.onAddTreadmillRun,
     this.onCloseRace,
@@ -156,6 +157,9 @@ class HomeTab extends StatelessWidget {
   /// Opens the coach with a question written and not sent: what the coach's
   /// line does. Null draws no line.
   final void Function(String question)? onPutToCoach;
+
+  /// See [TodayCoachLine.isOff].
+  final bool coachIsOff;
 
   /// What the coach wrote about today, in place of the session's own purpose.
   /// Null while there is nothing. The one line a rest day can have.
@@ -255,6 +259,7 @@ class HomeTab extends StatelessWidget {
               child: TodayCoachLine(
                 session: session,
                 written: coachLine,
+                isOff: coachIsOff,
                 onTap: put,
               ),
             ),

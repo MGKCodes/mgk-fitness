@@ -45,10 +45,25 @@ void main() {
     await pumpLegal(tester);
 
     expect(find.text('Coach and AI'), findsOneWidget);
-    expect(find.textContaining('You agreed'), findsOneWidget);
+    expect(
+      find.text(
+        'Your training goes to the AI provider, also when you have not asked. '
+        'Tap to withdraw.',
+      ),
+      findsOneWidget,
+    );
 
     await tester.tap(find.text('Coach and AI'));
     await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'Nothing more goes to the AI provider, and what the coach wrote on '
+        'your screens is deleted from this phone. Your plan, runs and '
+        'conversations stay. Your coach asks again before it next sends '
+        'anything.',
+      ),
+      findsOneWidget,
+    );
     await tester.tap(find.text('Withdraw'));
     await tester.pumpAndSettle();
 

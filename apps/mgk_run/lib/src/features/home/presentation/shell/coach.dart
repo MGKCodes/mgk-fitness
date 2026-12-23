@@ -324,6 +324,34 @@ mixin _ShellCoach on _ShellBase, _ShellTour, _ShellAccess {
     unawaited(_chat?.endConversation() ?? Future<void>.value());
   }
 
+  /// On the Coach tab the page says it, and holds the way back to the question.
+  /// Anywhere else, where the button they pressed is that way, it is said once.
+  @override
+  void _coachDeclined() {
+    if (!mounted) return;
+    if (_index == HomeTabs.coach &&
+        widget.auth.isSignedIn &&
+        _access.isSubscribed) {
+      unawaited(_enterCoach());
+      return;
+    }
+    // Above the tabs, which float over the page and would otherwise be under
+    // it for as long as it shows. A run opened over the shell has none.
+    final onTabs = ModalRoute.of(context)?.isCurrent ?? true;
+    final tabs = onTabs
+        ? IconTabBar.heightOf(context) - MediaQuery.paddingOf(context).bottom
+        : 0.0;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: const Text(CoachOff.statement),
+          duration: const Duration(seconds: 7),
+          margin: EdgeInsets.fromLTRB(16, 0, 16, 16 + tabs),
+        ),
+      );
+  }
+
   @override
   void _accessChanged() {
     if (_index != HomeTabs.coach) return;
@@ -344,7 +372,11 @@ mixin _ShellCoach on _ShellBase, _ShellTour, _ShellAccess {
     _chat?.accountChanged();
     // Their tier has not been read either.
     _accessKnown = widget.access != null || widget.entitlements == null;
-    setState(() => _coachView = CoachTabView.checking);
+    setState(() {
+      _coachView = CoachTabView.checking;
+      _agreed = null;
+    });
+    unawaited(_readAgreement());
     final visit = ++_coachVisit;
     if (widget.auth.isSignedIn) {
       // The conversation stored here is this runner's only if the training is.
@@ -439,6 +471,7 @@ mixin _ShellCoach on _ShellBase, _ShellTour, _ShellAccess {
       draft: _coachDraft,
       suggestions: _coachSuggestions,
       unit: _unit,
+      subscribed: _access.isSubscribed,
       beforeSend: _ensureAiConsent,
       onRefused: _coachRefused,
       onSeePlans: canSell ? () => unawaited(_buyCoach()) : null,

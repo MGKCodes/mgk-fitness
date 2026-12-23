@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
+import '../../coaching/domain/coach_off.dart';
 import '../../coaching/domain/plan_history.dart';
 import '../../coaching/domain/prescribed_distance.dart' show raceName;
 import '../../coaching/domain/race_finish.dart';
@@ -71,6 +72,7 @@ class RunSummaryScreen extends StatefulWidget {
     this.onDone,
     this.onEdit,
     this.onAskCoach,
+    this.coachIsOff = false,
     this.history = const <RunSummary>[],
     this.plannedSession,
     this.justFinished = false,
@@ -116,6 +118,10 @@ class RunSummaryScreen extends StatefulWidget {
   /// things about one run is not coaching — and this is the way past that
   /// ceiling, at the moment the runner cares most about the answer.
   final VoidCallback? onAskCoach;
+
+  /// Whether the coach is off for want of the runner's yes. Its line says so,
+  /// and what the app found in the run stays, under it.
+  final bool coachIsOff;
 
   final UnitSystem unit;
   final VoidCallback? onDone;
@@ -260,6 +266,24 @@ class _RunSummaryScreenState extends State<RunSummaryScreen> {
     required String? detail,
     required String askLabel,
   }) {
+    if (widget.coachIsOff && onAskCoach != null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          CoachBar(line: CoachOff.line, onTap: onAskCoach),
+          if (headline != null || detail != null) ...<Widget>[
+            const SizedBox(height: AppSpacing.md),
+            if (headline != null && detail != null)
+              FinishedFinding(headline: headline, detail: detail)
+            else
+              Text(
+                headline ?? detail!,
+                style: headline != null ? AppType.finding : AppType.body,
+              ),
+          ],
+        ],
+      );
+    }
     Widget says(ScreenWords? written) {
       final said = FinishedCoach(
         headline: written?.headline ?? headline,

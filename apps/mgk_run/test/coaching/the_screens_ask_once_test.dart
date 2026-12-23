@@ -67,15 +67,19 @@ void main() {
       ..seed('alex', AiConsent(version: 2, at: DateTime.utc(2026, 12, 1)));
   });
 
-  ScreenWordsKeeper keeper(_Client client, {ScreenWordsStore? keptIn}) =>
-      ScreenWordsKeeper(
-        client: client,
-        store: keptIn ?? store,
-        consent: consent,
-        account: () => account,
-        mayAsk: () => mayAsk,
-        now: () => clock,
-      );
+  ScreenWordsKeeper keeper(
+    _Client client, {
+    ScreenWordsStore? keptIn,
+    bool isOpen = true,
+  }) => ScreenWordsKeeper(
+    client: client,
+    store: keptIn ?? store,
+    consent: consent,
+    account: () => account,
+    mayAsk: () => mayAsk,
+    now: () => clock,
+    isOpen: isOpen,
+  );
 
   Future<ScreenWords?> askToday(
     ScreenWordsKeeper keeper, {
@@ -105,13 +109,54 @@ void main() {
       await nothing();
     });
 
-    test('with a yes to version 1, which is what everybody has', () async {
-      consent = InMemoryAiConsentStore(userId: () => account);
-      await consent.grant();
-      expect(await consent.isGranted(), isTrue);
-      expect(kAiConsentVersion, lessThan(kScreenWordsConsentVersion));
+    test('with a yes to version 1', () async {
+      consent = InMemoryAiConsentStore(userId: () => account)
+        ..seed('alex', AiConsent(version: 1, at: DateTime.utc(2026, 12, 1)));
+      expect(await consent.isGranted(), isFalse);
       await nothing();
     });
+
+    test('while the switch is shut, whatever was agreed to', () async {
+      expect(kScreenWordsOpen, isFalse, reason: 'the paid test comes first');
+      final client = _Client(<ScreenReply>[_line]);
+      // As the app builds it, with nothing said about the switch.
+      final asShipped = ScreenWordsKeeper(
+        client: client,
+        store: store,
+        consent: consent,
+        account: () => account,
+        mayAsk: () => mayAsk,
+        now: () => clock,
+      );
+      for (final shut in <ScreenWordsKeeper>[
+        asShipped,
+        keeper(client, isOpen: false),
+      ]) {
+        expect(await askToday(shut), isNull);
+        expect(await shut.openSince(), isNull);
+      }
+      expect(client.asked, isEmpty);
+      expect(store.rows, isEmpty);
+    });
+
+    test(
+      'and shut, what was kept is not shown and can still be deleted',
+      () async {
+        await askToday(keeper(_Client(<ScreenReply>[_line])));
+        final shut = keeper(_Client(<ScreenReply>[]), isOpen: false);
+        expect(
+          await shut.kept(
+            ScreenSurface.todayLine,
+            subject: '2026-12-23',
+            about: 'easy 8',
+          ),
+          isNull,
+        );
+        expect(store.rows, isNotEmpty);
+        expect(await shut.forgetMine(), isTrue);
+        expect(store.rows, isEmpty);
+      },
+    );
 
     test('once the yes is taken back', () async {
       await consent.withdraw();

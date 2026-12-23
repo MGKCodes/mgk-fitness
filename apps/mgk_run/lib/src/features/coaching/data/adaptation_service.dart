@@ -169,6 +169,10 @@ class AdaptationService {
       // And the same for the door: "couldn't adjust the week" would describe a
       // fault, where the truth is that adjusting weeks is what the coach is.
       rethrow;
+    } on CoachConsentRequiredException {
+      // And a missing permission: nothing was sent, so "try rephrasing" would
+      // be advice about the wrong thing.
+      rethrow;
     } catch (_) {
       revised = null;
     }

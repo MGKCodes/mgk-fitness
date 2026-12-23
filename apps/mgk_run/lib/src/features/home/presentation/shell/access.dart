@@ -118,11 +118,42 @@ mixin _ShellAccess on _ShellBase {
   /// [ensureCoachConsent]. Also what the conversation asks before each send.
   Future<bool> _ensureAiConsent() async {
     if (!mounted) return false;
-    return ensureCoachConsent(
+    final settled = await ensureCoachConsent(
       context,
       consent: _aiConsent,
       disclaimer: _disclaimer,
+      onDeclined: _coachDeclined,
     );
+    unawaited(_readAgreement());
+    return settled;
+  }
+
+  /// They said "Not now". The Coach tab's ([_ShellCoach]) to act on.
+  void _coachDeclined();
+
+  /// Whether the runner's yes covers what the coach sends today. Null until it
+  /// has been read.
+  bool? _agreed;
+
+  /// Whether the coach is off for want of a yes, which its lines on the other
+  /// screens then say in place of anything else. Only to somebody who has
+  /// bought it: to anybody else those lines lead to the price, as before.
+  bool get _coachIsOff =>
+      _agreed == false && _access.isSubscribed && widget.auth.isSignedIn;
+
+  /// Reads [_agreed] again. Asks the runner nothing.
+  Future<void> _readAgreement() async {
+    final who = widget.auth.currentUserId;
+    bool agreed;
+    try {
+      agreed = await _aiConsent.isGranted();
+    } catch (_) {
+      agreed = false;
+    }
+    if (!mounted || who != widget.auth.currentUserId || agreed == _agreed) {
+      return;
+    }
+    setState(() => _agreed = agreed);
   }
 
   /// The door a free runner meets, from either end.

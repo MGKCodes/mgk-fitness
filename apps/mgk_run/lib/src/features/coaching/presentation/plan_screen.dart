@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
+import '../domain/coach_off.dart';
 import '../domain/drawn_week.dart';
 import '../domain/session_status.dart';
 import '../domain/stored_plan.dart';
@@ -53,6 +54,7 @@ class PlanScreen extends StatelessWidget {
     this.onAskAboutSession,
     this.onPutToCoach,
     this.coachLine,
+    this.coachIsOff = false,
     this.onAdjustWeek,
     this.runs = const <RunSummary>[],
     this.unit = UnitSystem.metric,
@@ -121,6 +123,10 @@ class PlanScreen extends StatelessWidget {
   /// to stand in for: a week with no line has none from the coach either.
   final String? coachLine;
 
+  /// Whether the coach is off for want of the runner's yes, which its line then
+  /// says instead.
+  final bool coachIsOff;
+
   /// Opens the way to bend this week: ill, sore, behind, out of time. Null
   /// when there is no coach to bend it, or nothing left of the week to bend.
   final VoidCallback? onAdjustWeek;
@@ -174,7 +180,10 @@ class PlanScreen extends StatelessWidget {
         : planCoachLine(plan, week: week, today: today, runs: runs, unit: unit);
     final says = own == null
         ? null
-        : (line: coachLine ?? own.line, question: own.question);
+        : (
+            line: coachIsOff ? CoachOff.line : coachLine ?? own.line,
+            question: own.question,
+          );
     final VoidCallback? adjust = started ? onAdjustWeek : null;
 
     return <Widget>[
@@ -233,7 +242,7 @@ class PlanScreen extends StatelessWidget {
             PlanCoachLine(
               says: says,
               onTap: onPutToCoach!,
-              isWritten: coachLine != null,
+              isWritten: coachLine != null && !coachIsOff,
             ),
           ),
         ),

@@ -113,8 +113,10 @@ class LegalScreen extends StatelessWidget {
 ///
 /// **As easy to withdraw as it was to give**, which is what makes it consent
 /// rather than a formality (UK GDPR Art. 7(3)). One row, one confirmation,
-/// and the coach asks again before it next sends anything. Nothing already on
-/// the phone changes: the plan, the runs and the conversations stay.
+/// and the coach asks again before it next sends anything. The plan, the runs
+/// and the conversations stay. What the coach wrote on Run's screens goes, which
+/// the shell does on the way back from Settings, or at the next launch
+/// (`_ShellWords._takeWordsBack`).
 ///
 /// The row says what the answer is now, read from the store, rather than
 /// offering a withdrawal to somebody who never agreed.
@@ -153,9 +155,10 @@ class _YourDataState extends State<_YourData> {
         title: 'Stop the coach sending your training?',
         body: <Widget>[
           Text(
-            'Nothing more goes to the AI provider, and your coach asks again '
-            'before it next does. Your plan, runs and conversations stay on '
-            'this phone.',
+            'Nothing more goes to the AI provider, and what the coach wrote '
+            'on your screens is deleted from this phone. Your plan, runs and '
+            'conversations stay. Your coach asks again before it next sends '
+            'anything.',
             style: StatementDialog.words,
           ),
         ],
@@ -206,8 +209,8 @@ class _YourDataState extends State<_YourData> {
           note: switch (_granted) {
             null => 'Checking…',
             true =>
-              'You agreed to your training going to the AI provider. Tap to '
-                  'withdraw.',
+              'Your training goes to the AI provider, also when you have not '
+                  'asked. Tap to withdraw.',
             false => 'Not agreed. Your coach asks before it sends anything.',
           },
           icon: settingsIcon(Icons.forum_outlined),

@@ -132,6 +132,10 @@ class _WeekAdjustSheetState extends State<WeekAdjustSheet> {
     } on CoachLimitException catch (e) {
       // The runner's allowance, not a bad request — rephrasing won't help.
       failure = e.message;
+    } on CoachConsentRequiredException catch (e) {
+      // Taken back since this opened, or refused by the account. The next way
+      // into the coach asks the question.
+      failure = e.message;
     }
 
     if (!mounted) return;
