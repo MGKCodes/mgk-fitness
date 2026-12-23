@@ -40,9 +40,10 @@ This is 2.0.0: a redesign, which is what moves the first number
 - **The running screen says what to do now.** On a session of reps it names the
   one you are on (*Rep 3 of 4*), what is left of it and what comes next, and the
   pace is the large figure, with a sentence under it: *On pace. Hold 5:04 to
-  5:14.* On a free run or a race the distance is the large figure. *Pause* and
-  *Lap* stay at the foot of the screen at every text size, and the screen now
-  works with the phone on its side. If your phone can read your heart rate, it
+  5:14.* On a free run or a race the distance is the large figure. *Pause*,
+  *Lap* and the rest have an icon beside the word. They stay at the foot of the
+  screen at every text size, and the screen now works with the phone on its
+  side. If your phone can read your heart rate, it
   is there too; if not, nothing is missing from the screen. The start screen
   shows the session's steps, and its time now counts the warm-up and the jogs.
 - **A finished run and a finished race have a new page.** Your route is drawn on
@@ -118,6 +119,13 @@ This is 2.0.0: a redesign, which is what moves the first number
   with both ways on, in place of after the last question. Distances are in your
   own unit, where the form was always in kilometres. What a plan is built from
   has not changed.
+- **A day is picked on the app's own calendar**, for a race and for a run you
+  add yourself. The week starts on the day your phone says it does, a day that
+  cannot be picked is dimmed, and the button names the day you are choosing.
+- **An answer the plan cannot use says what to change**, in your own unit: *A
+  plan needs at least 5 km a week to build on.* Choosing to keep your runs
+  without a plan ends on *Start without a plan*.
+- **Saying how your race went, and the end of a plan, have the new look.**
 - **Your new plan arrives in the new look**, its weeks as one large figure.
 - **On an iPhone with iOS 26 or later, a run also measures heart rate and active
   energy.** Heart rate needs a sensor that Apple Health takes it from, such as
@@ -132,6 +140,12 @@ This is 2.0.0: a redesign, which is what moves the first number
 
 ### Fixed
 
+- **A run that never started recording no longer shows 0.00 km.** The screen
+  says what stopped it and what to do, and nothing else.
+- **"The race could not be saved" has room of its own.** It covered your splits,
+  and went away by itself.
+- **Marking a race opens with the time in view.** The official time now comes
+  before the race's name.
 - **Marking a run as a race of another distance no longer fails.** Choosing
   *Other* on a run that was not yet a race broke the sheet.
 - **The new buttons, rows and tabs work from a keyboard.** Tab reaches them,
