@@ -1309,25 +1309,42 @@ class _RecordingScreenState extends State<RecordingScreen> {
                 child: Column(
                   children: <Widget>[
                     Expanded(
-                      child: ListView(
-                        padding: const EdgeInsets.fromLTRB(
-                          AppSpacing.screen,
-                          AppSpacing.sm,
-                          AppSpacing.screen,
-                          AppSpacing.lg,
-                        ),
-                        children: <Widget>[
-                          if (rows.isNotEmpty)
-                            RunRows(rows: rows, rowHeight: 48),
-                          for (final Widget part in _details(
-                            band,
-                            current,
-                            brief: false,
-                          )) ...<Widget>[
-                            const SizedBox(height: AppSpacing.xl),
-                            part,
+                      child: LayoutBuilder(
+                        builder: (context, box) => ListView(
+                          padding: const EdgeInsets.fromLTRB(
+                            AppSpacing.screen,
+                            AppSpacing.sm,
+                            AppSpacing.screen,
+                            AppSpacing.lg,
+                          ),
+                          children: <Widget>[
+                            if (rows.isNotEmpty)
+                              // As tall as the room there is, so what comes
+                              // after is out of sight until it is scrolled to,
+                              // as it is on the panel, and not cut in half.
+                              ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  minHeight: math.max(
+                                    0,
+                                    box.maxHeight - AppSpacing.sm,
+                                  ),
+                                ),
+                                child: Align(
+                                  alignment: Alignment.topCenter,
+                                  heightFactor: 1,
+                                  child: RunRows(rows: rows, rowHeight: 48),
+                                ),
+                              ),
+                            for (final Widget part in _details(
+                              band,
+                              current,
+                              brief: false,
+                            )) ...<Widget>[
+                              const SizedBox(height: AppSpacing.xl),
+                              part,
+                            ],
                           ],
-                        ],
+                        ),
                       ),
                     ),
                     _controls(),
