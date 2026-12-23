@@ -296,7 +296,7 @@ class _Locked extends StatelessWidget {
                     ExcludeSemantics(
                       child: Text(
                         what,
-                        style: AppType.text(15, color: AppColors.textTertiary),
+                        style: AppType.text(15, color: AppColors.textLabel),
                       ),
                     ),
                   ),
