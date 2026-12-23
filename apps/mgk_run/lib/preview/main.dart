@@ -1394,6 +1394,7 @@ class _PlanPreviewState extends State<_PlanPreview> {
     return PlanArcScreen(
       skeleton: skeleton,
       profile: profile,
+      startDate: comingMondayFrom(DateTime.now()),
       onReplacePlan: () => ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Would confirm, then rebuild the plan.')),
       ),

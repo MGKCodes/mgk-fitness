@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
+import '../domain/drawn_week.dart';
 import '../domain/session_status.dart';
 import '../domain/stored_plan.dart';
 import '../domain/training_plan.dart';
@@ -161,6 +162,7 @@ class PlanScreen extends StatelessWidget {
       Entrance(
         child: _Goal(
           plan: plan,
+          weeks: weeks,
           today: today,
           currentIndex: started ? currentIndex : null,
           unit: unit,
@@ -377,6 +379,7 @@ class _PlanPageState extends State<_PlanPage> {
 class _Goal extends StatelessWidget {
   const _Goal({
     required this.plan,
+    required this.weeks,
     required this.today,
     required this.currentIndex,
     required this.unit,
@@ -386,6 +389,7 @@ class _Goal extends StatelessWidget {
   });
 
   final StoredPlan plan;
+  final Map<int, TrainingWeek> weeks;
   final DateTime today;
 
   /// Null before the plan starts.
@@ -448,7 +452,7 @@ class _Goal extends StatelessWidget {
         ),
         const SizedBox(height: 18),
         PlanVolumeLine(
-          weeks: plan.skeleton.weeks,
+          weeks: weeksAsDrawn(plan, stored: weeks, unit: unit),
           currentIndex: currentIndex,
           unit: unit,
         ),

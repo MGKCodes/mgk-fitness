@@ -7,9 +7,11 @@ import 'package:mgk_run/src/features/coaching/domain/prescribed_distance.dart';
 import 'package:mgk_run/src/features/coaching/domain/runner_profile.dart';
 import 'package:mgk_run/src/features/coaching/domain/stored_plan.dart';
 import 'package:mgk_run/src/features/coaching/domain/training_plan.dart';
+import 'package:mgk_run/src/features/coaching/presentation/plan_arc_screen.dart';
 import 'package:mgk_run/src/features/coaching/presentation/plan_block_screen.dart';
 import 'package:mgk_run/src/features/coaching/presentation/plan_calendar_screen.dart';
 import 'package:mgk_run/src/features/coaching/presentation/plan_screen.dart';
+import 'package:mgk_run/src/features/coaching/presentation/plan_volume_line.dart';
 import 'package:mgk_run/src/features/coaching/presentation/week_calendar.dart';
 import 'package:mgk_run/src/features/recording/domain/run_summary.dart';
 import 'package:mgk_ui/mgk_ui.dart';
@@ -111,6 +113,158 @@ void main() {
           ).firstMatch(week.subtitle!)!.group(1)!;
           expect(double.parse(said), sumOfDays(week), reason: week.title);
         }
+      });
+    }
+  }
+
+  /// A week the runner has changed: shorter than the plan's own.
+  TrainingWeek changed(StoredPlan plan, int index) {
+    final week = draftWeekFor(plan, plan.skeleton.weeks[index - 1]);
+    return TrainingWeek(
+      skeletonIndex: index,
+      sessions: <PlannedSession>[
+        for (final (i, s) in week.sessions.indexed)
+          i == 0
+              ? PlannedSession(
+                  weekday: s.weekday,
+                  kind: SessionKind.easy,
+                  distanceMeters: 3000,
+                )
+              : s,
+      ],
+    );
+  }
+
+  int longOf(WeekCalendar drawn) {
+    if (drawn.raceWeekday != null) return 0;
+    final runs = drawn.week.runs;
+    final long = runs.where((s) => s.kind == SessionKind.long).firstOrNull;
+    final meters = long?.distanceMeters ?? drawn.week.longRunMeters;
+    return prescribedValue(meters, drawn.unit).toInt();
+  }
+
+  /// The two figures of each row of a table of weeks, by week number.
+  Map<int, (int, int)> rowsOf(WidgetTester tester) => <int, (int, int)>{
+    for (final table in tester.widgetList<RuledTable>(find.byType(RuledTable)))
+      for (final row in table.rows)
+        if (RegExp(r'^Week (\d+),').firstMatch(row.semanticsLabel ?? '')
+            case final RegExpMatch week)
+          int.parse(week.group(1)!): (
+            int.parse(
+              RegExp(
+                r', (\d+) (?:kilometre|mile)s?(?:,|$)',
+              ).firstMatch(row.semanticsLabel!)!.group(1)!,
+            ),
+            int.parse(
+              RegExp(
+                    r'long run (\d+) ',
+                  ).firstMatch(row.semanticsLabel!)?.group(1) ??
+                  '0',
+            ),
+          ),
+  };
+
+  for (final (String name, StoredPlan plan) in <(String, StoredPlan)>[
+    ('12 weeks', planOf(12)),
+    ('24 weeks', planOf(24)),
+    ('105 weeks', planOf(105)),
+    ('a rhythm', rhythm),
+  ]) {
+    for (final unit in UnitSystem.values) {
+      testWidgets('$name in ${unit.distanceSuffix}: the block, the line and '
+          'the preview say what the calendar adds up to', (tester) async {
+        final weeks = <int, TrainingWeek>{2: changed(plan, 2)};
+
+        Future<Map<int, (int, int)>> calendar(
+          Map<int, TrainingWeek> stored,
+        ) async {
+          await show(
+            tester,
+            PlanCalendarScreen(
+              key: UniqueKey(),
+              plan: plan,
+              weeks: stored,
+              now: start,
+              unit: unit,
+            ),
+            size: const Size(393, 24000),
+          );
+          return <int, (int, int)>{
+            for (final drawn in tester.widgetList<WeekCalendar>(
+              find.byType(WeekCalendar),
+            ))
+              drawn.week.skeletonIndex: (
+                sumOfDays(drawn).toInt(),
+                longOf(drawn),
+              ),
+          };
+        }
+
+        /// The volumes the line on this screen is drawn from.
+        Map<int, int> line() => <int, int>{
+          for (final w
+              in tester
+                  .widget<PlanVolumeLine>(find.byType(PlanVolumeLine))
+                  .weeks)
+            w.index: Distance.meters(
+              w.volumeMeters,
+            ).inDisplayUnit(unit).round(),
+        };
+        Map<int, int> volumes(Map<int, (int, int)> rows) => <int, int>{
+          for (final MapEntry(:key, :value) in rows.entries) key: value.$1,
+        };
+
+        Future<void> unfold() async {
+          final all = find.textContaining('Show all');
+          if (all.evaluate().isEmpty) return;
+          await tester.tap(all);
+          await tester.pumpAndSettle();
+        }
+
+        final drawn = await calendar(weeks);
+        await show(
+          tester,
+          PlanBlockScreen(plan: plan, weeks: weeks, now: start, unit: unit),
+          size: const Size(420, 8000),
+        );
+        await unfold();
+        expect(rowsOf(tester), drawn);
+        expect(line(), volumes(drawn));
+        if (plan != rhythm) {
+          final all = volumes(drawn).values.reduce((a, b) => a + b);
+          expect(
+            find.textContaining('weeks, $all ${unit.distanceSuffix} in all'),
+            findsOneWidget,
+          );
+          final peak = volumes(drawn).values.reduce((a, b) => a > b ? a : b);
+          expect(
+            find.textContaining('Peaks at $peak ${unit.distanceSuffix}'),
+            findsOneWidget,
+          );
+        }
+
+        await show(
+          tester,
+          PlanScreen(plan: plan, weeks: weeks, now: start, unit: unit),
+          size: const Size(420, 1400),
+        );
+        expect(line(), volumes(drawn));
+
+        // Before it is accepted nothing of it is stored.
+        final before = await calendar(const <int, TrainingWeek>{});
+        await show(
+          tester,
+          PlanArcScreen(
+            skeleton: plan.skeleton,
+            profile: plan.profile,
+            startDate: plan.startDate,
+            unit: unit,
+          ),
+          size: const Size(420, 8000),
+        );
+        await unfold();
+        expect(rowsOf(tester), before);
+        expect(line(), volumes(before));
       });
     }
   }

@@ -85,6 +85,9 @@ This is 2.0.0: a redesign, which is what moves the first number
 
 ### Fixed
 
+- The whole block, the line over your plan and the calendar give a week the same
+  distance: what its days add up to. The block could be a kilometre out, and
+  did not show a week you had changed.
 - A plan built around regular runs asks for the distance you already run. A
   parkrun or club night with no distance given to it was added on top of the
   week, so 30 km a week came out as 40, and the plan said 30 over it. A runner

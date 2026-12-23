@@ -221,10 +221,11 @@ Widget _block(
   DateTime? now,
   UnitSystem unit = UnitSystem.metric,
   bool ready = false,
+  Map<int, TrainingWeek> weeks = const <int, TrainingWeek>{},
 }) => _pushed(
   PlanBlockScreen(
     plan: plan,
-
+    weeks: weeks,
     now: now ?? _now,
     unit: unit,
     readiness: ready
@@ -601,6 +602,11 @@ void main() {
 
   group('the whole block', () {
     state('block', () => _block(_half));
+    // The calendar's own changed week.
+    state(
+      'block-changed',
+      () => _block(_half, weeks: <int, TrainingWeek>{6: _week(strength: true)}),
+    );
     state('block-foot', () => _block(_half), scroll: 2000);
     state('block-miles', () => _block(_half, unit: UnitSystem.imperial));
     state('block-320', () => _block(_half), size: kSmallPhone);
@@ -657,12 +663,14 @@ void main() {
       PlanArcScreen(
         skeleton: plan.skeleton,
         profile: trial ? plan.profile : _profile(trial: false),
+        startDate: plan.startDate,
         onOpenWeek: (_) {},
         onReplacePlan: () {},
         unit: unit,
       ),
     );
     state('arc', () => arc(_half));
+    state('arc-foot', () => arc(_half), scroll: 2000);
     state('arc-no-trial', () => arc(_half, trial: false));
     state('arc-miles', () => arc(_half, unit: UnitSystem.imperial));
     state('arc-60-weeks', () => arc(_far(60)));

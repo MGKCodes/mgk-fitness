@@ -495,14 +495,11 @@ String raceChatOpener({
 int? raceWeekdayIn(StoredPlan plan, SkeletonWeek slot) {
   final DateTime? event = plan.profile.eventDate;
   if (event == null || shapeOf(plan.profile) != PlanShape.block) return null;
-  final DateTime race = DateTime(event.year, event.month, event.day);
-  for (var weekday = 1; weekday <= 7; weekday++) {
-    final DateTime on = plan.dateFor(weekIndex: slot.index, weekday: weekday);
-    if (DateTime(on.year, on.month, on.day).isAtSameMomentAs(race)) {
-      return weekday;
-    }
-  }
-  return null;
+  // Counted once, not a date made for each day: the screens ask it of every
+  // week of a plan, and a plan has up to 105.
+  final int day =
+      daysBetweenDates(plan.startDate, event) - (slot.index - 1) * 7;
+  return day >= 0 && day < 7 ? day + 1 : null;
 }
 
 /// Race day as the plan's own screens draw it.

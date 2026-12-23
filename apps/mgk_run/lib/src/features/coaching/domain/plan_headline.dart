@@ -225,10 +225,10 @@ PlanOutlook planOutlook(
   UnitSystem unit = UnitSystem.metric,
   Readiness? readiness,
 }) {
-  final slots = plan.skeleton.weeks;
-  final peak = slots.isEmpty
+  final drawn = weeksAsDrawn(plan, stored: weeks, unit: unit);
+  final peak = drawn.isEmpty
       ? null
-      : slots.reduce((a, b) => a.volumeMeters > b.volumeMeters ? a : b);
+      : drawn.reduce((a, b) => b.volumeMeters > a.volumeMeters ? b : a);
   final peakVolume = peak == null
       ? ''
       : Distance.meters(peak.volumeMeters).format(unit, fractionDigits: 0);
@@ -258,7 +258,7 @@ PlanOutlook planOutlook(
         title: 'Your weeks',
         caption:
             'The same shape every week, at about '
-            '${_usualWeek(weeksAsDrawn(plan, stored: weeks, unit: unit), unit)}'
+            '${_usualWeek(drawn, unit)}'
             '. It does not '
             'build to anything and it does not run out. Ask the coach whenever '
             'you want it changed.',

@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 
 import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
+import '../domain/drawn_week.dart';
 import '../domain/plan_shape.dart';
 import '../domain/race_day.dart';
 import '../domain/runner_profile.dart';
+import '../domain/stored_plan.dart';
 import '../domain/training_plan.dart';
 import 'plan_page_bar.dart';
 import 'plan_volume_line.dart';
@@ -15,14 +17,15 @@ import 'plan_weeks_table.dart';
 /// easier weeks and the taper visible at a glance. Tapping a week opens its
 /// sessions.
 ///
-/// Weeks go by number here and not by date: this takes a skeleton, which is a
-/// plan before it has a day to start on. `PlanBlockScreen` is the same weeks
-/// once it has.
+/// Weeks go by number here and not by date, because nobody has agreed to the
+/// dates yet. What each comes to is what `PlanBlockScreen` and the calendar
+/// will say of it once they have ([weeksAsDrawn]).
 class PlanArcScreen extends StatelessWidget {
   const PlanArcScreen({
     super.key,
     required this.skeleton,
     required this.profile,
+    required this.startDate,
     this.onOpenWeek,
     this.todayCard,
     this.onReplacePlan,
@@ -31,6 +34,10 @@ class PlanArcScreen extends StatelessWidget {
 
   final PlanSkeleton skeleton;
   final RunnerProfile profile;
+
+  /// The Monday the plan would start on, which is what tells race week from the
+  /// others: a race takes its week's long run (ADR-0044).
+  final DateTime startDate;
   final void Function(SkeletonWeek week)? onOpenWeek;
 
   /// An optional card (today's session) shown above the arc.
@@ -45,7 +52,13 @@ class PlanArcScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final List<SkeletonWeek> weeks = skeleton.weeks;
+    final StoredPlan plan = StoredPlan(
+      id: '',
+      profile: profile,
+      skeleton: skeleton,
+      startDate: startDate,
+    );
+    final List<SkeletonWeek> weeks = weeksAsDrawn(plan, unit: unit);
     final List<PlanWeekGroup> groups = PlanWeekGroup.of(
       weeks,
       progresses: shapeOf(profile).progresses,
@@ -113,8 +126,15 @@ class PlanArcScreen extends StatelessWidget {
                 child: PlanWeeksTable(
                   group: group,
                   unit: unit,
-                  kindOf: (week) => week.isDeload ? 'Deload' : null,
-                  onOpenWeek: onOpenWeek,
+                  kindOf: (week) => raceWeekdayIn(plan, week) != null
+                      ? 'Race week, before the race'
+                      : week.isDeload
+                      ? 'Deload'
+                      : null,
+                  // The plan's own week, not the one its figures are read off.
+                  onOpenWeek: onOpenWeek == null
+                      ? null
+                      : (week) => onOpenWeek!(skeleton.weeks[week.index - 1]),
                 ),
               ),
             ],

@@ -4,6 +4,7 @@ import 'package:mgk_units/mgk_units.dart';
 import 'package:mgk_run/src/features/coaching/domain/pace_model.dart';
 import 'package:mgk_run/src/features/coaching/domain/plan_builder.dart';
 import 'package:mgk_run/src/features/coaching/domain/runner_profile.dart';
+import 'package:mgk_run/src/features/coaching/domain/stored_plan.dart';
 import 'package:mgk_run/src/features/coaching/presentation/plan_arc_screen.dart';
 import 'package:mgk_run/src/features/coaching/presentation/session_steps_table.dart';
 import 'package:mgk_run/src/features/coaching/presentation/week_detail_screen.dart';
@@ -41,6 +42,7 @@ void main() {
         home: PlanArcScreen(
           skeleton: skeleton,
           profile: p,
+          startDate: comingMondayFrom(now),
           onOpenWeek: (w) => tapped = SkeletonWeekTapped(w.index),
         ),
       ),
@@ -100,6 +102,7 @@ void main() {
         home: PlanArcScreen(
           skeleton: buildSkeleton(p, now: now),
           profile: p,
+          startDate: comingMondayFrom(now),
           onReplacePlan: () => asked++,
         ),
       ),
@@ -122,6 +125,7 @@ void main() {
         home: PlanArcScreen(
           skeleton: buildSkeleton(p, now: now),
           profile: p,
+          startDate: comingMondayFrom(now),
         ),
       ),
     );
@@ -156,6 +160,7 @@ void main() {
             key: ValueKey<Object>((meters, time)),
             skeleton: buildSkeleton(profile(), now: now),
             profile: p,
+            startDate: comingMondayFrom(now),
           ),
         ),
       );

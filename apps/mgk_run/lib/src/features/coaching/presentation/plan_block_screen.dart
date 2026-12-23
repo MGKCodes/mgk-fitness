@@ -2,10 +2,9 @@ import 'package:flutter/material.dart';
 
 import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
-import '../domain/plan_builder.dart';
+import '../domain/drawn_week.dart';
 import '../domain/plan_headline.dart';
 import '../domain/plan_shape.dart';
-import '../domain/prescribed_distance.dart';
 import '../domain/race_day.dart';
 import '../domain/readiness.dart';
 import '../domain/stored_plan.dart';
@@ -41,8 +40,9 @@ class PlanBlockScreen extends StatelessWidget {
 
   final StoredPlan plan;
 
-  /// The sessions of the weeks that have been filled in, by week number. Only
-  /// race week is read from them: see [_raceWeek].
+  /// The sessions of the weeks that have been filled in, by week number. Every
+  /// figure here is the sum of a week's days, as on the calendar
+  /// ([weeksAsDrawn]).
   final Map<int, TrainingWeek> weeks;
 
   final DateTime? now;
@@ -61,19 +61,19 @@ class PlanBlockScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final DateTime today = now ?? DateTime.now();
-    final List<SkeletonWeek> weeks = plan.skeleton.weeks;
+    final List<SkeletonWeek> weeks = weeksAsDrawn(
+      plan,
+      stored: this.weeks,
+      unit: unit,
+    );
     // No week is the runner's own before the plan starts, or once it has
     // stopped short of its race.
     final int? current = plan.hasStartedBy(today) && !plan.hasEndedBy(today)
         ? plan.weekIndexOn(today)
         : null;
     final bool progresses = shapeOf(plan.profile).progresses;
-    final List<SkeletonWeek> listed = <SkeletonWeek>[
-      for (final SkeletonWeek week in weeks)
-        raceWeekdayIn(plan, week) == null ? week : _raceWeek(week),
-    ];
     final List<PlanWeekGroup> groups = PlanWeekGroup.of(
-      listed,
+      weeks,
       progresses: progresses,
     );
     final DateTime? race = raceAfterPlan(plan);
@@ -128,7 +128,7 @@ class PlanBlockScreen extends StatelessWidget {
                   index: 2,
                   child: _Summary(
                     plan: plan,
-                    weeks: listed,
+                    weeks: weeks,
                     today: today,
                     unit: unit,
                   ),
@@ -165,30 +165,6 @@ class PlanBlockScreen extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-
-  /// Race week as the running before the race, which is what the week on the
-  /// Plan tab and the calendar both say it is.
-  ///
-  /// The plan's own figure for it still has a long run in it, whose place the
-  /// race takes, so this screen asked for ten kilometres more of the same week
-  /// than the other two did.
-  SkeletonWeek _raceWeek(SkeletonWeek slot) {
-    final TrainingWeek week = weeks[slot.index] ?? draftWeekFor(plan, slot);
-    final double shown = week.runs.fold<double>(
-      0,
-      (sum, s) => sum + prescribedValue(s.distanceMeters, unit),
-    );
-    return SkeletonWeek(
-      index: slot.index,
-      phase: slot.phase,
-      volumeMeters: unit.isMetric
-          ? Distance.kilometers(shown).meters
-          : Distance.miles(shown).meters,
-      longRunMeters: 0,
-      isDeload: slot.isDeload,
-      easyOnly: slot.easyOnly,
     );
   }
 
