@@ -51,9 +51,9 @@ becomes his saved workouts placed on days, one thing instead of two.
 ## Consequences
 
 - **`lift.plans` gains `day_workouts`** and `replace_plan` writes it
-  (`20261222230000_lift_plan_days_are_workouts.sql`). Until that is applied a
-  week made of workouts cannot be saved: the function as it stands also
-  refuses any plan saved without an intake.
+  (`20261223000536_lift_plan_days_are_workouts.sql`, applied 2026-12-23). The
+  function before it refused any plan saved without an intake, so a week
+  made by hand could not have been saved at all.
 - **`plan_slots` is still written**, as each day stood when the week was
   saved, because Lift 2.0.1 on the stores and the coach function both read a
   plan from it. It goes stale when a workout is edited afterwards. The app

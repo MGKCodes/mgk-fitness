@@ -19,8 +19,7 @@
 -- writing them, as the day stood when the week was saved, so an older build
 -- shows the same week and never an empty one.
 --
--- NOT APPLIED when written (2026-12-22). When it is, this file takes the
--- version production stamps, as the ones before it did.
+-- Applied 2026-12-23, and named for the version production stamped.
 
 alter table lift.plans
   add column if not exists day_workouts text[] not null default '{}';
