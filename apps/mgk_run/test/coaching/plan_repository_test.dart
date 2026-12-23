@@ -24,15 +24,19 @@ class _BrokenBackup implements PlanBackup {
   Future<void> pushPlan(StoredPlan plan) async => _fail();
 
   @override
-  Future<void> pushWeek(StoredPlan plan, TrainingWeek week) async => _fail();
+  Future<void> pushWeek(
+    StoredPlan plan,
+    TrainingWeek week, {
+    bool onlyIfMissing = false,
+  }) async => _fail();
 
   @override
   Future<void> pushStatus({
     required StoredPlan plan,
     required int weekIndex,
     required int weekday,
-    required DateTime date,
     required SessionStatus status,
+    required DateTime? at,
   }) async => _fail();
 
   Never _fail() {
@@ -44,6 +48,7 @@ class _BrokenBackup implements PlanBackup {
   Future<void> catchUp(
     Future<PlanOnPhone?> Function() onPhone, {
     required bool Function() wanted,
+    required Future<void> Function(Unsent change) sent,
   }) async {}
 }
 
@@ -55,22 +60,26 @@ class _RecordingBackup implements PlanBackup {
   Future<void> pushPlan(StoredPlan plan) async => calls.add('plan:${plan.id}');
 
   @override
-  Future<void> pushWeek(StoredPlan plan, TrainingWeek week) async =>
-      calls.add('week:${week.skeletonIndex}');
+  Future<void> pushWeek(
+    StoredPlan plan,
+    TrainingWeek week, {
+    bool onlyIfMissing = false,
+  }) async => calls.add('week:${week.skeletonIndex}');
 
   @override
   Future<void> pushStatus({
     required StoredPlan plan,
     required int weekIndex,
     required int weekday,
-    required DateTime date,
     required SessionStatus status,
+    required DateTime? at,
   }) async => calls.add('status:$weekIndex/$weekday=${status.name}');
 
   @override
   Future<void> catchUp(
     Future<PlanOnPhone?> Function() onPhone, {
     required bool Function() wanted,
+    required Future<void> Function(Unsent change) sent,
   }) async {}
 }
 
@@ -333,7 +342,9 @@ void main() {
   group('backup is reached', () {
     test('creating a plan mirrors the plan and its first week', () async {
       final backup = _RecordingBackup();
-      await repo(backup: backup).create(aProfile());
+      final plans = repo(backup: backup);
+      await plans.create(aProfile());
+      await plans.pushesSettled;
       expect(backup.calls, contains('plan:plan-fixed'));
       expect(backup.calls.any((c) => c.startsWith('week:')), isTrue);
     });

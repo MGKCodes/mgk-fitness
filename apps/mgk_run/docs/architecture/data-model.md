@@ -238,9 +238,11 @@ The **plan** follows the same rule and is already wired this way: `DriftPlanStor
 owns it and every read is local, so the Plan tab works with no network.
 `SupabasePlanBackup` is a mirror invoked *after* the local write commits, and any
 failure is swallowed: a dead network must never cost the runner a plan or a
-marked session. At launch, and when backup is turned on, it reads what the server
-holds of the current plan and sends what is missing or different. The coach's
-memory does the same
+marked session. What has been changed and not confirmed as sent is kept in
+`unsent_changes`, a table only the phone has. At launch, and when backup is
+turned on, that is sent, with whatever the server has no row for. What only
+differs is left alone, because another phone changed it. The coach's memory does
+the same
 ([ADR-0012](../decisions/0012-backup-is-consented-restore-only-adds.md)).
 
 Two differences from the Postgres shape, both deliberate:

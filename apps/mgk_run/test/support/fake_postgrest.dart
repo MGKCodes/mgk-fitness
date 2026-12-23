@@ -107,6 +107,12 @@ class FakePostgrest {
       response
         ..statusCode = 200
         ..write(jsonEncode(rows[call.table] ?? const <Object?>[]));
+    } else if (request.headers.value('prefer')?.contains('representation') ??
+        false) {
+      // Asked what it changed: one row.
+      response
+        ..statusCode = 200
+        ..write('[{}]');
     } else {
       response.statusCode = 204;
     }

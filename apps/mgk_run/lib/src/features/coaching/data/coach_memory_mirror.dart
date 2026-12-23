@@ -101,16 +101,19 @@ class SupabaseCoachMemoryMirror implements CoachMemoryMirror {
   /// How many turns go up in one request. A turn is a few hundred characters.
   static const int _turnsPerPush = 200;
 
-  /// **The summary goes by its time**, which is the phone's own and which
-  /// nothing on the server touches: the later of the two is kept. The phone
-  /// keeps whole seconds, so its copy of what it sent is never the later one.
+  /// **The summary goes when this phone has changed it**, or the server has
+  /// none. If another phone has written one since, that one is kept: the time
+  /// on it is the phone's own, and nothing on the server touches it.
   ///
   /// **Turns go by their ids.** One is written once and never changed, so it
   /// is there or it is not. How far each conversation got would be less to
   /// read and would miss a gap: every turn is its own push, and a later one
   /// can land after an earlier one failed.
   @override
-  Future<void> catchUp(Future<MemoryOnPhone?> Function() onPhone) async {
+  Future<void> catchUp(
+    Future<MemoryOnPhone?> Function() onPhone, {
+    required Future<void> Function(int change) summarySent,
+  }) async {
     final upload = _begin();
     final phone = await onPhone();
     if (phone == null) return;
@@ -124,12 +127,15 @@ class SupabaseCoachMemoryMirror implements CoachMemoryMirror {
             .eq('app', kCoachApp)
             .limit(1),
       );
+      final change = phone.unsentSummary;
       if (there.isEmpty ||
-          summary.updatedAt.isAfter(
-            DateTime.parse(there.first['updated_at'] as String),
-          )) {
+          (change != null &&
+              !DateTime.parse(
+                there.first['updated_at'] as String,
+              ).isAfter(summary.updatedAt))) {
         await _pushSummary(upload, summary);
       }
+      if (change != null) await summarySent(change);
     }
 
     // By the phone's own conversations, so Lift's are neither read nor sent.

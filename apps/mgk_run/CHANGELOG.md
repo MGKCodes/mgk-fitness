@@ -155,6 +155,10 @@ This is 2.0.0: a redesign, which is what moves the first number
   app opens.** Only your runs were. If the signal went while a plan was being
   saved, or you turned backup off and on again, a new phone could have come back
   with your runs and no plan.
+- **Opening an old phone no longer changes a plan week you have changed on your
+  new one.** With both on the same account, the old phone could put its own
+  version of this week over the backup's. A session marked on the new phone also
+  keeps its time when it is brought back.
 - **A backup still going up when you sign out stops there.** If somebody else
   signed in on the same phone before it had finished, the rest of your runs,
   routes included, could be saved to their account.

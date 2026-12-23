@@ -174,7 +174,7 @@ class RowServer {
         for (final row in mine) {
           row.addAll(_stored(call.body! as Map<String, dynamic>));
         }
-        return (204, null);
+        return prefer.contains('representation') ? (200, mine) : (204, null);
       case 'DELETE':
         for (final row in mine) {
           table.remove(row);

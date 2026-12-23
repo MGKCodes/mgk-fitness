@@ -38,6 +38,7 @@ part 'app_database.g.dart';
     CoachSummaries,
     CoachConversations,
     CoachTurns,
+    UnsentChanges,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -47,7 +48,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.open() : this(_openConnection());
 
   @override
-  int get schemaVersion => 13;
+  int get schemaVersion => 14;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -197,8 +198,59 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(runs, runs.raceTimeS);
         await m.addColumn(runs, runs.raceName);
       }
+      if (from < 14) {
+        // What has been changed and not confirmed as sent. A new table, and it
+        // starts empty: nothing on the phone says which of its uploads failed
+        // before this. Whatever the server has no row for is found without it.
+        await m.createTable(unsentChanges);
+      }
     }),
   );
+
+  // --- What has not been sent -------------------------------------------------
+
+  /// Records a change, in the transaction that makes it. The same thing changed
+  /// again is one row with a new number.
+  Future<void> _recordUnsent(
+    String what, {
+    String planId = '',
+    int weekNumber = 0,
+    int weekday = 0,
+    DateTime? at,
+  }) => into(unsentChanges).insert(
+    UnsentChangesCompanion.insert(
+      what: what,
+      planId: Value(planId),
+      weekNumber: Value(weekNumber),
+      weekday: Value(weekday),
+      changedAt: at ?? DateTime.now(),
+    ),
+    mode: InsertMode.insertOrReplace,
+  );
+
+  /// What has changed about [planId] and is not known to have been sent, in the
+  /// order it was changed.
+  Future<List<UnsentRow>> unsentForPlan(String planId) =>
+      (select(unsentChanges)
+            ..where((u) => u.planId.equals(planId))
+            ..orderBy([(u) => OrderingTerm.asc(u.change)]))
+          .get();
+
+  /// The number of the summary's unsent change, or null when it was sent.
+  Future<int?> unsentSummaryChange() async => (await (select(
+    unsentChanges,
+  )..where((u) => u.what.equals(unsentSummary))).getSingleOrNull())?.change;
+
+  /// The server has [change]. One made since has another number and stays.
+  Future<void> settleUnsent(int change) =>
+      (delete(unsentChanges)..where((u) => u.change.equals(change))).go();
+
+  /// Writes the coach's summary over the last one.
+  Future<void> saveCoachSummary(CoachSummariesCompanion summary) =>
+      transaction(() async {
+        await into(coachSummaries).insertOnConflictUpdate(summary);
+        await _recordUnsent(unsentSummary);
+      });
 
   // --- Runs ------------------------------------------------------------------
 
@@ -721,6 +773,14 @@ class AppDatabase extends _$AppDatabase {
     for (final week in weeks) {
       await into(planWeeks).insertOnConflictUpdate(week);
     }
+    // Only the current plan is backed up, so what was left of the one before
+    // has nowhere to go.
+    final id = plan.id.value;
+    await (delete(unsentChanges)..where(
+          (u) => u.what.equals(unsentSummary).not() & u.planId.equals(id).not(),
+        ))
+        .go();
+    await _recordUnsent(unsentPlan, planId: id);
   });
 
   /// Closes a plan out: it reached its own end rather than being replaced.
@@ -785,11 +845,18 @@ class AppDatabase extends _$AppDatabase {
   ///
   /// Statuses the runner already set are preserved: rewriting the week's shape
   /// must not resurrect a session they had marked done.
+  ///
+  /// [changed] is false for a week this phone has only just worked out, which
+  /// is no reason to replace the one the server may have.
   Future<void> replaceWeekSessions({
     required String planId,
     required int weekNumber,
     required List<PlanSessionsCompanion> sessions,
+    bool changed = true,
   }) => transaction(() async {
+    if (changed) {
+      await _recordUnsent(unsentWeek, planId: planId, weekNumber: weekNumber);
+    }
     final existing = await sessionsForWeek(planId, weekNumber);
     final priorStatus = <int, PlanSessionRow>{
       for (final row in existing) row.weekday: row,
@@ -882,19 +949,33 @@ class AppDatabase extends _$AppDatabase {
     required int weekday,
     required String status,
     DateTime? statusAt,
-  }) =>
-      (update(planSessions)..where(
-            (s) =>
-                s.planId.equals(planId) &
-                s.weekNumber.equals(weekNumber) &
-                s.weekday.equals(weekday),
-          ))
-          .write(
-            PlanSessionsCompanion(
-              status: Value(status),
-              statusAt: Value(status == sessionStatusPlanned ? null : statusAt),
-            ),
-          );
+  }) => transaction(() async {
+    final rows =
+        await (update(planSessions)..where(
+              (s) =>
+                  s.planId.equals(planId) &
+                  s.weekNumber.equals(weekNumber) &
+                  s.weekday.equals(weekday),
+            ))
+            .write(
+              PlanSessionsCompanion(
+                status: Value(status),
+                statusAt: Value(
+                  status == sessionStatusPlanned ? null : statusAt,
+                ),
+              ),
+            );
+    if (rows > 0) {
+      await _recordUnsent(
+        unsentMark,
+        planId: planId,
+        weekNumber: weekNumber,
+        weekday: weekday,
+        at: statusAt,
+      );
+    }
+    return rows;
+  });
 }
 
 /// Plan lifecycle states, shared with `runio.plans.status`.

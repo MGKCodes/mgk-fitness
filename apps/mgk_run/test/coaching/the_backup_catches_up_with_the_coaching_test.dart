@@ -1,106 +1,18 @@
 import 'package:drift/drift.dart' show driftRuntimeOptions;
-import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mgk_run/src/core/database/app_database.dart';
-import 'package:mgk_run/src/features/coaching/data/coach_memory_drift_store.dart';
-import 'package:mgk_run/src/features/coaching/data/coach_memory_mirror.dart';
-import 'package:mgk_run/src/features/coaching/data/coach_memory_repository.dart';
-import 'package:mgk_run/src/features/coaching/data/consented_backups.dart';
-import 'package:mgk_run/src/features/coaching/data/drift_plan_store.dart';
-import 'package:mgk_run/src/features/coaching/data/plan_repository.dart';
-import 'package:mgk_run/src/features/coaching/data/supabase_plan_backup.dart';
 import 'package:mgk_run/src/features/coaching/domain/coach_memory.dart';
 import 'package:mgk_run/src/features/coaching/domain/runner_profile.dart';
 import 'package:mgk_run/src/features/coaching/domain/session_status.dart';
 import 'package:mgk_run/src/features/coaching/domain/stored_plan.dart';
 import 'package:mgk_run/src/features/coaching/domain/training_plan.dart';
-import 'package:mgk_run/src/features/history/data/supabase_restore.dart';
 import 'package:mgk_run/src/features/legal/domain/account_deleter.dart';
 import 'package:mgk_run/src/features/settings/data/backup_eraser.dart';
 import 'package:mgk_run/src/features/settings/domain/backup_consent.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../support/coached_phone.dart';
 import '../support/fake_postgrest.dart';
 import '../support/row_server.dart';
-
-/// One phone: a database, and the coaching half of the app over it.
-class _Phone {
-  _Phone(this.client, this.now, {String made = 'plan-1000'}) {
-    plans = PlanRepository(
-      store: DriftPlanStore(db),
-      backup: ConsentedPlanBackup(
-        inner: SupabasePlanBackup(client: client),
-        consent: consent,
-      ),
-      now: () => now,
-      newId: () => made,
-    );
-    memory = CoachMemoryRepository(
-      store: DriftCoachMemoryStore(db),
-      mirror: ConsentedMemoryMirror(
-        inner: SupabaseCoachMemoryMirror(client: client),
-        consent: consent,
-      ),
-      now: () => now,
-    );
-  }
-
-  final SupabaseClient client;
-  final AppDatabase db = AppDatabase(NativeDatabase.memory());
-  final InMemoryBackupConsent consent = InMemoryBackupConsent(
-    BackupConsent.granted,
-  );
-  DateTime now;
-  late final PlanRepository plans;
-  late final CoachMemoryRepository memory;
-
-  /// What the next launch does.
-  Future<void> catchUp() async {
-    plans.catchUp();
-    await memory.catchUp();
-    await plans.pushesSettled;
-  }
-
-  Future<void> restore() async {
-    await SupabaseRestore(
-      db: db,
-      consent: consent,
-      client: client,
-    ).restoreAll();
-  }
-
-  /// Everything a runner would see of the plan and the coach's memory.
-  Future<Object> seen() async {
-    final plan = (await plans.load())!;
-    final conversations = await memory.conversations();
-    return <Object?>[
-      plan.id,
-      plan.startDate,
-      plan.profile.injuryNotes,
-      <Object>[
-        for (final w in plan.skeleton.weeks)
-          (w.index, w.phase, w.volumeMeters.round(), w.isDeload),
-      ],
-      <Object>[
-        for (final s in await db.sessionsForPlan(plan.id))
-          (
-            s.weekNumber,
-            s.weekday,
-            s.kind,
-            s.targetDistanceM.round(),
-            s.status,
-          ),
-      ],
-      (await memory.summary())?.text,
-      <Object>[for (final c in conversations) (c.id, c.kind)],
-      <Object>[
-        for (final c in conversations)
-          for (final t in await memory.transcript(c.id))
-            (t.conversationId, t.seq, t.role, t.text, t.at),
-      ],
-    ].toString();
-  }
-}
 
 /// **The plan and the coach's memory are caught up like the runs are.**
 ///
@@ -111,12 +23,12 @@ void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
   late RowServer server;
   late SupabaseClient client;
-  late _Phone phone;
+  late CoachedPhone phone;
   // A Tuesday in the second week of the plan made below.
   final tuesday = DateTime(2026, 12, 15, 9);
 
-  _Phone newPhone({SupabaseClient? on, String made = 'plan-2000'}) {
-    final phone = _Phone(on ?? client, tuesday, made: made);
+  CoachedPhone newPhone({SupabaseClient? on, String made = 'plan-2000'}) {
+    final phone = CoachedPhone(on ?? client, tuesday, made: made);
     addTearDown(phone.db.close);
     return phone;
   }
@@ -124,7 +36,7 @@ void main() {
   setUp(() async {
     server = await RowServer.start();
     client = await server.client(userId: 'sam');
-    phone = _Phone(client, DateTime(2026, 12, 7, 9));
+    phone = CoachedPhone(client, DateTime(2026, 12, 7, 9));
   });
   tearDown(() async {
     await phone.plans.pushesSettled;

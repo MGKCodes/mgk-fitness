@@ -34,22 +34,26 @@ class _Server implements PlanBackup {
   Future<void> pushPlan(StoredPlan plan) => _push('plan');
 
   @override
-  Future<void> pushWeek(StoredPlan plan, TrainingWeek week) =>
-      _push('week ${week.skeletonIndex}');
+  Future<void> pushWeek(
+    StoredPlan plan,
+    TrainingWeek week, {
+    bool onlyIfMissing = false,
+  }) => _push('week ${week.skeletonIndex}');
 
   @override
   Future<void> pushStatus({
     required StoredPlan plan,
     required int weekIndex,
     required int weekday,
-    required DateTime date,
     required SessionStatus status,
+    required DateTime? at,
   }) => _push('status');
 
   @override
   Future<void> catchUp(
     Future<PlanOnPhone?> Function() onPhone, {
     required bool Function() wanted,
+    required Future<void> Function(Unsent change) sent,
   }) async {}
 }
 
@@ -313,7 +317,7 @@ void main() {
       expect(rows.requests, before);
     });
 
-    testWidgets('and one with nothing after it is not sent twice', (
+    testWidgets('and one with its weeks behind it is looked at once', (
       tester,
     ) async {
       final slow = hangs();
@@ -323,7 +327,25 @@ void main() {
       slow.complete();
       await tester.pump(planPushTimeout);
       expect(rows.active, 'plan-1');
+      // Its weeks were refused if the plan they belong to was not there yet.
+      expect(rows.requests, before + 1);
+      await tester.pump(planPushTimeout * 4);
+      expect(rows.requests, before + 1);
+    });
+
+    testWidgets('and one with nothing after it is not looked at', (
+      tester,
+    ) async {
+      final plan = await plans.create(profile);
+      await tester.pump();
+      final slow = hangs();
+      await plans.saveRevisedWeek(plan, (await store.loadWeek(plan, 1))!);
+      await givenUpOn(tester);
+      final before = rows.requests;
+      slow.complete();
+      await tester.pump(planPushTimeout);
       expect(rows.requests, before);
+      expect(await store.unsent(plan), isEmpty);
     });
 
     testWidgets('nor sent for the next account', (tester) async {
@@ -361,16 +383,19 @@ class _Rows implements PlanBackup {
   Future<void> pushPlan(StoredPlan plan) => _write(() => active = plan.id);
 
   @override
-  Future<void> pushWeek(StoredPlan plan, TrainingWeek week) =>
-      _write(() => weeks[week.skeletonIndex] = week.volumeMeters);
+  Future<void> pushWeek(
+    StoredPlan plan,
+    TrainingWeek week, {
+    bool onlyIfMissing = false,
+  }) => _write(() => weeks[week.skeletonIndex] = week.volumeMeters);
 
   @override
   Future<void> pushStatus({
     required StoredPlan plan,
     required int weekIndex,
     required int weekday,
-    required DateTime date,
     required SessionStatus status,
+    required DateTime? at,
   }) => _write(() => this.status = status);
 
   /// One request, for the whole of it.
@@ -378,6 +403,7 @@ class _Rows implements PlanBackup {
   Future<void> catchUp(
     Future<PlanOnPhone?> Function() onPhone, {
     required bool Function() wanted,
+    required Future<void> Function(Unsent change) sent,
   }) async {
     final phone = await onPhone();
     if (phone == null || !wanted()) return;
@@ -386,6 +412,12 @@ class _Rows implements PlanBackup {
       for (final week in phone.weeks) {
         weeks[week.skeletonIndex] = week.volumeMeters;
       }
+      for (final mark in phone.marks) {
+        if (mark.at != null) status = mark.status;
+      }
     });
+    for (final change in phone.unsent) {
+      await sent(change);
+    }
   }
 }

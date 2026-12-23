@@ -182,17 +182,44 @@ runs.**
 Runs were compared with the server at launch and the missing ones sent. The plan
 and the coach's memory were only ever sent as they were written, so an upload
 that failed was lost until the same thing was next saved, and turning backup off
-and on again put back the runs and nothing else. Both are now compared too, at
+and on again put back the runs and nothing else. Both are now caught up too, at
 launch and when backup is turned on, behind the same consent and the same claim
 ([0035](0035-the-phones-training-belongs-to-one-account.md)).
 
-The phone's copy is the one that counts, so what differs is sent. The server's
-is left alone only where the rows can say it is the later one: a current plan
-made after the phone's (the time is in its id), a session marked later
-(`status_at`), and a summary written later (`updated_at`, which on that table is
-the phone's own time and not a trigger's). `updated_at` on the other tables says
-when a row last arrived, not when it was changed, and is still not read. Nothing
-comes back down: a phone that is behind stays behind.
+Two things are sent, and nothing else:
+
+- **What this phone changed and has had no answer for.** A new plan, a week the
+  runner or the coach changed, a session marked or a mark taken back, and a new
+  summary are each written down in the phone's own `unsent_changes`, in the
+  transaction that makes the change. An entry is struck off when the server
+  confirms that upload, and only if the same thing has not changed again since.
+- **What the server has no row for at all.** That is the case after backup is
+  turned off and on again. The coach's turns need nothing more than this: a turn
+  is never edited, so one that is not there is one that was not sent.
+
+**What is on both and differs is left alone.** The phone has nothing on record
+as unsent, so the difference was made somewhere else. Sending the phone's copy
+instead would let an old phone, opened once, take back every mark and changed
+week made on the phone that replaced it. A week worked out by rule is not a
+change either: every phone works out the same week for itself, so it is sent
+only if the server has none of it.
+
+Where both phones have changed the same thing, the rows decide if they can: a
+plan made later (the time is in its id), a session marked later (`status_at`,
+which a restore now keeps) and a summary written later (`updated_at`, which on
+that table is the phone's own time and not a trigger's) stay as they are. A week
+has no such time, so the last to arrive is kept. `updated_at` on the other
+tables says when a row last arrived, not when it was changed, and is still not
+read. Nothing comes back down: a phone that is behind stays behind.
+
+An upload that failed before the phone had this record is not known to have. If
+its row never arrived it is sent as missing; if an older version of it did, that
+version stays until the same thing is next changed.
+
+**Consent is still per phone, and that has a consequence.** Turning backup off
+on one phone deletes the copy on the server. Another phone on the same account
+that has its own yes sends its copy up again at its next launch, because the
+server then has none of it. Runs already behaved this way.
 
 ## Consequences
 

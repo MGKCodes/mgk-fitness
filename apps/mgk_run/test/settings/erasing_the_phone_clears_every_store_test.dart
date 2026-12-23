@@ -125,6 +125,14 @@ void main() {
         ),
       ],
     );
+    // A mark that has not reached the backup.
+    await db.setSessionStatus(
+      planId: 'plan-1',
+      weekNumber: 1,
+      weekday: 2,
+      status: 'completed',
+      statusAt: at,
+    );
     await db.restoreCoachMemory(
       conversations: <CoachConversationsCompanion>[
         CoachConversationsCompanion.insert(id: 'convo-1'),

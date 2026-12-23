@@ -66,21 +66,26 @@ class SupabasePlanBackup implements PlanBackup {
       .eq('status', 'active')
       .neq('id', plan.id);
 
-  /// **What differs goes up, by what it says and not by when it was written.**
-  /// The server stamps `updated_at` itself and the phone keeps no time of its
-  /// own for a plan or a week, so nothing in the rows can say which copy is the
-  /// newer. The phone's is the one that counts, so the phone's is sent. Two
-  /// things do carry a time, and are read by it: which plan is current
-  /// ([_isNewer]), and what became of a session ([_mark]).
+  /// **What this phone has changed, and what the server has no row for.**
+  ///
+  /// Nothing else, whatever it says. A week or a mark that differs and was not
+  /// changed here was changed on another phone, or this one has only just
+  /// worked it out again, and sending it would undo what the runner did there.
+  ///
+  /// Two rules for what was changed on both. A plan is left alone while a newer
+  /// one is current ([_isNewer]). A mark is left alone when the server's was
+  /// made later: `status_at` is when the runner said so, on whichever phone. A
+  /// week carries no such time, so the last to arrive is kept.
   ///
   /// **Only the current plan.** It is the only one a restore reads.
   ///
-  /// In the order of [pushPlan], with the sessions after the plan they refer
-  /// to, so one cut off part way is finished by the next.
+  /// In the order they refer to each other, so one cut off part way is finished
+  /// by the next.
   @override
   Future<void> catchUp(
     Future<PlanOnPhone?> Function() onPhone, {
     required bool Function() wanted,
+    required Future<void> Function(Unsent change) sent,
   }) async {
     final upload = _begin();
     final phone = await onPhone();
@@ -95,21 +100,33 @@ class SupabasePlanBackup implements PlanBackup {
 
     Future<List<Map<String, dynamic>>> held(
       String table,
+      String columns,
       String column,
-      String value,
-      String order,
-    ) => send(
+      String value, {
+      String order = 'id',
+    }) => send(
       () => fetchAllPages(
         (f, t) => _run
             .from(table)
-            .select()
+            .select(columns)
             .eq(column, value)
             .order(order)
             .range(f, t),
       ),
     );
 
-    final plans = await held('plans', 'user_id', userId, 'id');
+    Future<void> upsert(
+      String table,
+      List<Map<String, dynamic>> rows, {
+      bool ignoreDuplicates = false,
+    }) async {
+      if (rows.isEmpty) return;
+      await send(
+        () => _run.from(table).upsert(rows, ignoreDuplicates: ignoreDuplicates),
+      );
+    }
+
+    final plans = await held('plans', 'id, status', 'user_id', userId);
     final others = <String>[
       for (final row in plans)
         if (row['status'] == 'active' && row['id'] != plan.id)
@@ -118,43 +135,109 @@ class SupabasePlanBackup implements PlanBackup {
     if (others.any((id) => _isNewer(id, phone))) return;
 
     final known = plans.any((row) => row['id'] == plan.id);
-    final [weeks, sessions, profiles] = await Future.wait(
-      <Future<List<Map<String, dynamic>>>>[
-        // A plan that is not there has nothing under it.
-        if (known) ...<Future<List<Map<String, dynamic>>>>[
-          held('plan_weeks', 'plan_id', plan.id, 'id'),
-          held('plan_sessions', 'plan_id', plan.id, 'id'),
-        ] else ...<Future<List<Map<String, dynamic>>>>[
-          Future.value(const <Map<String, dynamic>>[]),
-          Future.value(const <Map<String, dynamic>>[]),
-        ],
-        held('runner_profiles', 'user_id', userId, 'user_id'),
-      ],
-    );
+    const none = <Map<String, dynamic>>[];
+    final [
+      weeksThere,
+      sessionsThere,
+      profiles,
+    ] = await Future.wait(<Future<List<Map<String, dynamic>>>>[
+      // A plan that is not there has nothing under it.
+      known ? held('plan_weeks', 'id', 'plan_id', plan.id) : Future.value(none),
+      known
+          ? held(
+              'plan_sessions',
+              'id, week_number, status_at',
+              'plan_id',
+              plan.id,
+            )
+          : Future.value(none),
+      held('runner_profiles', 'user_id', 'user_id', userId, order: 'user_id'),
+    ]);
 
-    if (others.isNotEmpty) await send(() => _retireOthers(plan, userId));
-    Future<void> sendMissing(
-      String table,
-      List<Map<String, dynamic>> ours,
-      List<Map<String, dynamic>> theirs,
-    ) async {
-      final rows = _differing(ours, theirs);
-      if (rows.isEmpty) return;
-      await send(() => _run.from(table).upsert(rows));
+    final changed = phone.unsent.where((u) => u.what == UnsentKind.plan);
+    final all = changed.isNotEmpty;
+    if (all || !known) {
+      if (others.isNotEmpty) await send(() => _retireOthers(plan, userId));
+      await upsert('plans', <Map<String, dynamic>>[planRow(plan, userId)]);
+    }
+    final heldWeeks = <Object?>{for (final row in weeksThere) row['id']};
+    await upsert('plan_weeks', <Map<String, dynamic>>[
+      for (final row in weekRows(plan, userId))
+        if (all || !heldWeeks.contains(row['id'])) row,
+    ]);
+    if (all || profiles.isEmpty) {
+      await upsert('runner_profiles', <Map<String, dynamic>>[
+        profileRow(plan, userId, DateTime.now()),
+      ]);
+    }
+    for (final change in changed) {
+      await sent(change);
     }
 
-    await sendMissing('plans', <Map<String, dynamic>>[
-      planRow(plan, userId),
-    ], plans);
-    await sendMissing('plan_weeks', weekRows(plan, userId), weeks);
-    await sendMissing(
-      'plan_sessions',
-      _markedRows(phone, userId, sessions),
-      sessions,
-    );
-    await sendMissing('runner_profiles', <Map<String, dynamic>>[
-      profileRow(plan, userId, DateTime.now()),
-    ], profiles);
+    final marks = <String, SessionMark>{
+      for (final mark in phone.marks)
+        sessionId(plan.id, mark.week, mark.weekday): mark,
+    };
+    Map<String, dynamic> marked(Map<String, dynamic> row) {
+      final mark = marks[row['id']];
+      return <String, dynamic>{
+        ...row,
+        'status': sessionStatusToWire(mark?.status ?? SessionStatus.planned),
+        'status_at': mark?.at?.toUtc().toIso8601String(),
+      };
+    }
+
+    final there = <Object?, Map<String, dynamic>>{
+      for (final row in sessionsThere) row['id']: row,
+    };
+    final numbersThere = <Object?>{
+      for (final row in sessionsThere) row['week_number'],
+    };
+    final rows = <int, List<Map<String, dynamic>>>{
+      for (final week in phone.weeks)
+        week.skeletonIndex: sessionRows(plan, week, userId),
+    };
+
+    // The weeks the server has nothing of, with what became of each run. Never
+    // over a row: another phone may have put one there since the read.
+    await upsert('plan_sessions', <Map<String, dynamic>>[
+      for (final MapEntry(key: number, value: week) in rows.entries)
+        if (!numbersThere.contains(number)) ...week.map(marked),
+    ], ignoreDuplicates: true);
+
+    for (final change in phone.unsent) {
+      if (change.what == UnsentKind.plan) continue;
+      final week = rows[change.week] ?? none;
+      if (numbersThere.contains(change.week)) {
+        if (change.what == UnsentKind.week) {
+          // Without a word about marks where there may be one, as [pushWeek].
+          await upsert('plan_sessions', <Map<String, dynamic>>[
+            for (final row in week)
+              if (there.containsKey(row['id'])) row,
+          ]);
+          await upsert('plan_sessions', <Map<String, dynamic>>[
+            for (final row in week)
+              if (!there.containsKey(row['id'])) marked(row),
+          ]);
+        } else {
+          final id = sessionId(plan.id, change.week, change.weekday);
+          final theirs = there[id];
+          final at = DateTime.tryParse('${theirs?['status_at']}');
+          if (theirs == null) {
+            // A day the server's week does not have. The runner said something
+            // of it, so it goes up whole.
+            await upsert('plan_sessions', <Map<String, dynamic>>[
+              for (final row in week)
+                if (row['id'] == id) marked(row),
+            ]);
+          } else if (marks[id] case final SessionMark mark
+              when at == null || !at.isAfter(change.at)) {
+            await send(() => _mark(id, userId, mark.status, mark.at));
+          }
+        }
+      }
+      await sent(change);
+    }
   }
 
   /// Whether the active plan [other] was made after the phone's, on another
@@ -172,79 +255,48 @@ class SupabasePlanBackup implements PlanBackup {
   static int? _madeAt(String planId) =>
       int.tryParse(planId.replaceFirst('plan-', ''));
 
-  /// [sessionRows] for every week on the phone, with what became of each.
-  static List<Map<String, dynamic>> _markedRows(
-    PlanOnPhone phone,
+  Future<List<Map<String, dynamic>>> _mark(
+    String id,
     String userId,
-    List<Map<String, dynamic>> server,
-  ) {
-    final there = <Object?, Map<String, dynamic>>{
-      for (final row in server) row['id']: row,
-    };
-    final marks = <String, SessionMark>{
-      for (final mark in phone.marks)
-        sessionId(phone.plan.id, mark.week, mark.weekday): mark,
-    };
-    return <Map<String, dynamic>>[
-      for (final week in phone.weeks)
-        for (final row in sessionRows(phone.plan, week, userId))
-          <String, dynamic>{
-            ...row,
-            ..._mark(marks[row['id']], there[row['id']]),
-          },
-    ];
-  }
-
-  /// What became of a session: the phone's word for it, unless the server's
-  /// says the same or was given after it.
-  ///
-  /// The server's time is when the mark went up, which can be a wait after it
-  /// was made (`planPushTimeout`), so only one a minute later counts as later.
-  static Map<String, dynamic> _mark(
-    SessionMark? ours,
-    Map<String, dynamic>? there,
-  ) {
-    final status = sessionStatusToWire(ours?.status ?? SessionStatus.planned);
-    final at = ours?.at;
-    final theirs = DateTime.tryParse('${there?['status_at']}');
-    final later =
-        at != null &&
-        theirs != null &&
-        theirs.isAfter(at.add(const Duration(minutes: 1)));
-    return there != null && (ours == null || later || there['status'] == status)
-        ? <String, dynamic>{
-            'status': there['status'],
-            'status_at': there['status_at'],
-          }
-        : <String, dynamic>{
-            'status': status,
-            'status_at': at?.toUtc().toIso8601String(),
-          };
-  }
-
-  /// The rows of [ours] that [theirs] has no copy of, or a different one. A
-  /// profile has no id: there is one of them.
-  static List<Map<String, dynamic>> _differing(
-    List<Map<String, dynamic>> ours,
-    List<Map<String, dynamic>> theirs,
-  ) {
-    final there = <Object?, Map<String, dynamic>>{
-      for (final row in theirs) row['id']: row,
-    };
-    return <Map<String, dynamic>>[
-      for (final row in ours)
-        if (!sameRow(row, there[row['id']])) row,
-    ];
-  }
+    SessionStatus status,
+    DateTime? at,
+  ) => _run
+      .from('plan_sessions')
+      .update(<String, dynamic>{
+        'status': sessionStatusToWire(status),
+        'status_at': at?.toUtc().toIso8601String(),
+      })
+      .eq('user_id', userId)
+      .eq('id', id)
+      .select('id');
 
   @override
-  Future<void> pushWeek(StoredPlan plan, TrainingWeek week) async {
+  Future<void> pushWeek(
+    StoredPlan plan,
+    TrainingWeek week, {
+    bool onlyIfMissing = false,
+  }) async {
     final upload = _begin();
     final rows = sessionRows(plan, week, upload.account);
     if (rows.isEmpty) return;
+    if (onlyIfMissing) {
+      final there = await upload.send(
+        () => _run
+            .from('plan_sessions')
+            .select('id')
+            .eq('plan_id', plan.id)
+            .eq('week_number', week.skeletonIndex)
+            .limit(1),
+      );
+      if (there.isNotEmpty) return;
+    }
     // Upsert rather than delete-and-insert: a status already recorded against a
     // session must not be lost, and these columns are left untouched.
-    await upload.send(() => _run.from('plan_sessions').upsert(rows));
+    await upload.send(
+      () => _run
+          .from('plan_sessions')
+          .upsert(rows, ignoreDuplicates: onlyIfMissing),
+    );
   }
 
   @override
@@ -252,21 +304,19 @@ class SupabasePlanBackup implements PlanBackup {
     required StoredPlan plan,
     required int weekIndex,
     required int weekday,
-    required DateTime date,
     required SessionStatus status,
+    required DateTime? at,
   }) async {
     final upload = _begin();
-    await upload.send(
-      () => _run
-          .from('plan_sessions')
-          .update(<String, dynamic>{
-            'status': sessionStatusToWire(status),
-            'status_at': status == SessionStatus.planned
-                ? null
-                : DateTime.now().toUtc().toIso8601String(),
-          })
-          .eq('user_id', upload.account)
-          .eq('id', sessionId(plan.id, weekIndex, weekday)),
+    final marked = await upload.send(
+      () => _mark(
+        sessionId(plan.id, weekIndex, weekday),
+        upload.account,
+        status,
+        at,
+      ),
     );
+    // An update of a row that is not there is not an error to the server.
+    if (marked.isEmpty) throw StateError('the session is not there to mark');
   }
 }

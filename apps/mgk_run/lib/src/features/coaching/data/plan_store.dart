@@ -55,7 +55,14 @@ abstract interface class PlanStore {
 
   /// Stores [week]'s sessions, replacing whatever was there. Statuses the runner
   /// already set survive the rewrite.
-  Future<void> saveWeek(StoredPlan plan, TrainingWeek week);
+  ///
+  /// [built] says the phone has just worked the week out and nobody has asked
+  /// for a change: the backup wants it only if it has no such week.
+  Future<void> saveWeek(
+    StoredPlan plan,
+    TrainingWeek week, {
+    bool built = false,
+  });
 
   /// The status of the session on [date], or null for a rest day / a day with no
   /// stored session.
@@ -73,7 +80,36 @@ abstract interface class PlanStore {
 
   /// Every run [plan] has stored, and what the runner said became of it.
   Future<List<SessionMark>> marks(StoredPlan plan);
+
+  /// What has been changed about [plan] on this phone and is not known to have
+  /// reached the server, oldest first. Each is recorded in the same write as
+  /// the change itself.
+  Future<List<Unsent>> unsent(StoredPlan plan);
+
+  /// The server has [change]. A later change to the same thing stays unsent.
+  Future<void> sent(Unsent change);
 }
+
+/// Something changed on this phone, and not known to be on the server.
+class Unsent {
+  const Unsent({
+    required this.change,
+    required this.what,
+    required this.at,
+    this.week = 0,
+    this.weekday = 0,
+  });
+
+  /// Its number, which no other change has.
+  final int change;
+
+  final UnsentKind what;
+  final int week;
+  final int weekday;
+  final DateTime at;
+}
+
+enum UnsentKind { plan, week, mark }
 
 /// What became of one stored run, and when the runner said so. A run marked
 /// back to planned has no time, and neither has a mark that came back with a
@@ -92,6 +128,7 @@ class PlanOnPhone {
     required this.weeks,
     required this.marks,
     required this.earlier,
+    required this.unsent,
   });
 
   final StoredPlan plan;
@@ -103,30 +140,47 @@ class PlanOnPhone {
 
   /// The ids of the plans before it.
   final Set<String> earlier;
+
+  /// Read before the rest, so nothing here is older than what it says.
+  final List<Unsent> unsent;
 }
 
 /// The backup / cross-device half: a best-effort mirror of what is already
 /// safely on disk. Never on the read path, and never allowed to fail a write —
 /// the runner's plan does not depend on the network.
+///
+/// Each of these completes only when the server has what it was given, and
+/// throws otherwise, consent withheld included: what it completes is then
+/// struck off [PlanStore.unsent].
 abstract interface class PlanBackup {
   Future<void> pushPlan(StoredPlan plan);
-  Future<void> pushWeek(StoredPlan plan, TrainingWeek week);
+
+  /// [onlyIfMissing] leaves a week the server already has as it is.
+  Future<void> pushWeek(
+    StoredPlan plan,
+    TrainingWeek week, {
+    bool onlyIfMissing = false,
+  });
   Future<void> pushStatus({
     required StoredPlan plan,
     required int weekIndex,
     required int weekday,
-    required DateTime date,
     required SessionStatus status,
+    required DateTime? at,
   });
 
-  /// Sends whatever the server is missing of the plan [onPhone] answers with,
-  /// or holds an older copy of. Null means there is nothing to compare.
+  /// Sends what is unsent of the plan [onPhone] answers with, and whatever of it
+  /// the server has no row for at all. A row on both sides that differs is left
+  /// alone: this phone did not change it. Null means there is nothing to send.
+  ///
+  /// [sent] is told of each change as the server answers for it.
   ///
   /// [onPhone] is read once the upload has begun, so what it finds belongs to
   /// the account the upload is for. Nothing more is sent once [wanted] says no.
   Future<void> catchUp(
     Future<PlanOnPhone?> Function() onPhone, {
     required bool Function() wanted,
+    required Future<void> Function(Unsent change) sent,
   });
 }
 
@@ -198,7 +252,34 @@ class InMemoryPlanStore implements PlanStore {
     _plan = plan;
     _weeks.clear();
     _statuses.clear();
+    _unsent.clear();
+    _record(UnsentKind.plan);
   }
+
+  final List<Unsent> _unsent = <Unsent>[];
+  int _changes = 0;
+
+  void _record(UnsentKind what, {int week = 0, int weekday = 0}) => _unsent
+    ..removeWhere(
+      (u) => u.what == what && u.week == week && u.weekday == weekday,
+    )
+    ..add(
+      Unsent(
+        change: ++_changes,
+        what: what,
+        week: week,
+        weekday: weekday,
+        at: _now(),
+      ),
+    );
+
+  @override
+  Future<List<Unsent>> unsent(StoredPlan plan) async =>
+      _plan?.id == plan.id ? _unsent.toList() : const <Unsent>[];
+
+  @override
+  Future<void> sent(Unsent change) async =>
+      _unsent.removeWhere((u) => u.change == change.change);
 
   @override
   Future<void> closePlan(
@@ -264,8 +345,13 @@ class InMemoryPlanStore implements PlanStore {
       _plan?.id == plan.id ? _weeks[weekNumber] : null;
 
   @override
-  Future<void> saveWeek(StoredPlan plan, TrainingWeek week) async {
+  Future<void> saveWeek(
+    StoredPlan plan,
+    TrainingWeek week, {
+    bool built = false,
+  }) async {
     _weeks[week.skeletonIndex] = week;
+    if (!built) _record(UnsentKind.week, week: week.skeletonIndex);
   }
 
   @override
@@ -282,6 +368,11 @@ class InMemoryPlanStore implements PlanStore {
   ) async {
     if (_sessionOn(plan, date) == null) return false;
     _statuses[_key(date)] = status;
+    _record(
+      UnsentKind.mark,
+      week: plan.weekIndexOn(date),
+      weekday: date.weekday,
+    );
     return true;
   }
 

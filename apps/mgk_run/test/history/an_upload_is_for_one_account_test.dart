@@ -224,8 +224,8 @@ void main() {
         plan: plan,
         weekIndex: 1,
         weekday: 2,
-        date: DateTime(2026, 12, 8),
         status: SessionStatus.completed,
+        at: DateTime(2026, 12, 8),
       );
       final changes = server.calls.where((c) => c.method == 'PATCH').toList();
       expect(changes, hasLength(2));

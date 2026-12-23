@@ -70,22 +70,26 @@ class _Server implements PlanBackup {
   Future<void> pushPlan(StoredPlan plan) => _push('plan');
 
   @override
-  Future<void> pushWeek(StoredPlan plan, TrainingWeek week) =>
-      _push('week ${week.skeletonIndex}');
+  Future<void> pushWeek(
+    StoredPlan plan,
+    TrainingWeek week, {
+    bool onlyIfMissing = false,
+  }) => _push('week ${week.skeletonIndex}');
 
   @override
   Future<void> pushStatus({
     required StoredPlan plan,
     required int weekIndex,
     required int weekday,
-    required DateTime date,
     required SessionStatus status,
+    required DateTime? at,
   }) => _push('status');
 
   @override
   Future<void> catchUp(
     Future<PlanOnPhone?> Function() onPhone, {
     required bool Function() wanted,
+    required Future<void> Function(Unsent change) sent,
   }) async {}
 }
 

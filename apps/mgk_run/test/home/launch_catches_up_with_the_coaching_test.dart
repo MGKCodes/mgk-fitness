@@ -94,6 +94,7 @@ class _Plans extends Fake implements PlanBackup {
   Future<void> catchUp(
     Future<PlanOnPhone?> Function() onPhone, {
     required bool Function() wanted,
+    required Future<void> Function(Unsent change) sent,
   }) async => asked++;
 }
 
@@ -101,8 +102,10 @@ class _Memory extends Fake implements CoachMemoryMirror {
   int asked = 0;
 
   @override
-  Future<void> catchUp(Future<MemoryOnPhone?> Function() onPhone) async =>
-      asked++;
+  Future<void> catchUp(
+    Future<MemoryOnPhone?> Function() onPhone, {
+    required Future<void> Function(int change) summarySent,
+  }) async => asked++;
 }
 
 class _Training implements LocalTrainingData {
