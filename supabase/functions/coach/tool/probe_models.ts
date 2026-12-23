@@ -225,6 +225,30 @@ const SAMPLES: Record<Surface, Body> = {
   },
   edit_run: { request: "Actually yesterday's run was 6k, not 5." },
   set_goal: { request: "I've entered a 10k at the end of next month." },
+  run_review: {
+    facts: "They ran 8 km in 44:08 at 5:31 /km. First half 5:40 /km, second " +
+      "half 5:22 /km.",
+    splits: "Its splits, each 1 km and given as pace per kilometre, were " +
+      "5:44, 5:41, 5:39, 5:36, 5:30, 5:24, 5:19 and 5:15.",
+    effort: "They put the effort at 4 out of 10.",
+    session: "Easy run, 8 km at 5:25 to 5:55 /km.",
+  },
+  today_line: {
+    session: "Threshold run, 10 km. 2 km easy to warm up, then 5 \u00d7 1 km at " +
+      "4:33 to 4:43 /km, and 90 seconds of jogging after each, then 1.5 km " +
+      "easy to cool down.",
+    recent: "Yesterday they rested. On Monday they ran 8 km at 5:31 /km, and " +
+      "put the effort at 4 out of 10.",
+  },
+  plan_line: {
+    week: "They are in week 4 of 12 of a 21.1 km block. This is a build week " +
+      "of about 34 km. They have run 8 km this week, and 26 km is still set.",
+  },
+  check_in: {
+    week: "Week 4 of 12, a build week. They ran 13 km that week, and 34 km " +
+      "was set in all. No run is logged for Thursday or Sunday.",
+    next_week: "Week 5 of 12, a build week. 36 km is set in all.",
+  },
   log_run: {
     request:
       "Did 5k in 26 minutes this morning, felt easy, about a 4 out of 10.",
