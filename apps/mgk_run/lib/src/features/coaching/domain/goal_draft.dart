@@ -70,15 +70,20 @@ const String kRaceTooCloseMessage =
 /// Whether [date] is too close to build a block for, counted from the Monday
 /// the block would start on (ADR-0034) rather than from [now].
 ///
-/// Asks [planWeeksTo], the count the builder and the validator use, so a race
-/// is never accepted here and refused there, or the other way round (ADR-0052).
-/// The race's own week is one of the six.
+/// **Six full weeks of training, then race week**: the race is at least 42 days
+/// after that Monday. Counted by [planWeeksTo], where race week is a week of its
+/// own, so a plan of exactly [kMinPlanWeeks] weeks is still too short.
+///
+/// The builder and the validator do take that six-week plan, one week nearer
+/// than this (ADR-0052). A goal offered on a Monday and confirmed on the Tuesday
+/// starts a week later than it was offered for, and has to build all the same.
+/// Nothing accepted here is refused there.
 ///
 /// The six-week rule on its own, for the screens that already guard the rest
 /// of a date (in the past, years away) in their own words. [GoalDraft.issues]
 /// applies exactly this test.
 bool raceTooCloseToPlan(DateTime date, DateTime now) =>
-    planWeeksTo(comingMondayFrom(now), date) < kMinPlanWeeks;
+    planWeeksTo(comingMondayFrom(now), date) <= kMinPlanWeeks;
 
 /// A proposed change to the runner's target, before anything is rebuilt.
 ///
@@ -182,9 +187,8 @@ class GoalDraft {
         // regardless of how little runway that leaves. A race 7-41 days out
         // used to pass this check and come back a 6-week skeleton with race
         // day buried inside base or build and the taper scheduled for after
-        // it. Counting from the actual start closes the gap outright,
-        // using the same number `buildSkeleton` clamps to rather than a
-        // second guess at it.
+        // it. Counting from the actual start closes the gap outright: six
+        // full weeks from that Monday, then race week.
         out.add(const GoalIssue('event', kRaceTooCloseMessage));
       } else if (days > kMaxDaysToRace) {
         out.add(

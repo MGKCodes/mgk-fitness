@@ -38,10 +38,13 @@ one that holds race day.** The owner's ruling.
   correct it.** Before, a wrong length was only checked when the plan was
   stored, when there is no second try. The request now carries the start date
   and the number of weeks.
-- **The six-week minimum uses the same count**, race week included. The screens
-  measured 42 days from the start and the builder made six weeks out of 35, so
-  the screens refused races the builder would plan. A race in the sixth week is
-  now accepted.
+- **The screens still ask for six full weeks before race week.** The race must be
+  at least 42 days after the start Monday, as before. The confirmation screen and
+  the coach's goal change refuse anything nearer.
+- **The builder and the validator take one week less**, 35 days, which is a plan
+  of six weeks with race week as the last. A goal offered on a Monday and
+  confirmed on the Tuesday starts a week later than it was offered for, and it
+  still has to build.
 - **Plans already saved stay as they are.** The rule is asked only where a new
   plan is made. Loading, adjusting and restoring never go through it.
 

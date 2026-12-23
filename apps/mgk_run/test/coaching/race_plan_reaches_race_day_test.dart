@@ -152,8 +152,12 @@ void main() {
   }
 
   group('at the six-week edge', () {
+    // Three bands, by days from the start Monday. Under 35 nothing builds. From
+    // 35 to 41 the screens refuse it and the builder still can, because a goal
+    // offered on a Monday and confirmed on the Tuesday loses a week. From 42 the
+    // screens accept it.
     test(
-      'what the check accepts builds, and what it refuses does not',
+      'what the check accepts builds, and one week nearer still does',
       () async {
         for (var built = 0; built < 7; built++) {
           final now = addDays(DateTime(2026, 9, 7), built);
@@ -163,7 +167,7 @@ void main() {
             final race = addDays(start, days);
             final why = 'built $now, race $race';
             final accepted = !raceTooCloseToPlan(race, now);
-            expect(accepted, days >= 35, reason: why);
+            expect(accepted, days >= 42, reason: why);
             expect(
               GoalDraft(
                 goalDistanceMeters: 10000,
@@ -177,7 +181,7 @@ void main() {
               store: InMemoryPlanStore(),
               now: () => now,
             );
-            if (accepted) {
+            if (days >= 35) {
               final plan = await repo.create(racing(race, goal: 10000));
               expect(plan.weekIndexOn(race), plan.skeleton.weeks.length);
               expect(
