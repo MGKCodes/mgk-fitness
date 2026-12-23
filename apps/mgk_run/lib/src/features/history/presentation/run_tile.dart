@@ -5,74 +5,63 @@ import 'package:mgk_units/mgk_units.dart';
 import '../../recording/domain/run_summary.dart';
 import 'route_thumbnail.dart';
 
-/// One run in the training log: its route sketched, its distance as the
-/// headline, and the date, time and pace beneath.
+/// One run in the training log: its route sketched, the day it happened with
+/// its time and pace under it, and its distance at the end of the row.
 ///
-/// A card rather than a bare row. With no accent colour to lean on, surface is
-/// how this palette separates things (ADR-0009), and the log sits under the
-/// stat cards on the profile page — a run that did not read as a card there
-/// would look like a list that had escaped the design.
+/// A ruled row, as every table in the app is. The distance is a column, so a
+/// month of runs can be compared by running an eye down it.
 class RunTile extends StatelessWidget {
   const RunTile({
     super.key,
     required this.run,
     this.unit = UnitSystem.metric,
     this.onTap,
+    this.last = false,
   });
 
   final RunSummary run;
   final UnitSystem unit;
   final VoidCallback? onTap;
 
+  /// Draws the rule under it as well, which closes the log.
+  final bool last;
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return AppCard(
+    final List<String> figures = <String>[
+      run.duration.hoursMinutesSeconds,
+      ?_pace(run)?.format(unit),
+    ];
+    final bool large = MediaQuery.textScalerOf(context).scale(16) > 16 * 1.3;
+    return RunRow(
+      thumbnail: RouteThumbnail(points: run.points, type: run.type),
+      last: last,
       onTap: onTap,
-      padding: const EdgeInsets.all(AppSpacing.md),
-      child: Row(
+      detail: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          // Smaller than the standalone log's thumbnail: on the profile page the
-          // row sits inside a card that already has padding, and the old 64 left
-          // the text crowded against the chevron.
-          RouteThumbnail(points: run.points, type: run.type, size: 52),
-          const SizedBox(width: AppSpacing.lg),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  Distance.meters(run.distanceMeters).format(unit),
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  _subtitle(run),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              ],
+          Text(
+            shortRunDate(run.startedAt),
+            style: AppType.text(17, weight: FontWeight.w500),
+          ),
+          const SizedBox(height: 1),
+          // One line, or a line each for somebody reading large text. Never
+          // broken inside a figure, which is where the text would break it.
+          for (final String line
+              in large ? figures : <String>[figures.join('  ·  ')])
+            Text(
+              line,
+              softWrap: false,
+              style: AppType.text(14, color: AppColors.textBody, tabular: true),
             ),
-          ),
-          const Icon(
-            Icons.chevron_right,
-            size: 20,
-            color: AppColors.textTertiary,
-          ),
         ],
       ),
+      figure: Text(
+        Distance.meters(run.distanceMeters).format(unit),
+        style: AppType.text(17, weight: FontWeight.w300, tabular: true),
+      ),
     );
-  }
-
-  String _subtitle(RunSummary run) {
-    final date = shortRunDate(run.startedAt);
-    final time = run.duration.hoursMinutesSeconds;
-    final pace = _pace(run)?.format(unit);
-    return <String>[date, time, ?pace].join('  ·  ');
   }
 
   /// The stored average when there is one, else derived from the totals. A run
@@ -85,6 +74,65 @@ class RunTile extends StatelessWidget {
       return Pace.from(Distance.meters(run.distanceMeters), run.duration);
     }
     return null;
+  }
+}
+
+/// The shape of a row in the log, for a run and for the placeholders that stand
+/// in before there is one.
+///
+/// `RuledTable` draws this look for a table whose rows are all there at once.
+/// The log is built a row at a time as it scrolls, so each row draws its own
+/// rule.
+class RunRow extends StatelessWidget {
+  const RunRow({
+    super.key,
+    required this.thumbnail,
+    required this.detail,
+    required this.figure,
+    required this.last,
+    this.onTap,
+  });
+
+  final Widget thumbnail;
+  final Widget detail;
+  final Widget figure;
+  final bool last;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    const BorderSide rule = BorderSide(color: AppColors.hairline);
+    final bool tappable = onTap != null;
+    return MergeSemantics(
+      child: Semantics(
+        button: tappable ? true : null,
+        child: PressScale(
+          enabled: tappable,
+          // A log scrolls as often as it is tapped.
+          haptic: false,
+          scale: 0.99,
+          onTap: onTap,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 68),
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+            decoration: BoxDecoration(
+              // Clear, not absent: the gaps in the row are part of the target.
+              color: Colors.transparent,
+              border: Border(top: rule, bottom: last ? rule : BorderSide.none),
+            ),
+            child: Row(
+              children: <Widget>[
+                thumbnail,
+                const SizedBox(width: AppSpacing.md),
+                RuledCell(detail),
+                const SizedBox(width: AppSpacing.sm),
+                RuledCell.end(78, figure),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 

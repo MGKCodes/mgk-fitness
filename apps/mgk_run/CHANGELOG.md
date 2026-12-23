@@ -37,6 +37,13 @@ This is 2.0.0: a redesign, which is what moves the first number
   and waits for you to press *Continue*.
 - **A question asked from another screen opens the Coach tab**, and closes the
   run it was asked from.
+- **You has the new look**, and its title matches its tab. Your distance leads
+  the page as one large figure, and your records, your goal, your past plans
+  and your runs are plain tables in place of cards. A run's distance has a
+  column to itself, so a month of them can be compared at a glance.
+- **Adding and correcting a run has the new look too.** Each line has its field
+  beside it, Effort is two rows of five so every number is big enough to press,
+  and what is wrong with a figure is said in white rather than in red.
 
 ## [1.1.0] — released 2026-10-30, build 33
 

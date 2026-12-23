@@ -70,7 +70,7 @@ void main() {
       record(id: 'b', start: DateTime(2026, 7, 27), active: true),
     ]);
 
-    expect(find.text('BEFORE THIS'), findsOneWidget);
+    expect(find.text('Before this'), findsOneWidget);
     // Numbered 1, not unnumbered: the plan they are on now is also a marathon,
     // so there are two to tell apart even though only one is in the past. The
     // numbering counts every plan of that kind, which is what keeps the label
@@ -101,12 +101,12 @@ void main() {
       record(id: 'b', start: DateTime(2026, 7, 27), active: true),
     ]);
 
-    expect(find.text('BEFORE THIS'), findsNothing);
+    expect(find.text('Before this'), findsNothing);
   });
 
   testWidgets('a first-time runner gets no empty section', (tester) async {
     await pump(tester, const <PlanRecord>[]);
-    expect(find.text('BEFORE THIS'), findsNothing);
+    expect(find.text('Before this'), findsNothing);
   });
 
   testWidgets('newest first on screen, oldest first in the numbering', (

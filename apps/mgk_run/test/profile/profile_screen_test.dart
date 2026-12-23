@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
 import 'package:mgk_run/src/features/coaching/domain/training_standing.dart';
+import 'package:mgk_run/src/features/history/presentation/run_tile.dart';
 import 'package:mgk_run/src/features/profile/domain/runner_stats.dart';
 import 'package:mgk_run/src/features/profile/presentation/profile_screen.dart';
 import 'package:mgk_run/src/features/recording/domain/best_effort.dart';
@@ -31,6 +32,11 @@ void main() {
       avgPaceSecondsPerKm: 324,
     ),
   ];
+
+  /// The thin figure that leads the page, by its value and its unit.
+  Finder figure(String value, String unit) => find.byWidgetPredicate(
+    (w) => w is ThinNumeral && w.value == value && w.unit == unit,
+  );
 
   Future<void> pump(
     WidgetTester tester, {
@@ -79,17 +85,14 @@ void main() {
     // Scoped to the hero: the year summary underneath now reads the same
     // figure the same way, which is the point of the rule and not a duplicate.
     expect(
-      find.descendant(
-        of: find.byType(CountUp),
-        matching: find.textContaining('15 km'),
-      ),
+      find.descendant(of: find.byType(CountUp), matching: figure('15', 'km')),
       findsOneWidget,
     ); // 5.23 + 10 km
     expect(find.text('dev@mgkfitness.mgkcodes.com'), findsNothing);
     expect(find.textContaining('since'), findsNothing);
 
     // The log itself, headed by its count and its order.
-    expect(find.text('2 RUNS'), findsOneWidget);
+    expect(find.text('2 runs'), findsOneWidget);
     expect(find.text('Newest first'), findsOneWidget);
     expect(find.text('5.23 km'), findsOneWidget);
     expect(find.text('10.00 km'), findsOneWidget);
@@ -122,16 +125,16 @@ void main() {
       await pump(tester, log: const <RunSummary>[], standing: nothingYet);
 
       // The lifetime figure and the three under it.
-      expect(find.text('LIFETIME'), findsOneWidget);
-      expect(find.text('— km'), findsOneWidget);
-      expect(find.text('RUNS'), findsOneWidget);
-      expect(find.text('TIME'), findsOneWidget);
-      expect(find.text('STREAK'), findsOneWidget);
+      expect(find.text('Lifetime'), findsOneWidget);
+      expect(figure('—', 'km'), findsOneWidget);
+      expect(find.text('Runs'), findsOneWidget);
+      expect(find.text('Time'), findsOneWidget);
+      expect(find.text('Streak'), findsOneWidget);
 
       // The bests the app keeps, named before there is one to put in them.
-      expect(find.text('RECORDS'), findsOneWidget);
-      expect(find.text('LONGEST RUN'), findsOneWidget);
-      expect(find.text('FASTEST PACE'), findsOneWidget);
+      expect(find.text('Records'), findsOneWidget);
+      expect(find.text('Longest run'), findsOneWidget);
+      expect(find.text('Fastest pace'), findsOneWidget);
 
       // Including all four race distances. A runner who has never run 10 km
       // sees the 10K row, empty — the row names a distance, it does not claim
@@ -139,12 +142,12 @@ void main() {
       // what this section is going to hold.
       expect(find.text('5K'), findsOneWidget);
       expect(find.text('10K'), findsOneWidget);
-      expect(find.text('HALF MARATHON'), findsOneWidget);
-      expect(find.text('MARATHON'), findsOneWidget);
+      expect(find.text('Half marathon'), findsOneWidget);
+      expect(find.text('Marathon'), findsOneWidget);
 
       // The log, headed, with the shape of a run row beneath it — so the
       // promise reaches the level a runner reads their training at.
-      expect(find.text('YOUR RUNS'), findsOneWidget);
+      expect(find.text('Your runs'), findsOneWidget);
       expect(find.text('Date  ·  time  ·  pace'), findsNWidgets(2));
 
       // And one line saying what to do about all of it.
@@ -162,21 +165,13 @@ void main() {
       // **Values only, not labels**, and the distinction had to be drawn once
       // the records section started naming distances: "5K" and "10K" carry
       // digits and claim nothing, because a heading saying which record a slot
-      // is for is not the app reporting a measurement. Every label on this page
-      // is a [SectionLabel] and every figure is a plain [Text], so the split is
-      // structural rather than a list of strings to keep updating.
-      final labels = tester
-          .widgetList<Text>(
-            find.descendant(
-              of: find.byType(SectionLabel),
-              matching: find.byType(Text),
-            ),
-          )
-          .toSet();
+      // is for is not the app reporting a measurement. They are named here one
+      // by one, so any other digit still fails.
+      const labels = <String>{'5K', '10K'};
       final numerals = tester
           .widgetList<Text>(find.byType(Text))
-          .where((Text t) => !labels.contains(t))
           .map((Text t) => t.data ?? '')
+          .where((String text) => !labels.contains(text))
           .where((String text) => RegExp(r'\d').hasMatch(text))
           .toList();
 
@@ -194,6 +189,9 @@ void main() {
       // A placeholder row wearing a chevron offers to open a run that does not
       // exist, and "newest first" describes the order of nothing.
       expect(find.byIcon(Icons.chevron_right), findsNothing);
+      final rows = tester.widgetList<RunRow>(find.byType(RunRow));
+      expect(rows, hasLength(2));
+      expect(rows.where((r) => r.onTap != null), isEmpty);
       expect(find.text('Newest first'), findsNothing);
     });
 
@@ -205,7 +203,7 @@ void main() {
         unit: UnitSystem.imperial,
       );
 
-      expect(find.text('— mi'), findsOneWidget);
+      expect(figure('—', 'mi'), findsOneWidget);
       expect(find.textContaining('km'), findsNothing);
     });
 
@@ -217,7 +215,7 @@ void main() {
       // Hidden until now, on the grounds that its empty copy repeated the card
       // above it. A new runner could not tell that anything was ever going to
       // read their training.
-      expect(find.text('YOUR COACH'), findsOneWidget);
+      expect(find.text('Your coach'), findsOneWidget);
       expect(find.text('Nothing recorded yet'), findsOneWidget);
     });
 
@@ -282,8 +280,8 @@ void main() {
     ) async {
       await pump(tester, log: <RunSummary>[tenK], now: monday);
 
-      expect(find.text('HALF MARATHON'), findsOneWidget);
-      expect(find.text('MARATHON'), findsOneWidget);
+      expect(find.text('Half marathon'), findsOneWidget);
+      expect(find.text('Marathon'), findsOneWidget);
       // Two dashes, one per unrun distance, and no invented time beside either.
       expect(find.text('—'), findsNWidgets(2));
     });
@@ -372,7 +370,7 @@ void main() {
   testWidgets('the count reads as one for a single run', (tester) async {
     await pump(tester, log: <RunSummary>[runs.first]);
 
-    expect(find.text('1 RUN'), findsOneWidget);
+    expect(find.text('1 run'), findsOneWidget);
   });
 
   testWidgets('the coach card carries the standing and hands off a question', (
@@ -390,7 +388,7 @@ void main() {
       onAskCoach: (opener) => asked = opener,
     );
 
-    expect(find.text('YOUR COACH'), findsOneWidget);
+    expect(find.text('Your coach'), findsOneWidget);
     expect(find.text('Running more than you were'), findsOneWidget);
     expect(
       find.text(

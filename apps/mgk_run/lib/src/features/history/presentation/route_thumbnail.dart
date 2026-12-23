@@ -16,7 +16,7 @@ class RouteThumbnail extends StatelessWidget {
     super.key,
     required this.points,
     this.type = 'outdoor',
-    this.size = 64,
+    this.size = 40,
   });
 
   final List<RunPoint> points;
@@ -25,22 +25,13 @@ class RouteThumbnail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      clipBehavior: Clip.antiAlias,
+    // On the page's own ground, with no box round it: the shape is the picture.
+    return SizedBox.square(
+      dimension: size,
       child: points.length >= 2
-          ? CustomPaint(painter: _RoutePainter(points, AppColors.primary))
+          ? CustomPaint(painter: _RoutePainter(points, AppColors.textPrimary))
           : Center(
-              child: Icon(
-                _glyph(type),
-                size: 22,
-                color: AppColors.textTertiary,
-              ),
+              child: Icon(_glyph(type), size: 22, color: AppColors.textLabel),
             ),
     );
   }
@@ -62,7 +53,7 @@ class _RoutePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (points.length < 2) return;
 
-    // Downsample: a 64px sketch never needs thousands of points.
+    // Downsample: a sketch this small never needs thousands of points.
     final step = (points.length / 120).ceil();
     final sampled = <RunPoint>[
       for (var i = 0; i < points.length; i += step) points[i],
@@ -78,7 +69,7 @@ class _RoutePainter extends CustomPainter {
       maxLng = math.max(maxLng, p.longitude);
     }
 
-    const pad = 8.0;
+    const pad = 3.0;
     final lngScale = math.cos(((minLat + maxLat) / 2) * math.pi / 180);
     final spanX = math.max((maxLng - minLng) * lngScale, 1e-9);
     final spanY = math.max(maxLat - minLat, 1e-9);

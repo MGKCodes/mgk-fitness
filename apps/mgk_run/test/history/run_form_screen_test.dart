@@ -61,6 +61,18 @@ void main() {
     return writer;
   }
 
+  /// The kind of run that is chosen, of the three. Exactly one can be.
+  String? kind(WidgetTester tester) {
+    final ChoicePills pills = tester.widget<ChoicePills>(
+      find.ancestor(
+        of: find.text('Treadmill'),
+        matching: find.byType(ChoicePills),
+      ),
+    );
+    final int? chosen = pills.selectedIndex;
+    return chosen == null ? null : pills.labels[chosen];
+  }
+
   final distance = find.byType(TextField).at(0);
   final time = find.byType(TextField).at(1);
 
@@ -72,7 +84,7 @@ void main() {
     // The button still says what is missing.
     expect(find.text('Fill in the details above'), findsOneWidget);
     expect(
-      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+      tester.widget<PillButton>(find.byType(PillButton)).onPressed,
       isNull,
     );
     // Nothing to delete yet.
@@ -113,14 +125,7 @@ void main() {
   testWidgets('Kind starts outdoors', (tester) async {
     await pump(tester);
 
-    final outdoor = tester.widget<ChoiceChip>(
-      find.widgetWithText(ChoiceChip, 'Outdoor'),
-    );
-    final treadmill = tester.widget<ChoiceChip>(
-      find.widgetWithText(ChoiceChip, 'Treadmill'),
-    );
-    expect(outdoor.selected, isTrue);
-    expect(treadmill.selected, isFalse);
+    expect(kind(tester), 'Outdoor');
   });
 
   testWidgets('and a run added without changing it is saved as outdoor', (
@@ -177,12 +182,7 @@ void main() {
 
     expect(find.text('Heart rate looks wrong.'), findsOneWidget);
     // And an edit keeps the kind it was stored with.
-    expect(
-      tester
-          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Treadmill'))
-          .selected,
-      isTrue,
-    );
+    expect(kind(tester), 'Treadmill');
   });
 
   // Home's "Add a treadmill run" opens the same form already saying so.
@@ -196,12 +196,7 @@ void main() {
     );
 
     expect(find.text('Add a run'), findsOneWidget);
-    expect(
-      tester
-          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Treadmill'))
-          .selected,
-      isTrue,
-    );
+    expect(kind(tester), 'Treadmill');
     expect(find.byTooltip('Delete this run'), findsNothing);
 
     await tester.enterText(distance, '5');
@@ -211,6 +206,42 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(writer.added.single.type, kTypeTreadmill);
+  });
+
+  // Effort is drawn as two rows of five now, so each half has to know about the
+  // other.
+  testWidgets('Effort takes one answer of the ten, and gives it back', (
+    tester,
+  ) async {
+    final writer = await pump(tester);
+    await tester.enterText(distance, '5');
+    await tester.enterText(time, '28:30');
+    await tester.pump();
+
+    List<int?> chosen() => <int?>[
+      for (final pills in tester.widgetList<ChoicePills>(
+        find.byType(ChoicePills),
+      ))
+        if (pills.labels.length == 5) pills.selectedIndex,
+    ];
+
+    await tester.tap(find.text('3'));
+    await tester.pump();
+    expect(chosen(), <int?>[2, null]);
+
+    await tester.tap(find.text('10'));
+    await tester.pump();
+    expect(chosen(), <int?>[null, 4]);
+
+    await tester.tap(find.text('10'));
+    await tester.pump();
+    expect(chosen(), <int?>[null, null], reason: 'tapped again, it clears');
+
+    await tester.tap(find.text('6'));
+    await tester.pump();
+    await tester.tap(find.text('Add run'));
+    await tester.pumpAndSettle();
+    expect(writer.added.single.rpe, 6);
   });
 
   group('deleting', () {
@@ -245,6 +276,22 @@ void main() {
 
       expect(writer.deleted, isEmpty);
       expect(find.text('Edit run'), findsOneWidget, reason: 'still here');
+    });
+
+    testWidgets('both answers are on screen on a small phone with large text', (
+      tester,
+    ) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await pump(tester, initial: stored);
+      await tester.binding.setSurfaceSize(const Size(320, 568));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Delete this run'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Delete').hitTestable(), findsOneWidget);
+      expect(find.text('Keep it').hitTestable(), findsOneWidget);
     });
 
     testWidgets('confirmed, it deletes the run and says so to the caller', (
