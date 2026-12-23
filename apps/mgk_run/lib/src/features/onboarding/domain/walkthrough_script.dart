@@ -58,6 +58,10 @@ enum TourSpot {
   /// The day, on the Today tab: today's session, or the day with no plan.
   today,
 
+  /// What leads the day, its name and its figure, on a phone where the whole
+  /// of [today] and the card are together taller than the screen.
+  todayLead,
+
   /// Today's week strip, under it.
   week,
 

@@ -198,19 +198,29 @@ class _Day extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        if (name != null)
-          Text(name!, style: AppType.text(17, weight: FontWeight.w600)),
-        if (lead != null) ThinNumeral(lead!),
-        if (title != null)
-          Text(
-            title!,
-            style: AppType.text(
-              34,
-              weight: FontWeight.w600,
-              tracking: -1,
-              line: 40,
-            ),
+        // What the tour lights when the whole day is too tall for it.
+        WalkthroughTarget(
+          id: TourSpot.todayLead,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              if (name != null)
+                Text(name!, style: AppType.text(17, weight: FontWeight.w600)),
+              if (lead != null) ThinNumeral(lead!),
+              if (title != null)
+                Text(
+                  title!,
+                  style: AppType.text(
+                    34,
+                    weight: FontWeight.w600,
+                    tracking: -1,
+                    line: 40,
+                  ),
+                ),
+            ],
           ),
+        ),
         if (detail != null) ...<Widget>[
           const SizedBox(height: 6),
           Text(

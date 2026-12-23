@@ -329,6 +329,7 @@ void main() {
     (Size(320, 568), 1.5),
     (Size(393, 852), 1.5),
     (Size(430, 932), 1),
+    (Size(852, 393), 1),
   ]) {
     for (final bool onAPlan in <bool>[false, true]) {
       testWidgets('${size.width.toInt()} wide at $text, '
@@ -342,6 +343,14 @@ void main() {
         tester.view
           ..devicePixelRatio = 1
           ..physicalSize = size;
+        if (size.width > size.height) {
+          // The notch's room at both sides, and the home indicator's.
+          tester.view.padding = tester.view.viewPadding = const FakeViewPadding(
+            left: 59,
+            right: 59,
+            bottom: 21,
+          );
+        }
         addTearDown(tester.view.reset);
         tester.platformDispatcher.textScaleFactorTestValue = text;
         addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
@@ -362,12 +371,19 @@ void main() {
 
         for (final TourStep step in TourStep.values) {
           expect(said(step), findsOneWidget);
-          expect(lit(tester), step.spot);
+          // Where the whole day and the card are together taller than the
+          // phone, the day's heading and figure are lit instead of the day.
+          final bool small = size.width == 320 && text > 1;
+          final bool low = size.height < 480 && onAPlan;
+          final TourSpot spot = step == TourStep.today && (small || low)
+              ? TourSpot.todayLead
+              : step.spot;
+          expect(lit(tester), spot);
 
           final WalkthroughTargets targets = tester
               .widget<WalkthroughOverlay>(overlay())
               .targets;
-          final Rect control = targets.rectOf(step.spot)!;
+          final Rect control = targets.rectOf(spot)!;
           final Rect bar = targets.rectOf(TourSpot.planTab)!;
           final Rect card = tester.getRect(
             find
@@ -379,19 +395,12 @@ void main() {
             TourSpot.profileTab,
             TourSpot.coach,
           };
-          // Today's whole day and the card are together taller than the
-          // smallest phone at large text, so there the card covers its foot.
-          final bool tooTall =
-              step == TourStep.today && size.width == 320 && text > 1;
-          if (tooTall) {
+          if (!tabs.contains(step.spot)) {
             expect(control.top, greaterThanOrEqualTo(0));
-            expect(control.top, lessThan(card.top));
-          } else {
-            if (!tabs.contains(step.spot)) {
-              expect(control.bottom, lessThanOrEqualTo(bar.top));
-            }
-            expect(card.overlaps(control), isFalse, reason: step.name);
+            expect(control.bottom, lessThanOrEqualTo(bar.top));
           }
+          expect(card.overlaps(control), isFalse, reason: step.name);
+          expect((Offset.zero & size).contains(card.topLeft), isTrue);
           expect((Offset.zero & size).contains(card.bottomRight), isTrue);
 
           if (step != TourStep.values.last) {
