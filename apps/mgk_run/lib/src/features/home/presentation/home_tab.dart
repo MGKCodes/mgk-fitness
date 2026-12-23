@@ -65,6 +65,7 @@ class HomeTab extends StatelessWidget {
     this.missed,
     this.onAskCoach,
     this.onPutToCoach,
+    this.coachLine,
     this.onAddTreadmillRun,
     this.onCloseRace,
     this.onOpenRun,
@@ -156,6 +157,10 @@ class HomeTab extends StatelessWidget {
   /// line does. Null draws no line.
   final void Function(String question)? onPutToCoach;
 
+  /// What the coach wrote about today, in place of the session's own purpose.
+  /// Null while there is nothing. The one line a rest day can have.
+  final String? coachLine;
+
   /// Opens the add-a-run form, already set to Treadmill. Null when there is
   /// nowhere to write a run.
   final VoidCallback? onAddTreadmillRun;
@@ -242,11 +247,16 @@ class HomeTab extends StatelessWidget {
               index: 2,
               child: _Missed(prompt: missed!, onAsk: ask),
             ),
-          ] else if (sessionDay && put != null) ...<Widget>[
+          ] else if (put != null &&
+              (sessionDay || coachLine != null)) ...<Widget>[
             const SizedBox(height: AppSpacing.md),
             Entrance(
               index: 2,
-              child: TodayCoachLine(session: session, onTap: put),
+              child: TodayCoachLine(
+                session: session,
+                written: coachLine,
+                onTap: put,
+              ),
             ),
           ],
           const SizedBox(height: 16),

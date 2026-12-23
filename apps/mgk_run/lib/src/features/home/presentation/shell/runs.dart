@@ -2,7 +2,7 @@ part of '../home_shell.dart';
 
 /// Recording a run, opening one, and adding or correcting one. Used by Home
 /// and Profile both.
-mixin _ShellRuns on _ShellBase, _ShellCoach {
+mixin _ShellRuns on _ShellBase, _ShellAccess, _ShellCoach, _ShellWords {
   /// Starts a run from Home. Recording is an action here, not a tab.
   /// Starts a run, with or without today's session attached.
   ///
@@ -119,7 +119,7 @@ mixin _ShellRuns on _ShellBase, _ShellCoach {
         .then((finished) async {
           await _refreshHome();
           if (finished == true && mounted) {
-            await _showFinishedRun(openedAt, raceMeters: race);
+            await _showFinishedRun(openedAt, raceMeters: race, ranFor: session);
           }
         });
   }
@@ -175,7 +175,13 @@ mixin _ShellRuns on _ShellBase, _ShellCoach {
   /// Silent when there is nothing to show. A recorder that never started —
   /// permission refused, location off — finishes without a run, and there is no
   /// summary to open for a run that did not happen.
-  Future<void> _showFinishedRun(DateTime openedAt, {double? raceMeters}) async {
+  ///
+  /// [ranFor] is the session it was started as, or null for a free run.
+  Future<void> _showFinishedRun(
+    DateTime openedAt, {
+    double? raceMeters,
+    PlannedSession? ranFor,
+  }) async {
     final reads = _runDetails;
     RunSummary? run;
     if (reads != null) {
@@ -195,7 +201,7 @@ mixin _ShellRuns on _ShellBase, _ShellCoach {
         ? await _markPlanRace(run)
         : await _markRace(run, raceMeters);
     if (!mounted) return;
-    await _openSummary(run, justFinished: true);
+    await _openSummary(run, justFinished: true, ranFor: ranFor);
   }
 
   /// The run just finished, marked as the race the runner chose on the start
@@ -259,7 +265,11 @@ mixin _ShellRuns on _ShellBase, _ShellCoach {
   ///
   /// Clearing a race never reopens a plan. A plan closed in error is a
   /// conversation, not a toggle, and the closure was the runner's own answer.
-  Future<RaceSaveOutcome?> _saveRace(RunSummary run, RunRace? race) async {
+  Future<RaceSaveOutcome?> _saveRace(
+    RunSummary run,
+    RunRace? race, {
+    RunReview? review,
+  }) async {
     final editor = widget.runEditor;
     final id = run.id;
     if (editor == null || id == null) return null;
@@ -285,6 +295,17 @@ mixin _ShellRuns on _ShellBase, _ShellCoach {
       }
     }
     await _refreshHome();
+    // A different run to the coach, which may be asked about it once more.
+    if (review != null) {
+      unawaited(
+        _askForReview(
+          review,
+          run.withRace(race),
+          session: null,
+          justFinished: false,
+        ),
+      );
+    }
     return outcome;
   }
 
@@ -309,6 +330,7 @@ mixin _ShellRuns on _ShellBase, _ShellCoach {
     RunSummary run, {
     bool justFinished = false,
     bool planFinished = false,
+    PlannedSession? ranFor,
   }) async {
     // The trace, when it is not already loaded. A run opened from the log has
     // only ever been a summary — `fetchRuns` reads the columns and leaves the
@@ -322,7 +344,20 @@ mixin _ShellRuns on _ShellBase, _ShellCoach {
     final full = run.race == null ? loaded : loaded.withRace(run.race);
     final racePlan = await _planBehind(full);
     final feel = await _feelOf(full);
+    final review = await _reviewOf(full);
     if (!mounted) return;
+    // Beside the screen: what the app says by itself is there from the first
+    // frame, and this takes its place if it comes.
+    if (review != null) {
+      unawaited(
+        _askForReview(
+          review,
+          full,
+          session: ranFor,
+          justFinished: justFinished,
+        ),
+      );
+    }
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (routeContext) => RunSummaryScreen(
@@ -333,11 +368,12 @@ mixin _ShellRuns on _ShellBase, _ShellCoach {
           racePlan: racePlan,
           planFinished: planFinished,
           feel: feel,
+          review: review,
           // Only for a row: seeded data and a run in progress have nowhere to
           // write a race to, the rule [onEdit] below already follows.
           onSaveRace: widget.runEditor == null || full.id == null
               ? null
-              : (race) => _saveRace(full, race),
+              : (race) => _saveRace(full, race, review: review),
           // What was asked for on the day, so the coach's note can say whether
           // this was the session. Only on the run just finished: an older run
           // needs the week it fell in, and only this week's is loaded.
@@ -352,7 +388,12 @@ mixin _ShellRuns on _ShellBase, _ShellCoach {
           // progress or from seeded demo data is not a row yet.
           onEdit: widget.runEditor == null || full.id == null
               ? null
-              : () => _editRun(full, summary: routeContext, feel: feel),
+              : () => _editRun(
+                  full,
+                  summary: routeContext,
+                  feel: feel,
+                  review: review,
+                ),
           onAskCoach: _chat == null
               ? null
               : () => _askAboutRun(full, justFinished: justFinished),
@@ -474,6 +515,7 @@ mixin _ShellRuns on _ShellBase, _ShellCoach {
     RunSummary run, {
     BuildContext? summary,
     RunFeelAnswer? feel,
+    RunReview? review,
   }) async {
     final editor = widget.runEditor;
     final id = run.id;
@@ -498,5 +540,9 @@ mixin _ShellRuns on _ShellBase, _ShellCoach {
       feel.reload((await editor.draftOf(id))?.rpe);
     }
     await _refreshHome();
+    // What was written about the run as it was goes from its screen. The run as
+    // it is now is asked about when it is next opened, on a page that shows it.
+    final now = _allRuns.where((r) => r.id == id).firstOrNull;
+    if (now != null) review?.isNowAbout(reviewedRun(now));
   }
 }

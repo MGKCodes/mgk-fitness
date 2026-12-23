@@ -18,6 +18,8 @@ import 'src/features/coaching/data/coach_memory_drift_store.dart';
 import 'src/features/coaching/data/coach_memory_mirror.dart';
 import 'src/features/coaching/data/coach_service.dart';
 import 'src/features/coaching/data/drift_plan_store.dart';
+import 'src/features/coaching/data/drift_screen_words_store.dart';
+import 'src/features/coaching/data/screen_words_client.dart';
 import 'src/features/coaching/data/supabase_plan_backup.dart';
 import 'src/features/coaching/data/consented_backups.dart';
 import 'src/features/health/data/channel_run_workout.dart';
@@ -372,6 +374,11 @@ class _AppRootState extends State<_AppRoot> {
               consent: consent,
             )
           : null,
+      // The few words the coach has on the app's own screens. Kept on this
+      // phone and never mirrored. Not for a persona: invented runs are not
+      // sent to be written about, nor kept beside the runner's own.
+      screenWords: seed == null ? SupabaseScreenWordsClient() : null,
+      screenWordsStore: seed == null ? DriftScreenWordsStore(db) : null,
       // The display unit lives in the shared user_settings row, so it
       // follows the runner across to Liftio.
       unitSettings: SupabaseUnitSettings(),

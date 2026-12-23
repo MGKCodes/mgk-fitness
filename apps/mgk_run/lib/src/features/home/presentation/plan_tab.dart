@@ -46,6 +46,7 @@ class PlanTab extends StatefulWidget {
     this.summariser,
     this.onAskCoach,
     this.onPutToCoach,
+    this.coachLine,
     this.changed,
     this.onAdjustWeek,
     this.runnerName,
@@ -118,6 +119,9 @@ class PlanTab extends StatefulWidget {
   /// Opens the Coach tab with a question written and not sent: what the
   /// coach's line under the week does. Null draws no line.
   final void Function(String question)? onPutToCoach;
+
+  /// See [PlanScreen.coachLine].
+  final String? coachLine;
 
   /// What the shell last read, by identity: a different one means the log or
   /// the plan has changed, and this tab reads both again.
@@ -425,6 +429,7 @@ class _PlanTabState extends State<PlanTab> {
       paces: paces,
       onAskAboutSession: widget.onAskCoach,
       onPutToCoach: widget.onPutToCoach,
+      coachLine: widget.coachLine,
       onAdjustWeek: widget.onAdjustWeek,
       // Every run, not a cached handful: a rhythm counts how many times the
       // runner has turned up since the plan began, and a short list would

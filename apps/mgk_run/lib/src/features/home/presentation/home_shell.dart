@@ -17,6 +17,9 @@ import '../../coaching/data/plan_client.dart';
 import '../../coaching/data/plan_repository.dart';
 import '../../coaching/data/plan_service.dart';
 import '../../coaching/data/plan_store.dart';
+import '../../coaching/data/screen_words_client.dart';
+import '../../coaching/data/screen_words_keeper.dart';
+import '../../coaching/data/screen_words_store.dart';
 import '../../coaching/data/entitlement_repository.dart';
 import '../../coaching/data/purchase_client.dart';
 import '../../coaching/data/ai_consent_factory.dart';
@@ -29,7 +32,12 @@ import '../../legal/domain/disclaimer_store.dart';
 import '../../coaching/domain/coach_access.dart';
 import '../../coaching/domain/coach_brief.dart';
 import '../../coaching/domain/coach_lookup.dart';
+import '../../coaching/domain/coach_lookup_answers.dart' show keepsWhatWasSet;
 import '../../coaching/domain/coach_note.dart';
+import '../../coaching/domain/prescribed_distance.dart' show fulfils;
+import '../../coaching/domain/screen_prose.dart';
+import '../../coaching/domain/screen_words.dart';
+import '../../coaching/domain/training_prose.dart' show runsOn;
 import '../../coaching/domain/plan_shape.dart';
 import '../../coaching/domain/race_day.dart';
 import '../../coaching/domain/race_finish.dart';
@@ -55,9 +63,11 @@ import '../../coaching/presentation/chat_controller.dart';
 import '../../coaching/presentation/chat_entry.dart';
 import '../../coaching/presentation/coach_gate_sheet.dart';
 import '../../coaching/presentation/coach_tab.dart';
+import '../../coaching/presentation/plan_coach_line.dart';
 import '../../coaching/presentation/plan_finish_screen.dart';
 import '../../coaching/presentation/purchase_screen.dart';
 import '../../coaching/presentation/race_result_sheet.dart';
+import '../../coaching/presentation/week_adjust_sheet.dart';
 import '../../settings/presentation/settings_screen.dart';
 import '../../recording/domain/run_recorder.dart';
 import '../../recording/data/live_readout_recorder.dart';
@@ -65,6 +75,7 @@ import '../../recording/domain/live_readout.dart';
 import '../../health/domain/run_workout.dart';
 import '../../recording/domain/run_summary.dart';
 import '../../recording/presentation/finished_feel.dart';
+import '../../recording/presentation/finished_review.dart';
 import '../../recording/presentation/recording_screen.dart';
 import '../../history/domain/run_writer.dart';
 import '../../history/domain/run_draft.dart';
@@ -94,6 +105,7 @@ part 'shell/profile.dart';
 part 'shell/runs.dart';
 part 'shell/today.dart';
 part 'shell/tour.dart';
+part 'shell/words.dart';
 
 /// The shell's tabs, by name rather than by number: a re-order would otherwise
 /// silently send a runner to the wrong page.
@@ -127,6 +139,8 @@ class HomeShell extends StatefulWidget {
     this.planBackup,
     this.memoryStore,
     this.memoryMirror,
+    this.screenWords,
+    this.screenWordsStore,
     this.unitSettings,
     this.runEditor,
     this.restore,
@@ -232,6 +246,13 @@ class HomeShell extends StatefulWidget {
   /// Optional off-device mirror of that memory. Best-effort only, exactly like
   /// [planBackup]: the coach's memory is owned by the device.
   final CoachMemoryMirror? memoryMirror;
+
+  /// Writes the few words the coach has on the app's own screens. Null, and
+  /// without [screenWordsStore] too, those screens say what the app says.
+  final ScreenWordsClient? screenWords;
+
+  /// Where those words are kept, on this phone only.
+  final ScreenWordsStore? screenWordsStore;
 
   /// Where the display unit is read and written. Null keeps it in memory for
   /// the session, which is what the preview and widget tests want.
@@ -348,6 +369,7 @@ class _HomeShellState extends _ShellBase
         _ShellCoach,
         _ShellCoachProposals,
         _ShellBackup,
+        _ShellWords,
         _ShellRuns,
         _ShellToday,
         _ShellPlan,
@@ -403,12 +425,15 @@ class _HomeShellState extends _ShellBase
     // same one arriving twice must not, and on build 13 it did -- repeatedly,
     // because a token refresh also announced itself as a change.
     _lastAuthUserId = widget.auth.currentUserId;
+    // Whoever left without this shell to see it.
+    unawaited(_words?.forgetOthers() ?? Future<void>.value());
     _authWatch = widget.auth.authChanges().listen((change) {
       final String? id = widget.auth.currentUserId;
       switch (change) {
         case AuthChange.signedIn:
           if (id != null && id == _lastAuthUserId) return;
           _lastAuthUserId = id;
+          _wordsAccountChanged();
           unawaited(_coachAccountChanged());
           unawaited(_refreshAccess());
           unawaited(_identifyForPurchases());
@@ -429,6 +454,7 @@ class _HomeShellState extends _ShellBase
           unawaited(_restoreThenLoad(askConsent: false));
         case AuthChange.signedOut:
           _lastAuthUserId = null;
+          _wordsAccountChanged();
           unawaited(_coachAccountChanged());
           // Drops to free. Nothing to restore and nobody to identify.
           unawaited(_refreshAccess());
@@ -477,6 +503,7 @@ class _HomeShellState extends _ShellBase
     if (tab == HomeTabs.you) unawaited(_loadBackupState());
     if (from == HomeTabs.coach && tab != HomeTabs.coach) _leaveCoach();
     if (tab == HomeTabs.coach) unawaited(_enterCoach());
+    _wordsDue();
   }
 
   @override
@@ -527,6 +554,8 @@ class _HomeShellState extends _ShellBase
     unawaited(_resolveAccess());
     // Backup may have been turned off on another phone meanwhile.
     unawaited(_checkBackupAnswer());
+    // Yesterday's line is not today's.
+    if (_wordsAreOld) unawaited(_refreshHome());
   }
 
   @override

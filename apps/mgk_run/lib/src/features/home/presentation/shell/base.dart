@@ -110,4 +110,28 @@ abstract class _ShellBase extends State<HomeShell> {
   /// before it call for. Everything but the tour goes through here: the tour
   /// only shows a tab, and must not start anything in it.
   void _selectTab(int tab);
+
+  /// The missed session Today is asking about, or null.
+  MissedPrompt? get _missed;
+
+  /// Reads, and where it is owed asks for, what the coach writes on the
+  /// screens. See [_ShellWords], which has these three.
+  void _wordsDue();
+
+  ScreenWords? get _shownCheckIn;
+  VoidCallback? get _onCheckInAdjust;
+
+  /// Whether there is a week under way that the coach could change.
+  ///
+  /// Only with a plan under way and a coach to bend it. Not before the plan
+  /// starts, because "this week" is not a plan week yet. Not on race day or
+  /// after it: the week the runner would be adjusting is the one they have
+  /// already run.
+  bool get _weekCanBend {
+    final view = _todayView;
+    if (widget.planClient == null || view == null) return false;
+    if (view.startsOn != null) return false;
+    final phase = view.race?.phase;
+    return phase != RacePhase.today && phase != RacePhase.awaiting;
+  }
 }

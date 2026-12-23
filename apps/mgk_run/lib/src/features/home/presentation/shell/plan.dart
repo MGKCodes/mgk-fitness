@@ -1,21 +1,10 @@
 part of '../home_shell.dart';
 
 /// The Plan tab's side of the shell. The tab itself is [PlanTab].
-mixin _ShellPlan on _ShellBase, _ShellAccess, _ShellCoach {
+mixin _ShellPlan on _ShellBase, _ShellAccess, _ShellCoach, _ShellWords {
   /// The way to bend this week, or null when there is nothing to bend.
-  ///
-  /// Only with a plan under way and a coach to bend it. Not before the plan
-  /// starts, because "this week" is not a plan week yet. Not on race day or
-  /// after it: the week the runner would be adjusting is the one they have
-  /// already run.
-  VoidCallback? get _adjustWeek {
-    final view = _todayView;
-    if (widget.planClient == null || view == null) return null;
-    if (view.startsOn != null) return null;
-    final phase = view.race?.phase;
-    if (phase == RacePhase.today || phase == RacePhase.awaiting) return null;
-    return () => unawaited(_adjustThisWeek());
-  }
+  VoidCallback? get _adjustWeek =>
+      _weekCanBend ? () => unawaited(_adjustThisWeek()) : null;
 
   /// Bends this week from a situation the runner **picked** rather than typed.
   ///
@@ -54,6 +43,7 @@ mixin _ShellPlan on _ShellBase, _ShellAccess, _ShellCoach {
       changed: _allRuns,
       onAskCoach: _askCoach,
       onPutToCoach: _chat == null ? null : _putToCoach,
+      coachLine: _planLine,
       onAdjustWeek: _adjustWeek,
       runnerName: _runnerName,
       ensureAccount: _ensureCoachAccess,

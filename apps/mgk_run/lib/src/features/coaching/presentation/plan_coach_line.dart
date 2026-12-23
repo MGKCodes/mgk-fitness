@@ -16,9 +16,9 @@ import 'session_labels.dart';
 /// writes.
 ///
 /// **The one place the words come from**, as `todayCoachLine` is for Today.
-/// For now they are worked out from the plan and need no network. A line the
-/// coach has written for the week replaces the return value here and nothing
-/// about the layout.
+/// They are worked out from the plan and need no network. A line the coach has
+/// written for the week takes their place on the screen (`PlanScreen.coachLine`),
+/// and the question stays this one.
 ///
 /// Every one of them is a fact about the plan or the log, and a session already
 /// run is spoken of as run. Null when there is none worth a line: a week still

@@ -52,6 +52,7 @@ class PlanScreen extends StatelessWidget {
     this.paces,
     this.onAskAboutSession,
     this.onPutToCoach,
+    this.coachLine,
     this.onAdjustWeek,
     this.runs = const <RunSummary>[],
     this.unit = UnitSystem.metric,
@@ -115,6 +116,11 @@ class PlanScreen extends StatelessWidget {
   /// line does. Null draws no line.
   final void Function(String question)? onPutToCoach;
 
+  /// What the coach wrote about this week, in place of what the app works out
+  /// ([planCoachLine]). Null while there is nothing, and it needs the app's own
+  /// to stand in for: a week with no line has none from the coach either.
+  final String? coachLine;
+
   /// Opens the way to bend this week: ill, sore, behind, out of time. Null
   /// when there is no coach to bend it, or nothing left of the week to bend.
   final VoidCallback? onAdjustWeek;
@@ -163,9 +169,12 @@ class PlanScreen extends StatelessWidget {
     final DateTime? race = currentIndex == plan.skeleton.weeks.length
         ? raceAfterPlan(plan)
         : null;
-    final says = onPutToCoach == null
+    final own = onPutToCoach == null
         ? null
         : planCoachLine(plan, week: week, today: today, runs: runs, unit: unit);
+    final says = own == null
+        ? null
+        : (line: coachLine ?? own.line, question: own.question);
     final VoidCallback? adjust = started ? onAdjustWeek : null;
 
     return <Widget>[

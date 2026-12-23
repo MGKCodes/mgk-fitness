@@ -8,6 +8,7 @@ import '../../coaching/domain/plan_history.dart';
 import '../../coaching/domain/prescribed_distance.dart' show raceName;
 import '../../coaching/domain/race_finish.dart';
 import '../../coaching/domain/run_note.dart';
+import '../../coaching/domain/screen_words.dart';
 import '../../coaching/domain/training_plan.dart';
 import '../data/run_recovery.dart' show kRecoveredRunNote;
 import '../domain/best_effort.dart';
@@ -18,6 +19,7 @@ import '../domain/shown_splits.dart';
 import 'finished_feel.dart';
 import 'finished_page.dart';
 import 'finished_pieces.dart';
+import 'finished_review.dart';
 import 'finished_words.dart';
 import 'folded_splits.dart';
 import 'race_parts.dart';
@@ -75,6 +77,7 @@ class RunSummaryScreen extends StatefulWidget {
     this.racePlan,
     this.planFinished = false,
     this.feel,
+    this.review,
   });
 
   final RunSummary summary;
@@ -95,6 +98,10 @@ class RunSummaryScreen extends StatefulWidget {
   /// How the run felt: asked on a run just finished, and a row on any other
   /// that has it. Null where nobody could say, as on seeded data.
   final RunFeelAnswer? feel;
+
+  /// What the coach wrote about this run, which takes the place of the app's
+  /// own remark when it comes. Null where nothing could.
+  final RunReview? review;
 
   /// Corrects this run's numbers. Null hides the action. The route is never
   /// touched — see `AppDatabase.updateRunDetails`.
@@ -244,6 +251,52 @@ class _RunSummaryScreenState extends State<RunSummaryScreen> {
     ],
   );
 
+  /// The coach's read of the run: what it wrote, or until then what the app
+  /// found by itself ([headline], [detail]). Null when there is neither and
+  /// nowhere to ask.
+  Widget? _coachSays({
+    required String? headline,
+    required String? detail,
+    required String askLabel,
+  }) {
+    Widget says(ScreenWords? written) => FinishedCoach(
+      headline: written?.headline ?? headline,
+      detail: written?.text ?? detail,
+      askLabel: askLabel,
+      onAsk: onAskCoach,
+    );
+    final review = widget.review;
+    if (review == null) {
+      return headline == null && onAskCoach == null ? null : says(null);
+    }
+    return ListenableBuilder(
+      listenable: review,
+      builder: (context, _) {
+        final written = review.words;
+        final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+        final duration = still ? Duration.zero : AppMotion.base;
+        // It may arrive while the app's own words are being read, so it takes
+        // their place gently and the page below moves with it.
+        return AnimatedSize(
+          duration: duration,
+          curve: AppMotion.entrance,
+          alignment: Alignment.topCenter,
+          child: AnimatedSwitcher(
+            duration: duration,
+            layoutBuilder: (current, previous) => Stack(
+              alignment: Alignment.topCenter,
+              children: <Widget>[...previous, ?current],
+            ),
+            child: KeyedSubtree(
+              key: ValueKey<ScreenWords?>(written),
+              child: says(written),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   /// A training run leads with how far. Then the coach's read of it, a record
   /// where one was set, the rest of the figures, and the route and the splits.
   Widget _buildRun() {
@@ -294,13 +347,11 @@ class _RunSummaryScreenState extends State<RunSummaryScreen> {
         // Silence is a normal output of [RunNote], but a runner who wants to
         // know what their coach makes of an ordinary run should not have to go
         // and find the conversation to ask.
-        if (note != null || onAskCoach != null)
-          FinishedCoach(
-            headline: note?.headline,
-            detail: note?.detail,
-            askLabel: 'Ask your coach about this run',
-            onAsk: onAskCoach,
-          ),
+        ?_coachSays(
+          headline: note?.headline,
+          detail: note?.detail,
+          askLabel: 'Ask your coach about this run',
+        ),
         if (_asksHowItFelt) FinishedFeel(widget.feel!),
         // A record set, said once. Not saying it meant a runner could set
         // their fastest 10K and find out by opening a different tab.
@@ -396,13 +447,11 @@ class _RunSummaryScreenState extends State<RunSummaryScreen> {
         ],
       ),
       sections: <Widget>[
-        if (raceNote != null || runNote != null || onAskCoach != null)
-          FinishedCoach(
-            headline: raceNote?.headline ?? runNote?.headline,
-            detail: raceNote?.detail ?? runNote?.detail,
-            askLabel: 'Ask your coach about this race',
-            onAsk: onAskCoach,
-          ),
+        ?_coachSays(
+          headline: raceNote?.headline ?? runNote?.headline,
+          detail: raceNote?.detail ?? runNote?.detail,
+          askLabel: 'Ask your coach about this race',
+        ),
         if (_asksHowItFelt) FinishedFeel(widget.feel!),
         if (standing != null)
           FinishedFinding(headline: standing.headline, detail: standing.detail),
