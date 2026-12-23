@@ -32,9 +32,9 @@ Future<BackupConsent?> askBackupConsent(BuildContext context) =>
             // conversations with the coach is entitled to know that is the
             // decision they are making.
             //
-            // No "heart rate": the app records none (ADR-0024). One typed
-            // into a run by hand is part of that run, so "your runs"
-            // already covers it without implying a sensor.
+            // No "heart rate": what Health measures stays on the phone and
+            // is not backed up. One typed into a run by hand is part of that
+            // run, so "your runs" already covers it.
             'Your runs, routes, your plan and what the coach remembers '
             'about you would be stored to your account, so you can pick '
             'up on a new phone.',

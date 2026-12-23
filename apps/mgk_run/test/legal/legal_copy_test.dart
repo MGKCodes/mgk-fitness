@@ -49,6 +49,7 @@ void main() {
             'dizziness, shortness of breath',
         'cannot account for your full medical history',
         'Metrics such as calories and effort are estimates, not measurements.',
+        'does not watch it for signs of a problem',
         'You are responsible for training within your own limits',
         'MGKCodes Ltd is not liable for injury',
       ];
@@ -183,14 +184,67 @@ void main() {
       }
     });
 
-    test('does not describe a HealthKit write that never happens', () {
-      // `kHealthReadAccess` is READ throughout. The purpose string in
-      // Info.plist survives only because Apple's static SDK scan rejects the
-      // upload without it (error 90683) — it is never shown, because write
-      // authorisation is never requested. The policy said otherwise.
+    test('says what is read from Health and what is saved to it', () {
+      // Until 2.0.0 this pinned "never write anything to Health", which was
+      // true and is not now: from iOS 26 a finished run is saved as a workout
+      // (`kHealthWriteTypes`, `WorkoutChannel.swift`).
       for (final text in <String>[doc, app]) {
-        expect(text, isNot(contains('written back as workouts')));
-        expect(text, contains('never write anything to Health'));
+        for (final phrase in <String>[
+          'step count over each run you record',
+          'your heart rate and active energy while you run',
+          'Run asks Health to save it as a workout',
+          'We do not add your route or the distance Run measured',
+          'Run does not read or import your other workouts',
+          'delete it in the Health app',
+        ]) {
+          expect(text, contains(phrase));
+        }
+        expect(text, isNot(contains('never write anything to Health')));
+        expect(text, isNot(contains('We ask for one thing')));
+        expect(text, isNot(contains('do not read heart rate')));
+      }
+    });
+
+    test('says heart rate and energy never reach us or the coach', () {
+      // `RunHeart` has columns of its own that neither the backup nor the
+      // coach's prose is handed. If either changes, this sentence goes first.
+      for (final text in <String>[doc, app]) {
+        expect(text, contains('We never receive these figures.'));
+        expect(
+          text,
+          contains('they are not part of the backup, so they do not follow'),
+        );
+        expect(text, contains('We also never send your heart rate'));
+      }
+    });
+
+    test('says what the coach is sent now, asked and unasked', () {
+      for (final text in <String>[doc, app]) {
+        for (final phrase in <String>[
+          'the pace of each split of your last run',
+          'how hard you said it felt, out of 10',
+          'finished or stopped early',
+          'the names you give your regular runs',
+          'the coach can ask your phone for more',
+          'up to 93 days at a time',
+          'One question can send training up to three times',
+          'without you asking anything',
+          'What your yes covers.',
+          'If you agreed before version 2.0.0, it asks you again',
+          'what the coach wrote on your screens is deleted from your phone',
+        ]) {
+          expect(text, contains(phrase));
+        }
+      }
+    });
+
+    test('says turning backup off is for the account, and what a kept phone '
+        'copy passes on', () {
+      // ADR-0054 and ADR-0055.
+      for (final text in <String>[doc, app]) {
+        expect(text, contains('Backup stops on every phone signed in to it'));
+        expect(text, contains('whether backup is on or off for your account'));
+        expect(text, contains('The next account to sign in on that phone'));
       }
     });
 
@@ -500,6 +554,9 @@ void main() {
         'last twenty messages',
         'as you wrote them',
         'never send raw GPS traces',
+        'Run asks Health to save it as a workout',
+        'We never receive these figures.',
+        'What your yes covers.',
       ]) {
         expect(
           page,

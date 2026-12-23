@@ -60,6 +60,7 @@ void main() {
         expect(read, contains(kind));
       }
       expect(read, contains('for the runs you record in run'));
+      expect(read, contains('does not import your other workouts'));
       for (final claim in <String>['watch', 'training log', 'coach']) {
         expect(read, isNot(contains(claim)), reason: 'still claims "$claim"');
       }
@@ -70,7 +71,9 @@ void main() {
       // saved as a workout, on iOS 26 and later.
       expect(
         plistString('NSHealthUpdateUsageDescription'),
-        'Save the runs you record in Run to Health as workouts.',
+        'Save each run you record in Run to Health as a workout, with the time '
+        'it took and what Health measured during it, so your runs are in Health '
+        'too.',
       );
     });
   });
@@ -88,14 +91,23 @@ void main() {
       }
     });
 
-    test('Health is explained as steps on the runs recorded here', () {
+    test('Health is explained as what is read and saved, and on which iPhones, '
+        'for the runs recorded here', () {
       final health = introPermissions.firstWhere(
         (p) => p.kind == IntroPermissionKind.healthKit,
       );
       final said = '${health.explain} ${health.granted} ${health.denied}'
           .toLowerCase();
 
-      expect(said, contains('step'));
+      for (final fact in <String>[
+        'steps',
+        'heart rate',
+        'calories',
+        'as a workout',
+        'ios 26 or later',
+      ]) {
+        expect(said, contains(fact));
+      }
       for (final promise in <String>['watch', 'already done', 'pick it up']) {
         expect(said, isNot(contains(promise)), reason: 'promises "$promise"');
       }
@@ -104,7 +116,8 @@ void main() {
 
   group('the Settings row', () {
     testWidgets(
-      'asks for steps, says what follows, and reads nothing to say it',
+      'names what is read and saved, says what follows, and reads nothing to '
+      'say it',
       (tester) async {
         final health = _Health();
         await tester.pumpWidget(
@@ -113,7 +126,10 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(
-          find.text('Steps and cadence for the runs you record here'),
+          find.text(
+            'Steps for the runs you record here. On iOS 26 or later, heart rate '
+            'and calories too, and each run saved as a workout',
+          ),
           findsOneWidget,
         );
         expect(find.textContaining('watch'), findsNothing);
@@ -127,7 +143,10 @@ void main() {
           0,
           reason: 'workouts were read only to print how many there were',
         );
-        expect(find.textContaining('steps show on the runs'), findsOneWidget);
+        expect(
+          find.textContaining('What Health lets Run read shows on the runs'),
+          findsOneWidget,
+        );
       },
       variant: TargetPlatformVariant.only(TargetPlatform.iOS),
     );
