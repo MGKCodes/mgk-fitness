@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mgk_run/src/features/health/domain/run_heart.dart';
 import 'package:mgk_run/src/features/recording/data/live_readout_recorder.dart';
 import 'package:mgk_run/src/features/recording/data/platform_live_readout.dart';
 import 'package:mgk_run/src/features/recording/domain/live_readout.dart';
@@ -24,6 +25,10 @@ class _Recorder implements RunRecorder {
   /// What [start] leaves behind, standing in for a permission refused.
   RecorderProblem? problemOnStart;
 
+  @override
+  LiveHeart get heart => const HeartOff();
+  @override
+  Stream<LiveHeart> get heartChanges => const Stream<LiveHeart>.empty();
   @override
   Duration elapsed = Duration.zero;
 

@@ -45,6 +45,10 @@ mixin _ShellRuns on _ShellBase, _ShellCoach {
     // recording starts and the phone is on its way into a pocket.
     final LiveRunReadout? readout = widget.liveReadout;
     if (readout != null) unawaited(readout.prepare());
+    // The same moment, for the same reason. The Health sheet shows only for
+    // what has never been asked.
+    final WorkoutWarmUp? warmUp = widget.workoutWarmUp;
+    if (warmUp != null) unawaited(warmUp.ask());
     Navigator.of(context)
         .push<bool>(
           MaterialPageRoute<bool>(
@@ -67,6 +71,9 @@ mixin _ShellRuns on _ShellBase, _ShellCoach {
               onRaceChanged: widget.runEditor == null
                   ? null
                   : (meters) => race = meters,
+              onCountIn: warmUp == null
+                  ? null
+                  : () => unawaited(warmUp.prepare()),
               onCancel: () => Navigator.of(routeContext).pop(false),
               // **Pushed and forwarded, not replaced.** `pushReplacement`
               // completes the *replaced* route's future the moment it happens,

@@ -165,6 +165,10 @@ it were a fact.
   week is first loaded, and they are saved then; a day already run keeps none. Steps that cannot be read, or do
   not fit their session, are derived again by `DriftPlanStore` when the week is
   loaded.
+- What the live workout measured (`heart_avg_bpm`, `heart_max_bpm` and
+  `active_energy_kcal` on `runs`, `heart_avg_bpm` on `run_splits`) is in the
+  Drift schema only, from version 15. It is not backed up and a restored run has
+  none, until package R1 of `run-2.0.0.md` says otherwise.
 - A **treadmill/manual** run has no `run_points` and may have no `run_splits`.
   The plan and coaching layers must tolerate a session with no route and no
   splits.

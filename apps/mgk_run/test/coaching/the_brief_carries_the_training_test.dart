@@ -937,6 +937,57 @@ Works shifts, so evenings move about. A knee complains on hills. Nervous about t
       expect(text, isNot(contains('150')));
     });
 
+    // Heart rate is not the coach's yet: it waits on D8 and R1.
+    test('what the live workout measured changes no word of it', () async {
+      final editor = RunEditor(db: db);
+      final id = await editor.add(
+        RunDraft(
+          startedAt: day(3),
+          duration: const Duration(minutes: 12),
+          distanceMeters: 2000,
+        ),
+      );
+      await db.replaceRunSplits(id, <RunSplitsCompanion>[
+        for (var i = 1; i <= 2; i++)
+          RunSplitsCompanion.insert(
+            runId: id,
+            seq: i,
+            distanceM: 1000,
+            durationS: 360 - i,
+          ),
+      ]);
+      Future<String> brief() async {
+        final runs = await DriftRunRepository(db).fetchRuns();
+        final training = await loadBriefTraining(
+          plans: PlanRepository(store: InMemoryPlanStore()),
+          plan: null,
+          runs: runs,
+          editor: editor,
+          now: thursday,
+        );
+        return CoachBrief.write(
+          recentRuns: runs,
+          plan: null,
+          week: training.week,
+          lastRunSplits: training.lastRunSplits,
+          lastRunEffort: training.lastRunEffort,
+          now: thursday,
+        ).text;
+      }
+
+      final before = await brief();
+      await db.recordRunHeart(
+        runId: id,
+        averageBpm: 163,
+        maximumBpm: 184,
+        activeKilocalories: 391,
+        splitBpm: const <int, int>{1: 171, 2: 172},
+      );
+      final run = (await DriftRunRepository(db).fetchRuns()).single;
+      expect(run.heart, isNotNull);
+      expect(await brief(), before);
+    });
+
     test('the splits are read without the route', () async {
       final editor = _NoRouteEditor(db: db);
       final id = await editor.add(

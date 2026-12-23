@@ -10,6 +10,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mgk_run/src/features/health/domain/run_heart.dart';
 import 'package:mgk_run/src/features/recording/domain/run_point.dart';
 import 'package:mgk_run/src/features/recording/domain/run_recorder.dart';
 import 'package:mgk_run/src/features/recording/presentation/recording_screen.dart';
@@ -39,6 +40,10 @@ class _TrackingRecorder implements RunRecorder {
   RunPoint? get lastFix => null;
   @override
   Duration? get sinceLastFix => null;
+  @override
+  LiveHeart get heart => const HeartOff();
+  @override
+  Stream<LiveHeart> get heartChanges => const Stream<LiveHeart>.empty();
   @override
   Duration get elapsed => const Duration(minutes: 12);
   @override

@@ -62,6 +62,7 @@ import '../../settings/presentation/settings_screen.dart';
 import '../../recording/domain/run_recorder.dart';
 import '../../recording/data/live_readout_recorder.dart';
 import '../../recording/domain/live_readout.dart';
+import '../../health/domain/run_workout.dart';
 import '../../recording/domain/run_summary.dart';
 import '../../recording/presentation/recording_screen.dart';
 import '../../history/domain/run_writer.dart';
@@ -115,6 +116,7 @@ class HomeShell extends StatefulWidget {
     this.recorderFactory,
     this.startLocator,
     this.liveReadout,
+    this.workoutWarmUp,
     this.historySource,
     this.coach,
     this.chatClient,
@@ -158,6 +160,10 @@ class HomeShell extends StatefulWidget {
   /// locked. Null shows them nowhere but the in-run screen, which is what a
   /// test and the preview want.
   final LiveRunReadout? liveReadout;
+
+  /// Readies the workout that measures heart rate beside a run. Null does
+  /// without, as on Android.
+  final WorkoutWarmUp? workoutWarmUp;
 
   /// Loads the runs shown in History.
   final Future<List<RunSummary>> Function()? historySource;

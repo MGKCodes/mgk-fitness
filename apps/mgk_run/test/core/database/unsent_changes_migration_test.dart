@@ -9,6 +9,8 @@ import 'package:mgk_run/src/features/coaching/data/drift_plan_store.dart';
 import 'package:mgk_run/src/features/coaching/domain/session_status.dart';
 import 'package:sqlite3/sqlite3.dart' as sqlite3;
 
+import '../../support/before_schema_15.dart';
+
 /// Schema 14 records what has been changed and not confirmed as sent
 /// (ADR-0012). A phone upgrading from 13 keeps everything it holds, and starts
 /// with nothing owed: no row on it says which uploads failed.
@@ -24,6 +26,7 @@ void main() {
     var db = AppDatabase(NativeDatabase(file));
     await db.allRuns();
     await db.customStatement('DROP TABLE unsent_changes');
+    await dropSchema15(db);
     await db.customStatement('PRAGMA user_version = 13');
     await db.close();
     final raw = sqlite3.sqlite3.open(file.path)
@@ -51,7 +54,7 @@ void main() {
     db = AppDatabase(NativeDatabase(file));
     addTearDown(() => db.close());
     final version = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(version.data.values.first, 14);
+    expect(version.data.values.first, db.schemaVersion);
 
     final store = DriftPlanStore(db);
     final memory = DriftCoachMemoryStore(db);

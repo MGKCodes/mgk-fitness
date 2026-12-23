@@ -124,6 +124,7 @@ class RunStartScreen extends StatefulWidget {
     this.countIn = kCountInDuration,
     this.initialRaceMeters,
     this.onRaceChanged,
+    this.onCountIn,
   });
 
   /// Called once the count-in has finished and recording should begin.
@@ -178,6 +179,10 @@ class RunStartScreen extends StatefulWidget {
   /// caller of [onStart] keeps its shape and the shell reads the choice at the
   /// moment the count-in ends.
   final ValueChanged<double?>? onRaceChanged;
+
+  /// Called as the count-in begins, which can still be abandoned. The seconds
+  /// it gives a heart rate sensor to connect.
+  final VoidCallback? onCountIn;
 
   @override
   State<RunStartScreen> createState() => _RunStartScreenState();
@@ -291,6 +296,7 @@ class _RunStartScreenState extends State<RunStartScreen> {
       widget.onStart();
       return;
     }
+    widget.onCountIn?.call();
     setState(() => _remaining = seconds);
     _ticker = Timer.periodic(const Duration(seconds: 1), (Timer t) {
       if (!mounted) return;

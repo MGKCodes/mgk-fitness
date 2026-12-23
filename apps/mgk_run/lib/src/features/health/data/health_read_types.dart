@@ -14,29 +14,55 @@ import 'package:health/health.dart';
 /// product decision as much as a technical one. Nothing belongs here that the
 /// app does not actually put on a screen.
 ///
+/// The write side is here too, for the same reason: [kHealthWriteTypes].
+///
 /// - `STEPS` — the one figure on a run summary that a GPS trace cannot produce.
 ///   Strava's summary for the same 10 km carried 8,468 of them and ours carried
 ///   nothing, which is what put this here. Cadence on the summary is derived
 ///   from it.
-///
-/// **`WORKOUT` was on this list until 2026-09-29, and came off for that rule.**
-/// It was asked for so runs recorded on a watch could be imported into the
-/// log, and that import was never built: the only reader was a count on the
-/// Settings row. The sheet, the purpose string and the intro all promised the
-/// import regardless. Asking for a type to show a number is not a use, so the
-/// type went rather than the copy being bent round it. `HealthKitWorkouts.since`
-/// still exists for the day an import does, and has to put it back here first.
+/// - `HEART_RATE` and `ACTIVE_ENERGY_BURNED` — read live from the workout that
+///   runs beside a recorded run (`WorkoutChannel.swift`), and shown on the run.
+/// - `WORKOUT` — saved, and read back only to find the one just saved. **Not an
+///   import**: runs from a watch are not brought into the log, and it was off
+///   this list from 2026-09-29 until 2.0.0 because asking for that was a
+///   promise nothing kept.
 const List<HealthDataType> kHealthReadTypes = <HealthDataType>[
   HealthDataType.STEPS,
+  HealthDataType.HEART_RATE,
+  HealthDataType.ACTIVE_ENERGY_BURNED,
+  HealthDataType.WORKOUT,
 ];
 
-/// Read access for every type above.
+/// The one thing Run saves to Health: the workout a recorded run was.
+const Set<HealthDataType> kHealthWriteTypes = <HealthDataType>{
+  HealthDataType.WORKOUT,
+};
+
+/// What only a phone that can run a live workout uses, and so what the others
+/// are not asked for.
+const Set<HealthDataType> kLiveWorkoutTypes = <HealthDataType>{
+  HealthDataType.HEART_RATE,
+  HealthDataType.ACTIVE_ENERGY_BURNED,
+  HealthDataType.WORKOUT,
+};
+
+/// The types to ask for on this phone.
+List<HealthDataType> healthTypesToAsk({required bool liveWorkouts}) =>
+    <HealthDataType>[
+      for (final type in kHealthReadTypes)
+        if (liveWorkouts || !kLiveWorkoutTypes.contains(type)) type,
+    ];
+
+/// The access to ask for with [types], one for one.
 ///
 /// Built from the list rather than written out beside it, because the plugin
 /// throws `ArgumentError` when the two lengths disagree — so a type added above
-/// and forgotten here would turn the app's only Health permission moment into a
-/// crash. Read, and only read: this app writes nothing to Health.
-List<HealthDataAccess> get kHealthReadAccess => List<HealthDataAccess>.filled(
-  kHealthReadTypes.length,
-  HealthDataAccess.READ,
-);
+/// and forgotten here would turn the app's Health permission moment into a
+/// crash.
+List<HealthDataAccess> healthAccessFor(List<HealthDataType> types) =>
+    <HealthDataAccess>[
+      for (final type in types)
+        kHealthWriteTypes.contains(type)
+            ? HealthDataAccess.READ_WRITE
+            : HealthDataAccess.READ,
+    ];
