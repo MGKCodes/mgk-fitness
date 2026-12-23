@@ -111,6 +111,20 @@ void raiseKeyboard(WidgetTester tester, Size size) {
   tester.view.padding = FakeViewPadding(top: tester.view.viewPadding.top);
 }
 
+/// An iPhone on its side, which the app allows.
+const Size kSideways = Size(852, 393);
+
+/// The safe areas of [kSideways]: the notch's at both sides, and the home
+/// indicator's.
+void notchAtBothSides(WidgetTester tester) {
+  final double ratio = tester.view.devicePixelRatio;
+  tester.view.padding = tester.view.viewPadding = FakeViewPadding(
+    left: 59 * ratio,
+    right: 59 * ratio,
+    bottom: 21 * ratio,
+  );
+}
+
 void main() {
   Future<void> draw(
     WidgetTester tester,
@@ -303,6 +317,41 @@ void main() {
       );
     });
   }
+
+  // --- On its side -------------------------------------------------------------
+
+  for (final (String name, Widget screen) in <(String, Widget)>[
+    ('welcome', WelcomeScreen(onGetStarted: () {}, onHaveAccount: () {})),
+    ('greeting', intro()),
+    ('sign-in', signIn()),
+  ]) {
+    testWidgets('the $name, sideways', (tester) async {
+      await draw(
+        tester,
+        'arrive-f-$name-sideways',
+        screen,
+        size: kSideways,
+        then: (tester) async {
+          notchAtBothSides(tester);
+          await tester.pumpAndSettle();
+        },
+      );
+    });
+  }
+
+  testWidgets("another account's training, sideways", (tester) async {
+    await draw(
+      tester,
+      'another-account-f-sideways',
+      OtherAccountScreen(
+        email: 'test3@example.com',
+        onErase: () async {},
+        onSignOut: () async {},
+      ),
+      size: kSideways,
+      then: (tester) async => notchAtBothSides(tester),
+    );
+  });
 
   // --- The keyboard on the ordinary phone ------------------------------------
 

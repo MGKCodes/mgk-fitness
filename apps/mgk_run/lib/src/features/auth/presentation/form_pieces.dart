@@ -292,6 +292,10 @@ class PillField extends StatelessWidget {
   final VoidCallback onSubmitted;
 
   static const double height = 56;
+  static const double _line = 22;
+
+  static double _drawnHeight(BuildContext context) =>
+      height - _line + MediaQuery.textScalerOf(context).scale(17) / 17 * _line;
 
   @override
   Widget build(BuildContext context) => Stack(
@@ -349,8 +353,10 @@ class PillField extends StatelessWidget {
         Positioned(
           right: 6,
           bottom: 0,
-          child: SizedBox.square(
-            dimension: height,
+          child: SizedBox(
+            width: height,
+            // As tall as the field, which grows with the text in it.
+            height: _drawnHeight(context),
             child: Center(child: trailing),
           ),
         ),
@@ -415,16 +421,20 @@ class _ProblemLineState extends State<ProblemLine> {
   );
 }
 
-/// The next thing to do, or what has just happened. Nothing is wrong.
+/// The next thing to do, or what has just happened. Nothing is wrong. Said
+/// aloud as it appears, as [ProblemLine] is.
 class NoticeLine extends StatelessWidget {
   const NoticeLine(this.message, {super.key});
 
   final String message;
 
   @override
-  Widget build(BuildContext context) => Text(
-    message,
-    style: AppType.text(15, color: AppColors.textBody, line: 22),
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    child: Text(
+      message,
+      style: AppType.text(15, color: AppColors.textBody, line: 22),
+    ),
   );
 }
 

@@ -46,11 +46,16 @@ class WelcomeScreen extends StatelessWidget {
     // written to be read. `Entrance` plays once and is still under reduced
     // motion, so this costs nothing in accessibility.
     children: <Widget>[
-      const Entrance(
+      Entrance(
         index: 1,
         offset: 18,
         duration: AppMotion.slow,
-        child: _Promise('Every run,\ncoached.'),
+        child: _Promise(
+          // On its side a phone has no height for two lines this size.
+          MediaQuery.sizeOf(context).height < 480
+              ? 'Every run, coached.'
+              : 'Every run,\ncoached.',
+        ),
       ),
       const SizedBox(height: AppSpacing.md),
       Entrance(

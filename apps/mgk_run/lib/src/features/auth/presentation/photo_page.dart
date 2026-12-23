@@ -30,6 +30,13 @@ class PhotoPage extends StatefulWidget {
   /// Top to bottom, ending at the foot of the screen.
   final List<Widget> children;
 
+  /// So little height for the size of the text that the page closes its gaps up
+  /// to keep its heading in view: the first iPhone SE, or an ordinary phone at
+  /// one and a half times.
+  static bool isShort(BuildContext context) =>
+      MediaQuery.sizeOf(context).height <
+      620 * MediaQuery.textScalerOf(context).scale(16) / 16;
+
   @override
   State<PhotoPage> createState() => _PhotoPageState();
 }
@@ -56,7 +63,7 @@ class _PhotoPageState extends State<PhotoPage> {
     // The keyboard has its own edge, so there is no indicator to clear.
     final double foot = MediaQuery.viewInsetsOf(context).bottom > 0
         ? AppSpacing.md
-        : screenFoot(context);
+        : screenFoot(context, least: PhotoPage.isShort(context) ? 12 : 20);
 
     return Scaffold(
       backgroundColor: widget.photo.ground,
@@ -138,21 +145,55 @@ class _PhotoPageState extends State<PhotoPage> {
           ),
         ),
       ),
-      Padding(
-        padding: EdgeInsets.fromLTRB(
-          AppSpacing.screen,
-          FadeUnderBar.extent,
-          AppSpacing.screen,
-          foot,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: widget.children,
+      PageColumn(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.screen,
+            FadeUnderBar.extent,
+            AppSpacing.screen,
+            foot,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: widget.children,
+          ),
         ),
       ),
     ],
   );
+}
+
+/// The column a page's words and buttons keep to: clear of the notch when the
+/// phone is on its side, and no wider than [width] of content, in the middle.
+/// Upright, no phone is wide enough for it to change anything.
+///
+/// The margins at each side belong to what is in it.
+class PageColumn extends StatelessWidget {
+  const PageColumn({super.key, required this.child});
+
+  final Widget child;
+
+  /// What is left for the content between the margins.
+  static const double width = 400;
+
+  @override
+  Widget build(BuildContext context) {
+    final EdgeInsets safe = MediaQuery.paddingOf(context);
+    return Padding(
+      padding: EdgeInsets.only(left: safe.left, right: safe.right),
+      child: Align(
+        alignment: Alignment.topCenter,
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            maxWidth: width + 2 * AppSpacing.screen,
+          ),
+          child: SizedBox(width: double.infinity, child: child),
+        ),
+      ),
+    );
+  }
 }
 
 /// The row at the top of a page with no app bar: the same place and height as
@@ -168,9 +209,11 @@ class PageBar extends StatelessWidget {
     padding: EdgeInsets.only(
       top: math.max(MediaQuery.paddingOf(context).top - 10, 10),
     ),
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 48),
-      child: child,
+    child: PageColumn(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: child,
+      ),
     ),
   );
 }
@@ -185,7 +228,13 @@ class FadeUnderBar extends StatelessWidget {
 
   final Widget child;
 
-  static const double extent = AppSpacing.xl;
+  /// Under the bar, where nothing shows at all. Words that only finish fading
+  /// at the title's own edge are still half there beside it. The same as
+  /// `CoachFade`, which also fades the foot of the page; these pages end in
+  /// buttons, or in the field being typed in.
+  static const double _clear = 8;
+
+  static const double extent = _clear + AppSpacing.xl;
 
   @override
   Widget build(BuildContext context) => ShaderMask(
@@ -193,7 +242,8 @@ class FadeUnderBar extends StatelessWidget {
     shaderCallback: (Rect box) => const LinearGradient(
       begin: Alignment.topCenter,
       end: Alignment.bottomCenter,
-      colors: <Color>[Color(0x00000000), Color(0xFF000000)],
+      colors: <Color>[Color(0x00000000), Color(0x00000000), Color(0xFF000000)],
+      stops: <double>[0, _clear / extent, 1],
     ).createShader(Rect.fromLTWH(0, 0, box.width, extent)),
     child: child,
   );

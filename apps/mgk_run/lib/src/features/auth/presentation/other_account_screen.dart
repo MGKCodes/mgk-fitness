@@ -96,19 +96,21 @@ class _OtherAccountScreenState extends State<OtherAccountScreen> {
                 child: FadeUnderBar(
                   child: LayoutBuilder(
                     builder: (context, box) => SingleChildScrollView(
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(minHeight: box.maxHeight),
-                        child: Padding(
-                          padding: EdgeInsets.fromLTRB(
-                            AppSpacing.screen,
-                            FadeUnderBar.extent,
-                            AppSpacing.screen,
-                            screenFoot(context),
-                          ),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.end,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: _question(account),
+                      child: PageColumn(
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(minHeight: box.maxHeight),
+                          child: Padding(
+                            padding: EdgeInsets.fromLTRB(
+                              AppSpacing.screen,
+                              FadeUnderBar.extent,
+                              AppSpacing.screen,
+                              screenFoot(context),
+                            ),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.end,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: _question(account),
+                            ),
                           ),
                         ),
                       ),

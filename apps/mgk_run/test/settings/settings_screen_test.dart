@@ -336,7 +336,13 @@ void main() {
       // The only sanctioned use of colour here (ADR-0009). A deletion moved
       // behind a tap and then greyed to match its neighbour would trade one
       // signal for another rather than add one.
-      expect(find.widgetWithText(MarkPill, 'Delete account'), findsOneWidget);
+      final Finder delete = find.widgetWithText(MarkPill, 'Delete account');
+      final Finder red = find.byWidgetPredicate(
+        (widget) => widget is Icon && widget.color == AppColors.danger,
+      );
+      expect(delete, findsOneWidget);
+      expect(find.descendant(of: delete, matching: red), findsOneWidget);
+      expect(red, findsOneWidget, reason: 'and nothing else is');
       expect(find.widgetWithText(PillButton, 'Sign out'), findsOneWidget);
     });
 

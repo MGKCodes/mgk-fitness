@@ -402,57 +402,65 @@ class _IntroScreenState extends State<IntroScreen> {
               child: LayoutBuilder(
                 builder: (context, constraints) => SingleChildScrollView(
                   controller: _scroll,
-                  padding: _aroundTheTurns,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      // Minus the padding this view already adds, or the column
-                      // is taller than the space it is measuring against and
-                      // the view scrolls when it has no need to.
-                      minHeight: math.max(
-                        0,
-                        constraints.maxHeight - _aroundTheTurns.vertical,
-                      ),
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: <Widget>[
-                        // **The pacing is the content.** These turns used to
-                        // paint in a single frame, so the first screen of the
-                        // app, whose whole job is to feel like meeting a coach,
-                        // read as a form that had already filled itself in. A
-                        // conversation arrives a line at a time, with somebody
-                        // composing in between.
-                        SequencedReveal(
-                          onRevealed: _onRevealed,
-                          children: _transcript(),
+                  child: PageColumn(
+                    child: Padding(
+                      padding: _aroundTheTurns,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          // Minus the padding this view already adds, or the column
+                          // is taller than the space it is measuring against and
+                          // the view scrolls when it has no need to.
+                          minHeight: math.max(
+                            0,
+                            constraints.maxHeight - _aroundTheTurns.vertical,
+                          ),
                         ),
-                      ],
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            // **The pacing is the content.** These turns used to
+                            // paint in a single frame, so the first screen of the
+                            // app, whose whole job is to feel like meeting a coach,
+                            // read as a form that had already filled itself in. A
+                            // conversation arrives a line at a time, with somebody
+                            // composing in between.
+                            SequencedReveal(
+                              onRevealed: _onRevealed,
+                              children: _transcript(),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
           ),
-          Padding(
-            padding: EdgeInsets.fromLTRB(
-              AppSpacing.screen,
-              0,
-              AppSpacing.screen,
-              MediaQuery.viewInsetsOf(context).bottom > 0
-                  ? AppSpacing.md
-                  : screenFoot(context),
-            ),
-            // **Nothing at all until the question has been asked.** Not a
-            // disabled control and not a hidden one: a `TextField` that is
-            // merely invisible still takes `autofocus`, and the keyboard rising
-            // ahead of the question is the whole defect. The slot keeps its
-            // height either way so the transcript does not jump when the input
-            // turns up.
-            child: AutofillGroup(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: _answerSlotHeight),
-                child: _canAnswer ? _answer() : const SizedBox.shrink(),
+          PageColumn(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                AppSpacing.screen,
+                0,
+                AppSpacing.screen,
+                MediaQuery.viewInsetsOf(context).bottom > 0
+                    ? AppSpacing.md
+                    : screenFoot(context),
+              ),
+              // **Nothing at all until the question has been asked.** Not a
+              // disabled control and not a hidden one: a `TextField` that is
+              // merely invisible still takes `autofocus`, and the keyboard rising
+              // ahead of the question is the whole defect. The slot keeps its
+              // height either way so the transcript does not jump when the input
+              // turns up.
+              child: AutofillGroup(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minHeight: _answerSlotHeight,
+                  ),
+                  child: _canAnswer ? _answer() : const SizedBox.shrink(),
+                ),
               ),
             ),
           ),

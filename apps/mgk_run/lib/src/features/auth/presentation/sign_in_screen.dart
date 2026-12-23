@@ -257,6 +257,7 @@ class _SignInScreenState extends State<SignInScreen> {
   @override
   Widget build(BuildContext context) {
     final stage = _stageOf(_flow.step);
+    final bool short = PhotoPage.isShort(context);
     return PhotoPage(
       photo: nightRoad(context),
       bar: widget.onBack == null
@@ -278,9 +279,9 @@ class _SignInScreenState extends State<SignInScreen> {
         _Head(
           line: _withEmail ? stage.headline : 'Sign in or create your account',
         ),
-        const SizedBox(height: AppSpacing.screen),
+        SizedBox(height: short ? AppSpacing.md : AppSpacing.screen),
         if (!_withEmail)
-          ..._choices()
+          ..._choices(short: short)
         else
           EmailSteps(
             stage: stage,
@@ -343,26 +344,26 @@ class _SignInScreenState extends State<SignInScreen> {
         // Required wherever an account can be made, and shown on every step,
         // as Lift shows it: somebody signing in on a new phone is accepting the
         // same terms.
-        const SizedBox(height: AppSpacing.lg),
+        SizedBox(height: short ? AppSpacing.sm : AppSpacing.lg),
         const _LegalLinks(),
       ],
     );
   }
 
   /// Apple, Google and email, and what went wrong with the first two.
-  List<Widget> _choices() => <Widget>[
+  List<Widget> _choices({required bool short}) => <Widget>[
     MarkPill.provider(
       SignInProvider.apple,
       busy: _asking == SignInProvider.apple,
       onPressed: _working ? null : () => _withProvider(SignInProvider.apple),
     ),
-    const SizedBox(height: 10),
+    SizedBox(height: short ? AppSpacing.sm : 10),
     MarkPill.provider(
       SignInProvider.google,
       busy: _asking == SignInProvider.google,
       onPressed: _working ? null : () => _withProvider(SignInProvider.google),
     ),
-    const SizedBox(height: 10),
+    SizedBox(height: short ? AppSpacing.sm : 10),
     MarkPill(
       label: 'Continue with email',
       mark: const Icon(
@@ -380,7 +381,7 @@ class _SignInScreenState extends State<SignInScreen> {
       const SizedBox(height: AppSpacing.lg),
       NoticeLine(notice),
     ],
-    const SizedBox(height: AppSpacing.lg),
+    SizedBox(height: short ? AppSpacing.sm : AppSpacing.lg),
     Text(
       // O2. Apple's relay address is a different address, so there is nothing
       // to join it to an existing account by, and the lookup cannot see it
