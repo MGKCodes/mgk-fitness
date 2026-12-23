@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 
 import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
+
+import '../../../core/date_sheet.dart';
 import '../domain/run_writer.dart';
 import '../domain/run_draft.dart';
 
@@ -221,12 +223,13 @@ class _RunFormScreenState extends State<RunFormScreen> {
 
   Future<void> _pickWhen() async {
     final now = widget.now();
-    final date = await showDatePicker(
-      context: context,
-      initialDate: _startedAt,
-      firstDate: now.subtract(const Duration(days: 365 * 5)),
-      lastDate: now,
-      currentDate: now,
+    final date = await pickDate(
+      context,
+      title: 'The day you ran',
+      initial: _startedAt,
+      first: now.subtract(const Duration(days: 365 * 5)),
+      last: now,
+      today: now,
     );
     if (date == null || !mounted) return;
     final time = await showTimePicker(

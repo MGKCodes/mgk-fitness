@@ -12,11 +12,12 @@ void main() {
 
   Future<RunnerProfile?> tapBuild(
     WidgetTester tester,
-    IntakeSlots slots,
-  ) async {
+    IntakeSlots slots, {
+    String button = 'Build my plan',
+  }) async {
     final built = <RunnerProfile>[];
     await pumpSummary(tester, slots, now: now, built: built);
-    await tester.tap(find.text('Build my plan'));
+    await tester.tap(find.text(button));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull, reason: 'the button must not throw');
     return built.singleOrNull;
@@ -60,6 +61,8 @@ void main() {
     final built = await tapBuild(
       tester,
       const IntakeSlots(shape: PlanShape.log),
+      // There is no plan in this one, and the button says so.
+      button: 'Start without a plan',
     );
 
     expect(built, isNotNull);

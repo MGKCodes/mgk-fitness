@@ -89,7 +89,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '2');
     await tester.pumpAndSettle();
-    expect(find.textContaining('plausible range'), findsOneWidget);
+    expect(
+      find.textContaining('A plan needs at least 5 km a week'),
+      findsOneWidget,
+    );
     expect(pill(tester, 'Save').onPressed, isNull);
     expect(controller.slots.currentWeeklyMeters, 40000);
     await tester.pumpWidget(const SizedBox());
@@ -98,7 +101,10 @@ void main() {
       tester,
       complete().merge(const IntakeSlots(currentWeeklyMeters: 2000)),
     );
-    expect(find.textContaining('plausible range'), findsOneWidget);
+    expect(
+      find.textContaining('A plan needs at least 5 km a week'),
+      findsOneWidget,
+    );
     expect(find.text('Put right the line marked above first.'), findsOneWidget);
     expect(canBuild(tester), isFalse);
   });

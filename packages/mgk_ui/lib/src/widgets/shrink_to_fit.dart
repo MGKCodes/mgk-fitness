@@ -32,7 +32,9 @@ class ShrinkToFit extends SingleChildRenderObjectWidget {
 
   final ShrinkKeep keep;
 
-  /// Below this it stops shrinking and the text wraps.
+  /// Below this it stops shrinking and the text wraps between its words. A
+  /// single word that is still too wide shrinks past it: broken in two is worse
+  /// than small.
   final double minScale;
 
   @override
@@ -75,12 +77,11 @@ class RenderShrinkToFit extends RenderProxyBox {
     final double room = constraints.maxWidth;
     if (!room.isFinite || room <= 0) return 1;
     // Rounded up, so a word laid out in exactly its own width is not broken.
-    final double need = switch (_keep) {
-      ShrinkKeep.word => child!.getMinIntrinsicWidth(double.infinity),
-      ShrinkKeep.line => child!.getMaxIntrinsicWidth(double.infinity),
-    }.ceilToDouble();
-    if (need <= room) return 1;
-    return math.min(1, math.max(room / need, _minScale));
+    double scaleOf(double need) => math.min(1, room / need.ceilToDouble());
+    final double word = scaleOf(child!.getMinIntrinsicWidth(double.infinity));
+    if (_keep == ShrinkKeep.word) return word;
+    final double line = scaleOf(child!.getMaxIntrinsicWidth(double.infinity));
+    return line >= _minScale ? line : math.min(1, math.min(word, _minScale));
   }
 
   BoxConstraints _childConstraints(BoxConstraints constraints, double scale) =>

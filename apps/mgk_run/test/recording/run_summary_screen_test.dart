@@ -83,7 +83,16 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Notes'), findsOneWidget);
-    expect(find.text(kRecoveredRunNote), findsOneWidget);
+    // In two sentences. The note as it is saved has a dash in it, and stays so
+    // because runs already saved have it.
+    expect(
+      find.text(
+        'Recovered automatically. The app closed before you pressed Finish, '
+        'so recording stopped there.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('—'), findsNothing);
   });
 
   testWidgets('and a run with nothing written has no notes heading', (

@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
 
+import '../../../core/date_sheet.dart';
 import '../../auth/presentation/form_pieces.dart';
 import '../../auth/presentation/photo_page.dart' show PageColumn;
 import '../../settings/presentation/settings_pieces.dart' show SwitchLine;
@@ -55,7 +56,7 @@ Future<void> fixAnswer(
         unit: unit,
         now: now(),
       ),
-      PlanAnswer.days => _DaysSheet(slots: slots, now: now()),
+      PlanAnswer.days => _DaysSheet(slots: slots, unit: unit, now: now()),
       PlanAnswer.recentRace => _RecentRaceSheet(
         slots: slots,
         unit: unit,
@@ -87,24 +88,14 @@ Future<void> _pickRace(
   final DateTime last = first.add(const Duration(days: 365 * 2));
   final DateTime at =
       controller.slots.eventDate ?? first.add(const Duration(days: 84));
-  final DateTime? picked = await showDatePicker(
-    context: context,
+  final DateTime? picked = await pickDate(
+    context,
+    title: PlanAnswer.race.label,
     // A date heard wrong can be one the calendar does not have.
-    initialDate: at.isBefore(first)
-        ? first
-        : at.isAfter(last)
-        ? last
-        : at,
-    firstDate: first,
-    lastDate: last,
-    currentDate: first,
-    helpText: 'Race day',
-    // On a narrow phone the calendar cuts its own days off in larger text:
-    // "20" reads as "2".
-    builder: (context, child) => MediaQuery.withClampedTextScaling(
-      maxScaleFactor: MediaQuery.sizeOf(context).width < 360 ? 1.15 : 1.5,
-      child: child!,
-    ),
+    initial: at,
+    first: first,
+    last: last,
+    today: first,
   );
   if (picked != null) controller.setRace(picked);
 }
@@ -218,6 +209,7 @@ mixin _Saves<T extends StatefulWidget> on State<T> {
   PlanAnswer get answer;
   IntakeSlots get slots;
   DateTime get now;
+  UnitSystem get unit;
 
   /// What is in the sheet, as slots.
   IntakeSlots get value;
@@ -233,8 +225,12 @@ mixin _Saves<T extends StatefulWidget> on State<T> {
   });
 
   /// Judged as it would be built from, with everything else as it stands.
-  String? get problem =>
-      answerProblem(answer, asBuilt(withAnswer(slots, answer, value)), now);
+  String? get problem => answerProblem(
+    answer,
+    asBuilt(withAnswer(slots, answer, value)),
+    now,
+    unit: unit,
+  );
 
   /// Whether this answer can be left empty, for this runner.
   bool get optional => !slots.requiredSlots.contains(answer.slot);
@@ -382,6 +378,8 @@ class _FarSheetState extends State<_FarSheet> with _Saves<_FarSheet> {
   IntakeSlots get slots => widget.slots;
   @override
   DateTime get now => widget.now;
+  @override
+  UnitSystem get unit => widget.unit;
 
   bool get _isGoal => answer == PlanAnswer.goal;
 
@@ -470,9 +468,14 @@ class _FarSheetState extends State<_FarSheet> with _Saves<_FarSheet> {
 /// How many days, and which. One sheet, because it is one question and the two
 /// halves are checked against each other.
 class _DaysSheet extends StatefulWidget {
-  const _DaysSheet({required this.slots, required this.now});
+  const _DaysSheet({
+    required this.slots,
+    required this.unit,
+    required this.now,
+  });
 
   final IntakeSlots slots;
+  final UnitSystem unit;
   final DateTime now;
 
   @override
@@ -486,6 +489,8 @@ class _DaysSheetState extends State<_DaysSheet> with _Saves<_DaysSheet> {
   IntakeSlots get slots => widget.slots;
   @override
   DateTime get now => widget.now;
+  @override
+  UnitSystem get unit => widget.unit;
 
   late int? _count = slots.daysPerWeek;
   late final Set<int> _on = <int>{...?slots.availableWeekdays};
@@ -574,6 +579,8 @@ class _RecentRaceSheetState extends State<_RecentRaceSheet>
   IntakeSlots get slots => widget.slots;
   @override
   DateTime get now => widget.now;
+  @override
+  UnitSystem get unit => widget.unit;
 
   late final _FarEntry _far = _FarEntry(
     slots.timeTrialDistanceMeters,
@@ -746,6 +753,8 @@ class _RoutineSheetState extends State<_RoutineSheet>
   IntakeSlots get slots => widget.slots;
   @override
   DateTime get now => widget.now;
+  @override
+  UnitSystem get unit => widget.unit;
 
   late final List<PlanCommitment> _all = <PlanCommitment>[
     ...?slots.commitments,
@@ -897,6 +906,7 @@ class _RoutineRunState extends State<_RoutineRun> {
         IntakeSlots(commitments: <PlanCommitment>[run]),
       ),
       widget.now,
+      unit: widget.unit,
     ),
     null when _far.unreadable =>
       'That is not a distance. Type a number, like 12.5.',

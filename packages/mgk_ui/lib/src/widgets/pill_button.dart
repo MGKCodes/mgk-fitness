@@ -4,6 +4,7 @@ import '../motion/press_scale.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_type.dart';
+import 'shrink_to_fit.dart';
 
 /// How loud a [PillButton] is.
 enum PillButtonKind {
@@ -41,6 +42,11 @@ enum PillButtonSize {
 /// The button of direction F: a full pill with the label in the middle.
 ///
 /// Fills the width it is given. For a pair, put each in an `Expanded`.
+///
+/// A label too wide for one line is drawn smaller, though never under
+/// [AppType.floor]. Past that it takes a second line, broken between words. A
+/// word is never broken: `Resume` came out as `Resum` over `e` in half of a 320
+/// point phone at large text.
 class PillButton extends StatelessWidget {
   const PillButton({
     super.key,
@@ -48,6 +54,7 @@ class PillButton extends StatelessWidget {
     required this.onPressed,
     this.kind = PillButtonKind.filled,
     this.size = PillButtonSize.standard,
+    this.icon,
     this.busy = false,
   });
 
@@ -59,10 +66,35 @@ class PillButton extends StatelessWidget {
   final PillButtonKind kind;
   final PillButtonSize size;
 
+  /// Drawn before the label, for a button that has to be told from the one
+  /// beside it at a glance. The label still says what it does, so a screen
+  /// reader is not told about the icon.
+  final IconData? icon;
+
   /// Swaps the label for a spinner and ignores presses. A screen reader is
   /// told, as it happens, that the button is working. A screen showing one
   /// never settles, so tests on it pump a duration.
   final bool busy;
+
+  static const double _textSize = 17;
+
+  /// The label, with the icon in front of it when there is one.
+  Widget _words() {
+    final Widget text = Text(
+      label,
+      textAlign: TextAlign.center,
+      style: AppType.text(_textSize, weight: FontWeight.w600, color: kind.ink),
+    );
+    if (icon == null) return text;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Icon(icon, size: 24, color: kind.ink),
+        const SizedBox(width: AppSpacing.sm),
+        Flexible(child: text),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -105,14 +137,12 @@ class PillButton extends StatelessWidget {
                         color: kind.ink,
                       ),
                     )
-                  : Text(
-                      label,
-                      textAlign: TextAlign.center,
-                      style: AppType.text(
-                        17,
-                        weight: FontWeight.w600,
-                        color: kind.ink,
-                      ),
+                  : ShrinkToFit(
+                      keep: ShrinkKeep.line,
+                      minScale:
+                          AppType.floor /
+                          MediaQuery.textScalerOf(context).scale(_textSize),
+                      child: _words(),
                     ),
             ),
           ),

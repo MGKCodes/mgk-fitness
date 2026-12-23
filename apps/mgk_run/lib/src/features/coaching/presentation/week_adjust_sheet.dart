@@ -101,7 +101,9 @@ class _WeekAdjustSheetState extends State<WeekAdjustSheet> {
       // A week the validator would not stand behind. It knows why, and the
       // reason is usually a fact about the runner's own week rather than the
       // wording of the request, so telling them to rephrase would be wrong.
-      failure = e.message;
+      // One of the reasons has a dash in it, and is written where the chat
+      // saves it from.
+      failure = e.message.replaceFirst(' — say which.', '. Say which.');
     } on CoachLimitException catch (e) {
       // The runner's allowance, not a bad request — rephrasing won't help.
       failure = e.message;

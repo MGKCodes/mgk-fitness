@@ -12,6 +12,8 @@ import 'package:mgk_run/src/features/recording/presentation/run_start_screen.dar
 import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
 
+import 'support/live_run.dart';
+
 /// **The tap that opens the screen used to start the clock.**
 ///
 /// The recorder was built in the same `push` that opened the in-run screen, so
@@ -57,6 +59,39 @@ void main() {
       timestamp: DateTime(2026, 10, 2, 7),
     ),
   );
+
+  testWidgets('steps that go under Start fade there, and only then', (
+    tester,
+  ) async {
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1;
+    double shade() => tester
+        .widget<AnimatedOpacity>(
+          find.descendant(
+            of: find.byType(ScrollEdgeFade),
+            matching: find.byType(AnimatedOpacity),
+          ),
+        )
+        .opacity;
+    final PlannedSession reps = liveSession(SessionKind.threshold, 8000);
+
+    tester.view.physicalSize = const Size(320, 568);
+    await tester.pumpWidget(
+      host(onStart: () {}, session: reps, paces: livePaces),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(shade(), 1);
+
+    // Read to the end, there is nothing left to hint at.
+    await tester.drag(
+      find.byType(SingleChildScrollView),
+      const Offset(0, -900),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(shade(), 0);
+  });
 
   // ---- where the runner is ---------------------------------------------------
   //
@@ -121,6 +156,13 @@ void main() {
     await tester.tap(find.text('Start'));
     await tester.pump();
     final before = asked;
+    expect(
+      find.descendant(
+        of: find.widgetWithText(PillButton, 'Stop'),
+        matching: find.byIcon(Icons.stop),
+      ),
+      findsOneWidget,
+    );
 
     await tester.pump(const Duration(seconds: 2));
     expect(asked, before);

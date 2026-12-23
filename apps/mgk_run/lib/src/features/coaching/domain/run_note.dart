@@ -219,7 +219,7 @@ RunNote? _furthestEver(
   return RunNote(
     headline: 'Furthest you’ve been.',
     detail:
-        '${_distance(run.distanceMeters, unit)} — further than any other run '
+        '${_distance(run.distanceMeters, unit)}, further than any other run '
         'in your history.',
     kind: RunNoteKind.record,
   );
@@ -258,7 +258,7 @@ RunNote? _quickestAtThisDistance(
   return RunNote(
     headline: 'Quickest you’ve run this distance.',
     detail:
-        '${_pace(pace, unit)} over ${_distance(run.distanceMeters, unit)} — '
+        '${_pace(pace, unit)} over ${_distance(run.distanceMeters, unit)}, '
         'faster than every run you’ve logged at a similar distance.',
     kind: RunNoteKind.record,
   );

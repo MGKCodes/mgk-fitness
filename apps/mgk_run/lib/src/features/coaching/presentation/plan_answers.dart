@@ -338,19 +338,103 @@ String commitmentSaid(PlanCommitment c, UnitSystem unit) => <String>[
 /// What is wrong with [answer], or null.
 ///
 /// Every check is one the answer already had to pass: the slots' own, and the
-/// six-week rule.
-String? answerProblem(PlanAnswer answer, IntakeSlots s, DateTime now) {
-  final SlotIssue? issue = s
-      .sanityIssues(now)
-      .where((i) => i.slot == answer.slot)
-      .firstOrNull;
-  if (issue != null) {
-    final String said = issue.message;
-    return '${said[0].toUpperCase()}${said.substring(1)}.';
+/// six-week rule. The words are written here, for the runner. The check's own
+/// are for whoever reads a log ("weekly volume (2 km) is outside a plausible
+/// range"), and always in kilometres.
+String? answerProblem(
+  PlanAnswer answer,
+  IntakeSlots s,
+  DateTime now, {
+  required UnitSystem unit,
+}) {
+  if (s.sanityIssues(now).any((i) => i.slot == answer.slot)) {
+    return _whatToChange(answer, s, unit) ?? kUnexplainedAnswer;
   }
   return answer == PlanAnswer.race && raceIsTooClose(s, now)
       ? kRaceTooCloseMessage
       : null;
+}
+
+/// For an answer that was refused for a reason with no sentence of its own.
+const String kUnexplainedAnswer =
+    'A plan cannot be built from this answer. Check it and change it.';
+
+/// What is wrong with a refused [answer] and what to do about it, or null for a
+/// fault not known here.
+///
+/// The limits are [IntakeSlots.sanityIssues]'s, told apart in its order. In
+/// miles they are rounded to the inside, so the figure quoted is one that is
+/// taken.
+String? _whatToChange(PlanAnswer answer, IntakeSlots s, UnitSystem unit) {
+  String least(double meters) => _limit(meters, unit, up: true);
+  String most(double meters) => _limit(meters, unit, up: false);
+  switch (answer) {
+    case PlanAnswer.race:
+      return 'Race day has to be after today. Pick a later date.';
+    case PlanAnswer.weekly:
+      final double? far = s.currentWeeklyMeters;
+      if (far == null) return null;
+      return far < 5000
+          ? 'A plan needs at least ${least(5000)} a week to build on. Check '
+                'the figure, or come back when you are running that much.'
+          : 'That is more than ${most(250000)} a week. Check the figure.';
+    case PlanAnswer.longest:
+      final double? far = s.longestRecentMeters;
+      if (far == null) return null;
+      if (far <= 0) return 'Give the distance of a run you have done.';
+      if (far > 80000) {
+        return 'That is more than ${most(80000)} in one run. Check the figure.';
+      }
+      final double? week = s.currentWeeklyMeters;
+      return week == null
+          ? null
+          : 'That is further than the ${farSaid(week, unit)} you run in a '
+                'week. Change this or your weekly distance.';
+    case PlanAnswer.days:
+      final int? count = s.daysPerWeek;
+      if (count == null) return null;
+      return count < 1 || count > 7
+          ? 'Pick from 1 to 7 days a week.'
+          : 'That is fewer days than the $count runs a week you chose. Pick '
+                'more days or fewer runs.';
+    case PlanAnswer.recentRace:
+      final double? far = s.timeTrialDistanceMeters;
+      final Duration? time = s.timeTrialDuration;
+      if (far == null || time == null) return null;
+      if (far <= 0 || time.inSeconds <= 0) {
+        return 'The distance and the time both have to be more than zero.';
+      }
+      final double pace = time.inSeconds / (far / 1000);
+      return 'That comes to ${Pace.secondsPerKilometer(pace).format(unit)}, '
+          'which is too ${pace < 120 ? 'fast' : 'slow'} to set your paces '
+          'from. Check the distance and the time.';
+    case PlanAnswer.goal:
+      return 'Pick a goal from ${least(1000)} to ${most(200000)}.';
+    case PlanAnswer.routine:
+      return (s.commitments ?? const <PlanCommitment>[]).any(
+            (c) => c.weekday < 1 || c.weekday > 7,
+          )
+          ? 'Pick a day for each run you do every week.'
+          : 'A run you do every week can be up to ${most(200000)}. Change its '
+                'distance.';
+    case PlanAnswer.kind || PlanAnswer.injuries:
+      return null;
+  }
+}
+
+/// A limit as a figure the runner can type: "5 km", "3.2 mi".
+String _limit(double meters, UnitSystem unit, {required bool up}) {
+  final double tenths = Distance.meters(meters).inDisplayUnit(unit) * 10;
+  // A whole number of tenths can come out of the division a hair off one.
+  final double near = tenths.roundToDouble();
+  final double whole = (tenths - near).abs() < 1e-6
+      ? near
+      : up
+      ? tenths.ceilToDouble()
+      : tenths.floorToDouble();
+  final String one = (whole / 10).toStringAsFixed(1);
+  return '${one.endsWith('.0') ? one.substring(0, one.length - 2) : one} '
+      '${unit.distanceSuffix}';
 }
 
 /// "Goal, Marathon.": an answer as it is read out.
@@ -364,7 +448,7 @@ String answerSpoken(
       .replaceAll('\n', '. ');
   return <String>[
     '${answer.label}, $value.',
-    ?answerProblem(answer, s, now),
+    ?answerProblem(answer, s, now, unit: unit),
   ].join(' ');
 }
 

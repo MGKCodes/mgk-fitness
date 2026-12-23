@@ -187,6 +187,17 @@ void main() {
     expect(recorders, 0, reason: 'no run, no GPS, nothing on the lock screen');
   });
 
+  testWidgets('the card is in the look of 2.0.0', (tester) async {
+    await gate(tester);
+    await throughIntro(tester);
+    Finder onIt(Type type) =>
+        find.descendant(of: overlay(), matching: find.byType(type));
+    expect(onIt(CoachBadge), findsOneWidget);
+    expect(onIt(PillButton), findsOneWidget);
+    expect(onIt(CoachAvatar), findsNothing);
+    expect(onIt(AppFilledButton), findsNothing);
+  });
+
   testWidgets('a build with no coach passes over the coach', (tester) async {
     await gate(tester);
     await throughIntro(tester);

@@ -401,7 +401,7 @@ MissedPrompt? missedPromptFor({
       missed: missed,
       headline: "You missed $day's $what.",
       logOpener:
-          "I did run $day's $what — it just wasn't tracked. Can you log it?",
+          "I did run $day's $what, but it wasn't tracked. Can you log it?",
       adjustOpener:
           "I missed $day's $what. Can you rebalance what's left of this week?",
     );
@@ -410,10 +410,10 @@ MissedPrompt? missedPromptFor({
   final days = missed.map((m) => weekdayLongName(m.session.weekday)).join(', ');
   return MissedPrompt(
     missed: missed,
-    headline: '${missed.length} sessions missed this week — $days.',
+    headline: '${missed.length} sessions missed this week: $days.',
     logOpener:
-        "I did run some of what I missed this week ($days) — they just weren't "
-        'tracked. Can you log them?',
+        'I did run some of what I missed this week ($days), but they '
+        "weren't tracked. Can you log them?",
     adjustOpener:
         'I have missed $days this week. Can you rebalance what is left?',
   );

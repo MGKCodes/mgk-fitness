@@ -246,12 +246,20 @@ class WalkthroughOverlay extends StatefulWidget {
     required this.frame,
     required this.onNext,
     required this.onSkip,
+    this.card,
   });
 
   final WalkthroughTargets targets;
   final ValueListenable<WalkthroughFrame?> frame;
   final VoidCallback onNext;
   final VoidCallback onSkip;
+
+  /// Draws the card in an app's own look. Null draws the one here.
+  ///
+  /// Only what is on it: this still places it, sizes it across, tells a screen
+  /// reader about it, and keeps it within the screen, so what is given must
+  /// scroll when the line is taller than its room.
+  final Widget Function(BuildContext context, WalkthroughFrame frame)? card;
 
   @override
   State<WalkthroughOverlay> createState() => _WalkthroughOverlayState();
@@ -455,10 +463,19 @@ class _WalkthroughOverlayState extends State<WalkthroughOverlay>
                               hole: hole,
                               padding: padding,
                             ),
-                            child: _Card(
-                              frame: frame,
-                              onNext: widget.onNext,
-                              onSkip: widget.onSkip,
+                            // A live region, so TalkBack reads each step's
+                            // line as the card changes; a container, so the
+                            // line and its buttons are one place to land on.
+                            child: Semantics(
+                              container: true,
+                              liveRegion: true,
+                              child:
+                                  widget.card?.call(context, frame) ??
+                                  _Card(
+                                    frame: frame,
+                                    onNext: widget.onNext,
+                                    onSkip: widget.onSkip,
+                                  ),
                             ),
                           ),
                   ),
@@ -487,76 +504,70 @@ class _Card extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final String? skip = frame.skip;
-    // A live region, so TalkBack reads each step's line as the card changes;
-    // a container, so the line and its buttons are one place to land on.
-    return Semantics(
-      container: true,
-      liveRegion: true,
-      child: Material(
-        color: AppColors.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: AppRadius.cardAll,
-          side: const BorderSide(color: AppColors.elevated),
+    return Material(
+      color: AppColors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: AppRadius.cardAll,
+        side: const BorderSide(color: AppColors.elevated),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.lg,
+          AppSpacing.md,
+          AppSpacing.sm,
         ),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.lg,
-            AppSpacing.lg,
-            AppSpacing.md,
-            AppSpacing.sm,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              // Scrolls rather than overflows: at the largest text sizes a
-              // line can be taller than the room the step leaves it.
-              Flexible(
-                child: SingleChildScrollView(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      const Padding(
-                        padding: EdgeInsets.only(top: 1),
-                        child: CoachAvatar(),
-                      ),
-                      const SizedBox(width: AppSpacing.md),
-                      Expanded(
-                        child: Text(
-                          frame.line,
-                          style: const TextStyle(
-                            color: AppColors.textPrimary,
-                            fontSize: 15,
-                            height: 1.45,
-                          ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            // Scrolls rather than overflows: at the largest text sizes a
+            // line can be taller than the room the step leaves it.
+            Flexible(
+              child: SingleChildScrollView(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    const Padding(
+                      padding: EdgeInsets.only(top: 1),
+                      child: CoachAvatar(),
+                    ),
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(
+                      child: Text(
+                        frame.line,
+                        style: const TextStyle(
+                          color: AppColors.textPrimary,
+                          fontSize: 15,
+                          height: 1.45,
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: AppSpacing.sm),
-              // Side by side while they fit, stacked when a large text size
-              // makes them not.
-              OverflowBar(
-                alignment: skip == null
-                    ? MainAxisAlignment.end
-                    : MainAxisAlignment.spaceBetween,
-                overflowAlignment: OverflowBarAlignment.end,
-                children: <Widget>[
-                  if (skip != null)
-                    AppTextButton(
-                      label: skip,
-                      onPressed: onSkip,
-                      style: TextButton.styleFrom(
-                        foregroundColor: AppColors.textSecondary,
-                      ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            // Side by side while they fit, stacked when a large text size
+            // makes them not.
+            OverflowBar(
+              alignment: skip == null
+                  ? MainAxisAlignment.end
+                  : MainAxisAlignment.spaceBetween,
+              overflowAlignment: OverflowBarAlignment.end,
+              children: <Widget>[
+                if (skip != null)
+                  AppTextButton(
+                    label: skip,
+                    onPressed: onSkip,
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.textSecondary,
                     ),
-                  AppFilledButton(label: frame.next, onPressed: onNext),
-                ],
-              ),
-            ],
-          ),
+                  ),
+                AppFilledButton(label: frame.next, onPressed: onNext),
+              ],
+            ),
+          ],
         ),
       ),
     );

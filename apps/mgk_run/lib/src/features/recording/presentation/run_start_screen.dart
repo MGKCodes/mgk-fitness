@@ -537,6 +537,7 @@ class _CountIn extends StatelessWidget {
           ),
           PillButton(
             label: 'Stop',
+            icon: Icons.stop,
             size: PillButtonSize.live,
             kind: PillButtonKind.quiet,
             onPressed: onStop,
@@ -617,35 +618,40 @@ class _StartPanel extends StatelessWidget {
       children: <Widget>[
         Flexible(
           fit: sideways ? FlexFit.tight : FlexFit.loose,
-          child: SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(
-              AppSpacing.screen,
-              sideways ? AppSpacing.xl + safe.top : AppSpacing.md,
-              right,
-              AppSpacing.sm,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                _GpsLine(fix: fix),
-                if (onRace != null) ...<Widget>[
-                  const SizedBox(height: AppSpacing.md),
-                  ChoicePills(
-                    labels: const <String>['Run', 'Race'],
-                    selectedIndex: race == null ? 0 : 1,
-                    onSelected: (int i) =>
-                        onRace!(i == 0 ? null : race ?? _firstRace),
-                  ),
+          // On a short phone the steps go under the button, and nothing else
+          // says that there are more of them.
+          child: ScrollEdgeFade(
+            color: AppColors.groundLive,
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(
+                AppSpacing.screen,
+                sideways ? AppSpacing.xl + safe.top : AppSpacing.md,
+                right,
+                AppSpacing.sm,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  _GpsLine(fix: fix),
+                  if (onRace != null) ...<Widget>[
+                    const SizedBox(height: AppSpacing.md),
+                    ChoicePills(
+                      labels: const <String>['Run', 'Race'],
+                      selectedIndex: race == null ? 0 : 1,
+                      onSelected: (int i) =>
+                          onRace!(i == 0 ? null : race ?? _firstRace),
+                    ),
+                  ],
+                  const SizedBox(height: AppSpacing.xl),
+                  if (race != null)
+                    ..._racing(race!)
+                  else if (run == null)
+                    ..._freeRun()
+                  else
+                    ..._prescribed(run),
                 ],
-                const SizedBox(height: AppSpacing.xl),
-                if (race != null)
-                  ..._racing(race!)
-                else if (run == null)
-                  ..._freeRun()
-                else
-                  ..._prescribed(run),
-              ],
+              ),
             ),
           ),
         ),

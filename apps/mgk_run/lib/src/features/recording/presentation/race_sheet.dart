@@ -206,11 +206,10 @@ class _RaceSheetState extends State<RaceSheet> {
                     const SizedBox(height: AppSpacing.xs),
                     Text(
                       'Pick the distance you entered. Your pace and sections '
-                      'are measured against it, not against the extra the '
-                      'phone picked up weaving round people.',
+                      'are measured against it.',
                       style: AppType.body,
                     ),
-                    const SizedBox(height: AppSpacing.xl),
+                    const SizedBox(height: AppSpacing.lg),
 
                     _name('Distance'),
                     _distances(),
@@ -241,6 +240,23 @@ class _RaceSheetState extends State<RaceSheet> {
                         onSubmitted: () => FocusScope.of(context).unfocus(),
                       ),
                     ],
+                    const SizedBox(height: AppSpacing.lg),
+
+                    // Before the name, which few races are given, so that the
+                    // wheels are in view when the sheet opens. They are what
+                    // the runner came to check.
+                    _name('Official time'),
+                    Text(
+                      // Said before they look at the wheels, not after they
+                      // notice the number differs from the one on their
+                      // certificate.
+                      'Your phone had $phone. If your chip time is different, '
+                      'that is normal: put it in here and it is the one I will '
+                      'keep.',
+                      style: AppType.body,
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    _wheels(),
                     const SizedBox(height: AppSpacing.xl),
 
                     _name('Name, if you like'),
@@ -255,20 +271,6 @@ class _RaceSheetState extends State<RaceSheet> {
                       action: TextInputAction.done,
                       onSubmitted: () => FocusScope.of(context).unfocus(),
                     ),
-                    const SizedBox(height: AppSpacing.xl),
-
-                    _name('Official time'),
-                    Text(
-                      // Said before they look at the wheels, not after they
-                      // notice the number differs from the one on their
-                      // certificate.
-                      'Your phone had $phone. If your chip time is different, '
-                      'that is normal: put it in here and it is the one I will '
-                      'keep.',
-                      style: AppType.body,
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    _wheels(),
                     if (!pinned) ...<Widget>[
                       const SizedBox(height: AppSpacing.xl),
                       buttons,
