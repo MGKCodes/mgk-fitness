@@ -156,7 +156,10 @@ class SupabasePlanBackup implements PlanBackup {
 
     final changed = phone.unsent.where((u) => u.what == UnsentKind.plan);
     final all = changed.isNotEmpty;
-    if (all || !known) {
+    // Retired for a plan that never arrived, by a phone that stopped in between.
+    // A restore reads the current plan and no other, so there has to be one.
+    final noneCurrent = !plans.any((row) => row['status'] == 'active');
+    if (all || !known || noneCurrent) {
       if (others.isNotEmpty) await send(() => _retireOthers(plan, userId));
       await upsert('plans', <Map<String, dynamic>>[planRow(plan, userId)]);
     }

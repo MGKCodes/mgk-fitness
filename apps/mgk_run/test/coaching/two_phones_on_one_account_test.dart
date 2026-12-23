@@ -374,4 +374,44 @@ void main() {
     expect(session(2)['status'], 'completed');
     await survives(a);
   });
+
+  group('the current plan on the server,', () {
+    List<Object?> plans() => <Object?>[
+      for (final row in server.rows('plans')) (row['id'], row['status']),
+    ];
+
+    test('retired by a phone that died there, is current again', () async {
+      final (a, b) = await two();
+      server.lost = (call) => call.method == 'POST';
+      await b.plans.create(profile);
+      await b.plans.pushesSettled;
+      server.lost = null;
+      expect(plans(), <Object?>[('plan-1000', 'superseded')]);
+
+      await a.launch();
+      expect(plans(), <Object?>[('plan-1000', 'active')]);
+      final c = await phone(tuesday);
+      await c.restore();
+      expect((await c.plans.load())?.id, 'plan-1000');
+      await survives(a);
+
+      // It had not died after all.
+      await b.launch();
+      expect(plans(), <Object?>[
+        ('plan-1000', 'superseded'),
+        ('plan-2000', 'active'),
+      ]);
+    });
+
+    test('retired for a newer one, stays retired', () async {
+      final (a, b) = await two();
+      await b.plans.create(profile);
+      await b.plans.pushesSettled;
+      await survives(a);
+      expect(plans(), <Object?>[
+        ('plan-1000', 'superseded'),
+        ('plan-2000', 'active'),
+      ]);
+    });
+  });
 }
