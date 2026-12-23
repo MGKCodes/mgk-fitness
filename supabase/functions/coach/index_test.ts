@@ -6,9 +6,9 @@
 
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import { AI_CONSENT_VERSION } from "./consent.ts";
-import { DEFAULT_LIMITS } from "./limits.ts";
+import { DEFAULT_LIMITS, SURFACE_NAMES } from "./limits.ts";
 import { LOOKUP_NAMES } from "./lookups.ts";
-import { today } from "./surfaces.ts";
+import { SURFACES, today } from "./surfaces.ts";
 
 type Handler = (req: Request) => Promise<Response>;
 let handler: Handler | undefined;
@@ -46,6 +46,8 @@ interface World {
   /** Calls already in the ledger. */
   used?: { at: string; surface: string; cost_credits: number }[];
   consent?: unknown;
+  /** Lift's answer, which is a key of its own. */
+  liftConsent?: unknown;
   /** Thrown instead of an answer, as `fetch` does when time runs out. */
   providerFails?: Error;
 }
@@ -92,6 +94,7 @@ async function post(
             version: AI_CONSENT_VERSION,
             at: "2026-12-01T00:00:00Z",
           },
+          lift_ai_consent: world.liftConsent,
         },
       });
     }
@@ -232,13 +235,17 @@ const SCREENS = {
 } as const;
 type Screen = keyof typeof SCREENS;
 
+const yesTo = (version: number) => ({ version, at: "2026-12-23T00:00:00Z" });
+/** An account that has agreed to what these four send. */
+const AGREED: World = { consent: yesTo(2) };
+
 for (const surface of Object.keys(SCREENS) as Screen[]) {
   const { sent, said, got } = SCREENS[surface];
   const body = { surface, ...sent };
 
   Deno.test(`${surface}: answered, charged once, in twenty seconds`, async () => {
     for (const product of ["paid", "premium"]) {
-      const res = await post(body, [{ parsed: said }], { product });
+      const res = await post(body, [{ parsed: said }], { ...AGREED, product });
       assertEquals([res.status, res.body], [200, got]);
       assertEquals(res.outcomes, ["ok"]);
       assertEquals(res.calls.map((c) => c.timeoutMs), [20_000]);
@@ -256,22 +263,29 @@ for (const surface of Object.keys(SCREENS) as Screen[]) {
     const cases: [World, number, string, string?][] = [
       [{ product: "free" }, 402, "not_entitled"],
       [{ status: "expired" }, 402, "not_entitled"],
-      [{ consent: null }, 403, "consent_required"],
+      [{ consent: undefined }, 403, "consent_required"],
+      // Agreed to the conversation, which is every account until R1.
+      [{ consent: yesTo(1) }, 403, "consent_required"],
+      [{ consent: yesTo(1), liftConsent: yesTo(2) }, 403, "consent_required"],
       [{ used: used(0, max) }, 429, "rate_limited", surface],
       [{ used: used(5, 1) }, 429, "spend_cap_reached", "monthly_spend"],
     ];
     for (const [world, status, error, scope] of cases) {
-      const res = await post(body, [], world);
+      const res = await post(body, [], { ...AGREED, ...world });
       assertEquals([res.status, res.body.error], [status, error]);
       assertEquals(res.body.scope, scope);
       assertEquals([res.calls, res.outcomes], [[], []]);
     }
-    const last = await post(body, [{ parsed: said }], { used: used(0, max - 1) });
+    const last = await post(body, [{ parsed: said }], {
+      ...AGREED,
+      used: used(0, max - 1),
+    });
     assertEquals(last.status, 200, "the last of the allowance is still allowed");
   });
 
   Deno.test(`${surface}: out of time is a 502 that is counted`, async () => {
     const res = await post(body, [], {
+      ...AGREED,
       providerFails: new DOMException("Signal timed out.", "TimeoutError"),
     });
     assertEquals([res.status, res.body], [502, { error: "coach_upstream" }]);
@@ -281,7 +295,7 @@ for (const surface of Object.keys(SCREENS) as Screen[]) {
   Deno.test(`${surface}: an answer it cannot use is a 502, and nothing is logged`, async () => {
     const key = Object.keys(said)[0];
     const bad = { ...said, [key]: "**SECRET-ANSWER**" };
-    const res = await post(body, [{ parsed: bad }]);
+    const res = await post(body, [{ parsed: bad }], AGREED);
     assertEquals([res.status, res.body], [502, { error: "coach_malformed" }]);
     assertEquals(res.outcomes, ["malformed"]);
     assert(res.logged.includes(surface), "the call itself is logged");
@@ -294,4 +308,30 @@ for (const surface of Object.keys(SCREENS) as Screen[]) {
 Deno.test("a chat keeps the whole of its deadline", async () => {
   const sent = await post({}, [{ parsed: REPLY }]);
   assertEquals(sent.calls[0].timeoutMs, 75_000);
+});
+
+Deno.test("a yes to the first question still opens everything it did", async () => {
+  // The request passes the consent check and stops at the next one, the
+  // entitlement, so nothing after it has to be scripted for each surface.
+  const said = { message: "hi", request: "hi", transcript: [{ text: "hi" }] };
+  for (const surface of SURFACE_NAMES.filter((name) => !(name in SCREENS))) {
+    const lift = SURFACES[surface].app === "lift";
+    const world = (version: number | null): World => {
+      const answer = version === null ? undefined : yesTo(version);
+      return {
+        status: "expired",
+        consent: lift ? undefined : answer,
+        liftConsent: lift ? answer : undefined,
+      };
+    };
+    for (const version of [1, 2]) {
+      const res = await post({ surface, ...said }, [], world(version));
+      assertEquals(res.body, { error: "not_entitled" }, surface);
+    }
+    const none = await post({ surface, ...said }, [], world(null));
+    assertEquals([none.status, none.body], [
+      403,
+      { error: "consent_required" },
+    ], surface);
+  }
 });

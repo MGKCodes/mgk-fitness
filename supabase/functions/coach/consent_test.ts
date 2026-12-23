@@ -42,6 +42,17 @@ Deno.test("an older version asks again", () => {
   );
 });
 
+Deno.test("a surface may need a later yes than the rest", () => {
+  const v1 = user({ run_ai_consent: yes });
+  const v2 = user({ run_ai_consent: { ...yes, version: 2 } });
+  assertEquals(hasAiConsent("run", v1, 2), false);
+  assert(hasAiConsent("run", v2, 2));
+  // Naming none is the version there has always been.
+  assert(hasAiConsent("run", v1, undefined));
+  // Run's second yes is not Lift's.
+  assertEquals(hasAiConsent("lift", v2, 2), false);
+});
+
 Deno.test("anything unreadable is a no", () => {
   for (
     const bad of [

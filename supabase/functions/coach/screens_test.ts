@@ -2,6 +2,7 @@
 // and the weekly check-in. index_test.ts sends them through the handler.
 
 import { assert, assertEquals, assertStringIncludes } from "jsr:@std/assert@1";
+import { AI_CONSENT_VERSION } from "./consent.ts";
 import { DEFAULT_LIMITS, SURFACE_NAMES } from "./limits.ts";
 import {
   type Body,
@@ -128,7 +129,12 @@ Deno.test("prose about heart rate is refused, RunNote's own remark included", ()
     const prose of [
       "Same pace, lower heart rate.",
       "Average heart-rate 150.",
+      "Average heart  rate 152.",
       "They averaged 150 bpm.",
+      "They averaged 152bpm.",
+      "HR 152.",
+      "Pulse 152.",
+      "152 beats per minute.",
     ]
   ) {
     for (const name of SCREENS) {
@@ -136,6 +142,40 @@ Deno.test("prose about heart rate is refused, RunNote's own remark included", ()
         assert(!accepts(name, { ...full(name), [key]: prose }), prose);
       }
     }
+  }
+});
+
+Deno.test("the day, the offset and the model have to look like themselves", () => {
+  const cases: [string, unknown[], unknown[]][] = [
+    ["local_date", ["2026-12-23", "2028-02-29"], [
+      "2026-02-31",
+      "23/12/2026",
+      "2026-12-23T10:00:00Z",
+      "Matthew",
+      20261223,
+      null,
+    ]],
+    ["utc_offset_minutes", [0, -720, 330, 840], [901, -901, 1.5, "60", null]],
+    ["model", [
+      "anthropic/claude-haiku-5.5",
+      "google/gemini-3.6-flash-20260721",
+      "x-ai/grok:free",
+    ], ["", "haiku", "a b/c", "a/b/c", `a/${"b".repeat(100)}`, 7, null]],
+  ];
+  for (const name of SCREENS) {
+    for (const [key, good, bad] of cases) {
+      for (const value of good) {
+        assert(accepts(name, { ...full(name), [key]: value }), String(value));
+      }
+      for (const value of bad) {
+        assert(!accepts(name, { ...full(name), [key]: value }), String(value));
+      }
+      const without = full(name);
+      delete without[key];
+      assert(accepts(name, without), `${key} may be left out`);
+    }
+    // Not a key of ours, whatever an object inherits.
+    assert(!accepts(name, { ...full(name), toString: "x" }));
   }
 });
 
@@ -224,6 +264,8 @@ Deno.test("an answer with markup in it is refused", () => {
     "<b>Steady</b>",
     "8 km | 44:08",
     "See https://x.y",
+    "See www.example.com",
+    "See WWW.example.com",
   ];
   const plain = [
     "8 km at 5:31 /km, the last of it quickest.",
@@ -242,19 +284,41 @@ Deno.test("an answer with markup in it is refused", () => {
 });
 
 Deno.test("an answer about heart rate, or that plays doctor, is refused", () => {
-  for (
-    const text of [
-      "Your heart rate was low.",
-      "See a doctor about that.",
-      "Ask your GP.",
-      "A physiotherapist could help.",
-      "I would not diagnose it.",
-    ]
-  ) {
-    for (const name of SCREENS) {
-      const key = Object.keys(CAPS[name])[0];
-      assert(!SURFACES[name].valid({ ...GOOD[name], [key]: text }), text);
-    }
+  const refused = [
+    "Your heart rate was low.",
+    "Your heart  rate was low.",
+    "HR 152 all the way.",
+    "Pulse 152 all the way.",
+    "You held 152bpm.",
+    "You held 152 beats per minute.",
+    "See a doctor about that.",
+    "Ask your GP.",
+    "See a physio.",
+    "A physiotherapist could help.",
+    "That needs a diagnosis.",
+    "You may be diagnosed with something.",
+    "That sounds like an injury.",
+    "You may be injured.",
+    "It could be a stress fracture.",
+    "Ask a specialist.",
+    "Take ibuprofen.",
+    "Take paracetamol.",
+    "A painkiller will do.",
+    "Check your medication.",
+  ];
+  const ordinary = [
+    "Diagnose your pacing by the last split.",
+    "Your physiology adapts on the easy days.",
+    "This is a physical week.",
+    "The first split was on impulse.",
+    "Threshold work is three parts patience.",
+  ];
+  for (const name of SCREENS) {
+    const key = Object.keys(CAPS[name])[0];
+    const valid = (value: string) =>
+      SURFACES[name].valid({ ...GOOD[name], [key]: value });
+    for (const text of refused) assert(!valid(text), text);
+    for (const text of ordinary) assert(valid(text), text);
   }
 });
 
@@ -287,11 +351,16 @@ Deno.test("every one of them looping still leaves the day to the conversation", 
   assert(looping * 5 < dailyRequests.max, `${looping} calls`);
 });
 
-Deno.test("only these four have a shorter time limit", () => {
-  assertEquals(
-    SURFACE_NAMES.filter((name) => SURFACES[name].timeoutMs !== undefined),
-    SCREENS,
-  );
+Deno.test("only these four have a shorter time limit, or need a later yes", () => {
+  for (const key of ["timeoutMs", "consentVersion"] as const) {
+    assertEquals(
+      SURFACE_NAMES.filter((name) => SURFACES[name][key] !== undefined),
+      SCREENS,
+      key,
+    );
+  }
+  for (const name of SCREENS) assertEquals(SURFACES[name].consentVersion, 2);
+  assertEquals(AI_CONSENT_VERSION, 1, "Lift and Run 1.x answer to this one");
 });
 
 Deno.test("the no-training rule rides on these requests too", () => {

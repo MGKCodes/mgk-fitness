@@ -1,5 +1,8 @@
 // What builds already in the stores send must reach the model unchanged when a
-// surface is added. One hash per surface Run had before 2.0.0's screens did.
+// surface is added: one hash per surface there was before 2.0.0's screens, both
+// apps'. It holds the prompt, the schema, the token budget and the routing, for
+// one body each and a stand-in model name. Chat with lookups is held in
+// lookups_test.ts. Which model, its reasoning and the time limit are not here.
 
 import { assertEquals } from "jsr:@std/assert@1";
 import { isSurface } from "./limits.ts";
@@ -48,6 +51,27 @@ const OLD: Record<string, [Body, string]> = {
   log_run: [{ request: "5k in 26 minutes this morning" }, "0a5e2d24a854ab9321edcca30b73e1b719de60cc00f431b4f402a2bdb917dfd5"],
   edit_run: [{ request: "yesterday was 6k" }, "773c7a70b7fb6604a0778575cd6a12523bb906f9e236ba87e235f06b22805875"],
   set_goal: [{ request: "a 10k next month" }, "16da2c10df8511838892129a7fabd916370069a7a80a52f70f4b8576017cd470"],
+  lift_intake: [{ slots: { days_per_week: 4 }, history: TURNS }, "a5bc834b65d3e9a725c8a03b7bf81e93167eae69672faf2d49142b805e68504f"],
+  lift_plan: [{
+    profile: { goal: "get stronger" },
+    weekdays: [1, 4],
+    catalogue: "Barbell Row",
+    brief: "Upper, two days ago.",
+    memory: "Trains after work.",
+    guidance: "Leave a rep in hand.",
+  }, "60aaefa392b0f260508691f5873456633b915f317b558abca91b12b1e82d5cdd"],
+  lift_swap: [{ message: "the bench is taken" }, "2c32a60f43ee608b3e008c91bf428f439c842f55a97aff600ee179356766f315"],
+  // As index.ts leaves it: everything but the message is read on the server.
+  lift_chat: [{
+    message: "why has my bench stalled?",
+    brief: "Upper, two days ago.",
+    guidance: "Leave a rep in hand.",
+    plan: "Upper and lower.",
+    saved: "Push day.",
+    memory: "Trains after work.",
+    history: TURNS,
+  }, "3febc0dbadeeaa2ed440b9ac0f3c6ba2a67141a015c22a3190da67245d704ed0"],
+  lift_summarise: [{ previous: "Works shifts.", transcript: TURNS }, "22a74e068a82554aaa43686e05d8a89e18ff72c184f1b4dad07f8d27da640d71"],
 };
 
 for (const [name, [body, hash]] of Object.entries(OLD)) {

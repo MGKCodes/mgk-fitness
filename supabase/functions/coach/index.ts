@@ -378,7 +378,11 @@ Deno.serve(async (req: Request): Promise<Response> => {
   // server, before anything is read or spent, so a client that skipped the
   // question gets nowhere. Run only until Lift keeps its answer on the
   // account: see `consent.ts`.
-  if (consentChecked(surface.app) && !hasAiConsent(surface.app, user)) {
+  // A surface may need a later version of the question than the rest.
+  if (
+    consentChecked(surface.app) &&
+    !hasAiConsent(surface.app, user, surface.consentVersion)
+  ) {
     return json({ error: "consent_required" }, 403);
   }
 
