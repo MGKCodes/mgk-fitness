@@ -11,14 +11,15 @@ import '../domain/race_day.dart';
 import '../domain/stored_plan.dart';
 import '../domain/training_plan.dart';
 import 'session_labels.dart';
+import 'coach_reportable.dart';
 
 /// What the coach says about this week on Plan, and the question pressing it
 /// writes.
 ///
 /// **The one place the words come from**, as `todayCoachLine` is for Today.
-/// For now they are worked out from the plan and need no network. A line the
-/// coach has written for the week replaces the return value here and nothing
-/// about the layout.
+/// They are worked out from the plan and need no network. A line the coach has
+/// written for the week takes their place on the screen (`PlanScreen.coachLine`),
+/// and the question stays this one.
 ///
 /// Every one of them is a fact about the plan or the log, and a session already
 /// run is spoken of as run. Null when there is none worth a line: a week still
@@ -217,12 +218,21 @@ bool _wasLongestYet(StoredPlan plan, List<RunSummary> runs, DateTime today) {
 /// [planCoachLine] as the coach's bar. Pressing it opens the Coach tab with
 /// the question written and **not sent**.
 class PlanCoachLine extends StatelessWidget {
-  const PlanCoachLine({super.key, required this.says, required this.onTap});
+  const PlanCoachLine({
+    super.key,
+    required this.says,
+    required this.onTap,
+    this.isWritten = false,
+  });
 
+  /// Whether the coach wrote the line, and not the app.
+  final bool isWritten;
   final ({String line, String question}) says;
   final void Function(String question) onTap;
 
   @override
-  Widget build(BuildContext context) =>
-      CoachBar(line: says.line, onTap: () => onTap(says.question));
+  Widget build(BuildContext context) => CoachReportable(
+    reply: isWritten ? says.line : null,
+    child: CoachBar(line: says.line, onTap: () => onTap(says.question)),
+  );
 }

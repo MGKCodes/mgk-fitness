@@ -2,7 +2,13 @@ part of '../home_shell.dart';
 
 /// The Today tab: what it shows, how that is loaded, and closing a race.
 mixin _ShellToday
-    on _ShellBase, _ShellAccess, _ShellCoach, _ShellBackup, _ShellRuns {
+    on
+        _ShellBase,
+        _ShellAccess,
+        _ShellCoach,
+        _ShellBackup,
+        _ShellWords,
+        _ShellRuns {
   /// The session the most recent run answered, or null.
   ///
   /// **Matched by the day the run happened on, and only inside the week the
@@ -43,6 +49,7 @@ mixin _ShellToday
   Map<int, double> _ranMeters = const <int, double>{};
 
   /// What Home should raise about days that went by without a run, if anything.
+  @override
   MissedPrompt? _missed;
 
   /// The long view: weekly distance, and whether they have been turning up.
@@ -323,6 +330,7 @@ mixin _ShellToday
     // *now*: the moment worth asking at is the one just after a run is saved,
     // which refreshes Home without going near the launch path.
     unawaited(_offerBackupIfEarned());
+    _wordsDue();
   }
 
   /// Writes the coming week's sessions ahead of the runner reaching it.
@@ -399,6 +407,7 @@ mixin _ShellToday
       onOpenRun: _openRun,
       onAskCoach: _chat == null ? null : _askCoach,
       onPutToCoach: _chat == null ? null : _putToCoach,
+      coachLine: _todayLine,
       // Only with somewhere to write it.
       onAddTreadmillRun: widget.runEditor == null
           ? null

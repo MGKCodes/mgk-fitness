@@ -42,6 +42,31 @@ class WeekAdjustSheet extends StatefulWidget {
 
   final UnitSystem unit;
 
+  /// Raises it with nothing written in the box, and answers the week the
+  /// runner approved, or null when they backed out. Saving it is the caller's.
+  static Future<TrainingWeek?> show(
+    BuildContext context, {
+    required AdaptationService adaptation,
+    required TrainingWeek week,
+    required SkeletonWeek slot,
+    required RunnerProfile profile,
+    UnitSystem unit = UnitSystem.metric,
+  }) => showModalBottomSheet<TrainingWeek>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: AppColors.surface,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    builder: (_) => WeekAdjustSheet(
+      adaptation: adaptation,
+      week: week,
+      slot: slot,
+      profile: profile,
+      unit: unit,
+    ),
+  );
+
   @override
   State<WeekAdjustSheet> createState() => _WeekAdjustSheetState();
 }

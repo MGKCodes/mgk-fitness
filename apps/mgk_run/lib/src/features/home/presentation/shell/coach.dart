@@ -446,6 +446,8 @@ mixin _ShellCoach on _ShellBase, _ShellTour, _ShellAccess {
           ? null
           : () => unawaited(_signInForCoach()),
       onContinue: () => unawaited(_settleCoachConsent()),
+      checkIn: _shownCheckIn?.text,
+      onAdjustFromCheckIn: _onCheckInAdjust,
     );
   }
 }

@@ -78,6 +78,29 @@ void main() {
     expect(await store.isGranted(), isFalse);
   });
 
+  test('only a yes to version 2 covers the words on the screens', () async {
+    expect(await store.agreement(), isNull);
+    await store.grant();
+    expect((await store.agreement())!.coversScreenWords, isFalse);
+
+    Map<String, Object> yes(int version) => <String, Object>{
+      'version': version,
+      'at': '2027-01-04T08:00:00.000Z',
+    };
+    accounts.metadata['runner-a'] = yes(kScreenWordsConsentVersion);
+    final fresh = AccountAiConsent(
+      account: accounts,
+      cache: InMemoryAiConsentCache(),
+      now: () => at,
+    );
+    final answer = (await fresh.agreement())!;
+    expect(answer.coversScreenWords, isTrue);
+    expect(answer.at, DateTime.utc(2027, 1, 4, 8));
+
+    accounts.userId = 'runner-b';
+    expect(await fresh.agreement(), isNull);
+  });
+
   test('agreeing writes the account in the documented shape', () async {
     await store.grant();
 

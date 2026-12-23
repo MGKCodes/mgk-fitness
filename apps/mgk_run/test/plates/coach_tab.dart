@@ -36,6 +36,7 @@ import 'package:mgk_run/src/features/legal/domain/disclaimer_store.dart';
 import 'package:mgk_run/src/features/recording/domain/run_summary.dart';
 
 import 'fixture.dart';
+import 'longest_words.dart';
 import 'plate.dart';
 
 /// Answers with whatever it is handed.
@@ -342,6 +343,63 @@ void main() {
         pixelRatio: 2,
         drive: (tester) =>
             ask(tester, 'How did Monday compare with the week before?'),
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
+  // --- The check-in ----------------------------------------------------------
+
+  const weekly =
+      'You kept the week going, and the long run went out calmly. The session '
+      'in the middle was cut short, which does not undo anything. Watch how '
+      'your legs feel before the next hard day.';
+  for (final (
+        String name,
+        String says,
+        bool offers,
+        Size size,
+        double textScale,
+      )
+      in <(String, String, bool, Size, double)>[
+        ('', weekly, false, kPhone, 1),
+        ('-change', weekly, true, kPhone, 1),
+        ('-change-small', weekly, true, kSmallPhone, 1),
+        ('-longest', longestCheckIn, true, kPhone, 1),
+        ('-longest-small', longestCheckIn, true, kSmallPhone, 1),
+        ('-longest-small-text-1-5x', longestCheckIn, true, kSmallPhone, 1.5),
+        ('-longest-large', longestCheckIn, true, kMaxPhone, 1),
+        ('-longest-small-foot', longestCheckIn, true, kSmallPhone, 1.5),
+      ]) {
+    testWidgets('the check-in$name', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = textScale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final chat = ChatController(
+        client: _Says(answers),
+        brief: (_) async => '',
+        now: () => DateTime(2026, 12, 21, 9),
+      );
+      addTearDown(chat.dispose);
+      await plate(
+        tester,
+        'coach-tab-check-in$name',
+        CoachConversation(
+          controller: chat,
+          checkIn: says,
+          onAdjust: offers ? () {} : null,
+        ),
+        size: size,
+        pixelRatio: 2,
+        drive: (tester) async {
+          await rest(tester);
+          if (name.endsWith('-foot')) {
+            await Scrollable.ensureVisible(
+              tester.element(find.text('Adjust this week')),
+              alignment: 0.7,
+            );
+            await settle(tester);
+          }
+        },
       );
       await tester.pumpWidget(const SizedBox.shrink());
     });

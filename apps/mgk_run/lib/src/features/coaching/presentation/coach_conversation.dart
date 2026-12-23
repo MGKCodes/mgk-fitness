@@ -9,9 +9,11 @@ import '../domain/coach_report.dart';
 import 'chat_controller.dart';
 import 'chat_entry.dart';
 import 'chat_widgets.dart';
+import 'coach_check_in.dart';
 import 'coach_history_sheet.dart';
 import 'coach_page.dart';
 import 'coach_report_sheet.dart';
+import 'coach_reportable.dart';
 import 'lookup_words.dart';
 
 /// The conversation with the coach: the Coach tab, once the coach may answer.
@@ -31,6 +33,8 @@ class CoachConversation extends StatefulWidget {
     this.beforeSend,
     this.onRefused,
     this.reporter = const SupabaseCoachReports(),
+    this.checkIn,
+    this.onAdjust,
   });
 
   final ChatController controller;
@@ -61,6 +65,13 @@ class CoachConversation extends StatefulWidget {
   /// coach's replies opens the report sheet.
   final CoachReporter reporter;
 
+  /// What the coach made of the week that has just ended, or null. At the top,
+  /// above whatever is being said.
+  final String? checkIn;
+
+  /// Opens the way to change the week ahead. Null draws no button.
+  final VoidCallback? onAdjust;
+
   @override
   State<CoachConversation> createState() => _CoachConversationState();
 }
@@ -76,6 +87,9 @@ class _CoachConversationState extends State<CoachConversation> {
   /// Whether the runner was reading the end, and how tall the view was, so the
   /// keyboard opening does not leave the last line behind it.
   bool _atEnd = true;
+
+  /// The check-in that was reported, so that another is not marked as it.
+  String? _reportedCheckIn;
   double? _viewport;
 
   ChatController get _c => widget.controller;
@@ -86,7 +100,9 @@ class _CoachConversationState extends State<CoachConversation> {
     _c.addListener(_onChange);
     // A conversation picked up where it was left opens on the last thing said.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scroll.hasClients) {
+      // One with nothing in it opens on the check-in, which is read from its
+      // first line.
+      if (_scroll.hasClients && !(_c.isEmpty && widget.checkIn != null)) {
         _scroll.jumpTo(_scroll.position.maxScrollExtent);
       }
       // One that arrived while the runner was on another tab.
@@ -162,6 +178,28 @@ class _CoachConversationState extends State<CoachConversation> {
     );
     if (sent && mounted) setState(() => _reported.add(entry));
   }
+
+  Future<void> _reportCheckIn(String text) async {
+    final sent = await reportCoachReply(
+      context,
+      reply: text,
+      reporter: widget.reporter,
+    );
+    if (sent && mounted) setState(() => _reportedCheckIn = text);
+  }
+
+  List<Widget> get _checkIn => switch (widget.checkIn) {
+    null => const <Widget>[],
+    final String text => <Widget>[
+      CoachCheckIn(
+        text: text,
+        onAdjust: widget.onAdjust,
+        onReport: () => unawaited(_reportCheckIn(text)),
+        reported: _reportedCheckIn == text,
+      ),
+      const SizedBox(height: AppSpacing.xl),
+    ],
+  };
 
   bool _onScroll(ScrollNotification n) {
     if (n.metrics.axis == Axis.vertical) _atEnd = n.metrics.extentAfter < 1;
@@ -243,6 +281,7 @@ class _CoachConversationState extends State<CoachConversation> {
     // been said in one conversation, and each row needs the row before it to
     // know whether it crosses a day.
     return _column(<Widget>[
+      ..._checkIn,
       for (int i = 0; i < entries.length; i++)
         ..._turn(entries[i], i == 0 ? null : entries[i - 1], now),
       if (_c.isBusy || _c.isProposing)
@@ -300,6 +339,7 @@ class _CoachConversationState extends State<CoachConversation> {
   /// Nothing said yet. Openers rather than instructions: a runner should not
   /// have to think of a question before anything has been offered.
   Widget _empty() => _column(<Widget>[
+    ..._checkIn,
     Semantics(
       header: true,
       child: Text(
@@ -412,22 +452,11 @@ class CoachAnswer extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: <Widget>[
-      Semantics(
-        onLongPressHint: 'Report this reply',
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onLongPress: onReport,
-          child: Text(text, style: AppType.answer),
-        ),
+      LongPressToReport(
+        onReport: onReport,
+        child: Text(text, style: AppType.answer),
       ),
-      if (reported)
-        Padding(
-          padding: const EdgeInsets.only(top: AppSpacing.sm),
-          child: Text(
-            "Reported. Thanks, we'll take a look.",
-            style: AppType.text(14, color: AppColors.textLabel, line: 20),
-          ),
-        ),
+      if (reported) const ReportedNote(),
     ],
   );
 }

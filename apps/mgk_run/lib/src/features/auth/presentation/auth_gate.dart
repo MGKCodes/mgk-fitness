@@ -7,6 +7,8 @@ import '../../../core/config/app_config.dart';
 import '../../coaching/data/coach_client.dart';
 import '../../coaching/data/plan_client.dart';
 import '../../coaching/data/coach_memory_store.dart';
+import '../../coaching/data/screen_words_client.dart';
+import '../../coaching/data/screen_words_store.dart';
 import '../../health/domain/run_workout.dart';
 import '../../voice/domain/run_speaker.dart';
 import '../../voice/domain/voice_setting.dart';
@@ -58,6 +60,8 @@ class AuthGate extends StatefulWidget {
     this.planBackup,
     this.memoryStore,
     this.memoryMirror,
+    this.screenWords,
+    this.screenWordsStore,
     this.unitSettings,
     this.entitlements,
     this.purchases,
@@ -118,6 +122,10 @@ class AuthGate extends StatefulWidget {
   /// Where the coach's memory lives — its transcript and rolling summary.
   final CoachMemoryStore? memoryStore;
   final CoachMemoryMirror? memoryMirror;
+
+  /// Forwarded to the shell. See [HomeShell.screenWords].
+  final ScreenWordsClient? screenWords;
+  final ScreenWordsStore? screenWordsStore;
 
   /// Where the display unit is read and written.
   final UnitSettings? unitSettings;
@@ -545,6 +553,8 @@ class _AuthGateState extends State<AuthGate> {
     planBackup: widget.planBackup,
     memoryStore: widget.memoryStore,
     memoryMirror: widget.memoryMirror,
+    screenWords: widget.screenWords,
+    screenWordsStore: widget.screenWordsStore,
     unitSettings: widget.unitSettings,
     // Read on launch, and again on every resume, so the Coach tab opens on the
     // right thing: the conversation, or the door to the subscription. Not the

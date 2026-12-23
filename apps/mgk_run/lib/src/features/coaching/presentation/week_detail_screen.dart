@@ -120,20 +120,13 @@ class _WeekDetailScreenState extends State<WeekDetailScreen> {
     final gate = widget.beforeAdjust;
     if (gate != null && !await gate()) return;
     if (!mounted) return;
-    final revised = await showModalBottomSheet<TrainingWeek>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (_) => WeekAdjustSheet(
-        adaptation: widget.adaptation!,
-        week: _week,
-        slot: widget.slot,
-        profile: widget.profile!,
-        unit: widget.unit,
-      ),
+    final revised = await WeekAdjustSheet.show(
+      context,
+      adaptation: widget.adaptation!,
+      week: _week,
+      slot: widget.slot,
+      profile: widget.profile!,
+      unit: widget.unit,
     );
     if (revised == null || !mounted) return;
 

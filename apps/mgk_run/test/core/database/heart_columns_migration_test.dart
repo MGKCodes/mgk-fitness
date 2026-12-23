@@ -40,7 +40,7 @@ void main() {
     db = AppDatabase(NativeDatabase(file));
     addTearDown(() => db.close());
     final version = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(version.data.values.first, 15);
+    expect(version.data.values.first, db.schemaVersion);
 
     final repository = DriftRunRepository(db);
     final run = (await repository.runDetail('old'))!;

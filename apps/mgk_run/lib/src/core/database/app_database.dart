@@ -39,6 +39,7 @@ part 'app_database.g.dart';
     CoachConversations,
     CoachTurns,
     UnsentChanges,
+    CoachScreenWords,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -48,7 +49,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.open() : this(_openConnection());
 
   @override
-  int get schemaVersion => 15;
+  int get schemaVersion => 16;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -213,6 +214,11 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(runs, runs.activeEnergyKcal);
         await m.addColumn(runSplits, runSplits.heartAvgBpm);
       }
+      if (from < 16) {
+        // What the coach wrote for Run's own screens. Empty for everybody:
+        // nothing from before this is asked about.
+        await m.createTable(coachScreenWords);
+      }
     }),
   );
 
@@ -261,6 +267,68 @@ class AppDatabase extends _$AppDatabase {
         await _recordUnsent(unsentSummary);
       });
 
+  // --- What the coach wrote for Run's screens ---------------------------------
+
+  Future<ScreenWordsRow?> screenWords(
+    String accountId,
+    String surface,
+    String subject,
+  ) =>
+      (select(coachScreenWords)..where(
+            (w) =>
+                w.accountId.equals(accountId) &
+                w.surface.equals(surface) &
+                w.subject.equals(subject),
+          ))
+          .getSingleOrNull();
+
+  Future<void> saveScreenWords(CoachScreenWordsCompanion row) =>
+      into(coachScreenWords).insertOnConflictUpdate(row);
+
+  /// Puts the answer in the row that was written when it was asked for, and
+  /// says whether it was still there. A run deleted, a runner signed out or a
+  /// question asked again since then has no place for it.
+  Future<bool> fillScreenWords({
+    required String accountId,
+    required String surface,
+    required String subject,
+    required String about,
+    required int tries,
+    required String? headline,
+    required String body,
+    required bool offerChange,
+  }) async =>
+      await (update(coachScreenWords)..where(
+            (w) =>
+                w.accountId.equals(accountId) &
+                w.surface.equals(surface) &
+                w.subject.equals(subject) &
+                w.about.equals(about) &
+                w.tries.equals(tries),
+          ))
+          .write(
+            CoachScreenWordsCompanion(
+              headline: Value(headline),
+              body: Value(body),
+              offerChange: Value(offerChange),
+            ),
+          ) >
+      0;
+
+  /// Every account's but [accountId]'s, or everybody's.
+  Future<void> forgetScreenWordsExcept(String? accountId) {
+    final gone = delete(coachScreenWords);
+    if (accountId != null) {
+      gone.where((w) => w.accountId.equals(accountId).not());
+    }
+    return gone.go();
+  }
+
+  /// All of [accountId]'s, with the record of what was asked.
+  Future<void> forgetScreenWordsOf(String accountId) => (delete(
+    coachScreenWords,
+  )..where((w) => w.accountId.equals(accountId))).go();
+
   // --- Runs ------------------------------------------------------------------
 
   /// Inserts or replaces a run.
@@ -307,8 +375,23 @@ class AppDatabase extends _$AppDatabase {
     await (delete(runPoints)..where((pt) => pt.runId.equals(id))).go();
     await (delete(runSplits)..where((s) => s.runId.equals(id))).go();
     await (delete(runBestEfforts)..where((e) => e.runId.equals(id))).go();
+    await (delete(coachScreenWords)..where((w) => _isReviewOf(w, id))).go();
     await (delete(runs)..where((r) => r.id.equals(id))).go();
   });
+
+  static Expression<bool> _isReviewOf($CoachScreenWordsTable w, String runId) =>
+      w.surface.equals('run_review') & w.subject.equals(runId);
+
+  /// Takes the words out of the coach's review of a run whose figures have
+  /// changed. What stays says it was asked, so that it is asked at most once
+  /// more.
+  Future<void> _dropReviewOf(String runId) =>
+      (update(coachScreenWords)..where((w) => _isReviewOf(w, runId))).write(
+        const CoachScreenWordsCompanion(
+          headline: Value(null),
+          body: Value(null),
+        ),
+      );
 
   /// Rewrites the parts of a run a person is allowed to correct.
   ///
@@ -323,6 +406,9 @@ class AppDatabase extends _$AppDatabase {
   /// trace saying something else. That is intended. The trace is evidence and
   /// the summary is the runner's account of it, and when they disagree the
   /// runner wins for training purposes while the evidence stays intact.
+  ///
+  /// A new start, time or distance also takes away what the coach had written
+  /// about the old one. An effort or a note does not: neither is in it.
   Future<void> updateRunDetails({
     required String runId,
     required DateTime startedAt,
@@ -333,20 +419,29 @@ class AppDatabase extends _$AppDatabase {
     int? avgHr,
     int? rpe,
     String? notes,
-  }) => (update(runs)..where((r) => r.id.equals(runId))).write(
-    RunsCompanion(
-      startedAt: Value(startedAt),
-      durationS: Value(durationS),
-      distanceM: Value(distanceM),
-      avgPaceSPerKm: Value(avgPaceSPerKm),
-      // Absent stays absent rather than becoming null: omitting a field in the
-      // draft means "leave it", not "clear it".
-      type: type == null ? const Value.absent() : Value(type),
-      avgHr: Value(avgHr),
-      rpe: Value(rpe),
-      notes: Value(notes),
-    ),
-  );
+  }) => transaction(() async {
+    final before = await runById(runId);
+    await (update(runs)..where((r) => r.id.equals(runId))).write(
+      RunsCompanion(
+        startedAt: Value(startedAt),
+        durationS: Value(durationS),
+        distanceM: Value(distanceM),
+        avgPaceSPerKm: Value(avgPaceSPerKm),
+        // Absent stays absent rather than becoming null: omitting a field in the
+        // draft means "leave it", not "clear it".
+        type: type == null ? const Value.absent() : Value(type),
+        avgHr: Value(avgHr),
+        rpe: Value(rpe),
+        notes: Value(notes),
+      ),
+    );
+    if (before != null &&
+        (!before.startedAt.isAtSameMomentAs(startedAt) ||
+            before.durationS != durationS ||
+            before.distanceM != distanceM)) {
+      await _dropReviewOf(runId);
+    }
+  });
 
   /// Marks a run finished and writes its computed summary.
   ///
@@ -421,13 +516,21 @@ class AppDatabase extends _$AppDatabase {
     double? distanceM,
     int? officialTimeS,
     String? name,
-  }) => (update(runs)..where((r) => r.id.equals(runId))).write(
-    RunsCompanion(
-      raceDistanceM: Value(distanceM),
-      raceTimeS: Value(distanceM == null ? null : officialTimeS),
-      raceName: Value(distanceM == null ? null : name),
-    ),
-  );
+  }) => transaction(() async {
+    final time = distanceM == null ? null : officialTimeS;
+    final before = await runById(runId);
+    if (before != null &&
+        (before.raceDistanceM != distanceM || before.raceTimeS != time)) {
+      await _dropReviewOf(runId);
+    }
+    return (update(runs)..where((r) => r.id.equals(runId))).write(
+      RunsCompanion(
+        raceDistanceM: Value(distanceM),
+        raceTimeS: Value(time),
+        raceName: Value(distanceM == null ? null : name),
+      ),
+    );
+  });
 
   /// Writes what Health said about a finished run.
   ///

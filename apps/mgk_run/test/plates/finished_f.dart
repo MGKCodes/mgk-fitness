@@ -19,18 +19,24 @@ import 'package:mgk_run/src/features/coaching/domain/race_day.dart';
 import 'package:mgk_run/src/features/coaching/domain/runner_profile.dart';
 import 'package:mgk_run/src/features/coaching/domain/stored_plan.dart';
 import 'package:mgk_run/src/features/coaching/domain/training_plan.dart';
+import 'package:mgk_run/src/features/coaching/domain/coach_report.dart';
+import 'package:mgk_run/src/features/coaching/presentation/coach_reportable.dart';
 import 'package:mgk_run/src/features/coaching/presentation/plan_finish_screen.dart';
 import 'package:mgk_run/src/features/coaching/presentation/race_result_sheet.dart';
 import 'package:mgk_run/src/features/health/domain/run_heart.dart';
 import 'package:mgk_run/src/features/recording/domain/run_race.dart';
 import 'package:mgk_run/src/features/recording/domain/run_summary.dart';
+import 'package:mgk_run/src/features/coaching/domain/screen_words.dart';
 import 'package:mgk_run/src/features/recording/presentation/finished_feel.dart';
+import 'package:mgk_run/src/features/recording/presentation/finished_review.dart';
 import 'package:mgk_run/src/features/recording/presentation/run_summary_screen.dart';
+import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
 
 import 'arrival_f.dart' show kSideways, notchAtBothSides;
 import 'finished_runs.dart';
 import 'fixture.dart';
+import 'longest_words.dart';
 import 'plate.dart';
 
 const List<(String, Size, double)> _sizes = <(String, Size, double)>[
@@ -89,6 +95,7 @@ void main() {
     Future<RaceSaveOutcome?> Function(RunRace?)? save,
     int? effort,
     bool feelSaves = true,
+    ScreenWords? review,
   }) => RunSummaryScreen(
     summary: run,
     unit: unit,
@@ -101,6 +108,7 @@ void main() {
     onAskCoach: coach ? () {} : null,
     onSaveRace: save ?? (_) async => RaceSaveOutcome.saved,
     feel: RunFeelAnswer(effort: effort, save: (_) async => feelSaves),
+    review: review == null ? null : RunReview('', review),
   );
 
   Future<void> press(WidgetTester tester, String words) async {
@@ -177,6 +185,86 @@ void main() {
     size: const Size(393, 1500),
   );
   one('no-route', () => finished(easyRun(heart: measured, route: false)));
+
+  // --- What the coach wrote about it ------------------------------------------
+
+  // `just` is the same run with the app's own words.
+  const written = ScreenWords(
+    headline: 'The easy one stayed easy',
+    text:
+        'Your second half came in quicker than your first without you forcing '
+        'it, which is what a calm start buys you. Keep the next one as steady.',
+  );
+  everySize(
+    'review',
+    () => finished(
+      easyRun(heart: measured),
+      planned: eightEasy,
+      review: written,
+    ),
+  );
+  everySize(
+    'review-longest',
+    () => finished(
+      easyRun(heart: measured),
+      planned: eightEasy,
+      review: longestReview,
+    ),
+    then: (tester) => middle(tester, longestHeadline),
+  );
+  one(
+    'review-race',
+    () => finished(
+      halfMarathon(race: unofficial),
+      history: halfBlock,
+      plan: halfPlan,
+      review: const ScreenWords(
+        headline: 'You saved some for the end',
+        text:
+            'The start was held back and the finish was the better for it. '
+            'Take the next few days as easily as you like.',
+      ),
+    ),
+    size: const Size(393, 1100),
+  );
+
+  // A long press on it opens the sheet the conversation's replies open, and what
+  // was reported says so under it. The note is drawn round the coach's bar.
+  everySize(
+    'review-report',
+    () => finished(
+      easyRun(heart: measured),
+      planned: eightEasy,
+      review: written,
+    ),
+    then: (tester) async {
+      await middle(tester, written.headline!);
+      await tester.longPress(find.text(written.headline!));
+      await rest(tester);
+    },
+  );
+  one(
+    'review-reported',
+    () => Scaffold(
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          child: CoachReportable(
+            reply: written.text,
+            reporter: _Accepts(),
+            child: CoachBar(line: written.text, onTap: () {}),
+          ),
+        ),
+      ),
+    ),
+    size: kSmallPhone,
+    then: (tester) async {
+      await tester.longPress(find.text(written.text));
+      await rest(tester);
+      await press(tester, 'Wrong or misleading');
+      await press(tester, 'Send report');
+    },
+  );
 
   // --- How it felt ------------------------------------------------------------
 
@@ -507,4 +595,9 @@ void main() {
     () => asked(null),
     then: (tester) => press(tester, 'Add your result'),
   );
+}
+
+class _Accepts implements CoachReporter {
+  @override
+  Future<void> report(CoachReport report) async {}
 }

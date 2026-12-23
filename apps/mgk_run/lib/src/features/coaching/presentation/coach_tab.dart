@@ -46,6 +46,8 @@ class CoachTab extends StatelessWidget {
     this.onSeePlans,
     this.onSignIn,
     this.onContinue,
+    this.checkIn,
+    this.onAdjustFromCheckIn,
   });
 
   final CoachTabView view;
@@ -75,6 +77,12 @@ class CoachTab extends StatelessWidget {
 
   /// Asks for the permission, or shows the disclaimer.
   final VoidCallback? onContinue;
+
+  /// See [CoachConversation.checkIn].
+  final String? checkIn;
+
+  /// See [CoachConversation.onAdjust].
+  final VoidCallback? onAdjustFromCheckIn;
 
   @override
   Widget build(BuildContext context) {
@@ -134,6 +142,8 @@ class CoachTab extends StatelessWidget {
         unit: unit,
         beforeSend: beforeSend,
         onRefused: onRefused,
+        checkIn: checkIn,
+        onAdjust: onAdjustFromCheckIn,
       ),
     };
   }
