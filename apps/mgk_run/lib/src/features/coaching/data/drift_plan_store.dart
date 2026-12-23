@@ -56,7 +56,7 @@ class DriftPlanStore implements PlanStore {
           for (final w in weekRows) _skeletonWeekFrom(w, row.id),
         ], profile),
       ),
-      startDate: _dateOnly(row.startDate),
+      startDate: storedDay(row.startDate),
     );
   }
 
@@ -80,11 +80,11 @@ class DriftPlanStore implements PlanStore {
       for (var i = 0; i < rows.length; i++)
         PlanRecord(
           id: rows[i].id,
-          startDate: _dateOnly(rows[i].startDate),
+          startDate: storedDay(rows[i].startDate),
           weeks: rows[i].weeks,
           isActive: rows[i].status == planStatusActive,
           goalDistanceMeters: rows[i].goalDistanceM,
-          eventDate: rows[i].eventDate,
+          eventDate: _storedDay(rows[i].eventDate),
           // The next plan's creation is this plan's end. Null for the last row,
           // which is either the current plan or the newest a history has.
           endedAt: i + 1 < rows.length ? rows[i + 1].createdAt : null,
@@ -130,8 +130,9 @@ class DriftPlanStore implements PlanStore {
       plan: PlansCompanion.insert(
         id: plan.id,
         goalDistanceM: Value(p.goalDistanceMeters),
-        eventDate: Value(p.eventDate),
-        startDate: plan.startDate,
+        // Midnight, which is what [storedDay] reads a day back from.
+        eventDate: Value(p.eventDate == null ? null : _dateOnly(p.eventDate!)),
+        startDate: _dateOnly(plan.startDate),
         weeks: plan.skeleton.weeks.length,
         currentWeeklyM: p.currentWeeklyMeters,
         longestRecentM: p.longestRecentMeters,
@@ -293,7 +294,7 @@ class DriftPlanStore implements PlanStore {
 
   RunnerProfile _profileFrom(PlanRow row) => RunnerProfile(
     goalDistanceMeters: row.goalDistanceM,
-    eventDate: row.eventDate,
+    eventDate: _storedDay(row.eventDate),
     currentWeeklyMeters: row.currentWeeklyM,
     longestRecentMeters: row.longestRecentM,
     daysPerWeek: row.daysPerWeek,
@@ -428,6 +429,9 @@ class DriftPlanStore implements PlanStore {
 
   static String _weekdaysToCsv(Set<int> days) =>
       (days.toList()..sort()).join(',');
+
+  static DateTime? _storedDay(DateTime? moment) =>
+      moment == null ? null : storedDay(moment);
 
   static DateTime _dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 

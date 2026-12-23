@@ -156,6 +156,35 @@ int planWeeksTo(DateTime startMonday, DateTime race) =>
 DateTime addDays(DateTime date, int days) =>
     DateTime(date.year, date.month, date.day + days);
 
+/// The calendar day a stored [moment] stands for, as a local midnight.
+///
+/// The phone's database keeps a date as a moment: midnight on that day, where
+/// the plan was saved. Read as a local date anywhere further west, that is the
+/// evening before, and a plan made in London began on a Sunday in New York.
+///
+/// So the day is worked out from the moment itself. A moment that is midnight
+/// here is that day here, which is every plan read where it was made. Any other
+/// was midnight somewhere else, and its day is the one whose UTC midnight is
+/// nearest: a little later in the zones ahead of UTC, a little earlier in those
+/// behind.
+///
+/// **Good from 13 hours ahead, New Zealand in summer, to 10 behind, Hawaii.**
+/// Zones span more than a day, so midnight in the few islands past those is
+/// also midnight in one of these on the day before or after, and a plan made
+/// there still moves when it is taken away. Settling that would need the day
+/// stored as a day, which is a change to the database.
+///
+/// [offset] is how far ahead of UTC the phone is at that moment. Its own when
+/// null, which is all the app asks for; a test cannot move the phone.
+DateTime storedDay(DateTime moment, {Duration? offset}) {
+  final utc = moment.toUtc();
+  final here = utc.add(offset ?? moment.toLocal().timeZoneOffset);
+  final day = here == DateTime.utc(here.year, here.month, here.day)
+      ? here
+      : utc.add(const Duration(hours: 13));
+  return DateTime(day.year, day.month, day.day);
+}
+
 /// Whole calendar days from [from] to [to], both taken date-only.
 ///
 /// Computed in UTC so a daylight-saving hour cannot round a 7-day gap down to 6.

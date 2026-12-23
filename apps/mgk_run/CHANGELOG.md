@@ -85,6 +85,9 @@ This is 2.0.0: a redesign, which is what moves the first number
 
 ### Fixed
 
+- **Your plan keeps its days when you travel.** On a phone taken west, a plan
+  began a day early and race day moved to the day before. Plans already on
+  your phone are put right too.
 - The whole block, the line over your plan and the calendar give a week the same
   distance: what its days add up to. The block could be a kilometre out, and
   did not show a week you had changed.
