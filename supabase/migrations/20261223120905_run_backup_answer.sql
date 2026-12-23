@@ -133,4 +133,6 @@ create policy backup_is_on_insert on coach.turns as restrictive
     ) end
   );
 
-notify pgrst, 'reload schema';
+-- No `notify pgrst` here: the API picked the table up by itself when this was
+-- applied to production on 2026-12-23 (checked), and the tooling refuses the
+-- statement on this project.
