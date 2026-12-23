@@ -321,7 +321,8 @@ Package C7 does the checking and the move, whichever way it goes.
 
 From [after-1.0.0.md](after-1.0.0.md) section 4, all past their revisit dates.
 **Each package starts by proving the fault still exists, with a failing
-test.** Only F2 has been checked so far.
+test.** F2 has been checked and done. F6 to F8 were found while fixing
+tests that depended on the date; how F6 and F7 are fixed is Matthew's ruling.
 
 | | Fault as recorded | Where |
 |---|---|---|
@@ -330,6 +331,9 @@ test.** Only F2 has been checked so far.
 | F3 | Laps taken during a run are lost at Finish | `recording/` |
 | F4 | A runner at 0 km a week cannot build a plan | `coaching/domain` |
 | F5 | Plan dates shift a day when the phone moves west | `coaching/domain` |
+| F6 | **Found 23 December, reproduced, not fixed.** Many race plans end the week before the race. The builder counts weeks from today (`plan_builder.dart`, `natural`), the repository starts the plan on the coming Monday, and the validator allows a one-week gap on purpose. It hits every race plan built on a Monday, and any built on a later weekday than the race's. Built Mon 28 Dec 2026 for Sun 28 Mar 2027, the plan has 12 weeks, ends 21 March, and race day shows a long run. One test (`adjust_this_week_test.dart`, race day) fails every Monday because of it and is left failing | `coaching/domain`, `plan_repository.dart` |
+| F7 | **Found 23 December, reproduced, not fixed.** A race more than about 24 weeks away cannot be planned (`_maxWeeks = 24`), though the app accepts races up to 730 days off, and the reason shown is the opposite one: "A plan needs at least 6 weeks before race day. Pick a later race". Tested on the Dart builder only | `coaching/domain`, the reveal screen |
+| F8 | **Found 23 December.** `CoachFlow` is handed a clock and does not pass it to `OnboardingController`. No runner sees a difference; it is why five tests failed from 1 November | `coach_flow.dart` |
 
 F1 and F2 touch money and a published promise. They are done first and are
 deployed ahead of the app, because both are server-side. They branch from
@@ -386,7 +390,7 @@ passes it, and for a screen, Matthew has seen its plates.
 | | Package | Agent | Needs |
 |---|---|---|---|
 | F1, F2 | Section 6. F2 also clears the records already past 31 days | `run-coach-server` | none |
-| H0 | **Built 22 December, not yet compiled or run.** The proof: a throwaway build that starts a workout on an iPhone and shows heart rate from AirPods Pro 3 and the energy figure at the end. On the branch `run/h0-heart-proof`, never merged. It needs the branch pushed, Codemagic's `run-ios-compile` then `run-ios-release` started by hand, and Matthew to follow `docs/heart-rate-proof.md` on his phone | `run-health` | none |
+| H0 | **Built 22 December, not yet compiled or run.** Three release builds have failed before reaching the Swift: on Flutter stable, drift_dev moved to 2.36 while drift stayed at 2.34 and the generated code did not compile; pinned to Flutter 3.41.9, Xcode 27.2 refused the pods' deployment targets. The branch now builds on stable and asks for drift 2.36, which does not resolve on this PC's Flutter. **Develop has the same fault and no build of either app will pass until it is fixed**: a newer Flutter here and a new lock file. The proof: a throwaway build that starts a workout on an iPhone and shows heart rate from AirPods Pro 3 and the energy figure at the end. On the branch `run/h0-heart-proof`, never merged. It needs the branch pushed, Codemagic's `run-ios-compile` then `run-ios-release` started by hand, and Matthew to follow `docs/heart-rate-proof.md` on his phone | `run-health` | none |
 | U0 | **Done 22 December.** `run/2.0.0` moves to 2.0.0: `pubspec.yaml`, `kAppVersion`, the changelog's `[Unreleased]` line. The README's line about `develop` being 1.1.1 changes at the merge | lead | none |
 | U1 | **Merged 22 December.** `home_shell.dart` (3,177 lines) is now a 628-line shell, `plan_tab.dart`, and ten part files under `shell/` (today, plan, profile, coach, coach_proposals, runs, backup, access, tour, base), with no change in behaviour. Part files cannot hold imports, so a screen package that needs a new one still touches the import list in `home_shell.dart` | `run-screen` | U0 |
 
