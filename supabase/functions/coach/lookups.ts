@@ -35,8 +35,9 @@ export type LookupName = "get_run" | "list_runs" | "get_week" | "get_records";
 
 /** Each lookup as the model is told about it. */
 const LOOKUPS: Record<LookupName, string> = {
-  get_run: 'get_run, with "date": everything recorded about the running they ' +
-    "did on one day.",
+  get_run: 'get_run, with "date": the running they did on one day (distance, ' +
+    "time, pace, splits, and the effort they gave it) and the session set for " +
+    "that day.",
   list_runs: 'list_runs, with "from" and "to": the runs between two dates, ' +
     `both included, at most ${MAX_RANGE_DAYS} days in all.`,
   get_week: 'get_week, with "week": one week of their current plan and what ' +
@@ -310,10 +311,11 @@ ${sharedInstructions(today)}`;
 /**
  * The answers, as one message after the runner's own.
  *
- * Never in the system message. The app wrote this text and it can carry a
- * runner's own words (a note on a run), so it stays on the side of the
- * conversation that is told things, and the system message is the same whatever
- * it says. The sentence is repeated here, beside the text it is about.
+ * Never in the system message. The app writes this text from a fixed list of
+ * fields, with no note, name or label of the runner's in it, but this function
+ * cannot check that. So it stays on the side of the conversation that is told
+ * things, and the system message is the same whatever it says. The sentence is
+ * repeated here, beside the text it is about.
  */
 export function lookedUpMessage(
   state: LookupState,
