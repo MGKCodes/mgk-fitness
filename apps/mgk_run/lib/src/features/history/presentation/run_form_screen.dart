@@ -433,6 +433,7 @@ class _RunFormScreenState extends State<RunFormScreen> {
     button: true,
     child: PressScale(
       onTap: _pickWhen,
+      focusRadius: BorderRadius.circular(_FieldRow.height / 2),
       child: Container(
         constraints: const BoxConstraints(minHeight: _FieldRow.height),
         padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),

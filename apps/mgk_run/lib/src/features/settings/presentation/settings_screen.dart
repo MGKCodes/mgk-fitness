@@ -1103,6 +1103,7 @@ class _Who extends StatelessWidget {
           haptic: false,
           scale: 0.99,
           onTap: onOpen,
+          focusInset: const EdgeInsets.symmetric(horizontal: 10),
           child: ColoredBox(
             color: Colors.transparent,
             child: Padding(

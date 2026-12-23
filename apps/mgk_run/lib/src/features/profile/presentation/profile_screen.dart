@@ -521,6 +521,7 @@ class _Standing extends StatelessWidget {
           enabled: tappable,
           scale: 0.99,
           onTap: tappable ? () => onAsk!(_opener) : null,
+          focusInset: const EdgeInsets.symmetric(horizontal: -10, vertical: -8),
           child: Semantics(
             button: tappable ? true : null,
             child: ColoredBox(

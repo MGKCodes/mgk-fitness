@@ -71,6 +71,7 @@ class CoachBar extends StatelessWidget {
       child: PressScale(
         enabled: enabled,
         onTap: onTap,
+        focusRadius: BorderRadius.circular(minHeight / 2),
         child: Opacity(
           opacity: enabled ? 1 : AppOpacity.disabled,
           child: Container(

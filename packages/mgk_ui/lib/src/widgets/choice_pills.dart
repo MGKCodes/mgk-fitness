@@ -66,6 +66,7 @@ class ChoicePills extends StatelessWidget {
       child: PressScale(
         enabled: onTap != null,
         onTap: onTap,
+        focusRadius: BorderRadius.circular(height / 2),
         child: Container(
           constraints: const BoxConstraints(minHeight: height),
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),

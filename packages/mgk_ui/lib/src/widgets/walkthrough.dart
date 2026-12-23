@@ -235,7 +235,8 @@ class WalkthroughFrame {
 /// **It takes every tap.** Nothing under the veil can be reached, except the
 /// lit control on an [WalkthroughFrame.interactive] step; and nothing under
 /// it can be reached by a screen reader either, which hears each step's line
-/// as it arrives and finds the card's two buttons. The hole is measured after
+/// as it arrives and finds the card's two buttons, and a keyboard's Tab walks
+/// those two and nothing else. The hole is measured after
 /// every frame the app draws (and only then: nothing here keeps the screen
 /// awake), so it follows its control wherever layout takes it.
 class WalkthroughOverlay extends StatefulWidget {
@@ -270,6 +271,12 @@ class _WalkthroughOverlayState extends State<WalkthroughOverlay>
 
   bool _measuring = false;
 
+  /// Holds the keyboard on the card. Left on the screen underneath, Tab would
+  /// reach the controls the veil keeps a finger from, and Enter press them.
+  final FocusScopeNode _focus = FocusScopeNode(
+    debugLabel: 'WalkthroughOverlay',
+  );
+
   /// The hole as drawn, on its way from where it was to [_hole]: it moves
   /// from one control to the next rather than jumping, opens from the
   /// control's centre and closes into it.
@@ -294,6 +301,7 @@ class _WalkthroughOverlayState extends State<WalkthroughOverlay>
     _shown = widget.frame.value;
     _following = _shown?.target;
     _measureAfterEveryFrame();
+    _holdFocus();
   }
 
   @override
@@ -310,6 +318,7 @@ class _WalkthroughOverlayState extends State<WalkthroughOverlay>
   void dispose() {
     widget.frame.removeListener(_onFrame);
     _move.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
@@ -319,8 +328,18 @@ class _WalkthroughOverlayState extends State<WalkthroughOverlay>
       _shown = frame;
       if (frame != null) _following = frame.target;
     });
-    if (frame != null) _announce(frame.line);
+    if (frame != null) {
+      _announce(frame.line);
+      // Each step again: a screen opened since the last one took it.
+      _holdFocus();
+    }
     _measure();
+  }
+
+  void _holdFocus() {
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focus.requestFocus();
+    });
   }
 
   /// Says the line where the platform takes an announcement (iOS). Android
@@ -396,51 +415,56 @@ class _WalkthroughOverlayState extends State<WalkthroughOverlay>
     // does under a dialog's barrier: what is behind the veil cannot be
     // reached by touch, so it must not be reachable by a double tap either.
     return BlockSemantics(
-      child: _Barrier(
-        letThrough: frame != null && frame.interactive ? hole : null,
-        child: TweenAnimationBuilder<double>(
-          tween: Tween<double>(begin: 0, end: 1),
-          duration: still ? Duration.zero : AppMotion.base,
-          curve: AppMotion.entrance,
-          builder: (context, shown, child) =>
-              Opacity(opacity: shown, child: child),
-          child: Stack(
-            fit: StackFit.expand,
-            children: <Widget>[
-              ExcludeSemantics(
-                child: AnimatedBuilder(
-                  animation: _moving,
-                  builder: (context, _) => CustomPaint(
-                    painter: _Veil(hole: _drawn.evaluate(_moving)),
+      child: FocusScope(
+        node: _focus,
+        child: _Barrier(
+          letThrough: frame != null && frame.interactive ? hole : null,
+          child: TweenAnimationBuilder<double>(
+            tween: Tween<double>(begin: 0, end: 1),
+            duration: still ? Duration.zero : AppMotion.base,
+            curve: AppMotion.entrance,
+            builder: (context, shown, child) =>
+                Opacity(opacity: shown, child: child),
+            child: Stack(
+              fit: StackFit.expand,
+              children: <Widget>[
+                ExcludeSemantics(
+                  child: AnimatedBuilder(
+                    animation: _moving,
+                    builder: (context, _) => CustomPaint(
+                      painter: _Veil(hole: _drawn.evaluate(_moving)),
+                    ),
                   ),
                 ),
-              ),
-              Positioned.fill(
-                child: AnimatedSwitcher(
-                  duration: still ? Duration.zero : AppMotion.fast,
-                  switchInCurve: AppMotion.entrance,
-                  switchOutCurve: AppMotion.exit,
-                  layoutBuilder: (current, previous) => Stack(
-                    fit: StackFit.expand,
-                    children: <Widget>[...previous, ?current],
+                Positioned.fill(
+                  child: AnimatedSwitcher(
+                    duration: still ? Duration.zero : AppMotion.fast,
+                    switchInCurve: AppMotion.entrance,
+                    switchOutCurve: AppMotion.exit,
+                    layoutBuilder: (current, previous) => Stack(
+                      fit: StackFit.expand,
+                      children: <Widget>[...previous, ?current],
+                    ),
+                    child: frame == null
+                        ? const SizedBox.shrink(
+                            key: ValueKey<String>('between'),
+                          )
+                        : CustomSingleChildLayout(
+                            key: ObjectKey(frame),
+                            delegate: _CardPlacement(
+                              hole: hole,
+                              padding: padding,
+                            ),
+                            child: _Card(
+                              frame: frame,
+                              onNext: widget.onNext,
+                              onSkip: widget.onSkip,
+                            ),
+                          ),
                   ),
-                  child: frame == null
-                      ? const SizedBox.shrink(key: ValueKey<String>('between'))
-                      : CustomSingleChildLayout(
-                          key: ObjectKey(frame),
-                          delegate: _CardPlacement(
-                            hole: hole,
-                            padding: padding,
-                          ),
-                          child: _Card(
-                            frame: frame,
-                            onNext: widget.onNext,
-                            onSkip: widget.onSkip,
-                          ),
-                        ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

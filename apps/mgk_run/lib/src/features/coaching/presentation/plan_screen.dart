@@ -475,6 +475,7 @@ class _Goal extends StatelessWidget {
                         haptic: false,
                         scale: 0.99,
                         onTap: onOpenBlock,
+                        focusInset: const EdgeInsets.symmetric(horizontal: -10),
                         child: ColoredBox(
                           color: Colors.transparent,
                           child: words,

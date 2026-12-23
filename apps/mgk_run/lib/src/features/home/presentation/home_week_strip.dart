@@ -76,6 +76,7 @@ class HomeWeekStrip extends StatelessWidget {
           haptic: false,
           scale: 0.99,
           onTap: onOpenPlan,
+          focusInset: const EdgeInsets.symmetric(horizontal: -10, vertical: -5),
           child: ColoredBox(color: Colors.transparent, child: strip),
         ),
       ),

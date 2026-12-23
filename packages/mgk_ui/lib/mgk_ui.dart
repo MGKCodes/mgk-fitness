@@ -16,6 +16,7 @@ export 'src/motion/app_motion.dart';
 export 'src/motion/coach_orb.dart';
 export 'src/motion/count_up.dart';
 export 'src/motion/entrance.dart';
+export 'src/motion/keyboard_press.dart';
 export 'src/motion/page_transitions.dart';
 export 'src/motion/press_scale.dart';
 export 'src/motion/pulse.dart';

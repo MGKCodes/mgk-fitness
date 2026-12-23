@@ -102,6 +102,7 @@ class MarkPill extends StatelessWidget {
       child: PressScale(
         enabled: enabled,
         onTap: onPressed,
+        focusRadius: AppRadius.pillAll,
         child: Opacity(
           opacity: enabled || busy ? 1 : AppOpacity.disabled,
           child: Container(
