@@ -21,8 +21,8 @@ import 'week_progress.dart';
 // from here, so the coach never reads the same run put two ways.
 //
 // Nothing here takes a note, a name, a heart rate or a route. The runs it is
-// handed carry some of those; only distance, time, pace, splits and the day
-// are read off them.
+// handed carry some of those; only the day, distance, time, pace, splits, and
+// that a run was a race and its official time are read off them.
 
 /// What a run being "the distance asked for" does not say, said wherever a run
 /// is set beside its session.
@@ -181,11 +181,25 @@ bool _answers(PlannedSession asked, List<RunSummary> ran, UnitSystem unit) =>
 double _metres(List<RunSummary> runs) =>
     runs.fold<double>(0, (sum, r) => sum + r.distanceMeters);
 
-/// One run: "8 km in 44:08 at 5:31 /km".
+/// One run: "8 km in 44:08 at 5:31 /km", with [raceProse] after it for a race.
 String runProse(RunSummary run, UnitSystem unit) {
   final pace = paceOf(run);
   return '${covered(run.distanceMeters, unit)} in ${clockTime(run.duration)}'
-      '${pace == null ? '' : ' at ${pace.format(unit)}'}';
+      '${pace == null ? '' : ' at ${pace.format(unit)}'}${raceProse(run)}';
+}
+
+/// " (a race, official time 24:50)" for a race, and nothing for another run.
+///
+/// The figures before it are the phone's, which reads long in a race. A record
+/// is kept at the official time (ADR-0049), so without this the coach is given
+/// one race at two times. Never the race's name.
+String raceProse(RunSummary run) {
+  final race = run.race;
+  if (race == null) return '';
+  final official = race.officialTime;
+  return official == null
+      ? ' (a race)'
+      : ' (a race, official time ${clockTime(official)})';
 }
 
 /// What was run on a day, and whether it was the distance [asked] for.

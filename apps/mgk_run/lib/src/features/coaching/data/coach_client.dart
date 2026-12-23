@@ -41,7 +41,7 @@ abstract interface class CoachChatClient {
 /// Answers one lookup from the training on this phone, as prose. [today] is the
 /// day the runner asked on. `CoachLookupReader.answer` is the real one.
 typedef LookupAnswerer =
-    Future<String> Function(CoachLookup lookup, DateTime today);
+    Future<LookupAnswer> Function(CoachLookup lookup, DateTime today);
 
 /// A conversation that may **look something up** before it answers.
 ///

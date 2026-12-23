@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_run/src/features/coaching/domain/coach_lookup.dart';
 import 'package:mgk_run/src/features/coaching/domain/coach_lookup_answers.dart';
 import 'package:mgk_run/src/features/coaching/domain/pace_model.dart';
+import 'package:mgk_run/src/features/coaching/domain/plan_shape.dart';
 import 'package:mgk_run/src/features/coaching/domain/runner_profile.dart';
 import 'package:mgk_run/src/features/coaching/domain/session_steps.dart';
 import 'package:mgk_run/src/features/coaching/domain/stored_plan.dart';
@@ -172,6 +173,102 @@ The session set for that day: Threshold run, 10 km. 2.5 km easy to warm up, then
       );
     });
 
+    test('a race, with the official time beside the phone\'s', () {
+      RunAsAsked raced(Duration? official) => RunAsAsked(
+        ran(
+          tuesday.add(const Duration(hours: 9)),
+          5080,
+          const Duration(minutes: 25, seconds: 30),
+          race: RunRace(
+            distanceMeters: 5000,
+            officialTime: official,
+            name: 'Secretplace Dash',
+          ),
+        ),
+      );
+      String first(Duration? official) =>
+          answer(tuesday, <RunAsAsked>[raced(official)]).split('\n').first;
+      expect(
+        first(const Duration(minutes: 24, seconds: 50)),
+        'On Tuesday 24 March they ran 5.1 km in 25:30 at 5:01 /km (a race, '
+        'official time 24:50).',
+      );
+      expect(first(null), endsWith('at 5:01 /km (a race).'));
+      // And in a week, beside a verdict.
+      expect(
+        weekAnswer(
+          number: 4,
+          plan: plan(),
+          runs: <RunSummary>[
+            raced(const Duration(minutes: 24, seconds: 50)).run,
+          ],
+          today: today,
+          sessions: ordinary(4),
+        ),
+        contains(
+          'They ran 5.1 km in 25:30 at 5:01 /km (a race, official time 24:50), '
+          'which is off the distance asked for.',
+        ),
+      );
+    });
+
+    test('a rhythm\'s last time round is not told as what was set', () {
+      final rhythm = plan(
+        of: const RunnerProfile(
+          currentWeeklyMeters: 20000,
+          longestRecentMeters: 8000,
+          daysPerWeek: 3,
+          availableWeekdays: <int>{2, 4, 6},
+          commitments: <PlanCommitment>[
+            PlanCommitment(weekday: 6, distanceMeters: 5000),
+          ],
+        ),
+        weeks: 2,
+      );
+      const none = <RunAsAsked>[];
+      // Two weeks to a cycle, and this one began on Monday 16 March.
+      expect(
+        answer(DateTime(2026, 3, 12), none, of: rhythm, sessions: ordinary(2)),
+        'They did not run on Thursday 12 March.\n'
+        'Their plan comes round again, and what was set for that day is no '
+        'longer kept.',
+      );
+      expect(
+        answer(DateTime(2026, 3, 16), none, of: rhythm, sessions: ordinary(1)),
+        contains('The session set for that day: Easy run, 6 km'),
+      );
+    });
+
+    test('a day the phone thinks is still to come', () {
+      final friday = DateTime(2026, 3, 27);
+      expect(
+        answer(friday, const <RunAsAsked>[]),
+        'Nothing is recorded on this phone for that date.',
+      );
+      expect(
+        answer(friday, <RunAsAsked>[
+          RunAsAsked(ran(friday, 5000, const Duration(minutes: 25))),
+        ]),
+        'On Friday 27 March they ran 5 km in 25:00 at 5:00 /km.',
+      );
+    });
+
+    test('splits are in miles for a runner in miles', () {
+      expect(
+        answer(tuesday, <RunAsAsked>[
+          RunAsAsked(
+            ran(tuesday, 2000, const Duration(minutes: 10)),
+            splits: splits(<int>[298, 302]),
+          ),
+        ], unit: UnitSystem.imperial),
+        startsWith(
+          'On Tuesday 24 March they ran 1.2 mi in 10:00 at 8:03 /mi. Its '
+          'splits, each 0.62 mi and given as pace per mile, were 8:00 and '
+          '8:06.',
+        ),
+      );
+    });
+
     test('splits a correction has left behind are not given', () {
       final text = answer(tuesday, <RunAsAsked>[
         RunAsAsked(
@@ -223,7 +320,10 @@ The session set for that day: Threshold run, 10 km. 2.5 km easy to warm up, then
         answer(today, <RunAsAsked>[
           RunAsAsked(ran(today, 3000, const Duration(minutes: 18))),
         ]),
-        contains("That is 3 km of today's 7 km so far."),
+        allOf(
+          startsWith('Today, Thursday 26 March, they ran 3 km in 18:00'),
+          contains("That is 3 km of today's 7 km so far."),
+        ),
       );
     });
 
@@ -331,6 +431,49 @@ From Monday 16 to Sunday 22 March they ran 3 times, 25.1 km in all.
 Monday 16 March: 5.1 km in 30:00 at 5:53 /km.
 Wednesday 18 March: 6 km in 33:00 at 5:30 /km. They put the effort at 3 out of 10.
 Sunday 22 March: 14 km in 1:24:00 at 6:00 /km. They put the effort at 7 out of 10.''',
+      );
+    });
+
+    test('a race is one here too, and once is not "in all"', () {
+      final day = DateTime(2026, 3, 22);
+      expect(
+        answer(
+          DateTime(2026, 3, 16),
+          day,
+          <RunSummary>[
+            ran(
+              day,
+              5080,
+              const Duration(minutes: 25, seconds: 30),
+              id: 'race',
+              race: const RunRace(
+                distanceMeters: 5000,
+                officialTime: Duration(minutes: 24, seconds: 50),
+                name: 'Secretplace Dash',
+              ),
+            ),
+          ],
+          efforts: const <String, int>{'race': 9},
+        ),
+        '''
+From Monday 16 to Sunday 22 March they ran once, 5.1 km.
+Sunday 22 March: 5.1 km in 25:30 at 5:01 /km (a race, official time 24:50). They put the effort at 9 out of 10.''',
+      );
+    });
+
+    test('a range past the phone\'s own today', () {
+      final run = ran(tuesday, 5000, const Duration(minutes: 25));
+      expect(
+        answer(DateTime(2026, 3, 23), DateTime(2026, 3, 29), <RunSummary>[run]),
+        startsWith('From Monday 23 to Sunday 29 March they ran once, 5 km.'),
+      );
+      expect(
+        answer(DateTime(2026, 3, 27), DateTime(2026, 3, 29), <RunSummary>[run]),
+        'Nothing is recorded on this phone from Friday 27 to Sunday 29 March.',
+      );
+      expect(
+        answer(DateTime(2026, 3, 2), DateTime(2026, 4, 5), <RunSummary>[run]),
+        endsWith('30 March to 5 April: nothing recorded.'),
       );
     });
 
@@ -583,6 +726,21 @@ They ran 23 km that week, and 37 km was set in all.''');
         'phone did not follow them from start to finish. Their longest run is '
         '7.5 mi. Their fastest average pace over a whole run is 8:51 /mi.',
       );
+    });
+
+    test('two runs at the same best is one best', () {
+      final stats = RunnerStats.from(<RunSummary>[
+        for (final day in <int>[1, 8])
+          ran(
+            DateTime(2026, 3, day),
+            5000,
+            const Duration(minutes: 25),
+            bests: <BestEffort>[best(5000, 25)],
+          ),
+      ], now: today);
+      final text = recordsAnswer(stats);
+      expect(text, startsWith('Their best time so far: 5K in 25:00. It is'));
+      expect('25:00'.allMatches(text), hasLength(1));
     });
 
     test('nobody has bests before a run', () {

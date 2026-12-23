@@ -228,9 +228,14 @@ class PlanRepository {
 
   /// The sessions on disk for [slot], or null when none have been written.
   ///
-  /// **[weekFor] without the writing**, for a caller that only wants to know. A
-  /// week on disk is never written again, so building one here would settle
-  /// what the runner trains because somebody asked about it.
+  /// **[weekFor] without building one**, for a caller that only wants to know. A
+  /// week on disk is never built again, so building one here would settle what
+  /// the runner trains because somebody asked about it.
+  ///
+  /// Nothing goes to the backup and nothing is asked of the network. The load
+  /// itself can write, as it can for every screen: sessions stored before 2.0.0
+  /// have no steps, and the ones worked out for them are kept on this phone
+  /// (`DriftPlanStore.loadWeek`). A race week mended here is not saved.
   Future<TrainingWeek?> storedWeek(StoredPlan plan, SkeletonWeek slot) async {
     final stored = await _store.loadWeek(plan, slot.index);
     final int? raceWeekday = raceWeekdayIn(plan, slot);

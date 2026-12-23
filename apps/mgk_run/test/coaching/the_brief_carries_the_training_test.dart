@@ -627,6 +627,32 @@ Works shifts, so evenings move about. A knee complains on hills. Nervous about t
     expect(text, contains('they have run 1 time, 5 km in total'));
   });
 
+  test('a race says so, with its official time, in the week and as the last '
+      'run', () {
+    final race = RunSummary(
+      startedAt: DateTime(2026, 3, 24, 9),
+      duration: const Duration(minutes: 25, seconds: 30),
+      distanceMeters: 5080,
+      race: const RunRace(
+        distanceMeters: 5000,
+        officialTime: Duration(minutes: 24, seconds: 50),
+        name: 'Reservoir 5K',
+      ),
+    );
+    final text = CoachBrief.write(
+      recentRuns: <RunSummary>[race],
+      plan: plan(),
+      week: ordinaryWeek,
+      now: thursday,
+    ).text;
+    expect(text, contains('5.1 km at 5:01 /km (a race, official time 24:50).'));
+    expect(
+      text,
+      contains('5.1 km in 25:30 at 5:01 /km (a race, official time 24:50)'),
+    );
+    expect(text, isNot(contains('Reservoir')));
+  });
+
   test(
     'a route, a heart rate, calories, notes and a race name change nothing',
     () {
@@ -645,7 +671,7 @@ Works shifts, so evenings move about. A knee complains on hills. Nervous about t
               notes: full ? 'Round the reservoir' : null,
               race: full
                   ? const RunRace(distanceMeters: 5000, name: 'Reservoir 5K')
-                  : null,
+                  : const RunRace(distanceMeters: 5000),
               points: <RunPoint>[
                 if (full)
                   RunPoint(

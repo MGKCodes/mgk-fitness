@@ -608,7 +608,8 @@ class CoachBrief {
     final sentences = <String>[
       'Their last run was $when: '
           '${covered(latest.distanceMeters, unit)}'
-          '${pace == null ? '' : ' at ${pace.format(unit)}'}.',
+          '${pace == null ? '' : ' at ${pace.format(unit)}'}'
+          '${raceProse(latest)}.',
       if (splitsFit(splits, latest)) ?splitsLine(splits, unit),
       if (effort != null && effort >= 1 && effort <= 10)
         'They put the effort at $effort out of 10.',

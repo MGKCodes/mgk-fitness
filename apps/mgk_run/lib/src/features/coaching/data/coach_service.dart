@@ -160,6 +160,8 @@ class CoachService
   /// check the allowance just now.
   static const Duration retryPause = Duration(seconds: 2);
 
+  static const String _signedOut = 'Please sign in again to use the coach.';
+
   static const String _tooSlow =
       'Your coach is taking longer than it should. Try again.';
 
@@ -223,8 +225,12 @@ class CoachService
     required bool Function() isOver,
   }) async {
     final asked = <List<CoachLookup>>[];
+    // What was there to look at, of those.
+    final looked = <CoachLookup>{};
     final answered = <List<Map<String, Object>>>[];
     var sent = false;
+    // The brief is this account's, and so is the permission it goes under.
+    final account = _client.auth.currentUser?.id;
     // One in the whole turn, not one a call: each is another call against the
     // runner's allowance.
     var resent = false;
@@ -232,13 +238,16 @@ class CoachService
     while (true) {
       final Map<String, dynamic> data;
       final List<CoachLookup>? round;
+      if (_client.auth.currentUser?.id != account) {
+        throw const CoachException(_signedOut);
+      }
       try {
         data = await _converse(<String, dynamic>{
           ...body,
           if (answered.isNotEmpty) 'looked_up': answered.toList(),
         }, isOver: isOver);
         sent = true;
-        round = _roundIn(data, today: today, answered: asked);
+        round = _roundIn(data, answered: asked);
       } on CoachConsentRequiredException {
         throw CoachConsentRequiredException(partWay: sent);
       } on _CoachFailure catch (e) {
@@ -265,7 +274,7 @@ class CoachService
         return ChatTurn(
           reply: turn.reply,
           intent: turn.intent,
-          lookedUp: _usedIn(data, today: today, answered: asked),
+          lookedUp: _usedIn(data, looked: looked),
         );
       }
       if (isOver()) throw const CoachException(_tooSlow);
@@ -273,13 +282,15 @@ class CoachService
       onLookUp?.call(round);
       final answers = <Map<String, Object>>[];
       for (final lookup in round) {
-        String text;
+        LookupAnswer found;
         try {
-          text = await answer(lookup, today);
+          found = await answer(lookup, today);
         } catch (_) {
-          text = lookupUnreadable; // Its contract is not to throw.
+          // Its contract is not to throw.
+          found = const LookupAnswer(lookupUnreadable, looked: false);
         }
-        answers.add(<String, Object>{...lookup.toJson(), 'text': text});
+        if (found.looked) looked.add(lookup);
+        answers.add(<String, Object>{...lookup.toJson(), 'text': found.text});
       }
       asked.add(round);
       answered.add(answers);
@@ -294,7 +305,6 @@ class CoachService
   /// (`502 coach_malformed`), which may be asked again once.
   static List<CoachLookup>? _roundIn(
     Map<String, dynamic> data, {
-    required DateTime today,
     required List<List<CoachLookup>> answered,
   }) {
     final raw = data['look_up'];
@@ -303,24 +313,22 @@ class CoachService
       if (reply is String && reply.trim().isNotEmpty) return null;
       throw const _CoachFailure(_problem, _Again.now);
     }
-    final round = lookupRoundFrom(raw, today: today, answered: answered);
+    final round = lookupRoundFrom(raw, answered: answered);
     if (round == null) throw const _CoachFailure(_problem, _Again.now);
     return round;
   }
 
-  /// What the final answer says the coach was given. Only what this turn did
-  /// answer: the runner is about to be told it was looked at.
+  /// What the final answer says the coach was given. Only what this turn
+  /// [looked] at: the runner is about to be told so.
   static List<CoachLookup> _usedIn(
     Map<String, dynamic> data, {
-    required DateTime today,
-    required List<List<CoachLookup>> answered,
+    required Set<CoachLookup> looked,
   }) {
     final raw = data['looked_up'];
     if (raw is! List) return const <CoachLookup>[];
-    final given = <CoachLookup>{for (final round in answered) ...round};
     return <CoachLookup>{
-      for (final entry in raw) ?CoachLookup.fromJson(entry, today: today),
-    }.where(given.contains).toList();
+      for (final entry in raw) ?CoachLookup.fromJson(entry),
+    }.where(looked.contains).toList();
   }
 
   @override
@@ -683,7 +691,7 @@ class CoachService
       case 'coach_not_configured':
         return 'The coach is not set up yet.';
       case 'unauthorized':
-        return 'Please sign in again to use the coach.';
+        return _signedOut;
       case 'not_entitled':
         // Belt and braces: `_throwIfNotEntitled` should have caught this before
         // any caller reaches here, and a wrong message on a paywall is worse

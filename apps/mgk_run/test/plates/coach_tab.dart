@@ -330,7 +330,7 @@ void main() {
       final chat = ChatController(
         client: _LooksUp(round, reply: reply),
         brief: (_) async => '',
-        lookUp: (_, _) async => '',
+        lookUp: (_, _) async => const LookupAnswer(''),
         now: () => DateTime(2026, 12, 23, 9),
       );
       addTearDown(chat.dispose);
@@ -402,6 +402,20 @@ void main() {
       says: (_) async =>
           throw const CoachException('Please sign in again to use the coach.'),
       then: ask,
+    );
+  });
+
+  testWidgets('refused for a permission this phone has', (tester) async {
+    await draw(
+      tester,
+      'coach-tab-refused-small',
+      size: kSmallPhone,
+      says: (_) async => throw const CoachConsentRequiredException(),
+      then: (tester) async {
+        await ask(tester);
+        await tester.tap(find.text('Continue'));
+        await settle(tester);
+      },
     );
   });
 

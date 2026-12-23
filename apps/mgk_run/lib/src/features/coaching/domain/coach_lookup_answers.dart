@@ -18,8 +18,8 @@ import 'training_prose.dart';
 // What goes into one goes to the AI provider, so it is **a fixed list and
 // nothing else**:
 //
-//  * a run: its day, distance, time, average pace, the pace of each split and
-//    the effort out of 10;
+//  * a run: its day, distance, time, average pace, the pace of each split, the
+//    effort out of 10, and that it was a race and its official time;
 //  * the plan: each session's kind, distance, steps and target paces, strength
 //    days, race day, the week's phase and volume;
 //  * records: the best time at each standard distance, the longest run and the
@@ -71,17 +71,21 @@ String dayAnswer({
   UnitSystem unit = UnitSystem.metric,
 }) {
   final isToday = daysBetweenDates(date, today) == 0;
+  // The server knows the time, so this is a phone whose clock is behind.
+  final isAhead = daysBetweenDates(today, date) > 0;
+  if (isAhead && ran.isEmpty) {
+    return 'Nothing is recorded on this phone for that date.';
+  }
   final when = isToday
       ? 'today, ${dateWords(date, today)}'
       : 'on ${dateWords(date, today)}';
+  final opening = '${_capital(when)}${isToday ? ',' : ''} they ran';
 
   final runs = switch (ran.length) {
     0 => isToday ? 'They have not run yet $when.' : 'They did not run $when.',
-    1 =>
-      '${_capital(when)} they ran '
-          '${_detail(ran.single, unit)}',
+    1 => '$opening ${_detail(ran.single, unit)}',
     _ => <String>[
-      '${_capital(when)} they ran ${_times(ran.length)}.',
+      '$opening ${_times(ran.length)}.',
       for (final (i, one) in ran.indexed)
         'Run ${i + 1} was ${_detail(one, unit)}',
     ].join('\n'),
@@ -89,15 +93,16 @@ String dayAnswer({
   return _fit(
     <String>[
       runs,
-      ?_setFor(
-        date,
-        <RunSummary>[for (final one in ran) one.run],
-        plan: plan,
-        week: week,
-        planUnread: planUnread,
-        isToday: isToday,
-        unit: unit,
-      ),
+      if (!isAhead)
+        ?_setFor(
+          date,
+          <RunSummary>[for (final one in ran) one.run],
+          plan: plan,
+          week: week,
+          planUnread: planUnread,
+          today: today,
+          unit: unit,
+        ),
     ].join('\n'),
   );
 }
@@ -118,21 +123,37 @@ String? _effortSaid(int? effort) =>
     ? 'They put the effort at $effort out of 10.'
     : null;
 
+/// Whether the sessions stored for [date]'s week are still the ones it had.
+///
+/// A rhythm keeps one set of sessions for each week number, used every time
+/// that week comes round. So they are those of the cycle [today] is in, and a
+/// change made now would otherwise be told as what was set months ago.
+bool keepsWhatWasSet(StoredPlan plan, DateTime date, DateTime today) {
+  DateTime cycle(DateTime on) =>
+      plan.dateFor(weekIndex: 1, weekday: DateTime.monday, on: on);
+  return daysBetweenDates(cycle(date), cycle(today)) == 0;
+}
+
 String? _setFor(
   DateTime date,
   List<RunSummary> ran, {
   required StoredPlan? plan,
   required TrainingWeek? week,
   required bool planUnread,
-  required bool isToday,
+  required DateTime today,
   required UnitSystem unit,
 }) {
+  final isToday = daysBetweenDates(date, today) == 0;
   if (planUnread) return 'What was set for the day could not be read.';
   if (plan == null) return null;
   if (!plan.hasStartedBy(date)) {
     return 'Their current plan had not started by then.';
   }
   if (plan.hasEndedBy(date)) return 'Their plan was over by then.';
+  if (!keepsWhatWasSet(plan, date, today)) {
+    return 'Their plan comes round again, and what was set for that day is no '
+        'longer kept.';
+  }
   final day = isToday ? 'today' : 'that day';
   if (raceWeekdayIn(plan, plan.weekOn(date)) == date.weekday) {
     return isToday
@@ -185,11 +206,15 @@ String rangeAnswer({
   final span = daysBetweenDates(from, to) == 0
       ? 'On ${dateWords(from, today)}'
       : 'From ${spanWords(from, to, today, withWeekdays: true)}';
-  if (within.isEmpty) return '$span they did not run.';
+  if (within.isEmpty) {
+    return daysBetweenDates(today, to) > 0
+        ? 'Nothing is recorded on this phone '
+              '${span[0].toLowerCase()}${span.substring(1)}.'
+        : '$span they did not run.';
+  }
 
   final opening =
-      '$span they ran ${_times(within.length)}, '
-      '${_total(within, unit)} in all.';
+      '$span they ran ${_times(within.length)}, ${_inAll(within, unit)}.';
   if (isListedRange(from, to)) {
     final listed = <String>[
       opening,
@@ -222,7 +247,9 @@ String rangeAnswer({
     final days = spanWords(start, end, today);
     weeks.add(
       these.isEmpty
-          ? '$days: no runs.'
+          ? daysBetweenDates(today, start) > 0
+                ? '$days: nothing recorded.'
+                : '$days: no runs.'
           : these.length == 1
           ? '$days: 1 run, of ${_total(these, unit)}.'
           : '$days: ${these.length} runs, ${_total(these, unit)} in all, the '
@@ -281,7 +308,7 @@ String weekAnswer({
                 '${spokenDistance(Distance.meters(slot.longRunMeters), unit)}. '
                 'Its sessions have not been written yet.',
       if (ran.isNotEmpty)
-        'They ran ${_times(ran.length)} in it, ${_total(ran, unit)} in all.',
+        'They ran ${_times(ran.length)} in it, ${_inAll(ran, unit)}.',
     ].join(' ');
   }
 
@@ -335,9 +362,11 @@ String recordsAnswer(RunnerStats stats, {UnitSystem unit = UnitSystem.metric}) {
   return _fit(
     <String>[
       if (held.isNotEmpty) ...<String>[
-        'Their best times so far: ${listed(held)}.',
-        'Each is the quickest unbroken stretch of that distance inside a run, '
-            'except in a race, which counts as its own time.',
+        'Their best ${held.length == 1 ? 'time' : 'times'} so far: '
+            '${listed(held)}.',
+        '${held.length == 1 ? 'It' : 'Each'} is the quickest unbroken stretch '
+            'of that distance inside a run, except in a race, which counts as '
+            'its own time.',
       ],
       if (without.isNotEmpty) 'They have no time yet for the ${_or(without)}.',
       if (stats.hasRecordlessRuns)
@@ -355,6 +384,10 @@ String _fit(String text) => wholeSentences(text, maxLookupAnswerChars);
 
 String _total(List<RunSummary> runs, UnitSystem unit) =>
     coveredInAll(runs.map((r) => r.distanceMeters), unit);
+
+/// "25.1 km in all", or for one run only its distance.
+String _inAll(List<RunSummary> runs, UnitSystem unit) =>
+    '${_total(runs, unit)}${runs.length == 1 ? '' : ' in all'}';
 
 double _longest(List<RunSummary> runs) => runs.fold<double>(
   0,

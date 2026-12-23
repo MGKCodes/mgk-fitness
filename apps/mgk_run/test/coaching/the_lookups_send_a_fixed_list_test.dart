@@ -63,6 +63,9 @@ void main() {
           availableWeekdays: const <int>{1, 2, 4, 6, 7},
           timeTrialDistanceMeters: 5000,
           timeTrialDuration: const Duration(minutes: 22),
+          // With a name in it: the plan is the one row a reader loads that
+          // holds words about the runner.
+          injuryNotes: 'Secretname has a bad achilles',
           commitments: commitments
               ? const <PlanCommitment>[
                   PlanCommitment(
@@ -90,7 +93,11 @@ void main() {
     );
     await editor.markRace(
       id,
-      const RunRace(distanceMeters: 5000, name: 'Secretplace Dash'),
+      const RunRace(
+        distanceMeters: 5000,
+        officialTime: Duration(minutes: 24, seconds: 50),
+        name: 'Secretplace Dash',
+      ),
     );
     await (db.update(db.runs)..where((r) => r.id.equals(id))).write(
       const RunsCompanion(
@@ -157,7 +164,7 @@ void main() {
       ).weekFor(plan, plan.weekOn(now));
 
       final answers = <String>[
-        for (final lookup in lookups) await reader().answer(lookup, now),
+        for (final lookup in lookups) (await reader().answer(lookup, now)).text,
       ];
       // They did find the run, so what follows is not true of nothing.
       expect(answers[0], contains('5 km in 25:00 at 5:00 /km'));
@@ -166,19 +173,22 @@ void main() {
       expect(
         answers[1],
         contains(
-          'Monday 21 December: 5 km in 25:00 at 5:00 /km. '
-          'They put the effort at 6 out of 10.',
+          'Monday 21 December: 5 km in 25:00 at 5:00 /km (a race, official '
+          'time 24:50). They put the effort at 6 out of 10.',
         ),
       );
       expect(answers[2], contains('By the week'));
       expect(answers[2], isNot(contains('effort')));
       expect(answers[3], contains('They ran 5 km in 25:00'));
-      expect(answers[4], contains('5K in 25:00'));
+      expect(answers[4], contains('5K in 24:50'));
 
       final said = answers.join('\n').toLowerCase();
       for (final never in <String>[
         'secret', // the note, the race's name, a session's label, the device
         'knee',
+        'achilles', // the plan's injury notes
+        'injury',
+        'bad',
         'dash',
         'parkrun',
         '151', // heart rate, and the splits' own
@@ -210,10 +220,69 @@ void main() {
     });
   }
 
+  test('a week the plan does not have is not looked at', () async {
+    await aPlan(DriftPlanStore(db));
+    final beyond = await reader().answer(const WeekLookup(99), now);
+    expect(beyond.text, startsWith('The plan has no week 99.'));
+    expect(beyond.looked, isFalse);
+    expect((await reader().answer(const WeekLookup(3), now)).looked, isTrue);
+  });
+
+  test('a rhythm changed since does not rewrite what past days had', () async {
+    final store = DriftPlanStore(db);
+    final plan = await aPlan(store, commitments: true);
+    final repository = PlanRepository(store: store, now: () => now);
+    await repository.weekFor(plan, plan.skeleton.weeks.first);
+    final weeks = plan.skeleton.weeks.length;
+    final past = DateTime(2026, 12, 7); // week 1, the first time round
+    final next = addDays(past, weeks * 7 + 1); // and the second
+
+    Future<String> about(DateTime date, DateTime on) async =>
+        (await reader().answer(DayLookup(date), on)).text;
+
+    expect(await about(past, now), contains('The session set for that day:'));
+    final later = await about(past, next);
+    expect(later, startsWith('They did not run on Monday 7 December'));
+    expect(later, endsWith('is no longer kept.'));
+    expect(
+      await about(addDays(past, weeks * 7), next),
+      contains('The session set for that day:'),
+    );
+  });
+
+  test(
+    'a plan stored before 2.0.0 gains its steps, and nothing else',
+    () async {
+      final store = DriftPlanStore(db);
+      final plan = await aPlan(store);
+      await PlanRepository(
+        store: store,
+        now: () => now,
+      ).weekFor(plan, plan.skeleton.weeks[3]);
+      await db.customStatement(
+        'UPDATE plan_sessions SET structure_json = NULL',
+      );
+      final before = await db.select(db.planSessions).get();
+      expect(before, isNotEmpty);
+
+      await reader().answer(const WeekLookup(4), now);
+      await reader().answer(const WeekLookup(5), now);
+
+      final after = await db.select(db.planSessions).get();
+      expect(after.any((r) => r.structureJson != null), isTrue);
+      expect(<Object>[
+        for (final row in after) row.copyWith(structureJson: const Value(null)),
+      ], before);
+      // A second look finds them there.
+      await reader().answer(const WeekLookup(4), now);
+      expect(await db.select(db.planSessions).get(), after);
+    },
+  );
+
   test('looking at a week does not write one', () async {
     final store = DriftPlanStore(db);
     final plan = await aPlan(store);
-    final text = await reader().answer(const WeekLookup(9), now);
+    final text = (await reader().answer(const WeekLookup(9), now)).text;
 
     expect(text, contains('have not been written yet'));
     expect(await store.loadWeek(plan, 9), isNull);
@@ -222,30 +291,37 @@ void main() {
   group('what will not load', () {
     test('is said, for each of the four', () async {
       for (final lookup in lookups) {
-        final text = await reader(
+        final found = await reader(
           runs: () async => throw StateError('unreadable'),
         ).answer(lookup, now);
-        expect(text, lookupUnreadable);
+        expect(found.text, lookupUnreadable);
+        expect(found.looked, isFalse);
       }
     });
 
     test('and so is what never comes back', () async {
-      final text = await CoachLookupReader(
+      final found = await CoachLookupReader(
         plans: PlanRepository(store: DriftPlanStore(db)),
         runs: () => Completer<List<RunSummary>>().future,
       ).answer(const RecordsLookup(), now);
-      expect(text, lookupUnreadable);
+      expect(found.text, lookupUnreadable);
+      expect(found.looked, isFalse);
     });
 
     test('a run still answers without its splits and effort', () async {
       await aRunWithEverything();
-      final text = await reader(
+      final found = await reader(
         editor: _Broken(db: db),
       ).answer(DayLookup(DateTime(2026, 12, 21)), now);
-      expect(text, 'On Monday 21 December they ran 5 km in 25:00 at 5:00 /km.');
       expect(
-        await reader(editor: _Broken(db: db)).answer(lookups[1], now),
-        endsWith('Monday 21 December: 5 km in 25:00 at 5:00 /km.'),
+        found.text,
+        'On Monday 21 December they ran 5 km in 25:00 at 5:00 /km (a race, '
+        'official time 24:50).',
+      );
+      expect(found.looked, isTrue);
+      expect(
+        (await reader(editor: _Broken(db: db)).answer(lookups[1], now)).text,
+        endsWith('at 5:00 /km (a race, official time 24:50).'),
       );
     });
 
@@ -255,18 +331,21 @@ void main() {
         await aRunWithEverything();
         final broken = reader(store: _BrokenPlans(db));
         expect(
-          await broken.answer(DayLookup(DateTime(2026, 12, 21)), now),
+          (await broken.answer(DayLookup(DateTime(2026, 12, 21)), now)).text,
           endsWith('What was set for the day could not be read.'),
         );
-        expect(await broken.answer(const WeekLookup(1), now), lookupUnreadable);
+        expect(
+          (await broken.answer(const WeekLookup(1), now)).text,
+          lookupUnreadable,
+        );
       },
     );
   });
 
   test('a build with no log has no runs, and no fault', () async {
-    final text = await CoachLookupReader(
+    final found = await CoachLookupReader(
       plans: PlanRepository(store: DriftPlanStore(db)),
     ).answer(const RecordsLookup(), now);
-    expect(text, 'They have not logged any runs, so none yet.');
+    expect(found.text, 'They have not logged any runs, so none yet.');
   });
 }

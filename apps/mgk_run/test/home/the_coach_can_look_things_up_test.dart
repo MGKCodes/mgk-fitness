@@ -18,6 +18,7 @@ import 'package:mgk_run/src/features/coaching/presentation/coach_gate_sheet.dart
 import 'package:mgk_run/src/features/history/data/drift_run_repository.dart';
 import 'package:mgk_run/src/features/history/data/run_editor.dart';
 import 'package:mgk_run/src/features/history/domain/run_draft.dart';
+import 'package:mgk_run/src/features/coaching/presentation/purchase_screen.dart';
 import 'package:mgk_run/src/features/home/presentation/home_shell.dart';
 import 'package:mgk_run/src/features/legal/domain/disclaimer_store.dart';
 import 'package:mgk_ui/mgk_ui.dart';
@@ -49,7 +50,7 @@ class _Asks implements CoachChatClient, CoachLookupChatClient {
     final round = <CoachLookup>[DayLookup(day), const RecordsLookup()];
     onLookUp?.call(round);
     for (final lookup in round) {
-      answers.add(await answer(lookup, askedAt));
+      answers.add((await answer(lookup, askedAt)).text);
     }
     return ChatTurn(reply: 'Noted.', lookedUp: round);
   }
@@ -97,11 +98,29 @@ class _Refuses implements FunctionsClient {
   }
 }
 
+class _Auth implements GoTrueClient {
+  @override
+  User? get currentUser => null;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// A phone that goes on saying yes after the server has said no, which is what
+/// an account that still reads as agreed leaves behind.
+class _StillAgreed extends InMemoryAiConsentStore {
+  @override
+  Future<void> refusedByAccount() async {}
+}
+
 class _Client implements SupabaseClient {
   _Client(this.functions);
 
   @override
   final FunctionsClient functions;
+
+  @override
+  final GoTrueClient auth = _Auth();
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -162,7 +181,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Noted.'), findsOneWidget);
-    expect(find.textContaining('Looked at: your run on '), findsOneWidget);
+    expect(find.textContaining('Looked at: your running on '), findsOneWidget);
     expect(chat.answers.first, contains('5 km in 30:00 at 6:00 /km'));
     expect(chat.answers.first, contains('7 out of 10'));
     expect(chat.answers.last, contains('Their longest run is 5 km.'));
@@ -177,10 +196,14 @@ void main() {
       int status,
       String code, {
       required int onCall,
+      bool phoneAgrees = true,
     }) async {
       final server = _Refuses(status, code, refusedAt: onCall);
       final entitlements = _Entitlements();
-      final consent = InMemoryAiConsentStore.granted();
+      final consent = phoneAgrees
+          ? InMemoryAiConsentStore.granted()
+          : _StillAgreed();
+      if (!phoneAgrees) await consent.grant();
       await tester.binding.setSurfaceSize(const Size(420, 900));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(
@@ -199,7 +222,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       // It lapsed after the shell last looked.
-      if (status == 402) entitlements.answer = CoachAccess.free;
+      if (status == 402 && phoneAgrees) entitlements.answer = CoachAccess.free;
       await tester.enterText(find.byType(TextField), question);
       await tester.tap(find.byIcon(Icons.arrow_upward).last);
       await tester.pumpAndSettle();
@@ -242,20 +265,67 @@ void main() {
       testWidgets('$moment, with no permission, is the step that asks for it', (
         tester,
       ) async {
-        final (_, _, consent) = await refused(
-          tester,
-          403,
-          'consent_required',
-          onCall: onCall,
-        );
+        await refused(tester, 403, 'consent_required', onCall: onCall);
         expect(find.byType(CoachConversation), findsNothing);
         expect(find.text(AiConsentSheet.title), findsOneWidget);
 
-        await consent.grant();
         await tester.tap(find.text('Continue'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(AiConsentSheet.agreeLabel));
         await tester.pumpAndSettle();
         theQuestionIsKept(tester);
       });
     }
+
+    testWidgets('while the phone still reads subscribed offers the paywall, '
+        'and then says why', (tester) async {
+      final (server, _, _) = await refused(
+        tester,
+        402,
+        'not_entitled',
+        onCall: 1,
+        phoneAgrees: false,
+      );
+      expect(find.text(CoachGateSheet.title), findsOneWidget);
+
+      await tester.tap(find.text(CoachGateSheet.seePlansLabel));
+      await tester.pumpAndSettle();
+      expect(find.byType(PurchaseScreen), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
+      expect(
+        find.textContaining('Our server does not find a subscription'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Restore'), findsOneWidget);
+      expect(find.widgetWithText(QuestionBubble, question), findsOneWidget);
+
+      // Asked again and answered, the line has gone and it was asked once.
+      await tester.tap(find.byIcon(Icons.arrow_upward).last);
+      await tester.pumpAndSettle();
+      expect(server.calls, greaterThan(1));
+      expect(find.widgetWithText(QuestionBubble, question), findsOneWidget);
+      expect(find.textContaining('Our server does not find'), findsNothing);
+    });
+
+    testWidgets('while the phone still reads agreed says why', (tester) async {
+      await refused(
+        tester,
+        403,
+        'consent_required',
+        onCall: 1,
+        phoneAgrees: false,
+      );
+      expect(find.text(AiConsentSheet.title), findsOneWidget);
+
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Our server does not have your permission'),
+        findsOneWidget,
+      );
+      expect(find.widgetWithText(QuestionBubble, question), findsOneWidget);
+    });
   });
 }

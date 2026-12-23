@@ -46,6 +46,20 @@ class _Server implements FunctionsClient {
 }
 
 class _Auth implements GoTrueClient {
+  String? userId = 'sam';
+
+  @override
+  User? get currentUser => switch (userId) {
+    final String id => User(
+      id: id,
+      appMetadata: const <String, dynamic>{},
+      userMetadata: const <String, dynamic>{},
+      aud: 'authenticated',
+      createdAt: '2026-01-01T00:00:00Z',
+    ),
+    null => null,
+  };
+
   int refreshes = 0;
   bool works = true;
 
@@ -138,7 +152,7 @@ void main() {
           answer ??
           (lookup, today) async {
             answered.add((lookup, today));
-            return 'About ${lookup.name}.';
+            return LookupAnswer('About ${lookup.name}.');
           },
     );
     addTearDown(controller.dispose);
@@ -222,7 +236,7 @@ void main() {
         answer: (lookup, today) async {
           answered.add((lookup, today));
           clock = DateTime(2026, 12, 24, 0, 0, 5);
-          return 'Found.';
+          return const LookupAnswer('Found.');
         },
       );
       await chat.send(question);
@@ -268,6 +282,34 @@ void main() {
       final sent = server.bodies.last['looked_up'] as List<Object?>;
       expect(jsonEncode(sent), contains(lookupUnreadable));
       expect(chat.entries.last.text, 'I cannot see it.');
+      expect(chat.entries.last.lookedUp, isEmpty, reason: 'it saw nothing');
+    });
+
+    test('with nothing there to look at does not say it looked', () async {
+      final (chat, _) = coach(
+        <Reply>[
+          asks(<Object?>[monday, records]),
+          says('Quicker.', <Object?>[monday, records]),
+        ],
+        answer: (lookup, _) async =>
+            LookupAnswer('x', looked: lookup is RecordsLookup),
+      );
+      await chat.send(question);
+      expect(chat.entries.last.lookedUp, const <CoachLookup>[RecordsLookup()]);
+    });
+
+    test('about a day the phone has not reached is answered', () async {
+      final friday = lookup('get_run', <String, dynamic>{'date': '2026-12-25'});
+      final (chat, server) = coach(<Reply>[
+        asks(<Object?>[friday]),
+        says('Nothing there.', <Object?>[friday]),
+      ]);
+      await chat.send(question);
+      expect(server.bodies, hasLength(2));
+      expect(server.bodies.last['looked_up'], <Object?>[
+        <Object?>[with_(friday)],
+      ]);
+      expect(chat.error, isNull);
     });
 
     test('shows only what it did look at', () async {
@@ -308,8 +350,8 @@ void main() {
   group('what the app will not answer', () {
     final refused = <String, List<Object?>>{
       'a name it does not know': <Object?>[lookup('get_route')],
-      'a day in the future': <Object?>[
-        lookup('get_run', <String, dynamic>{'date': '2026-12-24'}),
+      'a day that is not one': <Object?>[
+        lookup('get_run', <String, dynamic>{'date': '2026-02-31'}),
       ],
       'a range past the bound': <Object?>[
         lookup('list_runs', <String, dynamic>{
@@ -506,7 +548,7 @@ void main() {
           history: const <ChatMessage>[],
           message: question,
           askedAt: clock,
-          answer: (_, _) async => '',
+          answer: (_, _) async => const LookupAnswer(''),
         ),
         throwsA(isA<CoachNotEntitledException>()),
       );
@@ -521,7 +563,7 @@ void main() {
         ],
         answer: (_, _) async {
           await consent.withdraw();
-          return 'About a run.';
+          return const LookupAnswer('About a run.');
         },
       );
       await chat.send(question);
@@ -540,6 +582,75 @@ void main() {
       await chat.send(question);
       expect(server.bodies, isEmpty);
       expect(chat.error, const CoachConsentRequiredException().message);
+    });
+  });
+
+  group('signing out part way', () {
+    for (final (String who, String? next) in <(String, String?)>[
+      ('and nobody in', null),
+      ('and somebody else in, who has agreed', 'alex'),
+    ]) {
+      test('$who sends nothing more', () async {
+        late final ChatController chat;
+        final (controller, server) = coach(
+          <Reply>[
+            asks(<Object?>[monday]),
+            says('Quicker.', <Object?>[monday]),
+          ],
+          answer: (_, _) async {
+            auth.userId = next;
+            chat.accountChanged();
+            return const LookupAnswer('About a run.');
+          },
+        );
+        chat = controller;
+        await chat.send(question);
+        expect(server.bodies, <Object?>[first]);
+        expect(chat.error, 'Please sign in again to use the coach.');
+        expect(chat.refusal, isNull);
+        expect(chat.isBusy, isFalse);
+      });
+    }
+
+    test('and a refusal then is nobody\'s to settle', () async {
+      late final ChatController chat;
+      final (controller, _) = coach(<Reply>[
+        () {
+          chat.accountChanged();
+          return fails(402, 'not_entitled')();
+        },
+      ]);
+      chat = controller;
+      await chat.send(question);
+      expect(chat.refusal, isNull);
+    });
+  });
+
+  group('a refused question asked again', () {
+    test('is said once, on screen and in the transcript', () async {
+      final memory = CoachMemoryRepository(store: InMemoryCoachMemoryStore());
+      final (chat, server) = coach(<Reply>[
+        fails(402, 'not_entitled'),
+        says('Quicker.'),
+      ], memory: memory);
+      await chat.send(question);
+      chat.settleRefusal();
+      await chat.send(question);
+
+      expect(chat.messages.map((m) => m.text), <String>[question, 'Quicker.']);
+      expect(server.bodies.last['history'], isEmpty);
+      final stored = await memory.transcript(chat.conversationId!);
+      expect(stored.map((t) => t.text), <String>[question, 'Quicker.']);
+    });
+
+    test('and changed is another question', () async {
+      final (chat, _) = coach(<Reply>[
+        fails(402, 'not_entitled'),
+        says('Quicker.'),
+      ]);
+      await chat.send(question);
+      await chat.send('$question Honestly.');
+      expect(chat.messages, hasLength(3));
     });
   });
 
@@ -605,7 +716,7 @@ void main() {
           history: const <ChatMessage>[],
           message: question,
           askedAt: clock.subtract(const Duration(minutes: 3)),
-          answer: (_, _) async => '',
+          answer: (_, _) async => const LookupAnswer(''),
         ),
         throwsA(isA<CoachException>()),
       );
@@ -637,7 +748,7 @@ void main() {
       unawaited(chat.send(question));
       await tester.pump(const Duration(milliseconds: 10));
       await tester.pump(const Duration(milliseconds: 10));
-      const looking = 'Looking at your run on Monday 21 December';
+      const looking = 'Looking up your running on Monday 21 December';
       expect(find.text(looking), findsOneWidget);
       expect(find.text('Thinking…'), findsNothing);
 
@@ -651,7 +762,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(looking), findsNothing);
       expect(
-        find.text('Looked at: your run on Monday 21 December'),
+        find.text('Looked at: your running on Monday 21 December'),
         findsOneWidget,
       );
       await tester.pump(const Duration(minutes: 3));

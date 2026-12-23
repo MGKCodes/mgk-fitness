@@ -17,9 +17,12 @@ const Duration lookupReadTimeout = Duration(seconds: 5);
 
 /// Answers the coach's lookups from what is on this phone.
 ///
-/// **Reads, and writes nothing.** A plan week that was never written is said to
-/// be missing rather than built: the first week stored for a slot is the one
-/// the runner trains, and a question must not be what decides it.
+/// **Builds no week, and reaches no network.** A plan week that was never
+/// written is said to be missing rather than built: the first week stored for a
+/// slot is the one the runner trains, and a question must not be what decides
+/// it. The one thing it can write is what every screen's read of a week can:
+/// the steps of sessions stored before 2.0.0, worked out as they are loaded and
+/// kept on this phone ([PlanRepository.storedWeek]).
 ///
 /// **Never throws.** What will not load is answered with [lookupUnreadable], so
 /// the turn goes on and the coach can say so. Nothing here logs: what failed to
@@ -46,21 +49,21 @@ class CoachLookupReader {
 
   /// The answer to [lookup]. [today] is the day the runner asked on, and does
   /// not move while the turn lasts.
-  Future<String> answer(CoachLookup lookup, DateTime today) async {
+  Future<LookupAnswer> answer(CoachLookup lookup, DateTime today) async {
     try {
       return await _answer(lookup, today).timeout(lookupReadTimeout);
     } catch (_) {
-      return lookupUnreadable;
+      return const LookupAnswer(lookupUnreadable, looked: false);
     }
   }
 
-  Future<String> _answer(CoachLookup lookup, DateTime today) async {
+  Future<LookupAnswer> _answer(CoachLookup lookup, DateTime today) async {
     final log = await runs?.call() ?? const <RunSummary>[];
     switch (lookup) {
       case DayLookup(:final date):
-        return _day(date, runsOn(date, log), today);
+        return LookupAnswer(await _day(date, runsOn(date, log), today));
       case RunsBetween(:final from, :final to):
-        return rangeAnswer(
+        final text = rangeAnswer(
           from: from,
           to: to,
           runs: log,
@@ -76,10 +79,11 @@ class CoachLookupReader {
               : const <String, int>{},
           unit: unit,
         );
+        return LookupAnswer(text);
       case WeekLookup(:final week):
         final plan = await plans.load();
         final slot = plan?.skeleton.weeks.elementAtOrNull(week - 1);
-        return weekAnswer(
+        final text = weekAnswer(
           number: week,
           plan: plan,
           sessions: plan == null || slot == null
@@ -89,8 +93,11 @@ class CoachLookupReader {
           today: today,
           unit: unit,
         );
+        return LookupAnswer(text, looked: slot != null);
       case RecordsLookup():
-        return recordsAnswer(RunnerStats.from(log, now: today), unit: unit);
+        return LookupAnswer(
+          recordsAnswer(RunnerStats.from(log, now: today), unit: unit),
+        );
     }
   }
 
@@ -106,7 +113,10 @@ class CoachLookupReader {
     var planUnread = false;
     try {
       plan = await plans.load();
-      if (plan != null && plan.hasStartedBy(date) && !plan.hasEndedBy(date)) {
+      if (plan != null &&
+          plan.hasStartedBy(date) &&
+          !plan.hasEndedBy(date) &&
+          keepsWhatWasSet(plan, date, today)) {
         week = await plans.storedWeek(plan, plan.weekOn(date));
       }
     } catch (_) {

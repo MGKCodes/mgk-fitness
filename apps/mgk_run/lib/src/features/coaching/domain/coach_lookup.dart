@@ -59,8 +59,12 @@ sealed class CoachLookup {
 
   /// Reads one lookup the server asked for, or null when it is not one this
   /// app answers: a name it does not know, arguments missing or added, a date
-  /// that is not a date or is after [today], a range or a week past the bound.
-  static CoachLookup? fromJson(Object? raw, {required DateTime today}) {
+  /// that is not a date, a range or a week past the bound.
+  ///
+  /// **A day after the phone's own today is answered.** The server has checked
+  /// it against the time it knows, so it is this phone's clock that is behind,
+  /// and refusing would spend two of the runner's calls on an error.
+  static CoachLookup? fromJson(Object? raw) {
     if (raw is! Map) return null;
     final args = raw['arguments'];
     if (args is! Map) return null;
@@ -69,11 +73,11 @@ sealed class CoachLookup {
 
     switch (raw['name']) {
       case DayLookup.wire when only(const <String>['date']):
-        final date = _pastDate(args['date'], today);
+        final date = _realDate(args['date']);
         return date == null ? null : DayLookup(date);
       case RunsBetween.wire when only(const <String>['from', 'to']):
-        final from = _pastDate(args['from'], today);
-        final to = _pastDate(args['to'], today);
+        final from = _realDate(args['from']);
+        final to = _realDate(args['to']);
         if (from == null || to == null) return null;
         final days = daysBetweenDates(from, to) + 1;
         if (days < 1 || days > maxLookupRangeDays) return null;
@@ -100,6 +104,19 @@ sealed class CoachLookup {
   /// Its name and nothing else: the arguments are days somebody ran on.
   @override
   String toString() => 'CoachLookup($name)';
+}
+
+/// What the phone found for a lookup.
+class LookupAnswer {
+  const LookupAnswer(this.text, {this.looked = true});
+
+  /// What is sent to the coach.
+  final String text;
+
+  /// False when there was nothing to look at: the read failed, or the plan has
+  /// no such week. The coach is told so in [text], and the runner is not told
+  /// that it was looked at.
+  final bool looked;
 }
 
 /// All the running on one day, and what was set for it.
@@ -171,7 +188,6 @@ class RecordsLookup extends CoachLookup {
 /// a list to a round.
 List<CoachLookup>? lookupRoundFrom(
   Object? raw, {
-  required DateTime today,
   required List<List<CoachLookup>> answered,
 }) {
   if (raw is! List || raw.isEmpty) return null;
@@ -181,7 +197,7 @@ List<CoachLookup>? lookupRoundFrom(
   final seen = <CoachLookup>{for (final round in answered) ...round};
   final round = <CoachLookup>[];
   for (final entry in raw) {
-    final lookup = CoachLookup.fromJson(entry, today: today);
+    final lookup = CoachLookup.fromJson(entry);
     if (lookup == null || !seen.add(lookup)) return null;
     round.add(lookup);
   }
@@ -194,17 +210,14 @@ String isoDate(DateTime date) =>
     '${date.month.toString().padLeft(2, '0')}-'
     '${date.day.toString().padLeft(2, '0')}';
 
-/// A real date no later than [today], or null. `DateTime` rolls 31 February
-/// into March, so what comes out has to read as what went in.
-DateTime? _pastDate(Object? raw, DateTime today) {
+/// A real date, or null. `DateTime` rolls 31 February into March, so what comes
+/// out has to read as what went in.
+DateTime? _realDate(Object? raw) {
   if (raw is! String || !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(raw)) {
     return null;
   }
   final parsed = DateTime.tryParse(raw);
   if (parsed == null || isoDate(parsed) != raw) return null;
   final date = addDays(parsed, 0);
-  if (date.isBefore(_earliest) || daysBetweenDates(today, date) > 0) {
-    return null;
-  }
-  return date;
+  return date.isBefore(_earliest) ? null : date;
 }

@@ -14,7 +14,7 @@ mixin _ShellCoach on _ShellBase, _ShellTour, _ShellAccess {
   }
 
   /// What the phone holds for a lookup the coach has asked for. Never throws.
-  Future<String> _answerLookup(CoachLookup lookup, DateTime today) =>
+  Future<LookupAnswer> _answerLookup(CoachLookup lookup, DateTime today) =>
       CoachLookupReader(
         plans: _plans,
         runs: widget.historySource,
@@ -244,6 +244,8 @@ mixin _ShellCoach on _ShellBase, _ShellTour, _ShellAccess {
       if (left()) return;
     }
     if (!widget.auth.isSignedIn || !_access.isSubscribed) {
+      // The phone agrees with the server now, so there is something to buy.
+      if (_unsettled == CoachRefusalKind.subscription) _unsettled = null;
       setState(() => _coachView = CoachTabView.door);
       return;
     }
@@ -251,6 +253,7 @@ mixin _ShellCoach on _ShellBase, _ShellTour, _ShellAccess {
     final agreed = await _aiConsent.isGranted();
     final understood = agreed && await _disclaimer.isAcknowledged();
     if (left()) return;
+    if (!agreed && _unsettled == CoachRefusalKind.permission) _unsettled = null;
     if (!understood) {
       setState(
         () => _coachView = agreed
@@ -265,7 +268,30 @@ mixin _ShellCoach on _ShellBase, _ShellTour, _ShellAccess {
       _coachView = CoachTabView.conversation;
       _coachSeen = true;
     });
+    // Nothing has changed, so asking again would be refused again. Said, or the
+    // runner goes round in a circle with no word of why.
+    if (_unsettled case final CoachRefusalKind refused) {
+      _unsettled = null;
+      chat.explain(switch (refused) {
+        CoachRefusalKind.subscription => _notSubscribedThere,
+        CoachRefusalKind.permission => _notPermittedThere,
+      });
+    }
   }
+
+  static const String _notSubscribedThere =
+      'Our server does not find a subscription on this account, though this '
+      'phone does. Send your question again, open See the plans and tap '
+      'Restore, or sign out and back in.';
+
+  static const String _notPermittedThere =
+      'Our server does not have your permission on this account, though this '
+      'phone does. Take it back in Settings › Privacy & legal and give it '
+      'again when your coach asks, or sign out and back in.';
+
+  /// What the server refused for want of, while this phone may still think it
+  /// has it. Null once the phone agrees, or something has been done about it.
+  CoachRefusalKind? _unsettled;
 
   /// The server, or a permission withdrawn since, stopped a turn: on its first
   /// call or, when the coach was looking something up, a later one. The runner
@@ -278,6 +304,7 @@ mixin _ShellCoach on _ShellBase, _ShellTour, _ShellAccess {
     _coachVisit++;
     _chat?.settleRefusal();
     _offerToCoach(refusal.question);
+    _unsettled = refusal.kind;
     switch (refusal.kind) {
       case CoachRefusalKind.subscription:
         setState(() => _coachView = CoachTabView.door);
@@ -309,7 +336,8 @@ mixin _ShellCoach on _ShellBase, _ShellTour, _ShellAccess {
   void _coachAccountChanged() {
     if (!mounted) return;
     _coachDraft.clear();
-    _chat?.settleRefusal();
+    _unsettled = null;
+    _chat?.accountChanged();
     // Their tier has not been read either.
     _accessKnown = widget.access != null || widget.entitlements == null;
     setState(() => _coachView = CoachTabView.checking);
@@ -325,16 +353,22 @@ mixin _ShellCoach on _ShellBase, _ShellTour, _ShellAccess {
     if (purchases == null || entitlements == null) return;
     if (!await _ensureAccount()) return;
     if (!await _ensureAiConsent()) return;
-    if (!_access.isSubscribed) await _refreshAccess();
+    // Refused by the server, the phone's own yes is not enough to go on: the
+    // paywall is where a purchase is restored.
+    bool refused() => _unsettled == CoachRefusalKind.subscription;
+    if (!_access.isSubscribed || refused()) await _refreshAccess();
     if (!mounted) return;
-    if (!_access.isSubscribed) {
+    if (!_access.isSubscribed || refused()) {
       final unlocked = await PurchaseScreen.show(
         context,
         purchases: purchases,
         entitlements: entitlements,
       );
       // Re-read rather than assumed, as the gate sheet has it.
-      if (unlocked) await _refreshAccess();
+      if (unlocked) {
+        _unsettled = null;
+        await _refreshAccess();
+      }
     }
     if (mounted && _index == HomeTabs.coach) await _enterCoach();
   }
@@ -345,6 +379,11 @@ mixin _ShellCoach on _ShellBase, _ShellTour, _ShellAccess {
   }
 
   Future<void> _settleCoachConsent() async {
+    // Asked and answered from here is a change; a yes already here is not.
+    if (_unsettled == CoachRefusalKind.permission &&
+        !await _aiConsent.isGranted()) {
+      _unsettled = null;
+    }
     // Whatever the answer: half of it may have been given, by somebody who
     // agreed and then backed out of the disclaimer.
     await _ensureAiConsent();
