@@ -4,6 +4,7 @@ import 'package:mgk_run/preview/fake_auth_repository.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_run/src/features/coaching/data/coach_client.dart';
 import 'package:mgk_run/src/features/coaching/data/coach_memory_store.dart';
+import 'package:mgk_run/src/features/coaching/domain/coach_off.dart';
 import 'package:mgk_run/src/features/home/presentation/home_shell.dart';
 import 'package:mgk_run/src/features/recording/domain/run_summary.dart';
 import 'package:mgk_run/src/features/coaching/domain/coach_access.dart';
@@ -172,7 +173,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Coach'));
       await tester.pumpAndSettle();
-      expect(find.text(AiConsentSheet.title), findsOneWidget);
+      expect(find.text(CoachOff.title), findsOneWidget);
       await tester.tap(find.text('Today'));
       await tester.pumpAndSettle();
       expect(coach.summaries, 0);

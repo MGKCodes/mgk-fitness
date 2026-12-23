@@ -10,6 +10,7 @@ import 'package:mgk_run/src/features/coaching/data/drift_plan_store.dart';
 import 'package:mgk_run/src/features/coaching/domain/ai_consent.dart';
 import 'package:mgk_run/src/features/coaching/domain/coach_access.dart';
 import 'package:mgk_run/src/features/coaching/domain/coach_lookup.dart';
+import 'package:mgk_run/src/features/coaching/domain/coach_off.dart';
 import 'package:mgk_run/src/features/coaching/domain/coach_subscription.dart';
 import 'package:mgk_run/src/features/coaching/data/entitlement_repository.dart';
 import 'package:mgk_run/src/features/coaching/presentation/ai_consent_sheet.dart';
@@ -267,7 +268,7 @@ void main() {
       ) async {
         await refused(tester, 403, 'consent_required', onCall: onCall);
         expect(find.byType(CoachConversation), findsNothing);
-        expect(find.text(AiConsentSheet.title), findsOneWidget);
+        expect(find.text(CoachOff.title), findsOneWidget);
 
         await tester.tap(find.text('Continue'));
         await tester.pumpAndSettle();
@@ -317,7 +318,7 @@ void main() {
         onCall: 1,
         phoneAgrees: false,
       );
-      expect(find.text(AiConsentSheet.title), findsOneWidget);
+      expect(find.text(CoachOff.title), findsOneWidget);
 
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
