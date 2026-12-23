@@ -74,6 +74,7 @@ becomes his saved workouts placed on days, one thing instead of two.
   the day starts the way a coach's day does.
 - **Plan is still a subscriber's tab.** A week made by hand uses no coaching,
   so whether it should need a subscription is open.
-- Not done here: the coach's builder being shown the saved workouts and
-  offering to keep, change or replace them; the coach reading a plan's
-  workouts instead of its slots.
+- The coach's builder being shown the saved workouts and offering to keep,
+  change or replace them is
+  [0010](0010-a-routine-is-offered-before-a-plan-is-built.md).
+- Not done: the coach reading a plan's workouts instead of its slots.

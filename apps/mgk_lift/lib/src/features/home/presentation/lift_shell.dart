@@ -37,7 +37,9 @@ import '../../planning/domain/slot_history.dart';
 import '../../planning/domain/standing_plan.dart';
 import '../../planning/domain/standing_plan_store.dart';
 import '../../planning/domain/week_of_workouts.dart';
+import '../../planning/domain/routine_week.dart';
 import '../../planning/presentation/plan_intake_screen.dart';
+import '../../planning/presentation/plan_options_screen.dart';
 import '../../planning/presentation/week_editor_screen.dart';
 import '../../profile/presentation/profile_surface.dart';
 import '../../settings/domain/unit_preferences.dart';
@@ -1504,36 +1506,28 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
     );
     if (intake == null || !mounted) return;
 
+    // Somebody who already trains from their own workouts is shown that
+    // routine first, and the coach is asked only if they ask. Nothing is
+    // built or saved until they choose.
+    final saved = await widget.library?.all() ?? const <SavedWorkout>[];
+    if (!mounted) return;
+    final routine = routineWeek(
+      log: _log,
+      saved: saved,
+      weekdays: intake.weekdaysOrDefault,
+      now: widget.today ?? DateTime.now(),
+    );
+    if (routine != null) {
+      await _offerPlans(intake, routine, saved, planner, plans);
+      return;
+    }
+
     setState(() {
       _buildingPlan = true;
       _unbuiltIntake = intake;
     });
     try {
-      final equipment = Equipment.fromAnswer(intake.equipment ?? '');
-      final built =
-          await PlanBuilder(
-            propose:
-                ({
-                  required PlanIntake intake,
-                  required List<int> weekdays,
-                  required List<String> catalogue,
-                  List<String> violations = const <String>[],
-                }) => planner.plan(
-                  intake: intake,
-                  weekdays: weekdays,
-                  catalogue: catalogue,
-                  violations: violations,
-                ),
-          ).build(
-            id: 'plan-${DateTime.now().millisecondsSinceEpoch}',
-            intake: intake,
-            // What they named, or their day count spread across the week. This
-            // was a fixed four-day week whenever no weekday was named, which
-            // is every time somebody taps "3 days".
-            weekdays: intake.weekdaysOrDefault,
-            catalogue: catalogueFor(equipment),
-            equipment: equipment,
-          );
+      final built = await _askForPlan(planner, intake);
 
       await plans.replace(built.plan, intake: intake);
       if (!mounted) return;
@@ -1592,6 +1586,99 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
   /// movements, with the weight worked out from what this lifter has actually
   /// lifted and left blank where there is nothing to work it out from.
   ///
+  /// One plan from the coach, checked and retried: one coaching request, or
+  /// two when the first is sent back.
+  ///
+  /// [different] asks for something other than the routine they train now.
+  Future<BuiltPlan> _askForPlan(
+    CoachPlanner planner,
+    PlanIntake intake, {
+    bool different = false,
+  }) {
+    final equipment = Equipment.fromAnswer(intake.equipment ?? '');
+    return PlanBuilder(
+      propose:
+          ({
+            required PlanIntake intake,
+            required List<int> weekdays,
+            required List<String> catalogue,
+            List<String> violations = const <String>[],
+          }) => planner.plan(
+            intake: intake,
+            weekdays: weekdays,
+            catalogue: catalogue,
+            violations: violations,
+            different: different,
+          ),
+    ).build(
+      id: 'plan-${DateTime.now().millisecondsSinceEpoch}',
+      intake: intake,
+      // What they named, or their day count spread across the week. This
+      // was a fixed four-day week whenever no weekday was named, which
+      // is every time somebody taps "3 days".
+      weekdays: intake.weekdaysOrDefault,
+      catalogue: catalogueFor(equipment),
+      equipment: equipment,
+    );
+  }
+
+  /// The plans on offer to somebody with a routine, and whichever they pick
+  /// saved: their routine as it is, their routine as the coach would change
+  /// it, or something else. See [PlanOptionsScreen].
+  Future<void> _offerPlans(
+    PlanIntake intake,
+    Map<int, DayChoice> routine,
+    List<SavedWorkout> saved,
+    CoachPlanner planner,
+    StandingPlanStore plans,
+  ) async {
+    // Kept until a plan is saved, so backing out and coming back does not
+    // ask the four questions again.
+    setState(() => _unbuiltIntake = intake);
+    final pick = await PlanOptionsScreen.open(
+      context,
+      routine: routine,
+      saved: saved,
+      ask: ({required bool different}) =>
+          _askForPlan(planner, intake, different: different),
+    );
+    if (pick == null || !mounted) return;
+
+    switch (pick) {
+      case PickRoutine(:final week):
+        if (await _saveWeek(week, intake: intake) == null) return;
+      case PickCoach(:final built, :final overWorkouts):
+        // Their routine with the coach's changes is still their workouts:
+        // each day named for one becomes that workout, changed, and the
+        // plan points at it. Something different is the coach's own days.
+        final laid = overWorkouts
+            ? coachPlanOverWorkouts(built.plan, saved, roleOf: _roleOf)
+            : (plan: built.plan, changed: const <SavedWorkout>[]);
+        try {
+          await plans.replace(laid.plan, intake: intake);
+        } on PlanException catch (e) {
+          if (mounted) AppToast.show(context, e.failure.message);
+          return;
+        }
+        // After the plan, so a plan that will not save changes no workout.
+        for (final workout in laid.changed) {
+          await widget.library?.update(workout);
+        }
+        if (!mounted) return;
+        setState(() {
+          _plan = laid.plan;
+          _planCheckedAt = DateTime.now();
+          _planOffline = false;
+          _planReads++;
+        });
+    }
+    if (!mounted) return;
+    setState(() {
+      _unbuiltIntake = null;
+      _index = _planTab;
+    });
+  }
+
   /// From [_planAsLifted], the same plan Plan is showing, so the weight in the
   /// session is the one the plan screen led them to expect.
   Future<void> _openPlannedSession(String day) async {
@@ -1701,7 +1788,10 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
   /// A new id each time, because that is what replacing a plan is: the one
   /// before is kept, superseded. [startedAt] carries over only when the week
   /// is still the plan it was.
-  Future<StandingPlan?> _saveWeek(Map<int, DayChoice> choices) async {
+  Future<StandingPlan?> _saveWeek(
+    Map<int, DayChoice> choices, {
+    PlanIntake? intake,
+  }) async {
     final plans = widget.plans;
     if (plans == null) return null;
     final now = DateTime.now();
@@ -1714,7 +1804,7 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
       startedAt: previous?.startedAt ?? widget.today ?? now,
     );
     try {
-      await plans.replace(plan);
+      await plans.replace(plan, intake: intake);
     } on PlanException catch (e) {
       if (mounted) {
         AppToast.show(

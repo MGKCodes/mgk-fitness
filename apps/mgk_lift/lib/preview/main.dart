@@ -19,6 +19,7 @@ import '../src/features/coaching/presentation/coach_memory_screen.dart';
 import '../src/features/coaching/presentation/coach_sheet.dart';
 import '../src/features/planning/domain/coach_planner.dart';
 import '../src/features/planning/domain/intake_flow.dart';
+import '../src/features/planning/domain/plan_builder.dart';
 import '../src/features/planning/domain/plan_intake.dart';
 import '../src/features/planning/domain/session_from_plan.dart';
 import '../src/features/planning/domain/session_prescription.dart';
@@ -29,6 +30,7 @@ import '../src/features/planning/domain/standing_plan.dart';
 import '../src/features/planning/domain/training_split.dart';
 import '../src/features/planning/domain/week_of_workouts.dart';
 import '../src/features/planning/presentation/plan_intake_screen.dart';
+import '../src/features/planning/presentation/plan_options_screen.dart';
 import '../src/features/planning/presentation/swap_sheet.dart';
 import '../src/features/planning/presentation/week_editor_screen.dart';
 import '../src/features/home/presentation/lift_shell.dart';
@@ -933,6 +935,24 @@ class PreviewApp extends StatelessWidget {
         ),
         planner: FakePlanner(),
         initialTab: 1,
+      ),
+      // What *Build a plan* shows somebody who already trains from their own
+      // workouts: their routine first, and the coach only if they ask.
+      'plan-options': (_) => PlanOptionsScreen(
+        routine: choicesOf(_weekOfWorkouts(), _savedWorkouts()),
+        saved: _savedWorkouts(),
+        ask: ({required bool different}) async =>
+            _coachOption(different: different),
+      ),
+      // The same with both asked: what the coach would change, a day at a
+      // time and worked out by the app, and something else altogether.
+      'plan-options-asked': (_) => PlanOptionsScreen(
+        routine: choicesOf(_weekOfWorkouts(), _savedWorkouts()),
+        saved: _savedWorkouts(),
+        ask: ({required bool different}) async =>
+            _coachOption(different: different),
+        lookedOver: _coachOption(different: false),
+        different: _coachOption(different: true),
       ),
       // Where that week is set: a workout or rest for each day, one tap each.
       'week-editor': (_) => WeekEditorScreen(
@@ -2245,6 +2265,82 @@ StandingPlan _weekOfWorkouts() {
       DateTime.friday: saved[2],
     },
     startedAt: DateTime(2026, 8, 3),
+  );
+}
+
+/// What the coach comes back with on the options screen: the routine with
+/// three changes it names, or a week that is not the routine at all.
+BuiltPlan _coachOption({required bool different}) {
+  MovementSlot slot(String id, String movement, int sets, int reps) =>
+      MovementSlot(
+        id: id,
+        role: 'movement',
+        movement: movement,
+        isMain: false,
+        sets: sets,
+        reps: reps,
+      );
+  if (different) {
+    return BuiltPlan(
+      fromCoach: true,
+      plan: StandingPlan(
+        id: 'plan-different',
+        name: 'Full body',
+        dayOrder: const <String>['Day A', 'Day B', 'Day A'],
+        weekdays: const <int>[1, 3, 5],
+        rationale:
+            'Three full-body days train everything three times a week '
+            'where your split trains it once. Each session is longer, and '
+            'no day is only the lifts you like.',
+        slots: <String, List<MovementSlot>>{
+          'Day A': <MovementSlot>[
+            slot('a1', 'Barbell Squat', 4, 5),
+            slot('a2', 'Barbell Bench Press', 4, 5),
+            slot('a3', 'Barbell Bent Over Row', 3, 8),
+            slot('a4', 'Cable Tricep Pushdown', 3, 12),
+          ],
+          'Day B': <MovementSlot>[
+            slot('b1', 'Leg Press', 3, 10),
+            slot('b2', 'Dumbbell Shoulder Press', 3, 10),
+            slot('b3', 'Lat Pulldown', 3, 10),
+            slot('b4', 'Dumbbell Bicep Curl', 3, 12),
+          ],
+        },
+      ),
+    );
+  }
+  return BuiltPlan(
+    fromCoach: true,
+    plan: StandingPlan(
+      id: 'plan-looked-over',
+      name: 'Pull / Push / Legs',
+      dayOrder: const <String>['Pull', 'Wednesday push', 'Legs, short'],
+      weekdays: const <int>[1, 3, 5],
+      rationale:
+          'Your routine is sound, so I kept it. Two changes: face pulls on '
+          'pull day, because nothing in your week trains the back of the '
+          'shoulder, and squats down to four sets, because the fifth has '
+          'been falling short for three weeks.',
+      slots: <String, List<MovementSlot>>{
+        'Pull': <MovementSlot>[
+          slot('p1', 'Barbell Bent Over Row', 3, 8),
+          slot('p2', 'Lat Pulldown', 3, 10),
+          slot('p3', 'Cable Face Pull', 3, 15),
+          slot('p4', 'Dumbbell Bicep Curl', 3, 12),
+        ],
+        'Wednesday push': <MovementSlot>[
+          slot('w1', 'Barbell Bench Press', 4, 5),
+          slot('w2', 'Dumbbell Shoulder Press', 3, 10),
+          slot('w3', 'Cable Fly', 3, 12),
+          slot('w4', 'Cable Tricep Pushdown', 3, 12),
+        ],
+        'Legs, short': <MovementSlot>[
+          slot('l1', 'Barbell Squat', 4, 5),
+          slot('l2', 'Leg Press', 3, 10),
+          slot('l3', 'Standing Calf Raise', 4, 15),
+        ],
+      },
+    ),
   );
 }
 
