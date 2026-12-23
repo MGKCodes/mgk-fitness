@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
+import 'package:mgk_run/src/features/coaching/domain/runner_profile.dart';
 import 'package:mgk_run/src/features/coaching/domain/training_standing.dart';
 import 'package:mgk_run/src/features/history/presentation/run_tile.dart';
 import 'package:mgk_run/src/features/profile/domain/runner_stats.dart';
@@ -45,6 +46,7 @@ void main() {
     void Function(String opener)? onAskCoach,
     VoidCallback? onAddRun,
     TrainingStanding? standing,
+    RunnerProfile? profile,
     UnitSystem unit = UnitSystem.metric,
     // Pins the clock the streak and the year grid are read against. Without it
     // a test that counts the dashes on the page passes or fails depending on
@@ -62,6 +64,7 @@ void main() {
           runs: log,
           now: now,
           standing: standing,
+          profile: profile,
           unit: unit,
           onOpenRun: onOpenRun,
           onAddRun: onAddRun,
@@ -193,6 +196,32 @@ void main() {
       expect(rows, hasLength(2));
       expect(rows.where((r) => r.onTap != null), isEmpty);
       expect(find.text('Newest first'), findsNothing);
+    });
+
+    testWidgets('both placeholder rows can be read', (tester) async {
+      await pump(tester, log: const <RunSummary>[], standing: nothingYet);
+
+      // 4.5 to 1 on the page's ground, with any fade above the words counted.
+      final Finder words = find.descendant(
+        of: find.byType(RunRow),
+        matching: find.byType(Text),
+      );
+      expect(words, findsNWidgets(4));
+      for (final Element element in words.evaluate()) {
+        double opacity = 1;
+        element.visitAncestorElements((Element above) {
+          if (above.widget case final Opacity o) opacity *= o.opacity;
+          return true;
+        });
+        final Text text = element.widget as Text;
+        final double ink = Color.alphaBlend(
+          text.style!.color!.withValues(alpha: opacity),
+          AppColors.ground,
+        ).computeLuminance();
+        final double ratio =
+            (ink + 0.05) / (AppColors.ground.computeLuminance() + 0.05);
+        expect(ratio, greaterThanOrEqualTo(4.5), reason: '"${text.data}"');
+      }
     });
 
     testWidgets('the held-open figures are in the runner unit', (tester) async {
@@ -364,6 +393,57 @@ void main() {
       await pump(tester, log: <RunSummary>[short]);
 
       expect(find.textContaining('without a route sets none'), findsNothing);
+    });
+  });
+
+  group('what they are training for', () {
+    final now = DateTime(2026, 8, 24, 15);
+
+    RunnerProfile training({double? goal, DateTime? event}) => RunnerProfile(
+      goalDistanceMeters: goal,
+      eventDate: event,
+      currentWeeklyMeters: 40000,
+      longestRecentMeters: 18000,
+      daysPerWeek: 4,
+      availableWeekdays: const <int>{2, 4, 6, 7},
+    );
+
+    /// What the table says beside [name].
+    Finder beside(String name, String value) => find.descendant(
+      of: find.ancestor(of: find.text(name), matching: find.byType(Row)).first,
+      matching: find.text(value),
+    );
+
+    testWidgets('a race to come counts the days to it', (tester) async {
+      await pump(
+        tester,
+        log: runs,
+        now: now,
+        profile: training(goal: 42195, event: DateTime(2026, 11, 1)),
+      );
+
+      expect(beside('Goal', '42 km'), findsOneWidget);
+      expect(beside('To go', '69 days'), findsOneWidget);
+      expect(find.text('Event was'), findsNothing);
+    });
+
+    testWidgets('a race that has been says how long ago', (tester) async {
+      await pump(
+        tester,
+        log: runs,
+        now: now,
+        profile: training(goal: 42195, event: DateTime(2026, 8, 16)),
+      );
+
+      expect(beside('Event was', '8 d ago'), findsOneWidget);
+      expect(find.text('To go'), findsNothing);
+    });
+
+    testWidgets('no race and no distance says so', (tester) async {
+      await pump(tester, log: runs, now: now, profile: training());
+
+      expect(beside('Goal', '—'), findsOneWidget);
+      expect(beside('Race day', 'none set'), findsOneWidget);
     });
   });
 

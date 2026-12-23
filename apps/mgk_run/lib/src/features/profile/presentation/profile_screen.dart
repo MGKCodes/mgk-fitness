@@ -16,6 +16,7 @@ import '../../coaching/domain/training_standing.dart';
 import 'year_grid.dart';
 import '../../history/presentation/route_thumbnail.dart';
 import '../../history/presentation/run_tile.dart';
+import '../../home/presentation/tab_photo_ground.dart';
 import '../../recording/domain/best_effort.dart';
 import '../../recording/domain/run_point.dart';
 import '../../recording/domain/run_summary.dart';
@@ -145,14 +146,8 @@ class ProfileScreen extends StatelessWidget {
 
     return Material(
       color: AppColors.ground,
-      child: PhotoGround(
-        image: _photo,
-        // The Coach tab's photograph, placed where the Coach tab places it, so
-        // going from one to the other changes the page and not the room.
-        zoom: 2,
-        alignment: const Alignment(0.36, -0.22),
-        opacity: 0.5,
-        scrim: const <ScrimStop>[(0, 0.4), (0.34, 0.78), (0.56, 1), (1, 1)],
+      // The Coach tab's photograph, where the Coach tab has it.
+      child: TabPhotoGround(
         child: Padding(
           padding: EdgeInsets.only(top: math.max(safe.top - 10, 10)),
           child: Column(
@@ -166,10 +161,6 @@ class ProfileScreen extends StatelessWidget {
       ),
     );
   }
-
-  static const ImageProvider _photo = AssetImage(
-    'assets/images/backgrounds/summary.jpg',
-  );
 
   /// Between one section and the next.
   static const SizedBox _gap = SizedBox(height: 36);
@@ -1004,28 +995,25 @@ class _Goal extends StatelessWidget {
 class _LogPlaceholder extends StatelessWidget {
   const _LogPlaceholder();
 
-  /// The second row is quieter than the first, so the log reads as a list that
-  /// carries on rather than as exactly two empty slots waiting to be filled.
-  static const List<double> _fade = <double>[1, 0.55];
+  static const int _rows = 2;
 
   @override
   Widget build(BuildContext context) {
     return Column(
       children: <Widget>[
-        for (final (int i, double opacity) in _fade.indexed)
-          Opacity(
-            opacity: opacity,
-            child: RunRow(
-              // The real thumbnail, given the route it does not have. It draws
-              // its own "no route" state, the one a treadmill run gets.
-              thumbnail: const RouteThumbnail(points: <RunPoint>[]),
-              last: i == _fade.length - 1,
-              detail: Text(
-                'Date  ·  time  ·  pace',
-                style: AppType.text(15, color: AppColors.textLabel),
-              ),
-              figure: _figure(null),
+        for (int i = 0; i < _rows; i++)
+          RunRow(
+            // The real thumbnail, given the route it does not have. It draws
+            // its own "no route" state, the one a treadmill run gets.
+            thumbnail: const RouteThumbnail(points: <RunPoint>[]),
+            last: i == _rows - 1,
+            // The quietest grey text may be. The second row was faded under
+            // it, to 3.4 to 1.
+            detail: Text(
+              'Date  ·  time  ·  pace',
+              style: AppType.text(15, color: AppColors.textLabel),
             ),
+            figure: _figure(null),
           ),
       ],
     );
