@@ -406,7 +406,7 @@ mixin _ShellRuns on _ShellBase, _ShellCoach {
       justFinished
           ? 'I have just finished a run: $distance in $time. '
                 'What do you make of it?'
-          : 'About my run on ${shortRunDate(run.startedAt)} — '
+          : 'About my run on ${shortRunDate(run.startedAt)}, '
                 '$distance in $time. What do you make of it?',
     );
   }

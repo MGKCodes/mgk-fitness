@@ -76,6 +76,29 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets(
+    'with no plan, only a runner who has the coach is told to ask it',
+    (tester) async {
+      Future<void> show({required bool subscribed}) => tester.pumpWidget(
+        MaterialApp(
+          home: PlanScreen(subscribed: subscribed, onBuildPlan: () {}),
+        ),
+      );
+      await show(subscribed: true);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('ask the coach about them'), findsOneWidget);
+
+      await show(subscribed: false);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('ask the coach'), findsNothing);
+      expect(
+        find.textContaining('Plans and the coach come with the subscription.'),
+        findsOneWidget,
+      );
+      expect(find.text('Build a plan'), findsOneWidget);
+    },
+  );
+
   // The bug this suite exists for: the calendar handed the tapped weekday to
   // its caller and the caller threw it away with `(_)`, so seven cells were one
   // button. Nothing failed — the week still opened — which is exactly why it

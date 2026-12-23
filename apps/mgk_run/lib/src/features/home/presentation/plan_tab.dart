@@ -411,6 +411,7 @@ class _PlanTabState extends State<PlanTab> {
     if (plan == null) {
       return PlanScreen(
         unit: widget.unit,
+        subscribed: widget.subscribed,
         onBuildPlan: widget.coach == null
             ? null
             : () => unawaited(_startCoaching()),

@@ -505,7 +505,7 @@ String _describeTarget(GoalDraft draft, UnitSystem unit) {
   final distance = draft.goalDistanceMeters;
   // Stepping off a goal is a decision worth stating plainly rather than
   // rendering as an absence.
-  if (distance == null) return 'No goal — just keeping the running going';
+  if (distance == null) return 'No goal, just keeping the running going';
 
   // The runner's own word for it where there is one. A goal is stored exactly
   // (42,195 m, because every pace projection hangs off it) but "42.2 km" is

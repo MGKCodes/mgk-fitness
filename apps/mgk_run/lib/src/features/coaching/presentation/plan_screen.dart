@@ -55,9 +55,14 @@ class PlanScreen extends StatelessWidget {
     this.onAdjustWeek,
     this.runs = const <RunSummary>[],
     this.unit = UnitSystem.metric,
+    this.subscribed = true,
   });
 
   final StoredPlan? plan;
+
+  /// Whether the coach is paid for. Read only where there is no plan: a runner
+  /// without it is not told to go and ask the coach.
+  final bool subscribed;
 
   /// The loaded sessions for each week index inside the horizon. Passed in
   /// rather than derived here: the store owns weeks, and a screen that built
@@ -123,7 +128,12 @@ class PlanScreen extends StatelessWidget {
       within: current == null ? 0 : _Goal.above,
       children: current == null
           ? <Widget>[
-              Entrance(child: _NoPlan(onBuildPlan: onBuildPlan)),
+              Entrance(
+                child: _NoPlan(
+                  subscribed: subscribed,
+                  onBuildPlan: onBuildPlan,
+                ),
+              ),
               const SizedBox(height: 36),
               const Entrance(index: 1, child: _NewHere()),
             ]
@@ -551,8 +561,9 @@ class _Actions extends StatelessWidget {
 }
 
 class _NoPlan extends StatelessWidget {
-  const _NoPlan({this.onBuildPlan});
+  const _NoPlan({required this.subscribed, this.onBuildPlan});
 
+  final bool subscribed;
   final VoidCallback? onBuildPlan;
 
   @override
@@ -567,8 +578,12 @@ class _NoPlan extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.sm),
         Text(
-          'Log runs and ask the coach about them whenever you like. If you '
-          'get a race in mind, it can build a block around it.',
+          subscribed
+              ? 'Log runs and ask the coach about them whenever you like. If '
+                    'you get a race in mind, it can build a block around it.'
+              : 'Log runs whenever you like. Plans and the coach come with the '
+                    'subscription. If you get a race in mind, the coach can '
+                    'build a block around it.',
           style: AppType.text(16, color: AppColors.textSoft, line: 24),
         ),
         if (onBuildPlan != null) ...<Widget>[
