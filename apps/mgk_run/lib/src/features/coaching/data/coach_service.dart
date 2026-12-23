@@ -6,6 +6,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 export 'coach_errors.dart';
 
 import '../domain/ai_consent.dart';
+import '../domain/coach_lookup.dart';
+import '../domain/coach_lookup_answers.dart' show lookupUnreadable;
 import '../domain/intake_conversation.dart';
 import '../domain/intake_slots.dart';
 import '../domain/runner_profile.dart';
@@ -33,6 +35,7 @@ class CoachService
     implements
         CoachClient,
         CoachChatClient,
+        CoachLookupChatClient,
         CoachSummariseClient,
         CoachLogRunClient,
         CoachEditRunClient,
@@ -91,16 +94,12 @@ class CoachService
   /// says: the local date, and the offset that produced it, in minutes east of
   /// UTC. A server that ignores unknown fields is unaffected until it reads
   /// them.
-  Map<String, dynamic> get _dayFields {
-    final now = _now();
-    String two(int n) => n.toString().padLeft(2, '0');
-    return <String, dynamic>{
-      'local_date':
-          '${now.year.toString().padLeft(4, '0')}-${two(now.month)}-'
-          '${two(now.day)}',
-      'utc_offset_minutes': now.timeZoneOffset.inMinutes,
-    };
-  }
+  Map<String, dynamic> get _dayFields => _dayFieldsAt(_now());
+
+  static Map<String, dynamic> _dayFieldsAt(DateTime now) => <String, dynamic>{
+    'local_date': isoDate(now),
+    'utc_offset_minutes': now.timeZoneOffset.inMinutes,
+  };
 
   /// The model field to merge into a request body, if any.
   static Map<String, dynamic> get _modelField {
@@ -150,6 +149,179 @@ class CoachService
       'message': message,
     }),
   );
+
+  /// How long a whole turn may take, lookups and all, from the runner's message.
+  ///
+  /// The server's figure (README, "How long to wait"): a turn can be three
+  /// calls, and three slow ones in a row are not mended by waiting longer.
+  static const Duration turnTimeout = Duration(seconds: 120);
+
+  /// How long to wait before asking again, when the server said it could not
+  /// check the allowance just now.
+  static const Duration retryPause = Duration(seconds: 2);
+
+  static const String _tooSlow =
+      'Your coach is taking longer than it should. Try again.';
+
+  /// One turn in which the coach may ask this phone for more.
+  ///
+  /// The contract is the "Lookups" section of
+  /// `supabase/functions/coach/README.md`. The server keeps nothing between
+  /// calls, so each one is the first body again, unchanged, with every round
+  /// answered so far.
+  @override
+  Future<ChatTurn> chatWithLookups({
+    required String brief,
+    required List<ChatMessage> history,
+    required String message,
+    required DateTime askedAt,
+    required LookupAnswerer answer,
+    void Function(List<CoachLookup> round)? onLookUp,
+  }) {
+    // Writing the brief took some of it. Clamped, because a phone's clock can
+    // be set while somebody waits.
+    final spent = _now().difference(askedAt);
+    final left = spent.isNegative
+        ? turnTimeout
+        : spent > turnTimeout
+        ? Duration.zero
+        : turnTimeout - spent;
+
+    // Giving up does not stop the call in hand: it finishes on the server and
+    // is counted. What it does stop is another being made.
+    var over = left == Duration.zero;
+    return _lookupTurn(
+      body: <String, dynamic>{
+        'surface': 'chat',
+        'brief': brief,
+        'history': <Map<String, String>>[
+          for (final m in history) {'role': m.role, 'text': m.text},
+        ],
+        'message': message,
+        'can_look_up': CoachLookup.names,
+        ..._dayFieldsAt(askedAt),
+        ..._modelField,
+      },
+      today: askedAt,
+      answer: answer,
+      onLookUp: onLookUp,
+      isOver: () => over,
+    ).timeout(
+      left,
+      onTimeout: () {
+        over = true;
+        throw const CoachException(_tooSlow);
+      },
+    );
+  }
+
+  Future<ChatTurn> _lookupTurn({
+    required Map<String, dynamic> body,
+    required DateTime today,
+    required LookupAnswerer answer,
+    required void Function(List<CoachLookup> round)? onLookUp,
+    required bool Function() isOver,
+  }) async {
+    final asked = <List<CoachLookup>>[];
+    final answered = <List<Map<String, Object>>>[];
+    var sent = false;
+    // One in the whole turn, not one a call: each is another call against the
+    // runner's allowance.
+    var resent = false;
+
+    while (true) {
+      final Map<String, dynamic> data;
+      final List<CoachLookup>? round;
+      try {
+        data = await _converse(<String, dynamic>{
+          ...body,
+          if (answered.isNotEmpty) 'looked_up': answered.toList(),
+        }, isOver: isOver);
+        sent = true;
+        round = _roundIn(data, today: today, answered: asked);
+      } on CoachConsentRequiredException {
+        throw CoachConsentRequiredException(partWay: sent);
+      } on _CoachFailure catch (e) {
+        sent = true;
+        if (resent || e.again == _Again.no) rethrow;
+        resent = true;
+        switch (e.again) {
+          case _Again.no || _Again.now:
+            break;
+          case _Again.afterAPause:
+            await Future<void>.delayed(retryPause);
+          case _Again.afterSigningIn:
+            try {
+              await _client.auth.refreshSession();
+            } catch (_) {
+              throw e; // The sign-in is what is wrong, and it says so.
+            }
+        }
+        continue;
+      }
+
+      if (round == null) {
+        final turn = chatTurnFromResponse(data);
+        return ChatTurn(
+          reply: turn.reply,
+          intent: turn.intent,
+          lookedUp: _usedIn(data, today: today, answered: asked),
+        );
+      }
+      if (isOver()) throw const CoachException(_tooSlow);
+
+      onLookUp?.call(round);
+      final answers = <Map<String, Object>>[];
+      for (final lookup in round) {
+        String text;
+        try {
+          text = await answer(lookup, today);
+        } catch (_) {
+          text = lookupUnreadable; // Its contract is not to throw.
+        }
+        answers.add(<String, Object>{...lookup.toJson(), 'text': text});
+      }
+      asked.add(round);
+      answered.add(answers);
+    }
+  }
+
+  /// The round [data] asks for, or null when it is the end of the turn.
+  ///
+  /// Something the app will not answer, a third round, and an answer with
+  /// neither a reply nor a round in it are all the same thing: an answer that
+  /// is not the contract. They are treated as the server treats its own
+  /// (`502 coach_malformed`), which may be asked again once.
+  static List<CoachLookup>? _roundIn(
+    Map<String, dynamic> data, {
+    required DateTime today,
+    required List<List<CoachLookup>> answered,
+  }) {
+    final raw = data['look_up'];
+    if (raw == null || (raw is List && raw.isEmpty)) {
+      final reply = data['reply'];
+      if (reply is String && reply.trim().isNotEmpty) return null;
+      throw const _CoachFailure(_problem, _Again.now);
+    }
+    final round = lookupRoundFrom(raw, today: today, answered: answered);
+    if (round == null) throw const _CoachFailure(_problem, _Again.now);
+    return round;
+  }
+
+  /// What the final answer says the coach was given. Only what this turn did
+  /// answer: the runner is about to be told it was looked at.
+  static List<CoachLookup> _usedIn(
+    Map<String, dynamic> data, {
+    required DateTime today,
+    required List<List<CoachLookup>> answered,
+  }) {
+    final raw = data['looked_up'];
+    if (raw is! List) return const <CoachLookup>[];
+    final given = <CoachLookup>{for (final round in answered) ...round};
+    return <CoachLookup>{
+      for (final entry in raw) ?CoachLookup.fromJson(entry, today: today),
+    }.where(given.contains).toList();
+  }
 
   @override
   Future<String?> summarise({
@@ -235,45 +407,67 @@ class CoachService
   /// that true.
   static const Duration requestTimeout = Duration(seconds: 90);
 
-  Future<Map<String, dynamic>> _invokeConversation(
-    Map<String, dynamic> body,
-  ) async {
+  Future<Map<String, dynamic>> _invokeConversation(Map<String, dynamic> body) =>
+      _converse(<String, dynamic>{...body, ..._dayFields, ..._modelField});
+
+  /// One call of a conversation, with a body that is already whole.
+  ///
+  /// [isOver] is asked last thing before sending: a turn that has been given up
+  /// on sends nothing more.
+  Future<Map<String, dynamic>> _converse(
+    Map<String, dynamic> body, {
+    bool Function()? isOver,
+  }) async {
     await _requireConsent();
+    if (isOver?.call() ?? false) throw const CoachException(_tooSlow);
     final Object? data;
     try {
       final res = await _client.functions
-          .invoke(
-            'coach',
-            body: <String, dynamic>{...body, ..._dayFields, ..._modelField},
-          )
+          .invoke('coach', body: body)
           .timeout(requestTimeout);
       data = res.data;
     } on TimeoutException {
       // Surfaced rather than swallowed. The plan reveal blocks the back gesture
       // for the whole of its build, and its failure state is the only way off
       // that screen -- so a provider that goes quiet has to reach it.
-      throw const CoachException(
-        'Your coach is taking longer than it should. Try again.',
-      );
+      throw const _CoachFailure(_tooSlow, _Again.now);
     } on FunctionException catch (e) {
       // Non-2xx from the function; its body (with `error`) rides on `details`.
-      await _throwIfConsentRefused(e.details);
-      final limit = _limitFrom(e.details);
-      if (limit != null) throw limit;
-      throw CoachException(_messageForError(_codeFrom(e.details)));
+      throw await _refusalFrom(e.details, status: e.status);
     }
 
     if (data is! Map<String, dynamic>) {
-      throw const CoachException('The coach returned an unexpected response.');
+      throw const _CoachFailure(
+        'The coach returned an unexpected response.',
+        _Again.now,
+      );
     }
-    if (data['error'] != null) {
-      await _throwIfConsentRefused(data);
-      final limit = _limitFrom(data);
-      if (limit != null) throw limit;
-      throw CoachException(_messageForError(data['error']));
-    }
+    if (data['error'] != null) throw await _refusalFrom(data);
     return data;
   }
+
+  /// A refusal as what the caller is to do about it. The two the runner has to
+  /// settle, and the limit, keep types of their own.
+  Future<CoachException> _refusalFrom(Object? details, {int? status}) async {
+    await _throwIfConsentRefused(details);
+    _throwIfNotEntitled(details);
+    final limit = _limitFrom(details);
+    if (limit != null) return limit;
+    final code = _codeFrom(details);
+    return _CoachFailure(_messageForError(code), _againAfter(code, status));
+  }
+
+  /// The table in README, "When a call fails in the middle of a turn".
+  static _Again _againAfter(String? code, int? status) => switch (code) {
+    'coach_upstream' || 'coach_empty' || 'coach_malformed' => _Again.now,
+    'coach_unavailable' => _Again.afterAPause,
+    'coach_not_configured' => _Again.no,
+    'unauthorized' => _Again.afterSigningIn,
+    // The platform's own refusals carry no code of ours.
+    _ when status == 401 => _Again.afterSigningIn,
+    _ when status != null && status >= 500 => _Again.now,
+    _ => _Again.no,
+  };
 
   @override
   Future<PlanSkeleton?> proposeSkeleton({
@@ -499,7 +693,20 @@ class CoachService
         // Belt and braces, as above, for `_throwIfConsentRefused`.
         return const CoachConsentRequiredException().message;
       default:
-        return 'The coach hit a problem. Please try again.';
+        return _problem;
     }
   }
+
+  static const String _problem = 'The coach hit a problem. Please try again.';
+}
+
+/// Whether the same request may be sent again without the runner asking.
+enum _Again { no, now, afterAPause, afterSigningIn }
+
+/// A failure that knows whether to try again. Outside this file it is a
+/// [CoachException] like any other.
+class _CoachFailure extends CoachException {
+  const _CoachFailure(super.message, this.again);
+
+  final _Again again;
 }

@@ -4,6 +4,7 @@ import '../data/adaptation_service.dart';
 import '../data/coach_client.dart';
 import '../data/coach_errors.dart';
 import '../data/coach_memory_repository.dart';
+import '../domain/coach_lookup.dart';
 import '../domain/coach_memory.dart';
 import '../domain/training_plan.dart';
 import 'chat_entry.dart';
@@ -61,6 +62,7 @@ class ChatController extends ChangeNotifier {
   ChatController({
     required CoachChatClient client,
     required Future<String> Function(String message) brief,
+    this.lookUp,
     this.onAdaptRequest,
     this.onLogRunRequest,
     this.onEditRunRequest,
@@ -86,6 +88,10 @@ class ChatController extends ChangeNotifier {
 
   final CoachChatClient _client;
   final Future<String> Function(String message) _brief;
+
+  /// Answers what the coach asks to look up. Null, or a client that cannot ask,
+  /// is a coach that answers from the brief alone.
+  final LookupAnswerer? lookUp;
 
   /// Where the transcript and the rolling summary live. Null keeps the
   /// conversation to this session, which is what a build with no database does.
@@ -202,6 +208,12 @@ class ChatController extends ChangeNotifier {
   /// A turn is in flight.
   bool get isBusy => _busy;
 
+  /// What the coach is looking up for the turn in flight, or empty when it is
+  /// only thinking. Set when a round is asked for, and kept until the next one
+  /// or the end, because reading it takes no time and answering from it does.
+  List<CoachLookup> get lookingUp => _lookingUp;
+  List<CoachLookup> _lookingUp = const <CoachLookup>[];
+
   /// A change is being worked out. Distinct from [isBusy] because it happens
   /// *after* the reply is on screen, and the runner should see that something
   /// is still coming rather than a finished-looking answer.
@@ -285,9 +297,12 @@ class ChatController extends ChangeNotifier {
   /// Called when the app comes back to the foreground. The gap is what decides,
   /// not the fact of having been away: ten seconds in the notification centre is
   /// not a new conversation, and half an hour on the school run is.
+  ///
+  /// **Never while an answer is on its way.** The reply would land in the
+  /// conversation after, under a question that is no longer there.
   Future<bool> endStaleConversation() async {
     final last = _lastTurnAt;
-    if (last == null) return false;
+    if (last == null || isAnswering) return false;
     if (_now().difference(last) <= sessionWindow) return false;
     await startNewSession();
     return true;
@@ -521,9 +536,11 @@ class ChatController extends ChangeNotifier {
 
     // The contract keeps "what they just said" out of the history, so the
     // transcript is captured before the new message joins it.
-    final history = messages;
+    final history = _answered();
 
-    _entries.add(ChatEntry(message: ChatMessage.user(trimmed), at: _now()));
+    // The turn's one "now". A turn with lookups in it can outlast midnight.
+    final askedAt = _now();
+    _entries.add(ChatEntry(message: ChatMessage.user(trimmed), at: askedAt));
     _busy = true;
     _error = null;
     notifyListeners();
@@ -534,15 +551,30 @@ class ChatController extends ChangeNotifier {
 
     CoachIntent? intent;
     try {
-      final turn = await _client.chat(
-        // The message goes to the brief as well as to the coach: the recall
-        // tier of the memory is a search, and a search needs a query.
-        brief: await _writeBrief(trimmed),
-        history: history,
-        message: trimmed,
-      );
+      // The message goes to the brief as well as to the coach: the recall tier
+      // of the memory is a search, and a search needs a query.
+      final brief = await _writeBrief(trimmed);
+      final client = _client;
+      final answer = lookUp;
+      final turn = answer != null && client is CoachLookupChatClient
+          ? await (client as CoachLookupChatClient).chatWithLookups(
+              brief: brief,
+              history: history,
+              message: trimmed,
+              askedAt: askedAt,
+              answer: answer,
+              onLookUp: (round) {
+                _lookingUp = round;
+                notifyListeners();
+              },
+            )
+          : await client.chat(brief: brief, history: history, message: trimmed);
       _entries.add(
-        ChatEntry(message: ChatMessage.coach(turn.reply), at: _now()),
+        ChatEntry(
+          message: ChatMessage.coach(turn.reply),
+          at: _now(),
+          lookedUp: turn.lookedUp,
+        ),
       );
       await _remember(CoachRole.assistant, turn.reply);
       intent = turn.intent;
@@ -552,6 +584,7 @@ class ChatController extends ChangeNotifier {
       _error = 'The coach hit a problem. Please try again.';
     } finally {
       _busy = false;
+      _lookingUp = const <CoachLookup>[];
       notifyListeners();
     }
 
@@ -568,6 +601,16 @@ class ChatController extends ChangeNotifier {
       await _proposeGoalFor(intent.request);
     }
   }
+
+  /// What has been said, less any question that never got an answer.
+  ///
+  /// A turn that failed keeps its question on screen for the runner to ask
+  /// again. Sent as history too, the coach would be asked it twice.
+  List<ChatMessage> _answered() => <ChatMessage>[
+    for (final (i, entry) in _entries.indexed)
+      if (!entry.isUser || (i + 1 < _entries.length && !_entries[i + 1].isUser))
+        entry.message,
+  ];
 
   /// Asks for a validated target and pins it to the reply that raised it.
   ///

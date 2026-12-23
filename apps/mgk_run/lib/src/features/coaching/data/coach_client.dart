@@ -1,5 +1,6 @@
 import '../../history/domain/run_draft.dart';
 import 'coach_mappers.dart';
+import '../domain/coach_lookup.dart';
 import '../domain/intake_conversation.dart';
 import '../domain/intake_slots.dart';
 
@@ -34,6 +35,35 @@ abstract interface class CoachChatClient {
     required String brief,
     required List<ChatMessage> history,
     required String message,
+  });
+}
+
+/// Answers one lookup from the training on this phone, as prose. [today] is the
+/// day the runner asked on. `CoachLookupReader.answer` is the real one.
+typedef LookupAnswerer =
+    Future<String> Function(CoachLookup lookup, DateTime today);
+
+/// A conversation that may **look something up** before it answers.
+///
+/// Its own seam beside [CoachChatClient], as the others are: a coach that
+/// cannot look anything up still talks, and every double that only talks stays
+/// as it is.
+abstract interface class CoachLookupChatClient {
+  /// One turn, however many calls it takes.
+  ///
+  /// [askedAt] is when the runner sent [message]. Its day is the turn's "today"
+  /// from the first call to the last, past midnight if need be, and the time
+  /// the whole turn may take is counted from it.
+  ///
+  /// [answer] is asked for each lookup, and [onLookUp] is told what is being
+  /// looked up before a round is answered.
+  Future<ChatTurn> chatWithLookups({
+    required String brief,
+    required List<ChatMessage> history,
+    required String message,
+    required DateTime askedAt,
+    required LookupAnswerer answer,
+    void Function(List<CoachLookup> round)? onLookUp,
   });
 }
 
@@ -165,9 +195,16 @@ class CoachIntent {
 
 /// One coach reply: what to show, and optionally what it wants to do next.
 class ChatTurn {
-  const ChatTurn({required this.reply, this.intent});
+  const ChatTurn({
+    required this.reply,
+    this.intent,
+    this.lookedUp = const <CoachLookup>[],
+  });
 
   final String reply;
+
+  /// What the coach was given to answer this, in the order it asked.
+  final List<CoachLookup> lookedUp;
 
   /// Null on an ordinary answer.
   final CoachIntent? intent;

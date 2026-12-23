@@ -226,6 +226,23 @@ class PlanRepository {
     return week;
   }
 
+  /// The sessions on disk for [slot], or null when none have been written.
+  ///
+  /// **[weekFor] without the writing**, for a caller that only wants to know. A
+  /// week on disk is never written again, so building one here would settle
+  /// what the runner trains because somebody asked about it.
+  Future<TrainingWeek?> storedWeek(StoredPlan plan, SkeletonWeek slot) async {
+    final stored = await _store.loadWeek(plan, slot.index);
+    final int? raceWeekday = raceWeekdayIn(plan, slot);
+    if (stored == null ||
+        raceWeekday == null ||
+        isRaceWeekShaped(stored, raceWeekday: raceWeekday)) {
+      return stored;
+    }
+    // As every screen shows it.
+    return _repairedRaceWeek(plan, slot, stored, raceWeekday);
+  }
+
   static bool _sameSessions(TrainingWeek a, TrainingWeek b) {
     if (a.sessions.length != b.sessions.length) return false;
     String key(PlannedSession s) =>

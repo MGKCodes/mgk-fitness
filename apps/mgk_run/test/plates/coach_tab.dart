@@ -26,9 +26,12 @@ import 'package:mgk_run/src/features/coaching/data/coach_memory_store.dart';
 import 'package:mgk_run/src/features/coaching/data/drift_plan_store.dart';
 import 'package:mgk_run/src/features/coaching/domain/ai_consent.dart';
 import 'package:mgk_run/src/features/coaching/domain/coach_access.dart';
+import 'package:mgk_run/src/features/coaching/domain/coach_lookup.dart';
 import 'package:mgk_run/src/features/coaching/domain/coach_memory.dart';
 import 'package:mgk_run/src/features/coaching/domain/runner_profile.dart';
 import 'package:mgk_run/src/features/coaching/domain/training_plan.dart';
+import 'package:mgk_run/src/features/coaching/presentation/chat_controller.dart';
+import 'package:mgk_run/src/features/coaching/presentation/coach_conversation.dart';
 import 'package:mgk_run/src/features/legal/domain/disclaimer_store.dart';
 import 'package:mgk_run/src/features/recording/domain/run_summary.dart';
 
@@ -47,6 +50,31 @@ class _Says implements CoachChatClient {
     required List<ChatMessage> history,
     required String message,
   }) => answer(message);
+}
+
+/// Looks [round] up, and then answers, or with no [reply] is still at it.
+class _LooksUp extends _Says implements CoachLookupChatClient {
+  _LooksUp(this.round, {this.reply})
+    : super((_) async => throw UnimplementedError());
+
+  final List<CoachLookup> round;
+  final String? reply;
+
+  @override
+  Future<ChatTurn> chatWithLookups({
+    required String brief,
+    required List<ChatMessage> history,
+    required String message,
+    required DateTime askedAt,
+    required LookupAnswerer answer,
+    void Function(List<CoachLookup> round)? onLookUp,
+  }) {
+    onLookUp?.call(round);
+    final said = reply;
+    return said == null
+        ? Completer<ChatTurn>().future
+        : Future<ChatTurn>.value(ChatTurn(reply: said, lookedUp: round));
+  }
 }
 
 /// Takes four kilometres off the longest run still to come this week.
@@ -261,6 +289,49 @@ void main() {
       then: ask,
     );
   });
+
+  // --- What it looked up -----------------------------------------------------
+
+  // The conversation on its own, without the tabs under it, so its clock can be
+  // held: the dates on these lines are the point of them.
+  final oneRun = <CoachLookup>[DayLookup(DateTime(2026, 12, 21))];
+  final several = <CoachLookup>[
+    ...oneRun,
+    RunsBetween(DateTime(2026, 12, 14), DateTime(2026, 12, 20)),
+    const WeekLookup(5),
+  ];
+  for (final (String name, List<CoachLookup> round, String? reply, Size size)
+      in <(String, List<CoachLookup>, String?, Size)>[
+        ('coach-tab-looking', oneRun, null, kPhone),
+        ('coach-tab-looking-small', several, null, kSmallPhone),
+        ('coach-tab-looked', several.take(2).toList(), _answer, kPhone),
+        (
+          'coach-tab-looked-small',
+          <CoachLookup>[...several, const RecordsLookup()],
+          _answer,
+          kSmallPhone,
+        ),
+      ]) {
+    testWidgets(name, (tester) async {
+      final chat = ChatController(
+        client: _LooksUp(round, reply: reply),
+        brief: (_) async => '',
+        lookUp: (_, _) async => '',
+        now: () => DateTime(2026, 12, 23, 9),
+      );
+      addTearDown(chat.dispose);
+      await plate(
+        tester,
+        name,
+        CoachConversation(controller: chat),
+        size: size,
+        pixelRatio: 2,
+        drive: (tester) =>
+            ask(tester, 'How did Monday compare with the week before?'),
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
 
   testWidgets('a long answer, part way down', (tester) async {
     await draw(

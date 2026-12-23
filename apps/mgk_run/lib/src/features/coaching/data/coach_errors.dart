@@ -101,12 +101,18 @@ class CoachNotEntitledException implements CoachException {
 /// is not a fault. Retrying cannot help and paying cannot either; the answer
 /// is the question, which the UI puts back in front of them.
 class CoachConsentRequiredException implements CoachException {
-  const CoachConsentRequiredException();
+  const CoachConsentRequiredException({this.partWay = false});
+
+  /// The permission went while the coach was looking something up, so the
+  /// question has been sent and what was looked up has not.
+  final bool partWay;
 
   @override
-  String get message =>
-      'Your coach needs your permission before anything is sent. Nothing was '
-      'sent.';
+  String get message => partWay
+      ? 'Your coach needs your permission before anything more is sent, so it '
+            'has stopped there.'
+      : 'Your coach needs your permission before anything is sent. Nothing was '
+            'sent.';
 
   @override
   String toString() => message;

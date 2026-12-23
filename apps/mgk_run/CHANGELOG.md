@@ -43,6 +43,11 @@ This is 2.0.0: a redesign, which is what moves the first number
   look at another tab, and the tab's icon changes when the coach has noticed
   something new. A change it suggests is a small table, now and instead, with
   *Change it* and *Keep* under it.
+- **The coach can look things up.** Ask about a run from last month, a week of
+  your plan or your best times, and it asks your phone for that before it
+  answers. It says what it is looking at while you wait, and under the answer
+  what it looked at. It is given distances, times, paces, splits and how a run
+  felt, and never your route, your notes, your heart rate or a run's name.
 - **The coach knows your week.** It is told each session with its steps, what
   you ran against it, and your last run's splits and the effort you gave it.
 - **Opening the coach asks for nothing.** Without a subscription the tab says

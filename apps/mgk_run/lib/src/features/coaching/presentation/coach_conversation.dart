@@ -12,6 +12,7 @@ import 'chat_widgets.dart';
 import 'coach_history_sheet.dart';
 import 'coach_page.dart';
 import 'coach_report_sheet.dart';
+import 'lookup_words.dart';
 
 /// The conversation with the coach: the Coach tab, once the coach may answer.
 ///
@@ -229,7 +230,11 @@ class _CoachConversationState extends State<CoachConversation> {
     return _column(<Widget>[
       for (int i = 0; i < entries.length; i++)
         ..._turn(entries[i], i == 0 ? null : entries[i - 1], now),
-      if (_c.isBusy || _c.isProposing) const _Thinking(),
+      if (_c.isBusy || _c.isProposing)
+        // The day it was asked on, as the line under the answer will have it.
+        _Thinking(
+          lookingUpLine(_c.lookingUp, today: entries.lastOrNull?.at ?? now),
+        ),
       // Next to the message it refers to rather than stranded above the
       // composer.
       if (_c.error case final String error) _Failure(error),
@@ -252,12 +257,14 @@ class _CoachConversationState extends State<CoachConversation> {
       if (entry.isUser)
         QuestionBubble(entry.text)
       else ...<Widget>[
-        if (previous != null) const CoachLookedAtLine(),
         _Answer(
           text: entry.text,
           onReport: () => unawaited(_report(entry)),
           reported: _reported.contains(entry),
         ),
+        if (lookedAtLine(entry.lookedUp, today: at ?? now)
+            case final String line)
+          CoachLookedAtLine(line),
         if (entry.proposal case final CoachProposal proposal)
           Padding(
             padding: const EdgeInsets.only(top: AppSpacing.lg),
@@ -344,19 +351,29 @@ class _CoachConversationState extends State<CoachConversation> {
   ]);
 }
 
-/// Where the coach will say what it looked at before answering: "Checked
-/// Tuesday's run and this week's plan", between the question and the answer.
+/// What the coach looked at before answering, under the answer: "Looked at:
+/// your run on Monday 21 December".
 ///
-/// **Draws nothing, on purpose.** Nothing tells the app what the coach looked
-/// at yet; that arrives with its lookups. A line written here before then would
-/// be the app claiming something it does not know. When it exists, it goes here
-/// in `AppType.text(14, weight: FontWeight.w500, color: AppColors.textQuiet)`
-/// with `AppSpacing.lg` under it.
+/// Written here from what was asked for, never by the model. An answer from the
+/// brief alone has no line, rather than one saying nothing was looked at.
 class CoachLookedAtLine extends StatelessWidget {
-  const CoachLookedAtLine({super.key});
+  const CoachLookedAtLine(this.text, {super.key});
+
+  final String text;
 
   @override
-  Widget build(BuildContext context) => const SizedBox.shrink();
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: AppSpacing.md),
+    child: Text(
+      text,
+      style: AppType.text(
+        14,
+        weight: FontWeight.w500,
+        color: AppColors.textQuiet,
+        line: 20,
+      ),
+    ),
+  );
 }
 
 /// What the coach said: plain text across the page. Only the runner's side has
@@ -399,9 +416,12 @@ class _Answer extends StatelessWidget {
   );
 }
 
-/// The coach composing a reply: its orb, with the word beside it.
+/// The coach composing a reply: its orb, with what it is doing beside it.
 class _Thinking extends StatelessWidget {
-  const _Thinking();
+  const _Thinking(this.lookingUp);
+
+  /// What it is looking up, or null while it only thinks.
+  final String? lookingUp;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -410,7 +430,12 @@ class _Thinking extends StatelessWidget {
       children: <Widget>[
         const CoachOrb(),
         const SizedBox(width: AppSpacing.sm),
-        Text('Thinking…', style: AppType.text(15, color: AppColors.textLabel)),
+        Expanded(
+          child: Text(
+            lookingUp ?? 'Thinking…',
+            style: AppType.text(15, color: AppColors.textLabel, line: 22),
+          ),
+        ),
       ],
     ),
   );
