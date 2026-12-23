@@ -362,6 +362,12 @@ void main() {
       expect(blocked.caption, contains('tapers'));
     });
 
+    test('no caption under a plan has an em dash in it', () {
+      for (final profile in <RunnerProfile>[parkrunner(), horizon(), block()]) {
+        expect(planOutlook(planFor(profile)).caption, isNot(contains('—')));
+      }
+    });
+
     test('a timed commitment is a time trial, named as the runner names it', () {
       // Calling a parkrun a threshold session tells the runner to hold an
       // effort they could sustain for an hour, which is not how anyone runs one.

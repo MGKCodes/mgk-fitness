@@ -662,7 +662,7 @@ class ShellTabs extends StatelessWidget {
     final bool today = selectedIndex == HomeTabs.today;
     final Color ground = switch (selectedIndex) {
       HomeTabs.today => AppColors.groundPhoto,
-      HomeTabs.you => AppColors.ground,
+      HomeTabs.plan || HomeTabs.you => AppColors.ground,
       _ => AppColors.bg,
     };
     final double fade = today ? _fadeToday : _fade;

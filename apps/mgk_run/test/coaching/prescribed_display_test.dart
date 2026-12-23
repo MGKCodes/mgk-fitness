@@ -138,7 +138,7 @@ void main() {
       testWidgets("the Plan tab's week list", (tester) async {
         await pump(
           tester,
-          WeekList(week: week, weekStart: weekStart, paces: paces, unit: unit),
+          WeekList(week: week, weekStart: weekStart, unit: unit),
         );
         expectNoDecimals(tester, 'WeekList');
       });

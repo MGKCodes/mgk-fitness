@@ -8,12 +8,17 @@ import '../domain/prescribed_distance.dart';
 import '../domain/race_day.dart';
 import '../domain/runner_profile.dart';
 import '../domain/training_plan.dart';
+import 'column_text.dart';
+import 'plan_page_bar.dart';
+import 'plan_words.dart';
 import 'session_labels.dart';
+import 'session_steps_table.dart';
 import 'week_adjust_sheet.dart';
 
-/// One week's sessions across Mon–Sun, with **deterministic** target paces
-/// (derived in Dart from the runner's time trial — never the model). Off days
-/// read as rest. A provisional week (filled from the skeleton) says so.
+/// One week's sessions, Monday to Sunday, each with its steps and their
+/// **deterministic** paces (derived in Dart from the runner's time trial, never
+/// by the model). Off days read as rest. A provisional week (filled from the
+/// skeleton) says so.
 class WeekDetailScreen extends StatefulWidget {
   const WeekDetailScreen({
     super.key,
@@ -37,7 +42,7 @@ class WeekDetailScreen extends StatefulWidget {
   final RaceDayEntry? raceDay;
 
   /// The day the runner arrived on (1=Mon..7=Sun), when they opened the week by
-  /// tapping one. That day is scrolled into view and its row sits raised.
+  /// tapping one. That day is scrolled into view and lifted.
   ///
   /// Optional: opening the week as a whole — from the plan arc, or a preview —
   /// passes nothing and every day reads the same, which is correct. Out-of-range
@@ -120,7 +125,7 @@ class _WeekDetailScreenState extends State<WeekDetailScreen> {
       isScrollControlled: true,
       backgroundColor: AppColors.surface,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (_) => WeekAdjustSheet(
         adaptation: widget.adaptation!,
@@ -158,58 +163,64 @@ class _WeekDetailScreenState extends State<WeekDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final focused = _focused;
+    final int? focused = _focused;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          'Week ${widget.slot.index} · '
-          '${widget.raceDay != null ? 'Race week' : phaseLabel(widget.slot.phase)}',
-        ),
-        actions: _canAdjust
-            ? <Widget>[
-                AppIconButton(
-                  icon: Icons.tune,
-                  tooltip: 'Adjust week',
-                  onPressed: _openAdjust,
-                ),
-              ]
-            : null,
+      backgroundColor: AppColors.ground,
+      appBar: planPageBar(
+        'Week ${widget.slot.index} · '
+        '${widget.raceDay != null ? 'Race week' : phaseLabel(widget.slot.phase)}',
+        actions: <Widget>[
+          if (_canAdjust)
+            AppIconButton(
+              icon: Icons.tune,
+              tooltip: 'Adjust week',
+              onPressed: _openAdjust,
+            ),
+        ],
       ),
       body: SafeArea(
-        // A Column rather than a ListView: seven rows are cheap to build at
-        // once, and a lazy list leaves the off-screen row unbuilt — so the one
+        bottom: false,
+        // A Column rather than a ListView: seven days are cheap to build at
+        // once, and a lazy list leaves the off-screen one unbuilt, so the one
         // day that most needs scrolling to would have no context to scroll to.
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.lg,
-            vertical: AppSpacing.md,
+          padding: EdgeInsets.only(
+            top: AppSpacing.sm,
+            bottom: AppSpacing.xxl + MediaQuery.paddingOf(context).bottom,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              if (_week.provisional) const _ProvisionalBanner(),
-              // The week assembles a day at a time. Seven rows is inside
-              // AppMotion.maxStaggered, so the last one is not left waiting —
-              // beyond that a stagger stops reading as choreography and starts
-              // reading as lag.
-              for (var day = 1; day <= 7; day++)
+              if (_week.provisional)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.screen,
+                    0,
+                    AppSpacing.screen,
+                    AppSpacing.md,
+                  ),
+                  child: Text(
+                    'Provisional week, filled from your plan. It will refine '
+                    'as your coach catches up.',
+                    style: AppType.body,
+                  ),
+                ),
+              // The week assembles a day at a time.
+              for (int day = 1; day <= 7; day++)
                 Entrance(
                   index: day - 1,
-                  child: widget.raceDay?.weekday == day
-                      ? _RaceDayRow(
-                          key: day == focused ? _focusedKey : null,
-                          name: weekdayName(day),
-                          race: widget.raceDay!,
-                          unit: widget.unit,
-                        )
-                      : _DayRow(
-                          key: day == focused ? _focusedKey : null,
-                          name: weekdayName(day),
-                          session: _week.runOn(day),
-                          paces: widget.paces,
-                          unit: widget.unit,
-                          focused: day == focused,
-                        ),
+                  child: _Day(
+                    key: day == focused ? _focusedKey : null,
+                    weekday: day,
+                    // The day's strength session too: it is not a rest day.
+                    session: _week.sessionOn(day),
+                    race: widget.raceDay?.weekday == day
+                        ? widget.raceDay
+                        : null,
+                    paces: widget.paces,
+                    unit: widget.unit,
+                    focused: day == focused,
+                  ),
                 ),
             ],
           ),
@@ -219,207 +230,134 @@ class _WeekDetailScreenState extends State<WeekDetailScreen> {
   }
 }
 
-/// Race day, in the week's own list: the one row that is not a prescription.
-class _RaceDayRow extends StatelessWidget {
-  const _RaceDayRow({
+/// One day: its name, what is on it and how far, and the steps under it.
+class _Day extends StatelessWidget {
+  const _Day({
     super.key,
-    required this.name,
-    required this.race,
-    required this.unit,
-  });
-
-  final String name;
-  final RaceDayEntry race;
-  final UnitSystem unit;
-
-  @override
-  Widget build(BuildContext context) {
-    final String detail = race.detail();
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-      child: AppCard(
-        color: AppColors.elevated,
-        child: Row(
-          children: <Widget>[
-            SizedBox(
-              width: 40,
-              child: Text(
-                name,
-                style: const TextStyle(
-                  color: AppColors.textPrimary,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-            const SizedBox(width: AppSpacing.md),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  const Text(
-                    'Race day',
-                    style: TextStyle(
-                      color: AppColors.textPrimary,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  if (detail.isNotEmpty)
-                    Text(
-                      race.expected == null
-                          ? detail
-                          : '$detail, on your time trial',
-                      style: const TextStyle(
-                        color: AppColors.textSecondary,
-                        fontSize: 13,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            Text(
-              race.distanceLabel(unit),
-              style: const TextStyle(
-                color: AppColors.textPrimary,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ProvisionalBanner extends StatelessWidget {
-  const _ProvisionalBanner();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: AppRadius.chipAll,
-        border: Border.all(color: AppColors.elevated),
-      ),
-      child: const Row(
-        children: <Widget>[
-          Icon(Icons.info_outline, size: 18, color: AppColors.textSecondary),
-          SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              'Provisional week, filled from your plan. It will refine as your '
-              'coach catches up.',
-              style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _DayRow extends StatelessWidget {
-  const _DayRow({
-    super.key,
-    required this.name,
+    required this.weekday,
     required this.session,
+    required this.race,
     required this.paces,
     required this.unit,
-    this.focused = false,
+    required this.focused,
   });
 
-  final String name;
+  final int weekday;
   final PlannedSession? session;
+
+  /// The race, when this is its day: the one day that is not a prescription.
+  final RaceDayEntry? race;
   final TrainingPaces paces;
   final UnitSystem unit;
 
-  /// The day the runner tapped to get here. See [WeekDetailScreen.focusedWeekday].
+  /// The day the runner tapped to get here. See
+  /// [WeekDetailScreen.focusedWeekday].
   final bool focused;
 
   @override
   Widget build(BuildContext context) {
-    final s = session;
-    final isRest = s == null;
+    final RaceDayEntry? race = this.race;
+    final PlannedSession? run = race == null ? session : null;
+    final bool isRest = run == null && race == null;
 
-    // Focus is *elevation*, not fill. Today — the one thing this design
-    // language emphasises — is a solid silver chip with inverted ink
-    // (week_calendar.dart); reusing that here would make "the day you tapped"
-    // and "now" indistinguishable. Raising the card one step up the surface
-    // ladder is a different move in the same greyscale, and reads as "this row,
-    // out of the seven" without claiming to be today.
-    final row = Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-      child: AppCard(
-        color: focused ? AppColors.elevated : null,
-        child: Row(
-          children: <Widget>[
-            SizedBox(
-              width: 40,
-              child: Text(
-                name,
-                style: TextStyle(
-                  color: switch ((focused, isRest)) {
-                    (true, _) => AppColors.textPrimary,
-                    (false, true) => AppColors.textTertiary,
-                    (false, false) => AppColors.textSecondary,
-                  },
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-            const SizedBox(width: AppSpacing.md),
-            Expanded(
-              child: isRest
-                  ? const Text(
-                      'Rest',
-                      style: TextStyle(color: AppColors.textTertiary),
-                    )
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(
-                          sessionName(s),
-                          style: const TextStyle(
-                            color: AppColors.textPrimary,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          _paceLabel(s.kind, paces),
-                          style: const TextStyle(
-                            color: AppColors.textSecondary,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ],
+    final String name = race != null
+        ? 'Race day'
+        : run != null
+        ? sessionName(run)
+        : 'Rest';
+    final String distance = race != null
+        ? race.distanceLabel(unit)
+        : run != null && run.kind.isRun
+        ? formatPrescribed(run.distanceMeters, unit)
+        : '';
+    final String under = race != null
+        ? raceLines(race, after: ', on your time trial') ?? ''
+        : run != null && run.steps.isEmpty
+        // No steps to say it: a day already run before sessions had them.
+        ? _target(run.kind)
+        : '';
+
+    final Widget day = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44),
+          child: Row(
+            children: <Widget>[
+              RuledCell.label(
+                48,
+                ColumnText(
+                  Text(
+                    weekdayName(weekday),
+                    style: AppType.text(
+                      15,
+                      weight: focused ? FontWeight.w600 : FontWeight.w500,
+                      color: focused
+                          ? AppColors.textPrimary
+                          : AppColors.textLabel,
                     ),
-            ),
-            if (!isRest)
-              Text(
-                formatPrescribed(s.distanceMeters, unit),
-                style: const TextStyle(
-                  color: AppColors.textPrimary,
-                  fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
-          ],
+              RuledCell(
+                Text(
+                  name,
+                  style: AppType.text(
+                    17,
+                    weight: isRest ? FontWeight.w500 : FontWeight.w600,
+                    color: isRest ? AppColors.textLabel : AppColors.textPrimary,
+                  ),
+                ),
+              ),
+              RuledCell.end(
+                76,
+                Text(
+                  distance,
+                  style: AppType.text(17, weight: FontWeight.w600),
+                ),
+              ),
+            ],
+          ),
         ),
-      ),
+        if (under.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.md),
+            child: Text(under, style: AppType.body),
+          ),
+        if (run != null && run.steps.isNotEmpty) ...<Widget>[
+          SessionStepsTable(session: run, unit: unit),
+          const SizedBox(height: AppSpacing.md),
+        ],
+      ],
     );
 
-    if (!focused) return row;
+    // Lifted out of the page as the table's own highlighted row is: a soft
+    // fill, wider than the rest so its text still lines up with theirs.
+    final Widget placed = Container(
+      margin: EdgeInsets.fromLTRB(
+        AppSpacing.screen - RuledTable.bleed,
+        0,
+        AppSpacing.screen - RuledTable.bleed,
+        AppSpacing.xs,
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: RuledTable.bleed),
+      decoration: focused
+          ? const BoxDecoration(
+              color: AppColors.rowHighlight,
+              borderRadius: AppRadius.controlAll,
+            )
+          : null,
+      child: day,
+    );
+    if (!focused) return placed;
     // Emphasis that only exists in pixels is emphasis a screen reader never
-    // hears. Merged so the row is announced as one thing that is selected,
-    // rather than a bare "selected" node beside four unrelated labels.
-    return MergeSemantics(child: Semantics(selected: true, child: row));
+    // hears. Merged so the day is announced as one thing that is selected.
+    return MergeSemantics(child: Semantics(selected: true, child: placed));
   }
 
-  String _paceLabel(SessionKind kind, TrainingPaces paces) {
-    final pace = paceFor(kind, paces);
+  String _target(SessionKind kind) {
+    final Pace? pace = paceFor(kind, paces);
     return pace == null ? '' : 'target ${pace.format(unit)}';
   }
 }

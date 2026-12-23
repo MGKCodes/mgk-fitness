@@ -245,7 +245,7 @@ PlanOutlook planOutlook(
         title: 'The plan so far',
         caption:
             note ??
-            'Builds toward $peakVolume a week and keeps going — there is no '
+            'Builds toward $peakVolume a week and keeps going. There is no '
                 'end date to taper into yet. $firmsUp',
       );
     case PlanShape.rhythm:

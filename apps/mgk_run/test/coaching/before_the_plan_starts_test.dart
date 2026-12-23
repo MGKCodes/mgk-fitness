@@ -210,8 +210,7 @@ void main() {
         (tester) async {
           await pump(tester, day);
 
-          expect(find.text('STARTS MONDAY 5 OCT'), findsOneWidget);
-          expect(find.textContaining('THIS WEEK'), findsNothing);
+          expect(find.textContaining('Starts Monday 5 Oct'), findsOneWidget);
           final list = tester.widget<WeekList>(find.byType(WeekList));
           expect(list.today, isNull, reason: 'no day of next week is today');
           expect(list.statusFor, isNull);
@@ -223,7 +222,7 @@ void main() {
     testWidgets('and from the Monday it is this week again', (tester) async {
       await pump(tester, monday);
 
-      expect(find.text('THIS WEEK · 5 – 11 OCT'), findsOneWidget);
+      expect(find.textContaining('5 to 11 October'), findsOneWidget);
       final list = tester.widget<WeekList>(find.byType(WeekList));
       expect(list.today, monday);
     });
@@ -321,8 +320,7 @@ void main() {
       for (var i = 0; i < 12; i++) {
         await tester.pump(const Duration(milliseconds: 120));
       }
-      expect(find.text('STARTS ${label.toUpperCase()}'), findsOneWidget);
-      expect(find.textContaining('THIS WEEK'), findsNothing);
+      expect(find.textContaining('Starts $label'), findsOneWidget);
     });
   });
 }

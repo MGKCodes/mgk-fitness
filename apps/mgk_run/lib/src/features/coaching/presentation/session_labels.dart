@@ -95,8 +95,9 @@ String sessionName(PlannedSession session) =>
 /// [sessionName], prefixed with the time of day — for the surfaces where the
 /// app really does know when the session happens.
 ///
-/// There are exactly two of those: **today**, where [at] comes off the clock,
-/// and a **run already recorded**, where it comes off the run's start. Anywhere
+/// That is a **run already recorded**, where [at] comes off the run's start.
+/// Not today's session: Today and Plan both call it [sessionName], since the
+/// clock says when the screen was opened and not when the run will be. Anywhere
 /// else — a week list of seven planned days, a calendar, the shape of a block —
 /// there is no occasion to name and [sessionName] is the honest answer. Passing
 /// `DateTime.now()` for a future day would invent the very thing this pair of

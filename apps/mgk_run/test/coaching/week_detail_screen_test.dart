@@ -156,20 +156,26 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// The card behind a day's row.
-  AppCard cardFor(WidgetTester tester, String day) => tester.widget<AppCard>(
-    find.ancestor(of: find.text(day), matching: find.byType(AppCard)).first,
-  );
+  /// Whether a day stands on the fill that says it was the one asked for.
+  bool isLifted(String day) => find
+      .ancestor(
+        of: find.text(day),
+        matching: find.byWidgetPredicate(
+          (w) =>
+              w is Container &&
+              w.decoration is BoxDecoration &&
+              (w.decoration! as BoxDecoration).color == AppColors.rowHighlight,
+        ),
+      )
+      .evaluate()
+      .isNotEmpty;
 
-  testWidgets('the focused day is raised, and only that day', (tester) async {
+  testWidgets('the focused day is lifted, and only that day', (tester) async {
     await pumpWeek(tester, focusedWeekday: DateTime.thursday);
 
-    // Elevation, not the silver fill that means "today" in the calendar — the
-    // two are different facts and must not look like the same one.
-    expect(cardFor(tester, 'Thu').color, AppColors.elevated);
-    expect(cardFor(tester, 'Thu').color, isNot(AppColors.primary));
+    expect(isLifted('Thu'), isTrue);
     for (final other in <String>['Mon', 'Tue', 'Wed', 'Fri', 'Sat', 'Sun']) {
-      expect(cardFor(tester, other).color, isNull, reason: '$other is plain');
+      expect(isLifted(other), isFalse, reason: '$other is plain');
     }
   });
 
@@ -187,7 +193,7 @@ void main() {
       await pumpWeek(tester);
 
       for (final day in <String>['Mon', 'Thu', 'Sun']) {
-        expect(cardFor(tester, day).color, isNull);
+        expect(isLifted(day), isFalse);
       }
       // Still at the top: nothing was asked for, so nothing moved.
       expect(tester.getRect(find.text('Sun')).top, greaterThan(460));
@@ -201,7 +207,7 @@ void main() {
 
     expect(find.text('Mon'), findsOneWidget);
     for (final day in <String>['Mon', 'Thu', 'Sun']) {
-      expect(cardFor(tester, day).color, isNull);
+      expect(isLifted(day), isFalse);
     }
   });
 }

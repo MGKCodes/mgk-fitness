@@ -144,8 +144,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
-      expect(find.textContaining('starts Monday 5 Oct'), findsOneWidget);
-      expect(find.textContaining('week 1 of'), findsNothing);
+      expect(find.textContaining('Starts Monday 5 Oct'), findsOneWidget);
+      expect(find.textContaining(RegExp('[Ww]eek 1 of')), findsNothing);
     });
   });
 }

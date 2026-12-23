@@ -114,4 +114,18 @@ void main() {
       );
     }
   });
+
+  test('nothing a runner reads about an effort has an em dash in it', () {
+    for (final kind in SessionKind.values) {
+      final effort = effortFor(kind);
+      for (final text in <String>[
+        effort.label,
+        effort.cue,
+        effort.feel,
+        effort.purpose,
+      ]) {
+        expect(text, isNot(contains('—')), reason: kind.name);
+      }
+    }
+  });
 }

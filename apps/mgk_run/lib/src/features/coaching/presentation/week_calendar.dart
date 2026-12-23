@@ -4,35 +4,24 @@ import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
 import '../domain/prescribed_distance.dart';
 import '../domain/session_status.dart';
+import '../domain/stored_plan.dart';
 import '../domain/training_plan.dart';
+import 'column_text.dart';
+import 'plan_words.dart';
 import 'session_labels.dart';
 
 /// A week as seven days, Monday to Sunday, with today picked out.
 ///
 /// A list of sessions says what to do; a calendar says where you are in the
-/// week — what is gone, what is rest, what is coming.
+/// week: what is gone, what is rest, what is coming.
 ///
-/// **One pane, seven cells.** The week is a single sheet of glass with the days
-/// marked on it, not seven glass tiles side by side: seven `BackdropFilter`s
-/// would cost more and, worse, would read as seven objects rather than as one
-/// week. Today is the only thing that breaks the surface.
+/// **Each day carries two facts: the date, and how far.** The figure has its
+/// unit, because "7" under "20" is two numbers and no information. What kind
+/// of session it is does not fit in a seventh of a phone, and is what the week
+/// itself is for.
 ///
-/// **Each cell carries two facts, not four.** The date, and how far. An earlier
-/// version also stacked a weekday letter and a session-kind initial into ~48px,
-/// which put two unlabelled numbers on top of each other and gave Threshold the
-/// letter "T" directly beneath Thursday's "T". The weekday now sits in one
-/// header row rather than being repeated seven times.
-///
-/// **The cell is the bar.** A previous version drew a small vertical bar scaled
-/// to the week's longest run — directly above the distance written in words. It
-/// looked like a chart, so the eye tried to decode it, and there was nothing to
-/// decode: the bar and the number said the same thing, and the bar said it
-/// without a scale. The size now shows in the cell's own fill, which costs no
-/// space, needs no legend (the number beneath teaches it), and turns a column of
-/// weeks into a readable ramp — which is the only reason to stack weeks in a
-/// grid at all. The session *kind* is deliberately not here; a 48px cell cannot
-/// hold the word "Threshold", and that is what the week list and the day screen
-/// are for.
+/// Ruled off from the week above it, with no pane of its own. Today is the one
+/// day that is filled.
 class WeekCalendar extends StatelessWidget {
   const WeekCalendar({
     super.key,
@@ -41,7 +30,6 @@ class WeekCalendar extends StatelessWidget {
     this.today,
     this.statusFor,
     this.onTapDay,
-    this.onTapWeek,
     this.title,
     this.subtitle,
     this.dimmed = false,
@@ -58,7 +46,7 @@ class WeekCalendar extends StatelessWidget {
   /// The Monday this week begins on, so day numbers are real dates.
   final DateTime weekStart;
 
-  /// Today, when it falls inside this week. Null when looking at another week —
+  /// Today, when it falls inside this week. Null when looking at another week:
   /// nothing should read as "now" in a week that is not now.
   final DateTime? today;
 
@@ -68,334 +56,262 @@ class WeekCalendar extends StatelessWidget {
   /// Receives the weekday tapped (1=Mon..7=Sun).
   final void Function(int weekday)? onTapDay;
 
-  /// Opens the week. Set on the pane rather than the cells when the whole
-  /// thing is one target.
-  final VoidCallback? onTapWeek;
-
-  /// Heading inside the pane — "This week", "Week 4". Kept in the glass rather
-  /// than floating above it: a label outside its container belongs to the page,
-  /// and this one belongs to the week.
+  /// "This week, 11 to 17 January".
   final String? title;
 
-  /// The line under the heading — the week's planned volume.
+  /// The line under it: the week's planned distance.
   final String? subtitle;
 
-  /// Weeks past the planning horizon, drawn back so they read as provisional
-  /// without being hidden.
+  /// Weeks past the planning horizon, set a step back so they read as
+  /// provisional without being hidden.
   final bool dimmed;
 
   final UnitSystem unit;
 
-  /// The longest session in the week, used to scale the cell fills so they read
-  /// relative to *this* week rather than to an absolute distance.
-  double get _peak => week.runs.isEmpty
-      ? 0
-      : week.runs.map((s) => s.distanceMeters).reduce((a, b) => a > b ? a : b);
+  /// A seventh of the narrowest phone is under a finger's width inside the
+  /// screen's margin, so the days reach past it.
+  static const double _margin = 6;
 
   @override
-  Widget build(BuildContext context) {
-    return GlassSurface(
-      onTap: onTapWeek,
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        AppSpacing.lg,
-        AppSpacing.md,
-        AppSpacing.lg,
-      ),
-      // A little more frost than the default: this pane carries small numerals
-      // over a photograph, and legibility beats seeing the picture through it.
-      blurSigma: 28,
-      tintOpacity: dimmed ? 0.07 : 0.12,
-      child: Opacity(
-        opacity: dimmed ? 0.62 : 1,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            if (title != null) ...<Widget>[
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        SectionLabel(title!),
-                        if (subtitle != null) ...<Widget>[
-                          const SizedBox(height: 3),
-                          Text(
-                            subtitle!,
-                            style: const TextStyle(
-                              color: AppColors.textSecondary,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  if (onTapWeek != null)
-                    const Icon(
-                      Icons.chevron_right,
-                      size: 20,
-                      color: AppColors.textTertiary,
-                    ),
-                ],
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: const BoxDecoration(
+      border: Border(top: BorderSide(color: AppColors.hairline)),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(_margin, 14, _margin, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          if (title != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.screen - _margin,
+                0,
+                AppSpacing.screen - _margin,
+                AppSpacing.sm,
               ),
-              const SizedBox(height: AppSpacing.lg),
-            ],
-            // One header row instead of a letter inside every cell.
-            Row(
-              children: <Widget>[
-                for (var weekday = 1; weekday <= 7; weekday++)
-                  Expanded(
-                    child: Text(
-                      weekdayName(weekday).substring(0, 1),
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: AppColors.textTertiary,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            // No `stretch`: the Row sits in an unbounded Column, so stretching the
-            // cross axis asks for infinite height. Every cell has the same
-            // structure and a fixed-height bar, so they line up without it.
-            Row(
-              children: <Widget>[
-                for (var weekday = 1; weekday <= 7; weekday++)
-                  Expanded(
-                    child: Padding(
-                      padding: EdgeInsets.only(
-                        right: weekday == 7 ? 0 : AppSpacing.xs,
-                      ),
-                      child: _Day(
-                        date: DateTime(
-                          weekStart.year,
-                          weekStart.month,
-                          weekStart.day + (weekday - 1),
+              child: MergeSemantics(
+                child: Semantics(
+                  header: true,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        title!,
+                        style: AppType.text(
+                          17,
+                          weight: FontWeight.w600,
+                          color: dimmed
+                              ? AppColors.textBody
+                              : AppColors.textPrimary,
                         ),
-                        session: weekday == raceWeekday
-                            ? null
-                            : week.sessionOn(weekday),
-                        isRace: weekday == raceWeekday,
-                        peak: _peak,
-                        status: statusFor?.call(weekday),
-                        isToday: today != null && today!.weekday == weekday,
-                        unit: unit,
-                        onTap: onTapDay == null
-                            ? null
-                            : () => onTapDay!(weekday),
                       ),
-                    ),
+                      if (subtitle != null) ...<Widget>[
+                        const SizedBox(height: 2),
+                        Text(
+                          subtitle!,
+                          style: AppType.text(14, color: AppColors.textLabel),
+                        ),
+                      ],
+                    ],
                   ),
-              ],
+                ),
+              ),
             ),
-          ],
-        ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              for (int weekday = 1; weekday <= 7; weekday++)
+                Expanded(
+                  child: _Day(
+                    date: addDays(weekStart, weekday - 1),
+                    session: weekday == raceWeekday
+                        ? null
+                        : week.sessionOn(weekday),
+                    isRace: weekday == raceWeekday,
+                    marked: statusFor != null,
+                    status: statusFor?.call(weekday),
+                    isToday: today != null && today!.weekday == weekday,
+                    dimmed: dimmed,
+                    unit: unit,
+                    onTap: onTapDay == null ? null : () => onTapDay!(weekday),
+                  ),
+                ),
+            ],
+          ),
+        ],
       ),
-    );
-  }
+    ),
+  );
 }
 
 class _Day extends StatelessWidget {
   const _Day({
     required this.date,
     required this.session,
-    required this.peak,
+    required this.isRace,
+    required this.marked,
     required this.status,
     required this.isToday,
+    required this.dimmed,
     required this.unit,
-    this.isRace = false,
     this.onTap,
   });
 
   final DateTime date;
   final PlannedSession? session;
-
-  /// Race day: the fullest cell of its week, and a word instead of a distance.
   final bool isRace;
-  final double peak;
+
+  /// Whether this week keeps a line for what became of each day.
+  final bool marked;
   final SessionStatus? status;
   final bool isToday;
+  final bool dimmed;
   final UnitSystem unit;
   final VoidCallback? onTap;
 
+  /// "8 km", "Race", or null for a day with nothing on it.
+  String? get _figure {
+    if (isRace) return 'Race';
+    final PlannedSession? run = session;
+    if (run == null) return null;
+    // Three letters, because "Strength" does not fit a seventh of a phone at a
+    // size anyone can read. A screen reader is given the whole word.
+    if (run.kind.isSupport) return 'Gym';
+    return formatPrescribed(run.distanceMeters, unit);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final run = session;
-    final isRest = run == null && !isRace;
-    final isSupport = run != null && run.kind.isSupport;
-    final skipped = status == SessionStatus.skipped;
+    final String? figure = _figure;
+    final Color ink = isToday || isRace
+        ? AppColors.textPrimary
+        : dimmed || figure == null || status == SessionStatus.skipped
+        ? AppColors.textLabel
+        : AppColors.textPrimary;
 
-    // Today is the only emphasis. With no accent colour to spend (ADR-0009),
-    // marking anything else flattens the one distinction that matters.
-    // On glass, a solid fill would punch a hole in the pane. A run day is a
-    // faint lift out of it; a rest day is the glass itself; today alone is
-    // opaque, because today is the one thing that should feel solid.
-    // How big this session is, against the week's longest. This is what the
-    // fill encodes.
-    final fraction = isRace
-        ? 1.0
-        : (run == null || peak <= 0 ? 0.0 : run.distanceMeters / peak);
-    final background = isToday
-        ? AppColors.primary
-        : (isRest
-              ? Colors.transparent
-              // 0.05 for the shortest run up to 0.20 for the long run. Small
-              // numbers: past ~0.22 a cell stops reading as glass and starts
-              // reading as a button.
-              : AppColors.textPrimary.withValues(
-                  alpha: skipped ? 0.04 : 0.05 + 0.15 * fraction,
-                ));
-    final ink = isToday ? AppColors.onPrimary : AppColors.textPrimary;
-    final quiet = isToday ? AppColors.onPrimary : AppColors.textTertiary;
-    // The status marks sit one step brighter than the rest-day caption. They
-    // are the line the eye runs along to read a week — at tertiary they were
-    // there for anyone already looking for them, which is not the same thing.
-    final mark = isToday ? AppColors.onPrimary : AppColors.textSecondary;
+    final Widget cell = Container(
+      constraints: const BoxConstraints(minHeight: RuledRow.minTarget),
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+      decoration: isToday
+          ? const BoxDecoration(
+              color: AppColors.rowHighlight,
+              borderRadius: AppRadius.chipAll,
+            )
+          : null,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          _line(
+            weekdayName(date.weekday).substring(0, 1),
+            AppType.text(
+              13,
+              weight: isToday ? FontWeight.w600 : FontWeight.w400,
+              color: isToday ? AppColors.textPrimary : AppColors.textLabel,
+            ),
+          ),
+          const SizedBox(height: 3),
+          _line(
+            '${date.day}',
+            AppType.text(
+              17,
+              weight: isToday ? FontWeight.w600 : FontWeight.w300,
+              color: ink,
+              tabular: true,
+            ),
+          ),
+          const SizedBox(height: 5),
+          if (figure == null)
+            // As tall as a figure, so the days stand on one line.
+            Stack(
+              alignment: Alignment.center,
+              children: <Widget>[
+                _line(' ', AppType.text(13)),
+                Container(width: 8, height: 1.5, color: AppColors.textLabel),
+              ],
+            )
+          else
+            _line(
+              figure,
+              AppType.text(
+                13,
+                weight: isToday || isRace ? FontWeight.w700 : FontWeight.w500,
+                color: ink,
+                tabular: true,
+              ),
+            ),
+          if (marked)
+            SizedBox(
+              height: 18,
+              // Guarded on the session, not just the status: a status for a
+              // day with no session would otherwise draw a tick on a rest day.
+              child: switch (session == null ? null : status) {
+                SessionStatus.completed => const Icon(
+                  Icons.check,
+                  size: 16,
+                  color: AppColors.textPrimary,
+                ),
+                // Greyscale: a skipped session is a normal event in a block
+                // and not an error.
+                SessionStatus.skipped => const Icon(
+                  Icons.close,
+                  size: 16,
+                  color: AppColors.textLabel,
+                ),
+                _ => null,
+              },
+            ),
+        ],
+      ),
+    );
 
     return Semantics(
       // The visual is deliberately terse; the label is not.
-      label: _semanticLabel(),
-      button: !isRest && onTap != null,
-      child: Material(
-        color: background,
-        borderRadius: AppRadius.chipAll,
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          // Rest days are tappable too — the week opens either way, and a dead
-          // cell in the middle of a live row is a worse affordance than a live
-          // one that shows a rest day.
-          onTap: onTap,
-          child: Container(
-            padding: const EdgeInsets.symmetric(
-              vertical: AppSpacing.md,
-              horizontal: 2,
-            ),
-            decoration: BoxDecoration(
-              borderRadius: AppRadius.chipAll,
-              border: isToday || !isRest
-                  ? null
-                  : Border.all(
-                      color: AppColors.textPrimary.withValues(alpha: 0.08),
-                    ),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Text(
-                  '${date.day}',
-                  style: TextStyle(
-                    color: isRest && !isToday ? AppColors.textSecondary : ink,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                    height: 1,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-
-                if (isRace)
-                  Text(
-                    'Race',
-                    style: TextStyle(
-                      color: ink,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  )
-                else if (isSupport)
-                  // A word, like rest gets. The dumbbell glyph is drawn on a
-                  // diagonal, so at 13px it read as a double-headed arrow — and
-                  // a rest day showing a word while a strength day showed a
-                  // smudge had it backwards: rest is nothing, strength is
-                  // something you do.
-                  Text(
-                    'Strength',
-                    style: TextStyle(
-                      color: quiet,
-                      fontSize: 9,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  )
-                else if (isRest)
-                  Text(
-                    'Rest',
-                    style: TextStyle(
-                      color: quiet,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  )
-                else
-                  Text(
-                    // With the unit, because "7" under "20" is two numbers and
-                    // no information.
-                    formatPrescribed(run!.distanceMeters, unit),
-                    style: TextStyle(
-                      color: skipped ? quiet : ink,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      decoration: skipped ? TextDecoration.lineThrough : null,
-                    ),
-                  ),
-
-                // A mark *beside* the state rather than replacing it, so a
-                // session that has been dealt with still says what it was.
-                //
-                // Skipped gets a mark of its own, in the same slot: a
-                // line-through on an 11px number and a dimmer bar were the only
-                // difference between "skipped" and "not yet", which at a glance
-                // is no difference at all. Greyscale, not `danger` — a skipped
-                // session is a normal event in a training block, not an error,
-                // and the one red thing on the screen would read as a telling-off.
-                SizedBox(
-                  height: 14,
-                  // Guarded on the session, not just the status: a status for a
-                  // day with no session would otherwise draw a tick on "Rest".
-                  // Callers only answer for the day carrying a session today,
-                  // so this is a trap rather than a bug — but it is one line.
-                  child: switch (isRest ? null : status) {
-                    SessionStatus.completed => Icon(
-                      Icons.check,
-                      size: 13,
-                      color: mark,
-                    ),
-                    SessionStatus.skipped => Icon(
-                      Icons.close,
-                      size: 13,
-                      color: mark,
-                    ),
-                    _ => null,
-                  },
-                ),
-              ],
-            ),
-          ),
-        ),
+      label: _said(),
+      button: onTap != null ? true : null,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        // Rest days too: a dead cell in the middle of a live row is a worse
+        // affordance than a live one that shows a rest day.
+        onTap: onTap,
+        child: ColumnText(cell),
       ),
     );
   }
 
-  String _semanticLabel() {
-    final parts = <String>[
-      '${date.day}',
+  /// One line, whole at any text size: it shrinks into the day's width and is
+  /// never cut.
+  static Widget _line(String text, TextStyle style) => Padding(
+    // So that two days' figures never touch.
+    padding: const EdgeInsets.symmetric(horizontal: 1.5),
+    child: FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(text, softWrap: false, style: style),
+    ),
+  );
+
+  String _said() {
+    final PlannedSession? run = session;
+    return <String>[
+      '${weekdayLongName(date.weekday)} ${date.day}',
       if (isRace)
         'race day'
-      else if (session == null)
+      else if (run == null)
         'rest day'
       else ...<String>[
-        sessionName(session!),
-        Distance.meters(session!.distanceMeters).format(unit),
+        sessionName(run),
+        if (run.kind.isRun)
+          sayDistance(
+            prescribedValue(run.distanceMeters, unit).toStringAsFixed(0),
+            unit,
+          ),
       ],
       if (isToday) 'today',
       if (status == SessionStatus.completed) 'completed',
       if (status == SessionStatus.skipped) 'skipped',
-    ];
-    return parts.join(', ');
+    ].join(', ');
   }
 }

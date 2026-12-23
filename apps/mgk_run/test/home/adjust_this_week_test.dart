@@ -186,7 +186,9 @@ void main() {
     expect(adjust, findsOneWidget);
     expect(
       tester.getTopLeft(adjust).dy,
-      greaterThan(tester.getBottomLeft(find.text('Sun')).dy),
+      greaterThan(
+        tester.getBottomLeft(find.textContaining(RegExp(r'^Sun \d'))).dy,
+      ),
       reason: 'below the last day of the week it adjusts',
     );
   });
