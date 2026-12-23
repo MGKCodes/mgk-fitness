@@ -28,7 +28,8 @@ class WorkoutChannel {
   /// Ends a session iOS kept alive after the app was closed mid-run.
   Future<void> endLeftover() => methods.invokeMethod<void>('endLeftover');
 
-  /// Ends and saves. `saved` is "yes", "no" or "unknown".
+  /// Ends the session and answers with what Health collected. The save goes on
+  /// after the answer, and nothing says how it went.
   Future<Map<Object?, Object?>?> end() =>
       methods.invokeMethod<Map<Object?, Object?>>('end');
 

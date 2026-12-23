@@ -21,8 +21,13 @@ class HealthWarmUp implements WorkoutWarmUp {
   @override
   Future<void> ask() async {
     try {
-      if (!await _channel.isAvailable()) return;
-      await (_health ?? HealthKitWorkouts()).requestAccess();
+      final live = await _channel.isAvailable().timeout(
+        const Duration(seconds: 2),
+      );
+      if (!live) return;
+      // Longer than Health is given elsewhere: a sheet is being read.
+      await (_health ?? HealthKitWorkouts(timeout: kHealthAskLimit))
+          .requestAccess();
     } on Object {
       // No Health here.
     }

@@ -42,7 +42,7 @@ class FakeWorkoutPhone {
       <String, FutureOr<Object?> Function()>{
         'isAvailable': () => true,
         'end': () => <String, Object>{
-          'saved': 'yes',
+          'readings': 31,
           'averageBpm': 1.6,
           'maximumBpm': 3.2,
           'activeKilocalories': 4.5,
@@ -54,6 +54,9 @@ class FakeWorkoutPhone {
     'bpm': bpm,
     'measuredAtMs': at.millisecondsSinceEpoch,
   });
+
+  void energy(num total) =>
+      send(<String, Object>{'type': 'energy', 'activeKilocalories': total});
 
   void send(Object event) => _sink?.success(event);
 }

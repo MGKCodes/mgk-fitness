@@ -43,7 +43,8 @@ class _NoSteps implements RunHealthSource {
 }
 
 /// **The run is on the phone before Health is asked for anything, and every
-/// way Health can fail leaves it whole with no figures.**
+/// way Health can fail leaves it whole.** What was measured is kept; what was not
+/// is absent.
 ///
 /// The real recorder and the real Dart half, against a stand-in for the iPhone
 /// half. What the iPhone does is not proved here.
@@ -152,7 +153,7 @@ void main() {
 
   test('no sensor: energy without a heart rate, and no zeroes', () async {
     phone.answers['end'] = () => <String, Object>{
-      'saved': 'yes',
+      'readings': 0,
       'activeKilocalories': 4.5,
     };
     final r = recorder();
@@ -171,39 +172,92 @@ void main() {
 
   final ends = <String, FutureOr<Object?> Function()>{
     'nothing came back': () => null,
-    'the save returned nothing, and Health could not say': () =>
-        <String, Object>{'saved': 'unknown', 'averageBpm': 1.0},
-    'the save was refused': () => <String, Object>{
-      'saved': 'no',
-      'averageBpm': 1.0,
-    },
-    'it saved with nothing measured': () => <String, Object>{'saved': 'yes'},
+    'it answered without figures': () => <String, Object>{'readings': 31},
+    'it answered unknown': () => <String, Object>{'saved': 'unknown'},
     'every figure was zero': () => <String, Object>{
-      'saved': 'yes',
+      'readings': 31,
       'averageBpm': 0,
       'maximumBpm': 0,
       'activeKilocalories': 0,
     },
     'the figures were not numbers': () => <String, Object>{
-      'saved': 'yes',
+      'readings': 31,
       'averageBpm': 'x',
       'maximumBpm': double.nan,
     },
-    'an error came back': () => throw PlatformException(code: 'timed_out'),
+    'an error came back': () => throw PlatformException(code: 'lost'),
     'it never answered': () => Completer<Object?>().future,
   };
   for (final MapEntry(key: what, value: answer) in ends.entries) {
-    test('ending: $what', () async {
+    // Finished from paused, which is how a run ends.
+    test('ending: $what, and what was measured is kept', () async {
+      phone.answers['end'] = answer;
+      final r = recorder();
+      await r.start();
+      await pumpEventQueue();
+      phone
+        ..energy(1)
+        ..energy(7.5);
+      await run(r, bpm: 2);
+      phone.reading(5, clock.add(const Duration(seconds: 1)));
+      await pumpEventQueue();
+      await r.pause();
+      // A rest is in neither the average nor the maximum.
+      phone.reading(200, clock.add(const Duration(seconds: 2)));
+      await pumpEventQueue();
+      await r.stop();
+      expect(r.status, RecorderStatus.stopped);
+      await expectWhole(figures: true);
+      final heart = (await stored()).heart!;
+      expect(heart.averageBpm, 2);
+      expect(heart.maximumBpm, 5);
+      expect(heart.activeKilocalories, 7.5);
+      expect(heart.splitBpm, <int, int>{1: 2, 2: 2});
+    });
+
+    test('ending: $what, with nothing measured', () async {
       phone.answers['end'] = answer;
       final r = recorder();
       await r.start();
       await pumpEventQueue();
       await run(r, bpm: null);
+      await r.pause();
       await r.stop();
-      expect(r.status, RecorderStatus.stopped);
       await expectWhole();
     });
   }
+
+  test("a run finished from paused keeps Health's own figures", () async {
+    final r = recorder();
+    await r.start();
+    await pumpEventQueue();
+    await run(r, bpm: 9);
+    await r.pause();
+    await r.stop();
+    expect(phone.calls, <String>['start', 'pause', 'end']);
+    final heart = (await stored()).heart!;
+    expect(heart.averageBpm, 2);
+    expect(heart.maximumBpm, 3);
+  });
+
+  test('two readings are not an average, from either side', () async {
+    for (final answer in <Map<String, Object>?>[
+      null,
+      <String, Object>{'readings': 2, 'averageBpm': 1.0, 'maximumBpm': 1.0},
+    ]) {
+      phone.answers['end'] = () => answer;
+      final r = recorder();
+      await r.start();
+      await pumpEventQueue();
+      phone
+        ..reading(1, clock)
+        ..reading(1, clock.add(const Duration(seconds: 5)));
+      await run(r, bpm: null);
+      await r.stop();
+      await expectWhole();
+      await db.deleteRun('run-1');
+    }
+  });
 
   final starts = <String, FutureOr<Object?> Function()>{
     'no iPhone half': () => throw MissingPluginException(),
@@ -227,16 +281,23 @@ void main() {
     });
   }
 
-  test('a session lost part way ends as no figures', () async {
+  test('a session lost part way keeps its heart rate and no energy', () async {
     final r = recorder();
     await r.start();
     await pumpEventQueue();
-    phone.reading(1, clock);
+    phone.energy(1);
+    for (var i = 0; i < 3; i++) {
+      phone.reading(4, clock.add(Duration(seconds: i)));
+    }
     phone.send(<String, Object>{'type': 'lost'});
     await run(r);
     expect(r.heart, isA<HeartOff>());
     await r.stop();
-    await expectWhole();
+    await expectWhole(figures: true);
+    final heart = (await stored()).heart!;
+    expect(heart.averageBpm, 4);
+    // A total that stopped part way is too low to be one.
+    expect(heart.activeKilocalories, isNull);
     expect(phone.calls, isNot(contains('end')));
   });
 

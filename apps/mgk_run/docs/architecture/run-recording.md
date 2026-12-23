@@ -58,9 +58,17 @@ From iOS 26 a workout session runs beside a recorded run
 what the run is doing and never depends on it:
 
 - **It starts once location has started, and ends once the run is finalised on
-  the phone.** Ending it is waited for up to 6 seconds, at the same time as the
-  steps. Every failure is "no figures": no iOS 26, a refusal, a session lost, a
-  save Health cannot confirm, no answer.
+  the phone.** The iPhone half answers within 4 seconds and is waited for up to
+  6, at the same time as the steps. It answers before the workout is saved.
+- **The figures do not depend on the save.** Health's own are used when it gives
+  them. When it does not (an error, no answer, a session lost), the average and
+  maximum come from the live readings taken while the run was running, and the
+  energy is the last total sent. A lost session gives no energy, because a
+  total that stopped part way is too low. Fewer than 3 readings is no average.
+- **Whether Health saved the workout is not known and not stored**, so no screen
+  may say that it did.
+- **The count-in waits for the Health sheet**, for 45 seconds from the screen
+  opening at most. Only on an iPhone, and only until iOS answers.
 - **The count-in warms the sensor up** (`prepare`). A session nobody starts
   within 15 seconds ends itself. Preparing earlier, when the start screen opens,
   could end a workout another app is running.

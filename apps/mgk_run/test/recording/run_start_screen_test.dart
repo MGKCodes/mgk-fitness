@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart' show MarkerLayer;
 import 'package:flutter_test/flutter_test.dart';
@@ -29,6 +31,8 @@ void main() {
     LatLng? focus,
     StartLocator? locate,
     TrainingPaces? paces,
+    Future<void>? countInAfter,
+    Duration waitAtMost = const Duration(seconds: 45),
   }) => MaterialApp(
     theme: AppTheme.dark,
     home: RunStartScreen(
@@ -39,6 +43,8 @@ void main() {
       focus: focus,
       locate: locate,
       paces: paces,
+      countInAfter: countInAfter,
+      waitAtMost: waitAtMost,
     ),
   );
 
@@ -376,5 +382,76 @@ void main() {
     await tester.pump();
 
     expect(started, 1);
+  });
+
+  group('A question over the start screen', () {
+    Future<void> count(WidgetTester tester) async {
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+    }
+
+    testWidgets('holds the count until it is answered', (tester) async {
+      final answered = Completer<void>();
+      var started = 0;
+      await tester.pumpWidget(
+        host(onStart: () => started++, countInAfter: answered.future),
+      );
+      await tester.tap(find.text('Start'));
+      await tester.pump(const Duration(seconds: 20));
+      expect(started, 0);
+      expect(find.text('3'), findsNothing);
+
+      // One press is enough: it counts by itself once answered.
+      answered.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('3'), findsOneWidget);
+      await count(tester);
+      expect(started, 1);
+    });
+
+    testWidgets('that never comes back does not hold Start for good', (
+      tester,
+    ) async {
+      var started = 0;
+      await tester.pumpWidget(
+        host(
+          onStart: () => started++,
+          countInAfter: Completer<void>().future,
+          waitAtMost: const Duration(seconds: 5),
+        ),
+      );
+      await tester.tap(find.text('Start'));
+      await tester.pump(const Duration(seconds: 4));
+      expect(find.text('3'), findsNothing);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(find.text('3'), findsOneWidget);
+      await count(tester);
+      expect(started, 1);
+    });
+
+    testWidgets('that fails lets the count begin', (tester) async {
+      final answered = Completer<void>();
+      var started = 0;
+      await tester.pumpWidget(
+        host(onStart: () => started++, countInAfter: answered.future),
+      );
+      answered.completeError(StateError('no'));
+      await tester.pump();
+      await tester.tap(find.text('Start'));
+      await tester.pump();
+      expect(find.text('3'), findsOneWidget);
+      await count(tester);
+      expect(started, 1);
+    });
+
+    testWidgets('and with none, the count begins at the press', (tester) async {
+      await tester.pumpWidget(host(onStart: () {}));
+      await tester.tap(find.text('Start'));
+      await tester.pump();
+      expect(find.text('3'), findsOneWidget);
+    });
   });
 }

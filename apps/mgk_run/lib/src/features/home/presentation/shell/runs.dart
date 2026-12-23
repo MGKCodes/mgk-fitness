@@ -48,7 +48,7 @@ mixin _ShellRuns on _ShellBase, _ShellCoach {
     // The same moment, for the same reason. The Health sheet shows only for
     // what has never been asked.
     final WorkoutWarmUp? warmUp = widget.workoutWarmUp;
-    if (warmUp != null) unawaited(warmUp.ask());
+    final Future<void>? healthAsked = warmUp?.ask();
     Navigator.of(context)
         .push<bool>(
           MaterialPageRoute<bool>(
@@ -71,6 +71,8 @@ mixin _ShellRuns on _ShellBase, _ShellCoach {
               onRaceChanged: widget.runEditor == null
                   ? null
                   : (meters) => race = meters,
+              // The sheet covers the screen, so the count waits for it.
+              countInAfter: healthAsked,
               onCountIn: warmUp == null
                   ? null
                   : () => unawaited(warmUp.prepare()),

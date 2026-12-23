@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_run/preview/fake_auth_repository.dart';
@@ -28,7 +30,13 @@ class _WarmUp implements WorkoutWarmUp {
   final List<String> calls = <String>[];
 
   @override
-  Future<void> ask() async => calls.add('ask');
+  Future<void> ask() async {
+    calls.add('ask');
+    await answered?.future;
+  }
+
+  /// Set, the Health sheet is up until it completes.
+  Completer<void>? answered;
 
   @override
   Future<void> prepare() async => calls.add('prepare');
@@ -96,6 +104,26 @@ void main() {
       }
     },
   );
+
+  testWidgets('no count-in runs behind the Health sheet', (tester) async {
+    final warmUp = _WarmUp()..answered = Completer<void>();
+    final readout = await pumpHome(tester, warmUp: warmUp);
+    await tester.tap(find.text('Record a run'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.tap(find.text('Start'));
+    await tester.pump(const Duration(seconds: 10));
+    expect(warmUp.calls, <String>['ask']);
+    expect(readout.calls, isNot(contains('show')));
+
+    warmUp.answered!.complete();
+    await tester.pump();
+    expect(warmUp.calls, <String>['ask', 'prepare']);
+    for (var i = 0; i < 16; i++) {
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+    expect(readout.calls, contains('show'));
+  });
 
   testWidgets('and the run it records is the run the lock screen is told of', (
     tester,

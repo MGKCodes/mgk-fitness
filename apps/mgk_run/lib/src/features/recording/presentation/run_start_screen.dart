@@ -15,6 +15,7 @@ import '../../coaching/domain/session_effort.dart';
 import '../../coaching/domain/training_plan.dart';
 import '../../coaching/presentation/session_labels.dart';
 import '../domain/best_effort.dart' show kRecordDistancesMeters;
+import '../../health/domain/run_workout.dart' show kHealthAskLimit;
 import '../domain/route_metrics.dart';
 import '../domain/run_point.dart';
 import '../../../core/config/app_config.dart';
@@ -125,6 +126,8 @@ class RunStartScreen extends StatefulWidget {
     this.initialRaceMeters,
     this.onRaceChanged,
     this.onCountIn,
+    this.countInAfter,
+    this.waitAtMost = kHealthAskLimit,
   });
 
   /// Called once the count-in has finished and recording should begin.
@@ -184,6 +187,14 @@ class RunStartScreen extends StatefulWidget {
   /// it gives a heart rate sensor to connect.
   final VoidCallback? onCountIn;
 
+  /// A question the runner may still be answering, over this screen: the count
+  /// does not begin until it has. Null, or one already answered, and Start
+  /// counts at once.
+  final Future<void>? countInAfter;
+
+  /// How long after the screen opens [countInAfter] can hold the count back.
+  final Duration waitAtMost;
+
   @override
   State<RunStartScreen> createState() => _RunStartScreenState();
 }
@@ -201,6 +212,13 @@ class _RunStartScreenState extends State<RunStartScreen> {
   StartFix? _fix;
   Timer? _again;
   bool _asking = false;
+
+  /// [RunStartScreen.countInAfter] has not come back, and its limit.
+  late bool _holding = widget.countInAfter != null;
+  Timer? _holdLimit;
+
+  /// Start was pressed while holding.
+  bool _startPressed = false;
 
   /// False once asking has thrown: a build with no location plugin (a widget
   /// test, the web preview) is not going to grow one in three seconds.
@@ -229,6 +247,10 @@ class _RunStartScreenState extends State<RunStartScreen> {
     super.initState();
     unawaited(_loadFocus());
     unawaited(_locate());
+    if (widget.countInAfter case final Future<void> question) {
+      _holdLimit = Timer(widget.waitAtMost, _release);
+      question.then((_) => _release(), onError: (Object _) => _release());
+    }
   }
 
   /// Lifted from [RecordingScreen], which does exactly this for the same
@@ -282,11 +304,26 @@ class _RunStartScreenState extends State<RunStartScreen> {
   void dispose() {
     _ticker?.cancel();
     _again?.cancel();
+    _holdLimit?.cancel();
     super.dispose();
+  }
+
+  /// The question is answered or has given up. Counts, if Start is waiting.
+  void _release() {
+    _holdLimit?.cancel();
+    if (!mounted || !_holding) return;
+    _holding = false;
+    if (!_startPressed) return;
+    setState(() => _startPressed = false);
+    _begin();
   }
 
   void _begin() {
     if (_remaining != null) return;
+    if (_holding) {
+      setState(() => _startPressed = true);
+      return;
+    }
     _again?.cancel();
     final int seconds = widget.countIn.inSeconds;
     // A zero-length count-in is a legitimate configuration (a test, or a
@@ -378,6 +415,7 @@ class _RunStartScreenState extends State<RunStartScreen> {
                 fix: _fix,
                 bottomInset: safe.bottom,
                 onStart: _begin,
+                starting: _startPressed,
               ),
             ),
           ),
@@ -473,6 +511,7 @@ class _StartPanel extends StatelessWidget {
     required this.fix,
     required this.bottomInset,
     required this.onStart,
+    this.starting = false,
     this.race,
     this.onRace,
   });
@@ -489,6 +528,9 @@ class _StartPanel extends StatelessWidget {
   final StartFix? fix;
   final double bottomInset;
   final VoidCallback onStart;
+
+  /// Start has been pressed and the count has not begun.
+  final bool starting;
 
   @override
   Widget build(BuildContext context) {
@@ -527,6 +569,7 @@ class _StartPanel extends StatelessWidget {
             const SizedBox(height: AppSpacing.xl),
             PrimaryButton(
               label: race == null ? 'Start' : 'Start the race',
+              busy: starting,
               onPressed: onStart,
             ),
           ],

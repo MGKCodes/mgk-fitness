@@ -355,6 +355,7 @@ class RecordingRunRecorder implements RunRecorder {
     _pausedTotal = Duration.zero;
     _notCountingSince = null;
     _endedAt = null;
+    _ending = false;
     _setProblem(null);
 
     await _db.upsertRun(
@@ -379,7 +380,9 @@ class RecordingRunRecorder implements RunRecorder {
       await _source.start();
       // Only once the run is being recorded, and only if it still is: the
       // runner may have finished or paused while iOS was asking about location.
-      if (_runId == id) {
+      // The id alone does not say so, because it is kept until the run is
+      // saved, and a workout started in that time has nothing to end it.
+      if (_runId == id && !_ending) {
         unawaited(_workout?.start());
         if (_status == RecorderStatus.paused) unawaited(_workout?.pause());
       }
@@ -409,7 +412,9 @@ class RecordingRunRecorder implements RunRecorder {
     _syncCounting();
     try {
       await _source.start();
-      if (_status == RecorderStatus.recording) unawaited(_workout?.resume());
+      if (_status == RecorderStatus.recording && !_ending) {
+        unawaited(_workout?.resume());
+      }
     } on LocationUnavailable catch (e) {
       // Refused again — back to paused, not idle: the run is still there,
       // only the retry failed.
@@ -543,10 +548,14 @@ class RecordingRunRecorder implements RunRecorder {
   /// allowed to repeat.
   Future<void>? _stopping;
 
+  /// Finish or discard has begun, which is before [_runId] is cleared.
+  bool _ending = false;
+
   @override
   Future<void> stop() {
     final runId = _runId;
     if (runId == null) return _stopping ?? Future<void>.value();
+    _ending = true;
     return _stopping ??= _finishRun(runId).whenComplete(() => _stopping = null);
   }
 
@@ -718,6 +727,7 @@ class RecordingRunRecorder implements RunRecorder {
 
   @override
   Future<void> discard() async {
+    _ending = true;
     final runId = _runId;
     await _sub?.cancel();
     _sub = null;

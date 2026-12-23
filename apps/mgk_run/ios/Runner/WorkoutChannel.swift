@@ -15,7 +15,8 @@ import HealthKit
 /// error. The run is recorded either way.
 ///
 /// The order of the calls was proved on a phone in December 2026, except
-/// `prepare`, `pause` and `resume`, which that build did not use.
+/// `prepare`, `pause` and `resume`, which that build did not use, and `end`,
+/// which here hands the figures over before the save instead of after it.
 ///
 /// Heart rate and energy are health data. Nothing in this file may print or
 /// log a value, or put one in an error.
@@ -129,9 +130,9 @@ final class RunWorkout: NSObject {
   private var phase = Phase.idle
   private var session: HKWorkoutSession?
   private var builder: HKLiveWorkoutBuilder?
-  private var startedAt: Date?
   private var pendingEnd: FlutterResult?
   private var lastReadingAt: Date?
+  private var readings = 0
 
   // MARK: - Calls from Dart
 
@@ -172,7 +173,6 @@ final class RunWorkout: NSObject {
     }
 
     let now = Date()
-    startedAt = now
     phase = .starting
 
     session.startActivity(with: now)
@@ -216,6 +216,9 @@ final class RunWorkout: NSObject {
     result(nil)
   }
 
+  /// Ends the session and answers with what the builder holds, as soon as
+  /// collection has ended and within 4 seconds whatever happens. The save goes
+  /// on after the answer, and nobody is told how it went.
   func end(_ result: @escaping FlutterResult) {
     guard phase == .running, let session = session else {
       // Still starting: there is nothing worth saving. Already saving: that
@@ -235,15 +238,19 @@ final class RunWorkout: NSObject {
     // sample uses: stop, end collection, finish, end the session.
     session.stopActivity(with: endedAt)
 
-    // A session that never answers must not be left running. Dart has stopped
-    // waiting by then.
+    // Dart waits 6 seconds. A session still stopping, or collection still
+    // closing, is answered for from what the builder holds now.
+    DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+      guard self.session === session, let builder = self.builder else { return }
+      self.answerEnd(self.figures(of: builder))
+    }
+    // A session that never says it stopped must not be left running.
     DispatchQueue.main.asyncAfter(deadline: .now() + 10) {
       guard self.session === session, self.phase == .stopping else { return }
       self.save(endingAt: endedAt)
     }
     DispatchQueue.main.asyncAfter(deadline: .now() + 40) {
       guard self.session === session, self.phase == .saving else { return }
-      self.answerEnd(Self.failure("timed_out", "HealthKit did not finish saving the workout."))
       self.tearDown(discarding: false)
     }
   }
@@ -308,6 +315,7 @@ final class RunWorkout: NSObject {
     self.session = session
     self.builder = builder
     lastReadingAt = nil
+    readings = 0
     return nil
   }
 
@@ -319,43 +327,16 @@ final class RunWorkout: NSObject {
     builder.endCollection(withEnd: date) { success, _ in
       DispatchQueue.main.async {
         guard self.session === session, self.phase == .saving else { return }
-        var summary = self.figures(of: builder)
+        self.answerEnd(self.figures(of: builder))
         guard success else {
-          summary["saved"] = "no"
-          self.answerEnd(summary)
           self.tearDown(discarding: true)
           return
         }
-        self.finish(builder, of: session, summary: summary)
-      }
-    }
-  }
-
-  private func finish(
-    _ builder: HKLiveWorkoutBuilder,
-    of session: HKWorkoutSession,
-    summary: [String: Any]
-  ) {
-    builder.finishWorkout { workout, error in
-      DispatchQueue.main.async {
-        guard self.session === session, self.phase == .saving else { return }
-        var summary = summary
-        if workout != nil {
-          summary["saved"] = "yes"
-          self.answerEnd(summary)
-          self.tearDown(discarding: false)
-        } else if error != nil {
-          summary["saved"] = "no"
-          self.answerEnd(summary)
-          self.tearDown(discarding: false)
-        } else {
-          // No workout and no error is Apple's documented answer when the
-          // phone is locked, and developers report it on iOS 26.4 with
-          // nothing saved at all. So Health is asked.
-          self.lookForSavedWorkout { found in
+        // The session is held until the save has finished, which on a locked
+        // phone can come back with neither a workout nor an error.
+        builder.finishWorkout { _, _ in
+          DispatchQueue.main.async {
             guard self.session === session, self.phase == .saving else { return }
-            summary["saved"] = found ? "yes" : "unknown"
-            self.answerEnd(summary)
             self.tearDown(discarding: false)
           }
         }
@@ -363,29 +344,10 @@ final class RunWorkout: NSObject {
     }
   }
 
-  private func lookForSavedWorkout(_ done: @escaping (Bool) -> Void) {
-    let since = startedAt?.addingTimeInterval(-1)
-    let predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
-      HKQuery.predicateForSamples(withStart: since, end: nil, options: .strictStartDate),
-      HKQuery.predicateForObjects(from: HKSource.default()),
-    ])
-    let query = HKSampleQuery(
-      sampleType: HKObjectType.workoutType(),
-      predicate: predicate,
-      limit: 1,
-      sortDescriptors: nil
-    ) { _, samples, _ in
-      DispatchQueue.main.async {
-        done(samples?.isEmpty == false)
-      }
-    }
-    store.execute(query)
-  }
-
   /// What the builder holds. A figure HealthKit has nothing for is left out,
   /// never sent as 0.
   private func figures(of builder: HKLiveWorkoutBuilder) -> [String: Any] {
-    var figures: [String: Any] = [:]
+    var figures: [String: Any] = ["readings": readings]
     if let beats = builder.statistics(for: heartRate) {
       if let average = beats.averageQuantity() {
         figures["averageBpm"] = average.doubleValue(for: beatsPerMinute)
@@ -400,6 +362,7 @@ final class RunWorkout: NSObject {
     return figures
   }
 
+  /// Answers a waiting `end` once. After that there is nobody to answer.
   private func answerEnd(_ answer: Any) {
     let waiting = pendingEnd
     pendingEnd = nil
@@ -413,7 +376,6 @@ final class RunWorkout: NSObject {
     let oldBuilder = builder
     session = nil
     builder = nil
-    startedAt = nil
     phase = .idle
     oldSession?.end()
     if discarding {
@@ -519,6 +481,7 @@ extension RunWorkout: HKLiveWorkoutBuilderDelegate {
     // The builder can call twice about one sample. Count each sample once.
     if let last = lastReadingAt, measuredAt <= last { return }
     lastReadingAt = measuredAt
+    readings += 1
     events.send(
       "heartRate",
       ["bpm": bpm, "measuredAtMs": Self.milliseconds(measuredAt)])

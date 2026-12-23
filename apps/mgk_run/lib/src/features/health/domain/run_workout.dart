@@ -1,5 +1,9 @@
 import 'run_heart.dart';
 
+/// How long the Health question may hold up a run. The intro allows the same:
+/// time to read the sheet, and not for ever if iOS never answers.
+const Duration kHealthAskLimit = Duration(seconds: 45);
+
 /// The workout session that runs beside one recorded run.
 ///
 /// **Nothing here throws and nothing here waits without a limit**, and the
@@ -15,16 +19,20 @@ abstract interface class RunWorkout {
   Future<void> pause();
   Future<void> resume();
 
-  /// Ends the session and saves the workout to Health. Null when there are no
-  /// figures, for any reason.
+  /// Ends the session and asks for the workout to be saved to Health. Null when
+  /// nothing was measured.
+  ///
+  /// **Figures do not mean it was saved.** Nothing here knows whether it was, so
+  /// no screen may say so.
   Future<WorkoutFigures?> finish();
 
   /// Ends the session and saves nothing.
   Future<void> discard();
 }
 
-/// What a saved workout came back with. A figure Health had nothing for is
-/// null, never 0.
+/// What was measured beside a run: Health's own figures, or worked out from the
+/// live readings when Health gave none. One there was nothing for is null, never
+/// 0.
 class WorkoutFigures {
   const WorkoutFigures({
     this.averageBpm,

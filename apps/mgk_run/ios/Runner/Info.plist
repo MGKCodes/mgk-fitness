@@ -120,7 +120,8 @@
 	     a watch would "appear in your training log and your coach sees the
 	     whole picture"; nothing ever imported a workout, and nothing read here
 	     reaches the coach. What is read is the list in health_read_types.dart.
-	     Workouts are read back only to find the one just saved. -->
+	     Workouts are asked for because Apple says an app needs to
+	     read and record them before AirPods measure heart rate. -->
 	<key>NSHealthShareUsageDescription</key>
 	<string>Read your steps, heart rate, active energy and workouts from Health for the runs you record in Run, to show your steps, cadence, heart rate and calories on each run.</string>
 	<!-- NSHealthUpdateUsageDescription IS REQUIRED, and removing it fails the

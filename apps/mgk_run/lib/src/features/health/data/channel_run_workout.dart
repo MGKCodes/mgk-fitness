@@ -1,12 +1,13 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import '../domain/run_heart.dart';
 import '../domain/run_workout.dart';
 import 'workout_channel.dart';
 
-/// How long Finish waits for the workout to be saved. The run is already in the
-/// log by then, so this bounds a pause on a button. The phone goes on saving
-/// after it; the figures are what is given up.
+/// How long Finish waits for Health's figures. `WorkoutChannel.swift` answers
+/// within 4 seconds, saved or not, so this is for a phone that does not answer
+/// at all. The run is already in the log by then.
 const Duration kWorkoutEndTimeout = Duration(seconds: 6);
 
 /// One run's [RunWorkout], over the channel. Made for a run and not reused.
@@ -35,6 +36,9 @@ class ChannelRunWorkout implements RunWorkout {
 
   LiveHeart _heart = const HeartOff();
   DateTime? _measuredAt;
+
+  /// The newest running total of active energy. In memory only.
+  double? _energy;
 
   /// Start has been asked for and nothing has ended the session since.
   bool _wanted = false;
@@ -102,24 +106,46 @@ class ChannelRunWorkout implements RunWorkout {
 
   @override
   Future<WorkoutFigures?> finish() async {
-    if (!_wanted) return null;
+    // A session lost part way has nothing left to end, and what it measured
+    // still stands.
+    final running = _wanted;
     _letGo();
-    try {
-      final answer = await _channel.end().timeout(_endTimeout);
-      // Only a workout Health says it has. One that could not be confirmed, as
-      // when the phone is locked, has no figures here either.
-      if (answer == null || answer['saved'] != 'yes') return null;
-      return WorkoutFigures(
-        averageBpm: _positive(answer['averageBpm'])?.round(),
-        maximumBpm: _positive(answer['maximumBpm'])?.round(),
-        activeKilocalories: _positive(answer['activeKilocalories']),
-        samples: List<HeartSample>.of(_samples),
-      );
-    } on Object {
-      return null;
-    } finally {
-      _samples.clear();
+    Map<Object?, Object?>? answer;
+    if (running) {
+      try {
+        answer = await _channel.end().timeout(_endTimeout);
+      } on Object {
+        // Dart's own figures, below.
+      }
     }
+    final samples = List<HeartSample>.of(_samples);
+    final energy = _positive(answer?['activeKilocalories']) ?? _energy;
+    _forget();
+
+    // Average and maximum are taken from one side or the other, never mixed.
+    var average = _positive(answer?['averageBpm']);
+    var maximum = _positive(answer?['maximumBpm']);
+    final readings = answer?['readings'];
+    if (average == null || readings is! num || readings < kMinHeartReadings) {
+      average = maximum = null;
+      if (samples.length >= kMinHeartReadings) {
+        average =
+            samples.fold<double>(0, (sum, s) => sum + s.bpm) / samples.length;
+        maximum = samples.map((s) => s.bpm).reduce(math.max);
+      }
+    }
+    if (average == null && energy == null) return null;
+    return WorkoutFigures(
+      averageBpm: average?.round(),
+      maximumBpm: maximum?.round(),
+      activeKilocalories: energy,
+      samples: samples,
+    );
+  }
+
+  void _forget() {
+    _samples.clear();
+    _energy = null;
   }
 
   /// Tells the phone even when no run started one, so a session warmed up for
@@ -127,7 +153,7 @@ class ChannelRunWorkout implements RunWorkout {
   @override
   Future<void> discard() async {
     _letGo();
-    _samples.clear();
+    _forget();
     try {
       await _channel.discard();
     } on Object {
@@ -152,11 +178,12 @@ class ChannelRunWorkout implements RunWorkout {
         final at = event['measuredAtMs'];
         if (bpm == null || at is! num) return;
         _onReading(bpm, DateTime.fromMillisecondsSinceEpoch(at.toInt()));
-      // 'energy' is also sent, a running total. No screen shows it live, so it
-      // is not kept: the figure stored is the one the saved workout has.
+      case 'energy':
+        _energy = _positive(event['activeKilocalories']) ?? _energy;
       case 'lost':
-        // It will not come back, and what it had collected went with it.
-        _samples.clear();
+        // It will not come back. The readings are still an average of what was
+        // measured; an energy total that stopped part way is just too low.
+        _energy = null;
         _letGo();
     }
   }

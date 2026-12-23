@@ -309,7 +309,11 @@ class _AppRootState extends State<_AppRoot> {
       // The run's distance, time and pace on the lock screen: a Live Activity
       // on the iPhone, a notification on Android.
       liveReadout: const PlatformLiveReadout(),
-      workoutWarmUp: HealthWarmUp(),
+      // iPhone only: elsewhere there is nothing to ask, and Start must not wait
+      // to find that out.
+      workoutWarmUp: defaultTargetPlatform == TargetPlatform.iOS
+          ? HealthWarmUp()
+          : null,
       // **The log is read from the phone** (ADR-0023). This was Supabase, which
       // meant a recorded run appeared only if it had been mirrored — so
       // declining backup, or losing a push, made a runner's own runs invisible

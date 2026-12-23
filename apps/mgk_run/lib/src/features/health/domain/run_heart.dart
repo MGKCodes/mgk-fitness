@@ -97,13 +97,13 @@ class RunHeart {
       splitBpm.isEmpty;
 }
 
-/// Fewer readings than this in a split is not an average of it.
-const int kMinReadingsPerSplit = 3;
+/// Fewer readings than this is not an average, of a split or of a run.
+const int kMinHeartReadings = 3;
 
 /// The average heart rate of each split of [trace], by `RunSplit.index`.
 ///
 /// The boundaries come from the same walk that cut the splits. A split with
-/// fewer than [kMinReadingsPerSplit] readings is left out.
+/// fewer than [kMinHeartReadings] readings is left out.
 Map<int, int> splitHeartRates(List<RunPoint> trace, List<HeartSample> samples) {
   if (samples.isEmpty || trace.isEmpty) return const <int, int>{};
   final splitting = splitRun(trace);
@@ -120,7 +120,7 @@ Map<int, int> splitHeartRates(List<RunPoint> trace, List<HeartSample> samples) {
       sum += sample.bpm;
       count++;
     }
-    if (count >= kMinReadingsPerSplit) {
+    if (count >= kMinHeartReadings) {
       averages[splitting.splits[i].index] = (sum / count).round();
     }
     from = to;

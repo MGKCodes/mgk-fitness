@@ -22,8 +22,9 @@ import 'package:health/health.dart';
 ///   from it.
 /// - `HEART_RATE` and `ACTIVE_ENERGY_BURNED` — read live from the workout that
 ///   runs beside a recorded run (`WorkoutChannel.swift`), and shown on the run.
-/// - `WORKOUT` — saved, and read back only to find the one just saved. **Not an
-///   import**: runs from a watch are not brought into the log, and it was off
+/// - `WORKOUT` — saved. Read access is asked for with it because Apple's page
+///   for AirPods says an app needs both before they measure heart rate; nothing
+///   reads one back. **Not an import**: runs from a watch are not brought into the log, and it was off
 ///   this list from 2026-09-29 until 2.0.0 because asking for that was a
 ///   promise nothing kept.
 const List<HealthDataType> kHealthReadTypes = <HealthDataType>[
