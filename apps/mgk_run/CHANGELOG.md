@@ -85,6 +85,11 @@ This is 2.0.0: a redesign, which is what moves the first number
 
 ### Fixed
 
+- **A conversation with the coach stays with the account it was had on.** When
+  one account signed out and another signed in, what had been said could still
+  be in the app, and a reply or a summary still on its way was saved to the
+  phone even if its data had just been removed. The same account signing back
+  in finds its conversation where it was.
 - **The calendar opens on this week,** whatever the length of the plan or the
   size of your text. Later in a long plan it could open several weeks away.
 - **Plan keeps up with your log.** A run you had just recorded, added, corrected

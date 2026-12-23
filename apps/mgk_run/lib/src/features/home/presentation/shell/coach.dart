@@ -332,16 +332,27 @@ mixin _ShellCoach on _ShellBase, _ShellTour, _ShellAccess {
   }
 
   /// Somebody else, or nobody. What the last runner had settled says nothing
-  /// about this one, and their unsent words are not this one's.
-  void _coachAccountChanged() {
+  /// about this one, and neither what they said nor what they were part way
+  /// through writing is this one's to read.
+  Future<void> _coachAccountChanged() async {
     if (!mounted) return;
     _coachDraft.clear();
+    _offered = null;
     _unsettled = null;
     _chat?.accountChanged();
     // Their tier has not been read either.
     _accessKnown = widget.access != null || widget.entitlements == null;
     setState(() => _coachView = CoachTabView.checking);
-    if (_index == HomeTabs.coach) unawaited(_enterCoach());
+    final visit = ++_coachVisit;
+    if (widget.auth.isSignedIn) {
+      // The conversation stored here is this runner's only if the training is.
+      // If it is not, `AuthGate` is about to ask what to do about it, and the
+      // page stays blank until they answer.
+      if (!await _mayUseLocalData()) return;
+      await _chat?.restore();
+    }
+    if (!mounted || visit != _coachVisit) return;
+    if (_index == HomeTabs.coach) await _enterCoach();
   }
 
   /// The door's *See the plans*: the account, the permission, then the

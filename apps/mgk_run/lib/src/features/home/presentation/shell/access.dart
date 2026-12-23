@@ -63,6 +63,15 @@ mixin _ShellAccess on _ShellBase {
     await client.identify(id);
   }
 
+  /// Whether whoever is signed in may use what is on this phone. Always true
+  /// signed out, where nothing can be restored or pushed anyway.
+  Future<bool> _mayUseLocalData() async {
+    final guard = widget.localData;
+    final userId = widget.auth.currentUserId;
+    if (guard == null || userId == null) return true;
+    return guard.mayUse(userId);
+  }
+
   /// An account, then the price, then the paid surface — in that order.
   ///
   /// **The order is the whole of this method, and getting it backwards was

@@ -400,7 +400,7 @@ class _HomeShellState extends _ShellBase
         case AuthChange.signedIn:
           if (id != null && id == _lastAuthUserId) return;
           _lastAuthUserId = id;
-          _coachAccountChanged();
+          unawaited(_coachAccountChanged());
           unawaited(_refreshAccess());
           unawaited(_identifyForPurchases());
           // A returning account signing in on this phone may still have its
@@ -420,7 +420,7 @@ class _HomeShellState extends _ShellBase
           unawaited(_restoreThenLoad(askConsent: false));
         case AuthChange.signedOut:
           _lastAuthUserId = null;
-          _coachAccountChanged();
+          unawaited(_coachAccountChanged());
           // Drops to free. Nothing to restore and nobody to identify.
           unawaited(_refreshAccess());
         case AuthChange.userUpdated:
@@ -524,6 +524,7 @@ class _HomeShellState extends _ShellBase
     unawaited(_authWatch?.cancel());
     _tour?.dispose();
     _coachDraft.dispose();
+    _chat?.dispose();
     super.dispose();
   }
 

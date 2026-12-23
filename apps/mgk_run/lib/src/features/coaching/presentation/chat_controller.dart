@@ -214,9 +214,13 @@ class ChatController extends ChangeNotifier {
   /// Asked again as it was, it is the same question and not a second one.
   String? _refused;
 
-  /// The runner who asked has signed out, so what comes of the turn in flight
-  /// is not for whoever is here now.
-  bool _abandoned = false;
+  /// Counts the runners this has belonged to. Everything here that waits takes
+  /// the number first, and does nothing with what it waited for once the number
+  /// has moved on: the words were the last runner's, and by then the phone may
+  /// have been erased and handed to somebody else (ADR-0035).
+  int _runner = 0;
+
+  bool _isStill(int runner) => runner == _runner;
 
   /// The transcript so far, oldest first — the wire view.
   List<ChatMessage> get messages =>
@@ -270,12 +274,28 @@ class ChatController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Somebody else is signed in, or nobody is. A refusal, or one still to come
-  /// back, was the last runner's to settle.
+  /// Somebody else is signed in, or nobody is. Nothing said here outlives the
+  /// account it was said on: not what is on screen, not a reply or a summary
+  /// still on its way, not what was owed to the next summary.
+  ///
+  /// What is stored is left alone. It belongs to the phone's training, and
+  /// [restore] picks it up again for an account that may use that.
   void accountChanged() {
-    _abandoned = _busy;
+    _runner++;
+    _entries.clear();
+    _conversationId = null;
+    _lastTurnAt = null;
+    _unsummarised = 0;
+    _owed.clear();
+    _summarising = false;
+    _busy = false;
+    _proposing = false;
+    _opening = false;
+    _lookingUp = const <CoachLookup>[];
+    _error = null;
+    _refusal = null;
     _refused = null;
-    settleRefusal();
+    notifyListeners();
   }
 
   /// Whether the composer should accept another message.
@@ -307,13 +327,14 @@ class ChatController extends ChangeNotifier {
   Future<void> ask(String text) async {
     openRequests.value++;
     if (isAnswering) return;
+    final runner = _runner;
     _opening = true;
     try {
       await startNewSession();
     } finally {
-      _opening = false;
+      if (_isStill(runner)) _opening = false;
     }
-    await send(text);
+    if (_isStill(runner)) await send(text);
   }
 
   /// Ends the current conversation and clears the dock, so the next thing said
@@ -328,7 +349,9 @@ class ChatController extends ChangeNotifier {
   /// could veto. A fold refused for want of the runner's permission is the
   /// exception: those turns are remembered as owed ([_owed]).
   Future<void> startNewSession() async {
+    final runner = _runner;
     final permitted = await _fold();
+    if (!_isStill(runner)) return;
     if (_entries.isEmpty && _conversationId == null) return;
     if (_conversationId case final String id when !permitted) {
       if (_unsummarised > 0) _owed.add((id: id, turns: _unsummarised));
@@ -418,6 +441,8 @@ class ChatController extends ChangeNotifier {
 
   @override
   void dispose() {
+    // A reply can still be on its way, and has nowhere to go.
+    _runner++;
     openRequests.dispose();
     super.dispose();
   }
@@ -441,10 +466,13 @@ class ChatController extends ChangeNotifier {
   Future<void> restore() async {
     final memory = _memory;
     if (memory == null || _entries.isNotEmpty) return;
+    final runner = _runner;
     try {
       final id = await memory.openConversationId(window: sessionWindow);
       if (id == null) return;
       final turns = await memory.transcript(id);
+      // Something may have been said, or the runner may have gone, meanwhile.
+      if (!_isStill(runner) || _entries.isNotEmpty || isAnswering) return;
       if (turns.isEmpty) return;
       _conversationId = id;
       _lastTurnAt = turns.last.at;
@@ -514,6 +542,7 @@ class ChatController extends ChangeNotifier {
     ];
     if (parts.isEmpty) return true;
 
+    final runner = _runner;
     _summarising = true;
     try {
       final previous = await memory.summary();
@@ -527,6 +556,8 @@ class ChatController extends ChangeNotifier {
 
       // Last, so nothing is waited for between the answer and the request.
       if (!await _permitted()) return false;
+      // The yes may be the next runner's, and these are not their words.
+      if (!_isStill(runner)) return true;
       final rewritten = await summariser.summarise(
         previous: previous?.text,
         transcript: <ChatMessage>[
@@ -537,7 +568,7 @@ class ChatController extends ChangeNotifier {
         ],
       );
       // Null means "could not rewrite" — keep what we have, and ask again.
-      if (rewritten == null) return true;
+      if (rewritten == null || !_isStill(runner)) return true;
 
       // An empty string is a legitimate answer meaning "nothing worth keeping".
       // It is not a reason to throw away a summary that already exists, and it
@@ -545,6 +576,7 @@ class ChatController extends ChangeNotifier {
       final text = rewritten.trim();
       if (text.isNotEmpty) {
         await memory.replaceSummary(text, turnsCovered: unfolded.length);
+        if (!_isStill(runner)) return true;
       }
       _owed.removeRange(0, owed);
       // Less what was covered rather than to nothing: a reply that landed
@@ -557,7 +589,7 @@ class ChatController extends ChangeNotifier {
     } catch (_) {
       // Silent on purpose: nothing the runner did failed.
     } finally {
-      _summarising = false;
+      if (_isStill(runner)) _summarising = false;
     }
     return true;
   }
@@ -598,8 +630,8 @@ class ChatController extends ChangeNotifier {
         _entries.last.isUser &&
         _entries.last.text == trimmed;
     again ? _entries.last = entry : _entries.add(entry);
+    final runner = _runner;
     _busy = true;
-    _abandoned = false;
     _error = null;
     _refusal = null;
     _refused = null;
@@ -618,6 +650,8 @@ class ChatController extends ChangeNotifier {
       // The message goes to the brief as well as to the coach: the recall tier
       // of the memory is a search, and a search needs a query.
       final brief = await _writeBrief(trimmed);
+      // It would go out as whoever is signed in now.
+      if (!_isStill(runner)) return;
       final client = _client;
       final answer = lookUp;
       final turn = answer != null && client is CoachLookupChatClient
@@ -628,11 +662,13 @@ class ChatController extends ChangeNotifier {
               askedAt: askedAt,
               answer: answer,
               onLookUp: (round) {
+                if (!_isStill(runner)) return;
                 _lookingUp = round;
                 notifyListeners();
               },
             )
           : await client.chat(brief: brief, history: history, message: trimmed);
+      if (!_isStill(runner)) return;
       _entries.add(
         ChatEntry(
           message: ChatMessage.coach(turn.reply),
@@ -643,9 +679,9 @@ class ChatController extends ChangeNotifier {
       await _remember(CoachRole.assistant, turn.reply);
       intent = turn.intent;
     } on CoachException catch (e) {
+      if (!_isStill(runner)) return;
       _error = e.message;
       _refusal = switch (e) {
-        _ when _abandoned => null,
         CoachNotEntitledException() => CoachRefusal(
           CoachRefusalKind.subscription,
           trimmed,
@@ -658,16 +694,19 @@ class ChatController extends ChangeNotifier {
       };
       _refused = _refusal?.question;
     } catch (_) {
+      if (!_isStill(runner)) return;
       _error = 'The coach hit a problem. Please try again.';
     } finally {
-      _busy = false;
-      _lookingUp = const <CoachLookup>[];
-      notifyListeners();
+      if (_isStill(runner)) {
+        _busy = false;
+        _lookingUp = const <CoachLookup>[];
+        notifyListeners();
+      }
     }
 
     // After the reply is on screen, not before: the runner should read what the
     // coach said and *then* see the change it is proposing.
-    if (intent == null) return;
+    if (intent == null || !_isStill(runner)) return;
     if (intent.isAdaptWeek) {
       await _proposeFor(intent.request);
     } else if (intent.isLogRun) {
@@ -699,6 +738,7 @@ class ChatController extends ChangeNotifier {
     final setGoal = onSetGoalRequest;
     if (setGoal == null || _entries.isEmpty) return;
 
+    final runner = _runner;
     _proposing = true;
     notifyListeners();
     GoalProposal? proposal;
@@ -707,8 +747,9 @@ class ChatController extends ChangeNotifier {
     } catch (_) {
       proposal = null;
     } finally {
-      _proposing = false;
+      if (_isStill(runner)) _proposing = false;
     }
+    if (!_isStill(runner)) return;
 
     if (proposal == null) {
       _entries.add(
@@ -739,6 +780,7 @@ class ChatController extends ChangeNotifier {
     final edit = onEditRunRequest;
     if (edit == null || _entries.isEmpty) return;
 
+    final runner = _runner;
     _proposing = true;
     notifyListeners();
     RunProposal? proposal;
@@ -747,8 +789,9 @@ class ChatController extends ChangeNotifier {
     } catch (_) {
       proposal = null;
     } finally {
-      _proposing = false;
+      if (_isStill(runner)) _proposing = false;
     }
+    if (!_isStill(runner)) return;
 
     if (proposal == null) {
       _entries.add(
@@ -779,6 +822,7 @@ class ChatController extends ChangeNotifier {
     final log = onLogRunRequest;
     if (log == null || _entries.isEmpty) return;
 
+    final runner = _runner;
     _proposing = true;
     notifyListeners();
     RunProposal? proposal;
@@ -787,8 +831,9 @@ class ChatController extends ChangeNotifier {
     } catch (_) {
       proposal = null;
     } finally {
-      _proposing = false;
+      if (_isStill(runner)) _proposing = false;
     }
+    if (!_isStill(runner)) return;
 
     if (proposal == null) {
       _entries.add(
@@ -815,6 +860,7 @@ class ChatController extends ChangeNotifier {
     final adapt = onAdaptRequest;
     if (adapt == null || _entries.isEmpty) return;
 
+    final runner = _runner;
     _proposing = true;
     notifyListeners();
     ChatProposal? proposal;
@@ -831,8 +877,9 @@ class ChatController extends ChangeNotifier {
     } catch (_) {
       proposal = null;
     } finally {
-      _proposing = false;
+      if (_isStill(runner)) _proposing = false;
     }
+    if (!_isStill(runner)) return;
 
     // Nothing valid came back. Said plainly rather than silently: the coach
     // offered a change and the runner is entitled to know it did not survive.
@@ -866,6 +913,7 @@ class ChatController extends ChangeNotifier {
     final index = _entries.indexOf(entry);
     if (index < 0) return;
 
+    final runner = _runner;
     var stored = false;
     try {
       // Exhaustive by construction: a new kind of proposal will not compile
@@ -883,6 +931,7 @@ class ChatController extends ChangeNotifier {
     } catch (_) {
       stored = false;
     }
+    if (!_isStill(runner)) return;
     _entries[index] = _entries[index].withProposal(
       proposal.withState(stored ? ProposalState.applied : ProposalState.failed),
     );
@@ -916,10 +965,11 @@ class ChatController extends ChangeNotifier {
     _lastTurnAt = _now();
     final memory = _memory;
     if (memory == null) return;
+    final runner = _runner;
     try {
       final id = _conversationId ??= _newConversationId();
       await memory.appendTurn(conversationId: id, role: role, text: text);
-      _unsummarised++;
+      if (_isStill(runner)) _unsummarised++;
     } catch (_) {
       // See above.
     }
