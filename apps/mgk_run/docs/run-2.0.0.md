@@ -433,9 +433,9 @@ passes it, and for a screen, Matthew has seen its plates.
 | S6 | **Merged 23 December**, review fixes included, 51 plates. Not yet looked at by Matthew. Left for later: the year grid is a second copy of the shared one, and the date and time pickers are the platform's own. You, run list, run forms | `run-screen` | U1, U3 |
 | S7 | Arrival, sign-in, paywall, account, settings, legal, delete, tour | `run-screen` | U3 |
 | S8 | Plan setup in one pass | `run-screen` | U3 |
-| C1 **P** | **Building since 23 December on `run/c1-fuller-brief`.** The fuller brief | `run-coach-app` | P1 |
+| C1 **P** | **Built 23 December on `run/c1-fuller-brief`, reviewed, review fixes under way.** Only the conversation carries the brief. A realistic week is about 2,100 characters against the server's 8,000, so the ceiling stays. The privacy pass found no promise broken in the code and listed what R1 must say (below). The fuller brief | `run-coach-app` | P1 |
 | C2 **P** | **Merged 23 December**, reviewed, review fixes included; 372 server tests pass. **Not deployed.** The contract C3 codes against is the "Lookups" section of `supabase/functions/coach/README.md`. Still owed: the privacy pass, and the probe against real models (it costs money, so it is Matthew's to start). Bounds that are judgement, not measurement: 120 s for a whole turn, and no second call with under 10 s left. A stale line found on the way: that README still says to run `deno fmt .`, which reformats the whole function. The model asks through a `look_up` list in its ordinary structured reply; the app answers in prose and calls again; two rounds at most, every call charged and limited; a body from an app already in the stores reaches the provider byte for byte as before. No real model has been called with it. Lookups: the request shape and limits on the server | `run-coach-server` | none |
-| C3 **P** | Lookups: answered from the phone's database, two rounds at most | `run-coach-app` | C2 |
+| C3 **P** | Lookups: answered from the phone's database, two rounds at most. From the reviews: the day (`local_date`) is fixed once for the whole turn; each answer is a fixed list of fields, with no notes, race names, routes, heart rate or step count, and `lookups.ts` line 38 ("everything recorded") is reworded to match; a long range is summarised by week | `run-coach-app` | C2 |
 | C4 **P** | The run review: the surface, and the checker that every number was given | `run-coach-server`, then `run-coach-app` | C1 |
 | C5 | The line on each screen and the weekly check-in | `run-coach-app` | C1 |
 | C6 | The bake-off: each candidate model on every surface with `tool/probe_models.ts`, quality read by Matthew, cost per runner per month set against the ceilings in `limits.ts` | `run-coach-server` | C1 to C4 |
@@ -450,6 +450,35 @@ passes it, and for a screen, Matthew has seen its plates.
 | V1 | Spoken cues (D4) | `run-screen` | S3 |
 | R2 | Store pictures, listings, App Privacy and Data safety answers, and the screen board, from the new plates | lead | all S, R1 |
 | R3 | `develop` merged in, Lift reconciled by Matthew, `run/2.0.0` merged to `develop`. A release build on a phone, every paid path once against production, then submit | Matthew and lead | everything |
+
+**What R1 must tell the runner**, from the privacy pass of C1 and C2 on 23
+December. Each line is new, or was sent already and never said:
+
+1. This week's plan day by day: each session, its steps and target paces, and
+   strength days.
+2. What was run against each session: distance, time, pace, whether the
+   distance matched, and days with no run.
+3. The pace of each kilometre of the last run.
+4. How hard the runner said it felt, out of 10.
+5. When a question needs it, the coach can look up older runs by date, other
+   weeks of the plan, and best efforts. "Your recent runs" is no longer true.
+6. Plans stopped early, as well as ones finished (sent already, never said).
+7. Names the runner gives regular runs, such as a club or a place, go as
+   written (sent already, never said).
+8. All of it is health information, effort included. The policy's sentence
+   naming health data leaves out training data, where effort sits.
+9. Still never sent: name, email or account id, and GPS routes. Heart rate
+   stays on that list only until D8 is carried out.
+10. A runner who agreed before is asked again before the coach next answers.
+
+The places that change together: `ai_consent_sheet.dart` (lines 35 and 36),
+`kAiConsentVersion`, `privacy-policy.md` and `legal_copy.dart` (the summary
+sentence, the health-data sentence, and splits in what is collected),
+`compliance.md`, the review notes in `app-store-listing.md`, and the word
+"splits" in Play's Data safety answer. **A trap:** the server's
+`AI_CONSENT_VERSION` is one number for Run and Lift, so raising it to 2 would
+refuse every Lift runner and every Run 1.x runner. Raise Run's own number and
+have the server accept both, or split the server's number by app.
 
 ### 7.3 The checks, as commands
 
