@@ -82,6 +82,7 @@ class PlanBlockScreen extends StatelessWidget {
     // from the run log and this screen is given a plan.
     final PlanOutlook outlook = planOutlook(
       plan,
+      weeks: this.weeks,
       unit: unit,
       readiness: readiness,
     );

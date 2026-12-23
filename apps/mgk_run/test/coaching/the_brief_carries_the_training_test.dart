@@ -157,7 +157,7 @@ void main() {
       expect(
         brief.text,
         '''
-They are in week 4 of 12 of a 21 km block. They are 59 days out from the event. This is a build week of about 40 km.
+They are in week 4 of 12 of a 21 km block. They are 59 days out from the event. This is a build week of about 45 km.
 
 They can run on Monday, Tuesday, Thursday, Saturday and Sunday. They have said they cannot run on Wednesday and Friday, so do not offer to move a session onto those days — say plainly that it is not one of their days and ask which of theirs to use instead.
 

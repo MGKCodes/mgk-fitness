@@ -3,6 +3,7 @@ import '../../profile/domain/runner_stats.dart';
 import '../../recording/domain/best_effort.dart';
 import '../../recording/domain/run_split.dart';
 import '../../recording/domain/run_summary.dart';
+import 'drawn_week.dart';
 import 'coach_lookup.dart';
 import 'prescribed_distance.dart';
 import 'race_day.dart' show raceWeekdayIn;
@@ -283,6 +284,7 @@ String weekAnswer({
   }
 
   final slot = plan.skeleton.weeks[number - 1];
+  final drawn = weekAsDrawn(plan, slot, stored: sessions, unit: unit);
   final monday = lookupWeekStart(plan, number, today);
   final gone = daysBetweenDates(monday, today);
   final isOver = gone >= 7;
@@ -293,7 +295,7 @@ String weekAnswer({
       '${spanWords(monday, addDays(monday, 6), today, withWeekdays: true)}'
       '${isNow ? ', which is this week' : ''}. It $verb '
       '${slot.isDeload ? 'a deload week' : '${phaseWord(slot.phase)} week'} '
-      'of about ${spokenDistance(Distance.meters(slot.volumeMeters), unit)}.';
+      'of about ${spokenDistance(Distance.meters(drawn.volumeMeters), unit)}.';
 
   if (sessions == null) {
     final ran = <RunSummary>[
@@ -304,8 +306,10 @@ String weekAnswer({
       opening,
       isOver || isNow
           ? 'Its sessions are not on the phone.'
+          : drawn.longRunMeters <= 0
+          ? 'It has no long run. Its sessions have not been written yet.'
           : 'Its long run is about '
-                '${spokenDistance(Distance.meters(slot.longRunMeters), unit)}. '
+                '${spokenDistance(Distance.meters(drawn.longRunMeters), unit)}. '
                 'Its sessions have not been written yet.',
       if (ran.isNotEmpty)
         'They ran ${_times(ran.length)} in it, ${_inAll(ran, unit)}.',

@@ -57,6 +57,11 @@ Consequences that follow:
   A Rhythm's invariant is that the week matches the rhythm committed to, which
   is a far smaller rule set — applying the block rules to "5 km every Saturday"
   would reject a perfectly good plan.
+- **A Rhythm's week adds up to what the runner already runs.** A commitment
+  with a distance keeps it. One without takes an even share out of what is
+  left, never on top of it. What the app says such a week comes to is the sum of
+  its days, which is more than their usual week only when their own stated
+  distances are.
 - **The shape is model-proposed and Dart-validated**, like everything else. The
   model naming "block" does not make it one: if there is no date, it is a
   Horizon. A model under pressure will confidently pick the wrong shape, and
