@@ -30,7 +30,8 @@ This is 2.0.0: a redesign, which is what moves the first number
   training week ends. Any with a figure in it that the app did not send is
   dropped, and the app's own words stay. It is closed until the coach's
   permission says what this sends and a runner agrees to that. What is written
-  stays on the phone and goes when you sign out.
+  stays on the phone, goes when you sign out or take that permission back, and
+  can be reported with a long press.
 
 ### Changed
 
