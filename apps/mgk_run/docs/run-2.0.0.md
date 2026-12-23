@@ -423,12 +423,12 @@ passes it, and for a screen, Matthew has seen its plates.
 
 | | Package | Agent | Needs |
 |---|---|---|---|
-| S1 | **Started 23 December**, on the Coach tab's branch. Today, and the one table that draws a session's steps, which Plan will reuse | `run-screen` | U1, U3, P1 |
-| S2 | Plan, week, block, calendar. Starts once S1's steps table is committed | `run-screen` | U1, U3, P1 |
+| S1 | **Built 23 December on `run/s1-today`, 31 plates, in review.** Today, and the one table that draws a session's steps, which Plan will reuse | `run-screen` | U1, U3, P1 |
+| S2 | Plan, week, block, calendar. Uses S1's `SessionStepsTable`. Starts after the move to Flutter 3.50.4, so it is built on the new toolchain | `run-screen` | U1, U3, P1 |
 | S3 | Running, every numbered plate, three widths, with heart rate | `run-screen` | U3, P1, H1 |
 | S4 | Finished, race, run from the log, with heart rate and calories | `run-screen` | U3, H1 |
-| S5 | **Built 23 December on `run/s5-coach-tab`, 28 plates, not merged. The review failed it on one point: leaving the tab could send an unsummarised conversation after the runner had withdrawn permission (a withdrawal made offline would get past the server too). That, wasted summary calls on empty visits, and four faults on the plates are being fixed on the same branch. Merges after that and Matthew's look at the plates.** Started 22 December, first of the screens, because it turns the shell into four tabs and the others follow that. Coach as a tab: conversation, consent, report | `run-screen` | U1, U3 |
-| S6 | **Started 23 December**, on the Coach tab's branch. You, run list, run forms | `run-screen` | U1, U3 |
+| S5 | **Merged 23 December**, review fixes included, with decision 0051. The review's permission finding was not a live leak: `CoachService` already refuses every request without permission, on `main` too; the fix is a second guard and stops refused text being dropped from the memory. The unread mark is wired to the tab bar's own. Not done: a message of its own when offline, which needs `coaching/data`. Started 22 December, first of the screens, because it turns the shell into four tabs and the others follow that. Coach as a tab: conversation, consent, report | `run-screen` | U1, U3 |
+| S6 | **Built 23 December on `run/s6-you`, 49 plates, review passed with notes; one must-fix (the run list cut the pace off at 320 wide) being fixed on the branch.** You, run list, run forms | `run-screen` | U1, U3 |
 | S7 | Arrival, sign-in, paywall, account, settings, legal, delete, tour | `run-screen` | U3 |
 | S8 | Plan setup in one pass | `run-screen` | U3 |
 | C1 **P** | The fuller brief | `run-coach-app` | P1 |
@@ -464,6 +464,30 @@ cd apps/mgk_lift && flutter test   # to report what Lift will see, not to fix it
 # a plate, from apps/mgk_run:
 flutter test test/plates/screens.dart
 ```
+
+**On this PC (found 23 December).** It has 16 GB, and four agents running
+Flutter at once starve each other: code generation took 22 minutes instead of
+seven, and three `flutter analyze` runs at once sat idle until stopped. So an
+agent passes `-j 3` to `flutter test`, runs one command at a time, runs the
+whole suite once at the end, and uses `dart analyze apps/mgk_run` while other
+agents are running. A stopped background run can leave its test processes
+behind; check for them by process id before starting the same run again. The
+scratchpad is shared: each agent writes to a folder of its own.
+
+**The toolchain moves to Flutter 3.50.4.** Codemagic builds on Flutter stable,
+and no one lock file resolves on both 3.41.9 and 3.50.4, so no release build
+of Run compiled from `develop`. The new SDK is at `C:\dev\flutter-3.50.4` and
+the branch `chore/flutter-3.50` (off `develop`) holds the lock file, with drift
+and its generator at 2.36. On it: Lift 1,172 passed; mgk_ui, mgk_units and
+mgk_auth pass; Run 2,074 passed with 11 failing, six of them the date-bound
+tests fixed on `run/2.0.0` and five from real fonts loading late, fixed in
+`test/plates/plate.dart`. The switch is one step, made when no agent is
+running: `C:\dev\flutter` becomes 3.50.4, the branch merges into `develop` and
+`run/2.0.0`, and `dart fix --apply --code=migrate_design_widgets` runs on Run
+and mgk_ui (Flutter has moved Material and Cupertino into packages of their
+own; analyze reports the old imports 363 times, 96 of them in Lift, which is
+left to Lift's session). After it, plates no longer match earlier ones byte
+for byte.
 
 A change to the database also needs `supabase db reset`, `supabase test db`
 and `supabase db diff --linked` clean, against the local stack only.
