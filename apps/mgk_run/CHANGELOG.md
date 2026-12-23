@@ -161,6 +161,9 @@ This is 2.0.0: a redesign, which is what moves the first number
   is worn.
 - **The tour points at the four tabs**, and says plainly that a day's run comes
   with a plan and that asking the coach needs the subscription.
+- **The Android app is built with newer tools:** Gradle 9.5.0, the Android
+  Gradle Plugin 9.3.1 and Kotlin 2.4.20, which Flutter 3.50.4 asks for. Nothing
+  in the app changes.
 
 ### Fixed
 

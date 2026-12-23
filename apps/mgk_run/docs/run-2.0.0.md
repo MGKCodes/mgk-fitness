@@ -538,11 +538,26 @@ passes it, and for a screen, Matthew has seen its plates.
   yet:** it is to be tried with a podcast on a phone at the final build first.
 - *Lap* sits on the opened panel while *Skip* is showing.
 
-**For the final build.** On Flutter 3.50.4, Run's Android build needs Gradle
-9.3.1 or later, the Android Gradle Plugin 9.1.1 or later and the Kotlin Gradle
-Plugin 2.4.10 or later (read from Flutter's own `DependencyVersionChecker.kt`).
-With the versions Run has now it stops before any of the app is compiled. Raising
-them is its own piece of work, and is not part of V1.
+**For the final build.** Run's Android build works on Flutter 3.50.4 since
+23 December. It uses what `flutter create` writes: Gradle 9.5.0, the Android
+Gradle Plugin 9.3.1 and the Kotlin Gradle Plugin 2.4.20. No plugin changed
+version, and signing was not touched. A debug APK and a release APK were built
+on Windows, the second with the debug key. Neither has been opened on a phone.
+
+Still owed:
+
+- Open the release build on a phone. This Android Gradle Plugin lets the
+  shrinker remove more than the last one did, and that only shows when the app
+  runs: sign in with both providers, open the paywall, record a run with the
+  screen locked, hear a cue, and pick a photo.
+- Before the next Flutter: it warns that plugins which apply Kotlin themselves
+  will stop building. They are `flutter_tts`, `google_sign_in_android`,
+  `health`, `image_picker_android`, `purchases_flutter`,
+  `shared_preferences_android`, `sign_in_with_apple` and
+  `url_launcher_android`. Newer versions in the same major fix six of them.
+  `health` needs 14.0.0, which has breaking changes and needs compile SDK 37,
+  and `flutter_tts` has no fixed version yet.
+- Lift has the old versions and does not build on this Flutter yet.
 
 **What R1 and R2 must say because of V1**, none of it about what is sent:
 
