@@ -236,6 +236,119 @@ void main() {
       }
     });
 
+    /// Counts the changes made to session rows from here on.
+    Future<Future<int> Function()> countWrites() async {
+      await db.customStatement('CREATE TABLE writes (weekday INTEGER)');
+      await db.customStatement(
+        'CREATE TRIGGER count_writes AFTER UPDATE ON plan_sessions '
+        'BEGIN INSERT INTO writes VALUES (new.weekday); END',
+      );
+      return () async =>
+          (await db
+                  .customSelect('SELECT COUNT(*) AS n FROM writes')
+                  .getSingle())
+              .read<int>('n');
+    }
+
+    Future<List<PlanSessionRow>> rowsOf(StoredPlan plan) =>
+        db.sessionsForWeek(plan.id, 1);
+
+    /// [week] on the phone the way 1.x left it, not yet loaded.
+    Future<void> leftBy1x(StoredPlan plan, TrainingWeek week) async {
+      final store = DriftPlanStore(db);
+      await store.savePlan(plan);
+      await store.saveWeek(plan, week);
+      await db.customStatement(
+        "UPDATE plan_sessions SET structure_json = NULL, status = 'skipped'",
+      );
+    }
+
+    test('a day keeps the steps it showed after it has been run', () async {
+      final plan = aPlan();
+      final week = everyKind(plan);
+      DateTime on(int day) => plan
+          .dateFor(weekIndex: 1, weekday: day)
+          .add(const Duration(hours: 7));
+      await leftBy1x(plan, week);
+      await logRun(on(1));
+      final before = await rowsOf(plan);
+
+      final morning = (await DriftPlanStore(db).loadWeek(plan, 1))!;
+      expect(morning.runOn(1)!.steps, isEmpty);
+      expect(morning.runOn(5)!.steps, week.runOn(5)!.steps);
+
+      // Saved at that load, with nothing else on any row changed.
+      final after = await rowsOf(plan);
+      for (final (i, row) in after.indexed) {
+        final day = row.weekday;
+        expect(
+          row.structureJson,
+          day == 1 ? isNull : encodeSteps(week.runOn(day)!.steps),
+        );
+        expect(row.copyWith(structureJson: const Value(null)), before[i]);
+      }
+
+      await logRun(on(5));
+      final evening = (await DriftPlanStore(db).loadWeek(plan, 1))!;
+      expect(evening.runOn(5)!.steps, week.runOn(5)!.steps);
+      expect(evening.runOn(1)!.steps, isEmpty);
+    });
+
+    test('is written once, however often it is loaded', () async {
+      final plan = aPlan();
+      final week = everyKind(plan);
+      await leftBy1x(plan, week);
+      await logRun(plan.dateFor(weekIndex: 1, weekday: 1));
+      final writes = await countWrites();
+      await DriftPlanStore(db).loadWeek(plan, 1);
+      expect(await writes(), week.sessions.length - 1);
+      await DriftPlanStore(db).loadWeek(plan, 1);
+      expect(await writes(), week.sessions.length - 1);
+    });
+
+    test('a week built in 2.0.0 is not written when it is loaded', () async {
+      final plan = aPlan();
+      final store = DriftPlanStore(db);
+      await store.savePlan(plan);
+      await store.saveWeek(plan, everyKind(plan));
+      final writes = await countWrites();
+      await store.loadWeek(plan, 1);
+      expect(await writes(), 0);
+    });
+
+    test('loads with its steps even when they cannot be saved', () async {
+      final plan = aPlan();
+      final week = everyKind(plan);
+      await leftBy1x(plan, week);
+      await db.customStatement(
+        'CREATE TRIGGER refuse BEFORE UPDATE ON plan_sessions '
+        "BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+      );
+      expectSameSteps(await DriftPlanStore(db).loadWeek(plan, 1), week);
+      expect(
+        (await rowsOf(plan)).every((r) => r.structureJson == null),
+        isTrue,
+      );
+    });
+
+    test('a day changed since it was read is left alone', () async {
+      final plan = aPlan();
+      final week = everyKind(plan);
+      await leftBy1x(plan, week);
+      final read = await rowsOf(plan);
+      await db.customStatement(
+        "UPDATE plan_sessions SET kind = 'strength', target_distance_m = 0 "
+        'WHERE weekday = 5',
+      );
+      await db.fillSessionSteps(<PlanSessionRow, String>{
+        for (final row in read)
+          row: encodeSteps(week.runOn(row.weekday)!.steps)!,
+      });
+      for (final row in await rowsOf(plan)) {
+        expect(row.structureJson, row.weekday == 5 ? isNull : isNotNull);
+      }
+    });
+
     test('a strength day still has none', () async {
       final plan = aPlan();
       final store = DriftPlanStore(db);
@@ -271,7 +384,7 @@ void main() {
       );
       final later = addDays(plan.startDate, skeleton.weeks.length * 7);
       final week = buildFallbackWeek(skeleton.weeks.first, profile);
-      await restored(plan, week, change: clears.first);
+      await leftBy1x(plan, week);
       await logRun(
         plan.dateFor(weekIndex: 1, weekday: 6).add(const Duration(hours: 9)),
       );
@@ -282,7 +395,13 @@ void main() {
             now: () => now,
           ).loadWeek(plan, 1))!.runOn(6)!.steps;
       expect(await saturday(plan.startDate), isEmpty);
-      expect(await saturday(later), isNotEmpty);
+      final next = await saturday(later);
+      expect(next, week.runOn(6)!.steps);
+
+      // Saved that time round, and right for the one after it.
+      await logRun(addDays(later, 5).add(const Duration(hours: 9)));
+      expect(await saturday(later), next);
+      expect(await saturday(addDays(later, skeleton.weeks.length * 7)), next);
     });
   });
 
