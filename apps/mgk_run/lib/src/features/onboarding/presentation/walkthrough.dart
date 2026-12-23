@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
+import '../../auth/presentation/form_pieces.dart' show QuietButton;
 import '../domain/walkthrough_script.dart';
 
 /// Run's tour over the real app (ADR-0050): the steps in [TourStep], one at a
@@ -82,6 +83,7 @@ class RunTour {
         frame: _frame,
         onNext: next,
         onSkip: skip,
+        card: (_, frame) => _TourCard(frame: frame, onNext: next, onSkip: skip),
       ),
     );
     _entry = entry;
@@ -166,7 +168,7 @@ class RunTour {
 
   /// How much of the screen the card saying [line] takes, with its gap.
   ///
-  /// Worked out the way `mgk_ui` lays the card out, since the card does not
+  /// Worked out the way [_TourCard] is laid out, since the overlay does not
   /// say. Being a few points out costs a scroll, not an overlap: the plates and
   /// `walkthrough_test.dart` hold the result.
   double _cardRoom(BuildContext context, String line) {
@@ -178,17 +180,18 @@ class RunTour {
     final TextPainter words = TextPainter(
       text: TextSpan(
         text: line,
-        style: DefaultTextStyle.of(
-          context,
-        ).style.merge(const TextStyle(fontSize: 15, height: 1.45)),
+        style: DefaultTextStyle.of(context).style.merge(_TourCard.words),
       ),
       textDirection: Directionality.of(context),
       textScaler: scaler,
-    )..layout(maxWidth: width - AppSpacing.lg - 2 * AppSpacing.md - 24);
+    )..layout(maxWidth: width - _TourCard.beside);
     final double height = words.height;
     words.dispose();
-    const double around = AppSpacing.lg + 2 * AppSpacing.sm;
-    return _between + around + height + math.max(56, scaler.scale(16) * 2.5);
+    const double around = AppSpacing.lg + 2 * AppSpacing.md;
+    return _between +
+        around +
+        height +
+        math.max(PillButtonSize.compact.height, scaler.scale(17) * 1.3 + 16);
   }
 
   /// Where the card may stand, as the overlay keeps it to.
@@ -274,5 +277,96 @@ class RunTour {
   void _disposeFrameLater() {
     SchedulerBinding.instance.addPostFrameCallback((_) => _frame.dispose());
     SchedulerBinding.instance.scheduleFrame();
+  }
+}
+
+/// The coach's card, as the tour draws it: the badge, the line, and the step's
+/// buttons.
+class _TourCard extends StatelessWidget {
+  const _TourCard({
+    required this.frame,
+    required this.onNext,
+    required this.onSkip,
+  });
+
+  final WalkthroughFrame frame;
+  final VoidCallback onNext;
+  final VoidCallback onSkip;
+
+  static final TextStyle words = AppType.text(15, line: 22);
+
+  static const double _badge = 26;
+
+  /// What is either side of the words, across the card.
+  static const double beside = AppSpacing.lg + _badge + 2 * AppSpacing.md;
+
+  @override
+  Widget build(BuildContext context) {
+    final String? skip = frame.skip;
+    // Room for the word in larger text, and for the other button beside it.
+    final double text = MediaQuery.textScalerOf(context).scale(1).clamp(1, 1.3);
+    return Material(
+      color: AppColors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(24),
+        side: const BorderSide(color: AppColors.elevated),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.lg,
+          AppSpacing.md,
+          AppSpacing.md,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            // Scrolls rather than overflows: at the largest text sizes a line
+            // can be taller than the room the step leaves it.
+            Flexible(
+              child: SingleChildScrollView(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    const CoachBadge(size: _badge),
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(child: Text(frame.line, style: words)),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: skip == null
+                      ? const SizedBox.shrink()
+                      : Align(
+                          alignment: Alignment.centerLeft,
+                          child: QuietButton(
+                            label: skip,
+                            // Its word starts under the badge.
+                            padding: const EdgeInsets.only(
+                              right: AppSpacing.md,
+                            ),
+                            onPressed: onSkip,
+                          ),
+                        ),
+                ),
+                SizedBox(
+                  width: 124 * text,
+                  child: PillButton(
+                    label: frame.next,
+                    size: PillButtonSize.compact,
+                    onPressed: onNext,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
