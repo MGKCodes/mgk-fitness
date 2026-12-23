@@ -56,7 +56,8 @@ This is 2.0.0: a redesign, which is what moves the first number
   while. On any other run it says each kilometre or mile and its pace, and in a
   race what you are on for. It uses your phone's own voice, works with the
   screen locked and with no signal, and your music goes quiet while it speaks.
-  It is off until you turn it on, at the start of a run or in Settings.
+  It is off until you turn it on, at the start of a run or in Settings, and you
+  can turn it off or on during a run from the panel you pull up.
 - **A finished run and a finished race have a new page.** Your route is drawn on
   the photograph, with the distance or the race time under it, then the coach's
   line, a record if you set one, and your figures by name. The map of the

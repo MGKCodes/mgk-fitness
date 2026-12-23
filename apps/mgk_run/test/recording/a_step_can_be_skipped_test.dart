@@ -174,6 +174,22 @@ void main() {
     });
   }
 
+  for (final Size size in const <Size>[Size(852, 393), Size(667, 375)]) {
+    testWidgets('on its side at $size nothing shows of the panel until it is '
+        'scrolled', (tester) async {
+      final LiveRun run = LiveRun(pace: repPace);
+      await open(tester, run, session: threshold, size: size);
+      await run.run(tester, const Duration(minutes: 13));
+      final Finder lap = find.byType(LapButton, skipOffstage: false);
+      final Rect room = tester.getRect(find.byType(ListView));
+      expect(tester.getTopLeft(lap).dy, greaterThanOrEqualTo(room.bottom));
+      await tester.drag(find.byType(ListView), const Offset(0, -140));
+      await tester.pump();
+      expect(tester.getTopLeft(lap).dy, lessThan(room.bottom));
+      await run.stop();
+    });
+  }
+
   testWidgets('what is recorded is the same with and without skips', (
     tester,
   ) async {

@@ -148,7 +148,9 @@ mixin _ShellRuns on _ShellBase, _ShellCoach {
       // an empty one.
       plannedSession: session,
       raceMeters: raceMeters,
-      speaker: _spokenCues ? widget.speaker : null,
+      speaker: widget.speaker,
+      spokenCues: _spokenCues,
+      onSpokenCues: _keepSpokenCues,
       // The coach's numbers, so the screen can say whether the runner is inside
       // the band today's session asked for. Derived in Dart from the profile's
       // time trial and null without one, which the screen renders as no verdict

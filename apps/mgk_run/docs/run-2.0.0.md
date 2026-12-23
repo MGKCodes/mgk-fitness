@@ -464,7 +464,7 @@ passes it, and for a screen, Matthew has seen its plates.
 | | Package | Agent | Needs |
 |---|---|---|---|
 | R1 **P** | The consent sheet, privacy policy and `compliance.md` say what is now sent, read and written. Health purpose strings. Generated pages rebuilt. The website copy goes to `main` first | `run-coach-app` | C1 to C7, H1, H2 |
-| V1 | **Built 23 December, on `run/v1-spoken-cues`, not merged.** *Skip rep*, *Skip jog* or *Skip* stands where *Lap* was while a session has a step to go to, and *Lap* is then on the opened panel. It starts the next step from where the runner is; for 6 seconds the same button is *Undo*. Nothing recorded changes: a test records the same run with and without skips and compares every stored row. Spoken cues: each step as it starts, 100 m to go in a rep, the last ten seconds of a jog, pace outside the range for 20 seconds (at most every 2 minutes, never in a jog), each kilometre or mile on any other run, and the time a race is on for. Every line is in `voice/domain/cue_words.dart`. **Off until the runner turns them on**, on the start screen or in Settings; kept on the phone and not backed up. Heart rate is never spoken. The voice is the phone's own, through `flutter_tts`, imported by one file. iOS needs the `audio` background mode for it, which App Review looks at (below). **Not heard on any phone yet, and not compiled for iOS.** Open: whether they are off to begin with; whether a podcast should pause and not only go quiet | `run-screen` | S3 |
+| V1 | **Built and merged 23 December.** *Skip rep*, *Skip jog* or *Skip* stands where *Lap* was while a session has a step to go to, and *Lap* is then on the opened panel. It starts the next step from where the runner is; for 6 seconds the same button is *Undo*. Nothing recorded changes: a test records the same run with and without skips and compares every stored row. Spoken cues: each step as it starts, 100 m to go in a rep, the last ten seconds of a jog, pace outside the range for 20 seconds (at most every 2 minutes, never in a jog), each kilometre or mile on any other run, and the time a race is on for. Every line is in `voice/domain/cue_words.dart`. **Off until the runner turns them on**, on the start screen, on the running screen's opened panel (running or paused, where turning them off stops the line being spoken) or in Settings, which are one switch; kept on the phone and not backed up. Heart rate is never spoken. The voice is the phone's own, through `flutter_tts`, imported by one file. iOS needs the `audio` background mode for it, which App Review looks at (below). **Not heard on any phone yet, and not compiled for iOS.** The owner's rulings of the day are below | `run-screen` | S3 |
 | R2 | Store pictures, listings, App Privacy and Data safety answers, and the screen board, from the new plates | lead | all S, R1 |
 | R3 | `develop` merged in, Lift reconciled by Matthew, `run/2.0.0` merged to `develop`. A release build on a phone, every paid path once against production, then submit | Matthew and lead | everything |
 
@@ -530,6 +530,19 @@ passes it, and for a screen, Matthew has seen its plates.
       injuries, the conversation or the coach's memory, which the conversation
       does send.
     Our server keeps what it keeps for any call: when, which screen, and the cost.
+
+**Ruled by the owner on 23 December, for V1:**
+
+- Spoken cues are off until the runner turns them on.
+- Other audio goes quiet while Run speaks and is not paused. **Not settled
+  yet:** it is to be tried with a podcast on a phone at the final build first.
+- *Lap* sits on the opened panel while *Skip* is showing.
+
+**For the final build.** On Flutter 3.50.4, Run's Android build needs Gradle
+9.3.1 or later, the Android Gradle Plugin 9.1.1 or later and the Kotlin Gradle
+Plugin 2.4.10 or later (read from Flutter's own `DependencyVersionChecker.kt`).
+With the versions Run has now it stops before any of the app is compiled. Raising
+them is its own piece of work, and is not part of V1.
 
 **What R1 and R2 must say because of V1**, none of it about what is sent:
 

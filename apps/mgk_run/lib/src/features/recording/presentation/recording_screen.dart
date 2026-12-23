@@ -158,6 +158,8 @@ class RecordingScreen extends StatefulWidget {
     this.attribution,
     this.raceMeters,
     this.speaker,
+    this.spokenCues = true,
+    this.onSpokenCues,
   });
 
   /// The basemap and its credit. Null takes [AppConfig.current], which is what
@@ -185,8 +187,14 @@ class RecordingScreen extends StatefulWidget {
   /// left, and what the finish will be at this pace.
   final double? raceMeters;
 
-  /// Says the cues out loud. Null when the runner has not turned them on.
+  /// Says the cues out loud. Null where there is no voice.
   final RunSpeaker? speaker;
+
+  /// Whether cues are on as the run starts.
+  final bool spokenCues;
+
+  /// Keeps what the runner turns them to during the run. Null hides the switch.
+  final ValueChanged<bool>? onSpokenCues;
 
   /// The runner's derived training zones. Null when they have no time trial to
   /// derive one from, and then the pace is simply a number with no verdict
@@ -272,17 +280,34 @@ class _RecordingScreenState extends State<RecordingScreen> {
     );
   }();
 
+  late bool _spoken = widget.spokenCues;
+
+  /// Off, it stops in the middle of a line. On, it says so, which is how loud
+  /// it will be.
+  void _toggleSpoken() {
+    setState(() => _spoken = !_spoken);
+    if (_spoken) {
+      _voice?.say(CueWords.on, now: true);
+    } else {
+      _voice?.hush();
+    }
+    widget.onSpokenCues?.call(_spoken);
+  }
+
   /// The run's clock when it was last resumed.
   Duration? _resumedAt;
 
   /// Says whatever this moment calls for. Called as the run goes on and never
   /// as the screen is drawn: with the phone locked nothing is drawn.
+  ///
+  /// Followed while cues are off too, and not said: turned on at 5.4 km, the
+  /// next line is the sixth kilometre and not the fifth.
   void _speak({bool now = false}) {
     final CueVoice? voice = _voice;
     if (voice == null || !_recording || _finishing) return;
     if (_problem != null || _points.isEmpty) return;
     final String? line = _cues.next(_moment());
-    if (line != null) voice.say(line, now: now);
+    if (line != null && _spoken) voice.say(line, now: now);
   }
 
   CueMoment _moment() {
@@ -308,11 +333,11 @@ class _RecordingScreenState extends State<RecordingScreen> {
   void _speakStatus(RecorderStatus from, RecorderStatus to) {
     if (_finishing) return;
     if (from == RecorderStatus.recording && to == RecorderStatus.paused) {
-      _voice?.say(CueWords.paused, now: true);
+      if (_spoken) _voice?.say(CueWords.paused, now: true);
     } else if (from == RecorderStatus.paused &&
         to == RecorderStatus.recording) {
       _resumedAt = _elapsed;
-      _voice?.say(CueWords.resumed, now: true);
+      if (_spoken) _voice?.say(CueWords.resumed, now: true);
     }
   }
 
@@ -352,7 +377,7 @@ class _RecordingScreenState extends State<RecordingScreen> {
       _undoSkip = null;
     });
     final String? line = _cues.wentBack(_moment());
-    if (line != null) _voice?.say(line, now: true);
+    if (line != null && _spoken) _voice?.say(line, now: true);
   }
 
   /// Whether Skip, or the Undo that follows it, is at the foot of the screen in
@@ -1096,8 +1121,20 @@ class _RecordingScreenState extends State<RecordingScreen> {
         ? null
         : widget.plannedSession;
     final double? climb = climbMeters(_points);
+    final bool cues =
+        widget.speaker != null && widget.onSpokenCues != null && !_neverStarted;
     return <Widget>[
-      if (_skipShown) LapButton(onPressed: _markLap),
+      if (_skipShown || cues)
+        Row(
+          children: <Widget>[
+            if (_skipShown) Expanded(child: LapButton(onPressed: _markLap)),
+            if (_skipShown && cues) const SizedBox(width: AppSpacing.md),
+            if (cues)
+              Expanded(
+                child: CuesButton(on: _spoken, onPressed: _toggleSpoken),
+              ),
+          ],
+        ),
       if (band != null && _problem == null)
         // Where in the range the pace is, for somebody who has stopped to look.
         // The sentence under the figure is what is read while running.
@@ -1309,25 +1346,42 @@ class _RecordingScreenState extends State<RecordingScreen> {
                 child: Column(
                   children: <Widget>[
                     Expanded(
-                      child: ListView(
-                        padding: const EdgeInsets.fromLTRB(
-                          AppSpacing.screen,
-                          AppSpacing.sm,
-                          AppSpacing.screen,
-                          AppSpacing.lg,
-                        ),
-                        children: <Widget>[
-                          if (rows.isNotEmpty)
-                            RunRows(rows: rows, rowHeight: 48),
-                          for (final Widget part in _details(
-                            band,
-                            current,
-                            brief: false,
-                          )) ...<Widget>[
-                            const SizedBox(height: AppSpacing.xl),
-                            part,
+                      child: LayoutBuilder(
+                        builder: (context, box) => ListView(
+                          padding: const EdgeInsets.fromLTRB(
+                            AppSpacing.screen,
+                            AppSpacing.sm,
+                            AppSpacing.screen,
+                            AppSpacing.lg,
+                          ),
+                          children: <Widget>[
+                            if (rows.isNotEmpty)
+                              // As tall as the room there is, so what comes
+                              // after is out of sight until it is scrolled to,
+                              // as it is on the panel, and not cut in half.
+                              ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  minHeight: math.max(
+                                    0,
+                                    box.maxHeight - AppSpacing.sm,
+                                  ),
+                                ),
+                                child: Align(
+                                  alignment: Alignment.topCenter,
+                                  heightFactor: 1,
+                                  child: RunRows(rows: rows, rowHeight: 48),
+                                ),
+                              ),
+                            for (final Widget part in _details(
+                              band,
+                              current,
+                              brief: false,
+                            )) ...<Widget>[
+                              const SizedBox(height: AppSpacing.xl),
+                              part,
+                            ],
                           ],
-                        ],
+                        ),
                       ),
                     ),
                     _controls(),
