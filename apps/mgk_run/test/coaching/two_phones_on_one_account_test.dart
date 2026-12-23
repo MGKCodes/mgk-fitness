@@ -6,6 +6,7 @@ import 'package:mgk_run/src/features/coaching/domain/coach_memory.dart';
 import 'package:mgk_run/src/features/coaching/domain/runner_profile.dart';
 import 'package:mgk_run/src/features/coaching/domain/session_status.dart';
 import 'package:mgk_run/src/features/coaching/domain/training_plan.dart';
+import 'package:mgk_run/src/features/settings/data/backup_eraser.dart';
 import 'package:mgk_run/src/features/settings/domain/backup_consent.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -346,5 +347,71 @@ void main() {
     await c.catchUp();
     expect(server.writes, isEmpty);
     expect(copy(), before);
+  });
+
+  test('a week changed before its marks were back takes them up', () async {
+    final a = await phone(monday, made: 'plan-1000');
+    await a.plans.create(profile);
+    a.now = tuesday;
+    await a.plans.today((await a.plans.load())!);
+    await mark(a, SessionStatus.completed);
+    await a.consent.write(BackupConsent.declined);
+    await BackupEraser(client: a.client).eraseAll();
+    await a.consent.write(BackupConsent.granted);
+    // Cut off between the plan's weeks and its sessions.
+    server.lost = (call) =>
+        call.method == 'POST' && call.table == 'plan_sessions';
+    await a.catchUp();
+    server.lost = null;
+    expect(server.rows('plan_sessions'), isEmpty);
+
+    await revise(a, 2, 3210);
+    expect(session(2)['target_distance_m'], 3210);
+    expect(session(2)['status'], 'completed');
+    expect(session(2)['status_at'], isNotNull);
+    // The week that was not touched follows, and then all is there.
+    await a.catchUp();
+    expect(session(2)['status'], 'completed');
+    await survives(a);
+  });
+
+  group('the current plan on the server,', () {
+    List<Object?> plans() => <Object?>[
+      for (final row in server.rows('plans')) (row['id'], row['status']),
+    ];
+
+    test('retired by a phone that died there, is current again', () async {
+      final (a, b) = await two();
+      server.lost = (call) => call.method == 'POST';
+      await b.plans.create(profile);
+      await b.plans.pushesSettled;
+      server.lost = null;
+      expect(plans(), <Object?>[('plan-1000', 'superseded')]);
+
+      await a.launch();
+      expect(plans(), <Object?>[('plan-1000', 'active')]);
+      final c = await phone(tuesday);
+      await c.restore();
+      expect((await c.plans.load())?.id, 'plan-1000');
+      await survives(a);
+
+      // It had not died after all.
+      await b.launch();
+      expect(plans(), <Object?>[
+        ('plan-1000', 'superseded'),
+        ('plan-2000', 'active'),
+      ]);
+    });
+
+    test('retired for a newer one, stays retired', () async {
+      final (a, b) = await two();
+      await b.plans.create(profile);
+      await b.plans.pushesSettled;
+      await survives(a);
+      expect(plans(), <Object?>[
+        ('plan-1000', 'superseded'),
+        ('plan-2000', 'active'),
+      ]);
+    });
   });
 }
