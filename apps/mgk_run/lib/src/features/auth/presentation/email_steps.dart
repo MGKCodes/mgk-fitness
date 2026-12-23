@@ -197,6 +197,8 @@ class _EmailStepsState extends State<EmailSteps> {
           alignment: Alignment.centerLeft,
           child: QuietButton(
             label: 'Did you mean $suggestion?',
+            // Starts on the margin, under the field it corrects.
+            padding: const EdgeInsets.only(right: AppSpacing.md),
             onPressed: widget.busy
                 ? null
                 : () => _email.value = TextEditingValue(

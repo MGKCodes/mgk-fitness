@@ -77,6 +77,10 @@ This is 2.0.0: a redesign, which is what moves the first number
   tab it leads to, and every step of signing in keeps its button and any error
   above the keyboard. On a small phone or with large text, the way back stays
   on screen. What is asked, and when, has not changed.
+- **The plans and your account have the new look.** The page that sells the
+  coach stands on the same ground as the Coach tab's door, and its two tiers are
+  two lines of one table with the price as the largest figure in each. Account
+  leads with your name, then your details and your subscription as plain tables.
 
 ### Fixed
 

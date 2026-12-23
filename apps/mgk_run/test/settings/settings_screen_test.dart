@@ -1,6 +1,7 @@
 import 'package:mgk_run/src/core/brand.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mgk_run/src/features/auth/presentation/form_pieces.dart';
 import 'package:mgk_run/preview/fake_auth_repository.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
@@ -335,11 +336,8 @@ void main() {
       // The only sanctioned use of colour here (ADR-0009). A deletion moved
       // behind a tap and then greyed to match its neighbour would trade one
       // signal for another rather than add one.
-      expect(
-        find.widgetWithText(DestructiveButton, 'Delete account'),
-        findsOneWidget,
-      );
-      expect(find.widgetWithText(OutlinedButton, 'Sign out'), findsOneWidget);
+      expect(find.widgetWithText(MarkPill, 'Delete account'), findsOneWidget);
+      expect(find.widgetWithText(PillButton, 'Sign out'), findsOneWidget);
     });
 
     testWidgets('the card still opens without an account, because the '

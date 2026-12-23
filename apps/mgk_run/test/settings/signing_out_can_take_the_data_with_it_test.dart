@@ -43,7 +43,7 @@ void main() {
     // Settings, then the account screen behind the profile card.
     await tester.tap(find.byType(Avatar).first);
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(OutlinedButton, 'Sign out'));
+    await tester.tap(find.widgetWithText(PillButton, 'Sign out'));
     await tester.pumpAndSettle();
   }
 
