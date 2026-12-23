@@ -9,10 +9,12 @@ import 'package:mgk_run/src/features/coaching/data/plan_repository.dart';
 import 'package:mgk_run/src/features/coaching/domain/ai_consent.dart';
 import 'package:mgk_run/src/features/coaching/domain/coach_access.dart';
 import 'package:mgk_run/src/features/coaching/domain/pace_model.dart';
+import 'package:mgk_run/src/features/coaching/domain/race_day.dart';
 import 'package:mgk_run/src/features/coaching/domain/runner_profile.dart';
 import 'package:mgk_run/src/features/coaching/domain/session_effort.dart';
 import 'package:mgk_run/src/features/coaching/domain/session_status.dart';
 import 'package:mgk_run/src/features/coaching/domain/session_steps.dart';
+import 'package:mgk_run/src/features/coaching/domain/stored_plan.dart';
 import 'package:mgk_run/src/features/coaching/domain/training_history.dart';
 import 'package:mgk_run/src/features/coaching/domain/training_plan.dart';
 import 'package:mgk_run/src/features/coaching/domain/week_progress.dart';
@@ -256,6 +258,142 @@ void main() {
         );
       }
       handle.dispose();
+    });
+
+    group('in race week', () {
+      // As a real one: easy, shorter each time, the day before off, and no
+      // session on the race itself.
+      const raceWeek = TrainingWeek(
+        skeletonIndex: 16,
+        sessions: <PlannedSession>[
+          PlannedSession(
+            weekday: DateTime.tuesday,
+            kind: SessionKind.easy,
+            distanceMeters: 6000,
+          ),
+          PlannedSession(
+            weekday: DateTime.thursday,
+            kind: SessionKind.easy,
+            distanceMeters: 4000,
+          ),
+        ],
+      );
+      RaceOutlook raceOn(DateTime date, DateTime now) => raceOutlookFor(
+        StoredPlan(
+          id: 'race',
+          profile: RunnerProfile(
+            goalDistanceMeters: 21097.5,
+            eventDate: date,
+            currentWeeklyMeters: 40000,
+            longestRecentMeters: 18000,
+            daysPerWeek: 3,
+            availableWeekdays: const <int>{2, 4, 7},
+          ),
+          skeleton: const PlanSkeleton(weeks: <SkeletonWeek>[slot]),
+          startDate: DateTime(2027, 1, 11),
+        ),
+        now,
+      )!;
+
+      Future<void> pumpDay(
+        WidgetTester tester,
+        DateTime now, {
+        DateTime? race,
+        Map<int, double> ran = const <int, double>{},
+        UnitSystem unit = UnitSystem.metric,
+      }) => pump(
+        tester,
+        HomeTab(
+          onRecord: () {},
+          onOpenPlan: () {},
+          now: now,
+          unit: unit,
+          today: TodayView(
+            slot: slot,
+            session: raceWeek.sessionOn(now.weekday),
+            status: SessionStatus.planned,
+            heading: 'Today',
+            race: raceOn(race ?? DateTime(2027, 1, 17), now),
+          ),
+          thisWeek: raceWeek,
+          ranMeters: ran,
+        ),
+      );
+
+      final flag = find.byIcon(Icons.flag);
+
+      testWidgets('the race is ahead', (tester) async {
+        final handle = tester.ensureSemantics();
+        await pumpDay(tester, thursday);
+        expect(flag, findsOneWidget);
+        expect(find.text('21.1'), findsOneWidget);
+        expect(
+          find.bySemanticsLabel(RegExp(r'Sunday, race day, 21\.1 km')),
+          findsOneWidget,
+        );
+        handle.dispose();
+      });
+
+      testWidgets('the race is today', (tester) async {
+        final handle = tester.ensureSemantics();
+        await pumpDay(tester, DateTime(2027, 1, 17, 7));
+        expect(flag, findsOneWidget);
+        expect(
+          find.bySemanticsLabel(RegExp(r'Sunday, today, race day, 21\.1 km')),
+          findsOneWidget,
+        );
+        expect(
+          find.bySemanticsLabel(RegExp('Sunday.*nothing planned')),
+          findsNothing,
+        );
+        handle.dispose();
+      });
+
+      testWidgets('in miles, as the headline has it', (tester) async {
+        await pumpDay(
+          tester,
+          DateTime(2027, 1, 17, 7),
+          unit: UnitSystem.imperial,
+        );
+        expect(find.textContaining('13.1 mi'), findsOneWidget);
+        expect(find.text('13.1'), findsOneWidget);
+      });
+
+      testWidgets('the race has been run', (tester) async {
+        final handle = tester.ensureSemantics();
+        await pumpDay(
+          tester,
+          DateTime(2027, 1, 17, 14),
+          ran: const <int, double>{DateTime.sunday: 21280},
+        );
+        expect(flag, findsOneWidget);
+        expect(
+          find.bySemanticsLabel(
+            RegExp(r'Sunday, today, race day, ran 21\.3 km'),
+          ),
+          findsOneWidget,
+        );
+        handle.dispose();
+      });
+
+      testWidgets('it went by earlier this week', (tester) async {
+        final handle = tester.ensureSemantics();
+        await pumpDay(tester, thursday, race: DateTime(2027, 1, 13));
+        expect(flag, findsOneWidget);
+        expect(
+          find.bySemanticsLabel(RegExp('Wednesday, race day')),
+          findsOneWidget,
+        );
+        expect(find.text('21.1'), findsNothing, reason: 'nothing recorded');
+        handle.dispose();
+      });
+
+      testWidgets('it is in another week', (tester) async {
+        await pumpDay(tester, thursday, race: DateTime(2027, 1, 19));
+        expect(flag, findsNothing);
+        await pumpDay(tester, thursday, race: DateTime(2027, 1, 10));
+        expect(flag, findsNothing);
+      });
     });
 
     testWidgets('without a plan it is the runs and nothing else', (

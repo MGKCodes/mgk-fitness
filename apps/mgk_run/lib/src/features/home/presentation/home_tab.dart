@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
 import '../../coaching/data/plan_repository.dart';
+import '../../coaching/domain/stored_plan.dart' show daysBetweenDates, mondayOf;
 import '../../coaching/domain/training_history.dart';
 import '../../coaching/domain/week_progress.dart';
 import '../../coaching/domain/training_plan.dart';
@@ -187,6 +188,14 @@ class HomeTab extends StatelessWidget {
     return d.year == at.year && d.month == at.month && d.day == at.day;
   }
 
+  /// The race the headline is about, when its day is one of this week's.
+  RaceOutlook? _raceThisWeek(DateTime at) {
+    final race = today?.race;
+    if (race == null) return null;
+    final day = daysBetweenDates(mondayOf(at), race.date);
+    return day >= 0 && day < 7 ? race : null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final at = now ?? DateTime.now();
@@ -249,6 +258,7 @@ class HomeTab extends StatelessWidget {
                 today: at.weekday,
                 unit: unit,
                 week: thisWeek,
+                race: _raceThisWeek(at),
                 outcomes: outcomes,
                 runDays: thisWeeksDays,
                 ranMeters: ranMeters,
@@ -382,7 +392,7 @@ class _TodayPageState extends State<_TodayPage> {
               alignment: Alignment.bottomCenter,
               scrim: <ScrimStop>[
                 const (0, 0.6),
-                (0.18 + taller, 0.48),
+                (0.2 + taller, 0.5),
                 (0.28 + taller, 0.08),
                 const (0.52, 0.12),
                 const (0.74, 0.86),
@@ -462,8 +472,9 @@ class _TodayPageState extends State<_TodayPage> {
 /// The photograph's own scrim is placed for the approved screen, where the
 /// words start below the bright part. A long session, a small phone or large
 /// text starts them higher, over the mist, where white text would not hold.
-/// The further up they start, the stronger this is. At the approved height it
-/// draws nothing.
+/// The further up they start, the stronger this is, until they stand across
+/// the runner and little of the photograph is left behind them. At the
+/// approved height it draws nothing.
 class _DayScrim extends CustomPainter {
   const _DayScrim({
     required this.room,
@@ -477,17 +488,21 @@ class _DayScrim extends CustomPainter {
   /// How far down that screen the photograph is dark enough by itself.
   final double clearFrom;
 
-  /// The distance above [clearFrom] at which this is at its strongest.
+  /// The distance above [clearFrom] at which this is [_overMist]. At twice it,
+  /// the words have reached the runner and this is [_overRunner].
   final double fade;
 
-  static const double _strongest = 0.66;
+  static const double _overMist = 0.66;
+  static const double _overRunner = 0.9;
   static const double _lead = 56;
 
   @override
   void paint(Canvas canvas, Size size) {
     final double start = room - size.height;
+    final double up = (clearFrom - start) / fade;
     final double strength =
-        ((clearFrom - start) / fade).clamp(0.0, 1.0) * _strongest;
+        up.clamp(0.0, 1.0) * _overMist +
+        (up - 1).clamp(0.0, 1.0) * (_overRunner - _overMist);
     if (strength == 0) return;
     final Rect area = Rect.fromLTRB(0, -_lead, size.width, size.height);
     canvas.drawRect(

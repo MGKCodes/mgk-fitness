@@ -3,6 +3,7 @@ import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
 
 import '../../coaching/domain/prescribed_distance.dart';
+import '../../coaching/domain/race_day.dart';
 import '../../coaching/domain/training_history.dart';
 import '../../coaching/domain/training_plan.dart';
 import '../../coaching/domain/week_progress.dart';
@@ -18,12 +19,17 @@ import '../../coaching/presentation/session_labels.dart';
 /// is today, a ring is still to come, a dash is a day with nothing on it. A
 /// planned day that went by is a dim dot with no figure: said, and not
 /// underlined.
+///
+/// **Race day is a flag, before, on and after the day.** A plan gives it no
+/// session, because the race is not a training run, so without its own mark it
+/// read as a day with nothing on it.
 class HomeWeekStrip extends StatelessWidget {
   const HomeWeekStrip({
     super.key,
     required this.today,
     required this.unit,
     this.week,
+    this.race,
     this.outcomes = const <int, DayOutcome>{},
     this.runDays = const <RunDay>[],
     this.ranMeters = const <int, double>{},
@@ -36,6 +42,9 @@ class HomeWeekStrip extends StatelessWidget {
 
   /// This week's sessions, when a plan has started.
   final TrainingWeek? week;
+
+  /// The race, when it falls in this week.
+  final RaceOutlook? race;
   final Map<int, DayOutcome> outcomes;
 
   /// Monday to Sunday off the log. Fewer than seven reads as still to come.
@@ -84,7 +93,11 @@ class HomeWeekStrip extends StatelessWidget {
         outcomes[day] == DayOutcome.missed ||
         outcomes[day] == DayOutcome.skipped;
 
-    final _Mark mark = ran
+    final bool isRace = race?.date.weekday == day;
+
+    final _Mark mark = isRace
+        ? (ran || day >= today ? _Mark.race : _Mark.raceGone)
+        : ran
         ? _Mark.ran
         : isToday
         ? _Mark.today
@@ -95,13 +108,13 @@ class HomeWeekStrip extends StatelessWidget {
         : _Mark.ahead;
 
     final double planned = session?.distanceMeters ?? 0;
+    String exact(double? meters) => meters == null
+        ? ''
+        : Distance.meters(meters).inDisplayUnit(unit).toStringAsFixed(1);
     final String figure = switch (mark) {
-      _Mark.ran =>
-        ranMeters[day] == null
-            ? ''
-            : Distance.meters(
-                ranMeters[day]!,
-              ).inDisplayUnit(unit).toStringAsFixed(1),
+      _Mark.ran => exact(ranMeters[day]),
+      // To a decimal, as the day's own headline gives it.
+      _Mark.race => exact(ran ? ranMeters[day] : race!.distanceMeters),
       _Mark.today || _Mark.ahead when planned > 0 => prescribedValue(
         planned,
         unit,
@@ -109,12 +122,12 @@ class HomeWeekStrip extends StatelessWidget {
       _ => '',
     };
 
-    final Color color = ran || isToday
+    final Color color = ran || isToday || mark == _Mark.race
         ? AppColors.textPrimary
         : AppColors.textLabel;
 
     return Semantics(
-      label: _say(day, session, mark, figure),
+      label: _say(day, session, mark, figure, ran: ran),
       excludeSemantics: true,
       child: Column(
         children: <Widget>[
@@ -146,16 +159,27 @@ class HomeWeekStrip extends StatelessWidget {
     );
   }
 
-  String _say(int day, PlannedSession? session, _Mark mark, String figure) {
+  String _say(
+    int day,
+    PlannedSession? session,
+    _Mark mark,
+    String figure, {
+    required bool ran,
+  }) {
     final String measure = figure.isEmpty
         ? ''
         : ', $figure ${unit.distanceSuffix}';
+    final String distance = figure.isEmpty
+        ? ''
+        : ' $figure ${unit.distanceSuffix}';
     final String what = session == null
         ? 'nothing planned'
         : sessionName(session);
     return '${weekdayLongName(day)}${day == today ? ', today' : ''}, '
         '${switch (mark) {
           _Mark.ran => 'ran$measure',
+          _Mark.race => 'race day${ran ? ', ran' : ','}$distance',
+          _Mark.raceGone => 'race day',
           _Mark.gone => '$what, not run',
           _Mark.nothing => week == null ? 'no run' : 'nothing planned',
           _Mark.today when week == null => 'no run yet',
@@ -182,6 +206,8 @@ class HomeWeekStrip extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadius.pill),
       ),
     ),
+    _Mark.race => const _Flag(color: AppColors.textPrimary),
+    _Mark.raceGone => const _Flag(color: AppColors.textLabel),
     _Mark.nothing => Container(
       width: 8,
       height: 1.5,
@@ -190,7 +216,23 @@ class HomeWeekStrip extends StatelessWidget {
   };
 }
 
-enum _Mark { ran, today, ahead, gone, nothing }
+enum _Mark { ran, today, ahead, gone, race, raceGone, nothing }
+
+/// Taller than the other marks, standing on the line they are centred on.
+class _Flag extends StatelessWidget {
+  const _Flag({required this.color});
+
+  final Color color;
+
+  static const double _size = 16;
+
+  @override
+  Widget build(BuildContext context) => OverflowBox(
+    maxHeight: _size,
+    maxWidth: _size,
+    child: Icon(Icons.flag, size: _size, color: color),
+  );
+}
 
 class _Dot extends StatelessWidget {
   const _Dot({required this.color});

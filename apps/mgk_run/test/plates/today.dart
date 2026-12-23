@@ -483,15 +483,38 @@ void main() {
   );
 
   final taper = _session(SessionKind.easy, 5);
+  // Race week as `buildRaceWeek` makes it: easy, the day before off, and no
+  // session on the day.
+  final raceWeek = TrainingWeek(
+    skeletonIndex: 6,
+    sessions: <PlannedSession>[_session(SessionKind.easy, 6, on: 2), taper],
+  );
+  final raceToday = TrainingWeek(
+    skeletonIndex: 6,
+    sessions: <PlannedSession>[_session(SessionKind.easy, 6, on: 2)],
+  );
+  testWidgets(
+    'race week, the race on Sunday',
+    (t) => draw(
+      t,
+      'today-race-week',
+      _today(
+        view: _view(taper, race: _raceIn(3)),
+        week: raceWeek,
+        daysToRace: 3,
+      ),
+    ),
+  );
   testWidgets(
     'the run-up to a race',
     (t) => draw(
       t,
       'today-race-run-up',
       _today(
-        view: _view(taper, race: _raceIn(3)),
+        // Next week's race, so this week still has its long run.
+        view: _view(taper, race: _raceIn(8)),
         week: _week(taper),
-        daysToRace: 3,
+        daysToRace: 8,
       ),
     ),
   );
@@ -501,8 +524,8 @@ void main() {
       t,
       'today-race-day',
       _today(
-        view: _view(taper, race: _raceIn(0)),
-        week: _week(taper),
+        view: _view(null, race: _raceIn(0)),
+        week: raceToday,
         daysToRace: 0,
         raceCanClose: true,
       ),
@@ -514,8 +537,8 @@ void main() {
       t,
       'today-race-day-run',
       _today(
-        view: _view(taper, race: _raceIn(0)),
-        week: _week(taper),
+        view: _view(null, race: _raceIn(0)),
+        week: raceToday,
         runs: <RunSummary>[_thisMorning, _tuesday],
         daysToRace: 0,
         raceCanClose: true,
@@ -529,7 +552,10 @@ void main() {
       'today-race-after',
       _today(
         view: _view(null, race: _raceIn(-1)),
-        week: _week(null),
+        week: TrainingWeek(
+          skeletonIndex: 6,
+          sessions: <PlannedSession>[_session(SessionKind.easy, 6, on: 1)],
+        ),
         runs: <RunSummary>[_race, _tuesday],
         daysToRace: -1,
         raceCanClose: true,
