@@ -33,6 +33,7 @@ class FileBackupAnswerNotes implements BackupAnswerNotes {
               seen: note['seen'] as String?,
               unsent: note['unsent'] as bool?,
               deleteOwed: note['delete_owed'] == true,
+              offUnheard: note['off_unheard'] == true,
               offElsewhere: note['off_elsewhere'] == true,
             ),
       };
@@ -51,6 +52,7 @@ class FileBackupAnswerNotes implements BackupAnswerNotes {
               'seen': note.seen,
               'unsent': note.unsent,
               'delete_owed': note.deleteOwed,
+              'off_unheard': note.offUnheard,
               'off_elsewhere': note.offElsewhere,
             },
         }),

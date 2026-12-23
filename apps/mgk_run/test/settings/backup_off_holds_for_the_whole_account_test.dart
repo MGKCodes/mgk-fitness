@@ -491,6 +491,55 @@ void main() {
       expect(server.rows('backup_answers').single['is_on'], isFalse);
     });
 
+    test('though it was turned on again with no signal in between', () async {
+      final a = await opened();
+      await a.run('run-a');
+      await a.open();
+      server
+        ..unheard = ((call) => call.table == 'backup_answers')
+        ..lost = (call) => call.method == 'DELETE';
+      await a.turn(BackupConsent.declined);
+      server
+        ..unheard = null
+        ..lost = (call) => true;
+      await a.consent.write(BackupConsent.granted);
+      expect(await a.consent.read(), BackupConsent.granted);
+      server.lost = null;
+
+      // The off that got there is the last the account heard.
+      final again = await opened();
+      server.lost = (call) => call.method == 'DELETE';
+      await again.open();
+      expect(await again.consent.read(), BackupConsent.declined);
+      expect(await again.account.deleteIsOwed(), isTrue);
+      expect(
+        await again.account.turnedOffElsewhere(),
+        isFalse,
+        reason: 'it was turned off here',
+      );
+      server.lost = null;
+      await again.open();
+      expect(held(), isEmpty);
+      expect(await again.account.deleteIsOwed(), isFalse);
+      expect(await again.account.turnedOffElsewhere(), isFalse);
+    });
+
+    test('unless the on gets there in the end', () async {
+      final a = await opened();
+      await a.run('run-a');
+      await a.open();
+      server.lost = (call) => true;
+      await a.turn(BackupConsent.declined);
+      await a.consent.write(BackupConsent.granted);
+      expect((await notes.read())['sam']!.deleteOwed, isTrue);
+      server.lost = null;
+      server.calls.clear();
+      await (await opened()).open();
+      expect(server.writes, <String>['POST backup_answers']);
+      expect(held(), isNotEmpty);
+      expect((await notes.read())['sam']!.deleteOwed, isFalse);
+    });
+
     test('and never from an account that signed in meanwhile', () async {
       final a = await opened();
       await a.run('run-a');

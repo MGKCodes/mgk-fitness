@@ -42,6 +42,11 @@ typedef BackupAnswerNote = ({
   /// off here. It stays until the delete is known to have worked.
   bool deleteOwed,
 
+  /// Whether an off said here may have reached the server without this phone
+  /// hearing that it did, before the runner turned backup on again. An off found
+  /// there is then not another phone's doing.
+  bool offUnheard,
+
   /// Whether backup went off here because it was turned off on another phone,
   /// and the runner has not been told yet.
   bool offElsewhere,
@@ -51,6 +56,7 @@ const BackupAnswerNote kNoBackupAnswerNote = (
   seen: null,
   unsent: null,
   deleteOwed: false,
+  offUnheard: false,
   offElsewhere: false,
 );
 
@@ -80,10 +86,10 @@ enum BackupAnswerCheck {
   /// Nothing changed here, or it could not be read.
   nothing,
 
-  /// Backup was turned off on another phone, and is now off on this one.
+  /// The account has backup off, and it is now off on this phone too.
   turnedOff,
 
-  /// Backup was turned off here and what was stored has still to be deleted:
+  /// Backup is off and this phone has still to delete what was stored:
   /// [AccountBackupConsent.deleteStored].
   deleteOwed,
 }
@@ -200,6 +206,7 @@ class AccountBackupConsent implements BackupConsentStore {
             seen: note.seen,
             unsent: false,
             deleteOwed: true,
+            offUnheard: note.offUnheard,
             offElsewhere: false,
           ),
         );
@@ -216,6 +223,7 @@ class AccountBackupConsent implements BackupConsentStore {
             seen: note.seen,
             unsent: true,
             deleteOwed: note.deleteOwed,
+            offUnheard: note.offUnheard || note.unsent == false,
             offElsewhere: false,
           ),
         );
@@ -223,7 +231,6 @@ class AccountBackupConsent implements BackupConsentStore {
       await _give(account, on: on, said: said);
       if (!on || _signedIn() != account || said != _said) return;
       await _phone.write(consent);
-      await _edit(account, (note) => _with(note, deleteOwed: false));
     });
   }
 
@@ -231,6 +238,7 @@ class AccountBackupConsent implements BackupConsentStore {
     seen: note.seen,
     unsent: note.unsent,
     deleteOwed: deleteOwed ?? note.deleteOwed,
+    offUnheard: note.offUnheard,
     offElsewhere: note.offElsewhere,
   );
 
@@ -245,12 +253,16 @@ class AccountBackupConsent implements BackupConsentStore {
             seen: note.seen,
             unsent: note.unsent == false ? false : null,
             deleteOwed: note.deleteOwed,
+            offUnheard: false,
             offElsewhere: false,
           ),
     });
   });
 
   /// Tells the account. Kept as unsent when it could not be told.
+  ///
+  /// A delete is owed no longer once the account has heard an on, and not
+  /// before: if the on never arrives, what is stored has still to go.
   Future<bool> _give(
     String account, {
     required bool on,
@@ -263,7 +275,8 @@ class AccountBackupConsent implements BackupConsentStore {
         (note) => (
           seen: given?.setAt,
           unsent: said == _said ? null : note.unsent,
-          deleteOwed: note.deleteOwed,
+          deleteOwed: note.deleteOwed && !(on && said == _said),
+          offUnheard: false,
           offElsewhere: note.offElsewhere,
         ),
       );
@@ -325,8 +338,8 @@ class AccountBackupConsent implements BackupConsentStore {
     }
     final stops = on && theirs != null && !theirs.on;
     if (stops) await _phone.write(BackupConsent.declined);
-    // Not once backup is on again, here or on another phone.
-    final deletes = !on && note.deleteOwed && !(theirs?.on ?? false);
+    // Not once the account says on again, from here or from another phone.
+    final deletes = note.deleteOwed && (!on || stops) && !(theirs?.on ?? false);
     await _edit(
       account,
       (now) => said != _said
@@ -335,11 +348,12 @@ class AccountBackupConsent implements BackupConsentStore {
               seen: theirs?.setAt,
               unsent: null,
               deleteOwed: deletes,
-              offElsewhere: stops || now.offElsewhere,
+              offUnheard: false,
+              offElsewhere: (stops && !note.offUnheard) || now.offElsewhere,
             ),
     );
-    if (stops) return BackupAnswerCheck.turnedOff;
-    return deletes ? BackupAnswerCheck.deleteOwed : BackupAnswerCheck.nothing;
+    if (deletes) return BackupAnswerCheck.deleteOwed;
+    return stops ? BackupAnswerCheck.turnedOff : BackupAnswerCheck.nothing;
   }
 
   /// Deletes what is stored with [delete], which answers whether it all went.
@@ -388,6 +402,7 @@ class AccountBackupConsent implements BackupConsentStore {
         seen: note.seen,
         unsent: note.unsent,
         deleteOwed: note.deleteOwed,
+        offUnheard: note.offUnheard,
         offElsewhere: false,
       ),
     );

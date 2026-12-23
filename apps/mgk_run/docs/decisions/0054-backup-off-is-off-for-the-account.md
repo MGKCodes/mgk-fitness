@@ -36,8 +36,9 @@ The runner had withdrawn consent, been told the copy was gone, and it was back.
 - **A refused row is not a failing backup.** The phone looks at the account's
   answer, turns itself off and records nothing.
 - **The delete is owed until it has worked.** It is asked for again at each look,
-  in this run of the app or a later one, and is dropped if backup is turned on
-  again, here or on another phone. While it is owed the backup screen says that
+  in this run of the app or a later one, and is dropped once the account has
+  heard that backup is on again, from here or from another phone. An on that
+  never arrived drops nothing. While it is owed the backup screen says that
   what was stored could not be removed yet.
 - **What is owed is kept for its account.** It can only be sent in that account's
   session. If somebody else signs in on the phone first, it waits, erasing the
@@ -51,7 +52,10 @@ The runner had withdrawn consent, been told the copy was gone, and it was back.
   turned it on in between.
 - **An on made with no signal counts less.** No phone's clock is compared: a phone
   remembers the stamp of the answer it last saw, and passes an on on only if the
-  account's answer is still that one. If it has moved, the account's stands.
+  account's answer is still that one. If it has moved, the account's stands. What moved it
+  can be this phone's own off, which arrived without this phone hearing so.
+  Backup then stays off and what is stored is deleted, and the runner is not told
+  that another phone did it.
 - **A no from a phone that was not backing up is that phone's alone.** It is the
   answer to "keep a copy?" on a new phone, and it must not end the backup of the
   phone being replaced.

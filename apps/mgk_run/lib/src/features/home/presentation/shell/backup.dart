@@ -60,6 +60,7 @@ mixin _ShellBackup on _ShellBase, _ShellAccess {
       case BackupAnswerCheck.deleteOwed:
         // Turned off here, and what is stored may still be there. Asked for
         // again at the next look if it does not work this time.
+        await _loadBackupState();
         final eraser = widget.eraser;
         if (eraser == null || widget.auth.currentUserId != account) return;
         await store.deleteStored(eraser.eraseAll);
