@@ -31,16 +31,14 @@ PlanSkeleton buildSkeleton(
 }) {
   final shape = shapeOf(profile);
 
-  // Calendar days, not elapsed ones. `difference(now).inDays` truncates the
-  // part-day between "now" and midnight on race day, so the same runner with
-  // the same race got a 16-week block at 01:00 and a 15-week block at 09:00 —
-  // a week of training decided by when they happened to tap the button.
+  // Counted from the Monday the plan starts on (ADR-0034), so the last week is
+  // the one the race is in whatever day the plan is built (ADR-0051).
   //
   // Only a block counts backwards from a date. A horizon has no date to count
   // from, so it runs a default arc and simply keeps going; a rhythm is not
   // building toward anything at all.
   final natural = switch (shape) {
-    PlanShape.block => (daysBetweenDates(now, profile.eventDate!) / 7).floor(),
+    PlanShape.block => planWeeksTo(comingMondayFrom(now), profile.eventDate!),
     PlanShape.horizon => _horizonWeeks,
     PlanShape.rhythm || PlanShape.log => _rhythmWeeks,
   };

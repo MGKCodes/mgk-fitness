@@ -4,6 +4,7 @@ import '../domain/plan_shape.dart';
 import '../domain/race_day.dart';
 import '../domain/runner_profile.dart';
 import '../domain/session_status.dart';
+import '../domain/stored_plan.dart';
 import '../domain/training_plan.dart';
 import '../domain/week_progress.dart';
 
@@ -34,6 +35,16 @@ Map<String, dynamic> runnerProfileToJson(RunnerProfile p) => <String, dynamic>{
   'time_trial_seconds': p.timeTrialDuration?.inSeconds,
   'injury_notes': p.injuryNotes,
 }..removeWhere((_, v) => v == null);
+
+/// When the plan starts and how many weeks it must have, for a runner with a
+/// race. Empty for anyone else. Counted by [planWeeksTo], as the validator does.
+Map<String, dynamic> planLengthToJson(RunnerProfile p, DateTime startMonday) {
+  if (shapeOf(p) != PlanShape.block) return const <String, dynamic>{};
+  return <String, dynamic>{
+    'plan_start_date': startMonday.toIso8601String().split('T').first,
+    'plan_weeks': planWeeksTo(startMonday, p.eventDate!),
+  };
+}
 
 Map<String, dynamic> skeletonWeekToJson(SkeletonWeek w) => <String, dynamic>{
   'index': w.index,

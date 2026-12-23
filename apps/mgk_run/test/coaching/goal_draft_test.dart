@@ -168,16 +168,27 @@ void main() {
         expect(draft.issues(tuesday), isNotEmpty);
       });
 
-      test('one day short of six weeks from the coming Monday is refused', () {
-        // 5 Oct + 41 days = 15 Nov.
+      // The six weeks include race week, counted as the plan's own weeks are
+      // (ADR-0051), so the edge is the Monday of the sixth.
+      test('the day before the sixth week starts is refused', () {
+        // 5 Oct + 34 days = 8 Nov, the last day of week 5.
         final draft = GoalDraft(
           goalDistanceMeters: 10000,
-          eventDate: DateTime(2026, 11, 15),
+          eventDate: DateTime(2026, 11, 8),
         );
         final issues = draft.issues(tuesday);
         expect(issues, isNotEmpty);
         expect(issues.single.message, contains('at least 6 weeks'));
         expect(issues.single.message, contains('later race'));
+      });
+
+      test('the first day of the sixth week is accepted', () {
+        // 5 Oct + 35 days = 9 Nov.
+        final draft = GoalDraft(
+          goalDistanceMeters: 10000,
+          eventDate: DateTime(2026, 11, 9),
+        );
+        expect(draft.issues(tuesday), isEmpty);
       });
 
       test('exactly six weeks from the coming Monday is accepted', () {

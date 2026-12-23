@@ -70,11 +70,15 @@ const String kRaceTooCloseMessage =
 /// Whether [date] is too close to build a block for, counted from the Monday
 /// the block would start on (ADR-0034) rather than from [now].
 ///
+/// Asks [planWeeksTo], the count the builder and the validator use, so a race
+/// is never accepted here and refused there, or the other way round (ADR-0051).
+/// The race's own week is one of the six.
+///
 /// The six-week rule on its own, for the screens that already guard the rest
 /// of a date (in the past, years away) in their own words. [GoalDraft.issues]
 /// applies exactly this test.
 bool raceTooCloseToPlan(DateTime date, DateTime now) =>
-    daysBetweenDates(comingMondayFrom(now), date) < kMinPlanWeeks * 7;
+    planWeeksTo(comingMondayFrom(now), date) < kMinPlanWeeks;
 
 /// A proposed change to the runner's target, before anything is rebuilt.
 ///

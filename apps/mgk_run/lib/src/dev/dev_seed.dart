@@ -77,7 +77,8 @@ Future<DevSeed> _behind(DevPersona persona, DateTime today) async {
   final start = addDays(mondayOf(today), -21);
   final profile = RunnerProfile(
     goalDistanceMeters: 42195,
-    eventDate: addDays(start, 16 * 7),
+    // The Sunday of the last week, so the plan has 16 (ADR-0051).
+    eventDate: addDays(start, 16 * 7 - 1),
     currentWeeklyMeters: 40000,
     longestRecentMeters: 18000,
     daysPerWeek: 7,
@@ -130,15 +131,16 @@ DevSeed _fresh(DevPersona persona) => DevSeed(
 
 /// Three weeks into a 16-week marathon build.
 ///
-/// The plan starts on the Monday three weeks back, and the race is 16 weeks
-/// after *that* — so today lands in week 4 with an arc either side of it.
+/// The plan starts on the Monday three weeks back, and the race closes the
+/// 16th week after *that* — so today lands in week 4 with an arc either side of it.
 Future<DevSeed> _midBlock(DevPersona persona, DateTime today) async {
   // Three whole weeks back from *this* week's Monday, so today lands in week 4
   // whichever weekday it happens to be.
   final start = addDays(mondayOf(today), -21);
   final profile = RunnerProfile(
     goalDistanceMeters: 42195,
-    eventDate: addDays(start, 16 * 7),
+    // The Sunday of the last week, so the plan has 16 (ADR-0051).
+    eventDate: addDays(start, 16 * 7 - 1),
     currentWeeklyMeters: 40000,
     longestRecentMeters: 18000,
     daysPerWeek: 5,
@@ -186,7 +188,8 @@ Future<DevSeed> _secondBlock(DevPersona persona, DateTime today) async {
   final start = addDays(mondayOf(today), -7);
   final profile = RunnerProfile(
     goalDistanceMeters: 21097.5,
-    eventDate: addDays(start, 12 * 7),
+    // The Sunday of the last week, so the plan has 12 (ADR-0051).
+    eventDate: addDays(start, 12 * 7 - 1),
     currentWeeklyMeters: 45000,
     longestRecentMeters: 21000,
     daysPerWeek: 5,

@@ -53,6 +53,10 @@ Applied to the skeleton once, and to each generated week against its slot:
 - Weekly volume increase ≤ ~10% (excepting returns from deload).
 - Deload every 3–4 weeks, volume ~70% of the preceding week.
 - Taper present in the final block: volume down, intensity retained.
+- For a plan aimed at a race, the last week is the one that holds race day,
+  counted from the Monday the plan starts on
+  ([ADR-0051](../decisions/0051-a-race-plan-ends-in-race-week.md)). Asked only
+  where a new plan is made: plans saved before 2.0.0 may end a week early.
 - Never two hard sessions on consecutive days.
 - Long run within a sane fraction of weekly volume, with an absolute ceiling.
 - Week 1 volume close to the user's stated current volume.

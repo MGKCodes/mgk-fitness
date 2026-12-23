@@ -170,7 +170,10 @@ it were a fact.
   splits.
 - **`plans.start_date`** is the Monday of week 1. It is what maps a week *index*
   onto real calendar dates, so today's session stays correct as weeks pass —
-  without it, a reloaded plan insists it is still week 1 forever.
+  without it, a reloaded plan insists it is still week 1 forever. `plans.weeks`
+  is counted from it too: for a race, the last week is the one that holds
+  `event_date` ([ADR-0051](../decisions/0051-a-race-plan-ends-in-race-week.md)).
+  A plan saved before 2.0.0 may end the week before.
 - **`plans` snapshots the runner profile it was built for.** The validator checks
   a skeleton against a profile ([plan-generation.md](plan-generation.md)); if the
   profile were read live, editing it would retroactively invalidate a stored

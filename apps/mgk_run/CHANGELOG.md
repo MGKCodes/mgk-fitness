@@ -23,6 +23,14 @@ This is 2.0.0: a redesign, which is what moves the first number
 [docs/run-2.0.0.md](docs/run-2.0.0.md), and it is built on the branch
 `run/2.0.0`, not on `develop`, until it is ready to merge.
 
+### Fixed
+
+- **A race plan reaches race day**
+  ([ADR-0051](docs/decisions/0051-a-race-plan-ends-in-race-week.md)). Many race
+  plans ended the week before the race, every one built on a Monday among them,
+  and race day showed a long run. The last week is now always the week of the
+  race. Plans already saved stay as they are.
+
 ## [1.1.0] — released 2026-10-30, build 33
 
 Submitted to both stores on 30 October 2026 from the commit tagged

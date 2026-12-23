@@ -74,8 +74,9 @@ void main() {
     testWidgets('counts from the Monday the plan starts, not from today', (
       tester,
     ) async {
-      // 42 days from today is only 37 from the start: too close.
-      await pump(tester, now.add(const Duration(days: 42)));
+      // Counted from today, 39 days reaches a sixth week. From the start it is
+      // 34, which is still the fifth: too close.
+      await pump(tester, addDays(now, 39));
       expect(find.text(kRaceTooCloseMessage), findsOneWidget);
     });
 
