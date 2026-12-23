@@ -461,7 +461,7 @@ passes it, and for a screen, Matthew has seen its plates.
 | | Package | Agent | Needs |
 |---|---|---|---|
 | R1 **P** | The consent sheet, privacy policy and `compliance.md` say what is now sent, read and written. Health purpose strings. Generated pages rebuilt. The website copy goes to `main` first | `run-coach-app` | C1 to C7, H1, H2 |
-| V1 | Spoken cues (D4) | `run-screen` | S3 |
+| V1 | Spoken cues (D4), and "Skip rep" from the approved plate (ruled by the owner 23 December: built here, since both need the app to know which step the runner is on) | `run-screen` | S3 |
 | R2 | Store pictures, listings, App Privacy and Data safety answers, and the screen board, from the new plates | lead | all S, R1 |
 | R3 | `develop` merged in, Lift reconciled by Matthew, `run/2.0.0` merged to `develop`. A release build on a phone, every paid path once against production, then submit | Matthew and lead | everything |
 
@@ -634,6 +634,12 @@ Known limits, read from OpenAI's published rules on 22 December 2026: a
 ChatGPT app cannot sell a subscription, sensitive data needs explicit consent
 and injury notes are best left out, and running the coach on a runner's own
 ChatGPT plan is open only to selected partners by application.
+
+### Later too: friends
+
+Said by the owner on 23 December, for after 2.0.0 and not to be built before: runners share their runs and follow their friends' runs, because people are moved by friends. Not photo posts. The profile photo becomes part of the MGKFitness profile, on the account, shared with Lift; for 2.0.0 it is still never uploaded, and it already leaves a kept phone copy with the name (decision 0055).
+
+What it reverses, and must change first: both store listings say "No feed, no followers, no leaderboards, no kudos. It is a training tool, not a social network, and it never becomes one." (`docs/app-store-listing.md`, `docs/play-listing.md`), and the site says the same twice (`web/app/(landing)/content.ts`). At the 2.0.0 submission the listings should at least lose "and it never becomes one". What it brings: an uploaded photo changes both stores' privacy answers; runners seeing each other brings the stores' rules on user content (report, block, someone who acts on reports); sharing a run shares a route and, from 2.0.0, heart rate, so it needs its own yes apart from backup. The lead's advice, not ruled on: friends by invitation only, no public feed, no search.
 
 ## 9. Done means
 
