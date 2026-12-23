@@ -28,6 +28,7 @@ void main() {
   late AppDatabase db;
   late FileProfilePhoto photo;
   late FileIntroStore intro;
+  late bool introFails;
   late FileBackupConsent consent;
   late FileBackupHealth health;
   late PhoneRunnerData phone;
@@ -36,7 +37,11 @@ void main() {
     dir = await Directory.systemTemp.createTemp('phone');
     db = AppDatabase(NativeDatabase.memory());
     photo = FileProfilePhoto(directory: dir);
-    intro = FileIntroStore(directory: () async => dir);
+    introFails = false;
+    intro = FileIntroStore(
+      directory: () async =>
+          introFails ? throw const FileSystemException('disk') : dir,
+    );
     consent = FileBackupConsent(
       directory: () async => dir,
       signedInUserId: () => 'alex',
@@ -217,6 +222,21 @@ void main() {
     expect(await photo.read(), isNotNull);
     expect(await intro.isDone(), isTrue);
   });
+
+  for (final bool erasing in <bool>[false, true]) {
+    test('a name that will not go is not passed over in silence, '
+        '${erasing ? 'erasing' : 'forgetting the coach'}', () async {
+      await intro.markDone(name: 'Alex');
+      introFails = true;
+      await expectLater(
+        erasing ? phone.eraseAll() : phone.forget(),
+        throwsA(isA<FileSystemException>()),
+      );
+      introFails = false;
+      expect(await intro.readName(), 'Alex');
+      expect(await phone.isEmpty(), isFalse, reason: 'so the next is asked');
+    });
+  }
 
   test('what describes the install rather than the runner stays', () async {
     await fill();

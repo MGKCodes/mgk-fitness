@@ -79,7 +79,7 @@ class PhoneRunnerData implements LocalTrainingData, PhoneCoachMemory {
           .write(const PlansCompanion(injuryNotes: Value(null)));
     });
     // The next account would be greeted by it, and given it for its own.
-    await _intro.writeName(null);
+    await _intro.forgetName();
   }
 
   @override
@@ -105,8 +105,9 @@ class PhoneRunnerData implements LocalTrainingData, PhoneCoachMemory {
       }
     }
     await _photo.clear();
-    await _intro.writeName(null);
     await _consent.write(BackupConsent.unknown);
     await _backupHealth.write(const BackupHealth());
+    // Last, because it throws if it fails, and the phone is then not handed on.
+    await _intro.forgetName();
   }
 }
