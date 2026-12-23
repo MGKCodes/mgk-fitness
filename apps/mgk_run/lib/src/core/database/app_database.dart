@@ -652,6 +652,28 @@ class AppDatabase extends _$AppDatabase {
             ..orderBy([(s) => OrderingTerm.asc(s.seq)]))
           .get();
 
+  /// Where each run's trace and splits end: the highest `seq` of each, and null
+  /// for a run with none.
+  ///
+  /// A lookup per run on each table's own key, so what it costs follows the
+  /// number of runs and not the hundreds of thousands of points under them.
+  Future<Map<String, ({int? point, int? split})>> traceEnds() async {
+    final rows = await customSelect(
+      'SELECT id, '
+      '(SELECT MAX(seq) FROM run_points WHERE run_id = runs.id) AS point, '
+      '(SELECT MAX(seq) FROM run_splits WHERE run_id = runs.id) AS split '
+      'FROM runs',
+      readsFrom: {runs, runPoints, runSplits},
+    ).get();
+    return <String, ({int? point, int? split})>{
+      for (final row in rows)
+        row.read<String>('id'): (
+          point: row.readNullable<int>('point'),
+          split: row.readNullable<int>('split'),
+        ),
+    };
+  }
+
   /// The trace for a run, in recorded order.
   Future<List<RunPointRow>> pointsForRun(String runId) =>
       (select(runPoints)
