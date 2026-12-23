@@ -752,6 +752,65 @@ void main() {
       }
     });
 
+    testWidgets('a tab with something new is marked and said so', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _host(
+          IconTabBar(
+            selectedIndex: 1,
+            onSelected: (_) {},
+            destinations: _tabs,
+            unread: const <int>{0},
+          ),
+        ),
+      );
+      expect(
+        tester.getSemantics(find.text('Today')),
+        matchesSemantics(
+          label: 'Today',
+          value: 'New',
+          isButton: true,
+          hasSelectedState: true,
+          hasTapAction: true,
+        ),
+      );
+      // The chosen tab has nothing new behind it, so it says nothing more.
+      expect(
+        tester.getSemantics(find.text('Plan')),
+        matchesSemantics(
+          label: 'Plan',
+          isButton: true,
+          hasSelectedState: true,
+          isSelected: true,
+          hasTapAction: true,
+        ),
+      );
+      final Finder dots = find.descendant(
+        of: find.byType(IconTabBar),
+        matching: find.byWidgetPredicate(
+          (Widget w) =>
+              w is DecoratedBox &&
+              w.decoration is BoxDecoration &&
+              (w.decoration as BoxDecoration).shape == BoxShape.circle,
+        ),
+      );
+      expect(dots, findsOneWidget);
+      // The dot does not move the icon or make the bar taller.
+      expect(tester.getSize(find.byType(IconTabBar)).height, 6 + 52 + 20);
+    });
+
+    testWidgets('no tab is marked unless asked', (tester) async {
+      await tester.pumpWidget(_host(bar((_) {})));
+      expect(
+        find.descendant(
+          of: find.byType(IconTabBar),
+          matching: find.byType(DecoratedBox),
+        ),
+        findsNothing,
+      );
+    });
+
     testWidgets('a walkthrough finds each tab by its id', (tester) async {
       final WalkthroughTargets targets = WalkthroughTargets();
       await tester.pumpWidget(
