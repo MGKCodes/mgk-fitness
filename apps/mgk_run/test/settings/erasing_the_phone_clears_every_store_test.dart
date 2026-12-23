@@ -1,8 +1,10 @@
 import 'dart:io';
 
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_run/src/core/database/app_database.dart';
+import 'package:mgk_run/src/core/database/tables.dart' show unsentMark;
 import 'package:mgk_run/src/features/onboarding/data/file_intro_store.dart';
 import 'package:mgk_run/src/features/settings/data/file_backup_consent.dart';
 import 'package:mgk_run/src/features/settings/data/file_backup_health.dart';
@@ -188,6 +190,32 @@ void main() {
     expect(after.lastSucceededAt, isNull);
     expect(after.lastFailedAt, isNull);
     expect(await phone.isEmpty(), isTrue);
+  });
+
+  test('forgetting the coach leaves the training, and nothing said', () async {
+    await fill();
+    await db.saveCoachSummary(
+      CoachSummariesCompanion.insert(summary: 'Tight left calf again.'),
+    );
+    await (db.update(
+      db.plans,
+    )).write(const PlansCompanion(injuryNotes: Value('left calf')));
+
+    await phone.forget();
+
+    for (final table in db.allTables) {
+      final name = table.actualTableName;
+      expect(await rowsIn(name), switch (name) {
+        'coach_turns' || 'coach_conversations' || 'coach_summaries' => 0,
+        // The mark. The summary's is gone.
+        _ => 1,
+      }, reason: name);
+    }
+    expect((await db.select(db.unsentChanges).get()).single.what, unsentMark);
+    expect((await db.select(db.plans).get()).single.injuryNotes, isNull);
+    expect(await intro.readName(), isNull);
+    expect(await photo.read(), isNotNull);
+    expect(await intro.isDone(), isTrue);
   });
 
   test('what describes the install rather than the runner stays', () async {

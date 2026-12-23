@@ -1,10 +1,13 @@
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter/painting.dart';
 
 import '../../../core/database/app_database.dart';
+import '../../../core/database/tables.dart' show unsentSummary;
 import '../../onboarding/domain/intro_store.dart';
 import '../domain/backup_consent.dart';
 import '../domain/backup_health.dart';
 import 'package:mgk_auth/mgk_auth.dart';
+import '../domain/phone_coach_memory.dart';
 import '../domain/profile_photo.dart';
 
 /// Everything on this phone that belongs to a runner, in one place, so it can
@@ -22,7 +25,7 @@ import '../domain/profile_photo.dart';
 /// answer and the record of the last push. The medical-disclaimer marker, the
 /// intro marker and the distance unit stay -- they describe the install and a
 /// display preference, not the person who used it.
-class PhoneRunnerData implements LocalTrainingData {
+class PhoneRunnerData implements LocalTrainingData, PhoneCoachMemory {
   PhoneRunnerData({
     required AppDatabase db,
     required ProfilePhotoStore photo,
@@ -56,6 +59,27 @@ class PhoneRunnerData implements LocalTrainingData {
       // question, where the other answer would hand somebody's training over.
       return false;
     }
+  }
+
+  /// Named one by one, where [eraseAll] takes every table: what stays is the
+  /// training, and a new table is that unless somebody says otherwise.
+  @override
+  Future<void> forget() async {
+    await _db.transaction(() async {
+      await _db.delete(_db.coachTurns).go();
+      await _db.delete(_db.coachConversations).go();
+      await _db.delete(_db.coachSummaries).go();
+      await (_db.delete(
+        _db.unsentChanges,
+      )..where((c) => c.what.equals(unsentSummary))).go();
+      // On every plan, the finished ones too. No session was built from them:
+      // only the coach reads them.
+      await _db
+          .update(_db.plans)
+          .write(const PlansCompanion(injuryNotes: Value(null)));
+    });
+    // The next account would be greeted by it, and given it for its own.
+    await _intro.writeName(null);
   }
 
   @override

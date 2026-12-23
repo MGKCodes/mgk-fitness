@@ -122,6 +122,13 @@ PhoneServices _phoneServices(AppDatabase db) {
   Uploads.of(Supabase.instance.client).whenRefused = consent.isOff;
   final backupHealth = createBackupHealthStore();
   final intro = createIntroStore();
+  final data = PhoneRunnerData(
+    db: db,
+    photo: const FileProfilePhoto(),
+    intro: intro,
+    consent: consent,
+    backupHealth: backupHealth,
+  );
   return PhoneServices(
     consent: consent,
     backupHealth: backupHealth,
@@ -129,16 +136,8 @@ PhoneServices _phoneServices(AppDatabase db) {
     // Made here rather than in the gate, so the account screens can reach the
     // same instance the gate identifies and detaches.
     purchases: AppConfig.current.canSell ? RevenueCatPurchases() : null,
-    localData: LocalDataGuard(
-      owner: owner,
-      data: PhoneRunnerData(
-        db: db,
-        photo: const FileProfilePhoto(),
-        intro: intro,
-        consent: consent,
-        backupHealth: backupHealth,
-      ),
-    ),
+    localData: LocalDataGuard(owner: owner, data: data),
+    coachMemory: data,
   );
 }
 
