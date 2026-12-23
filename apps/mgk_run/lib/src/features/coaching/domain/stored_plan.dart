@@ -168,11 +168,23 @@ DateTime addDays(DateTime date, int days) =>
 /// nearest: a little later in the zones ahead of UTC, a little earlier in those
 /// behind.
 ///
-/// **Good from 13 hours ahead, New Zealand in summer, to 10 behind, Hawaii.**
-/// Zones span more than a day, so midnight in the few islands past those is
-/// also midnight in one of these on the day before or after, and a plan made
-/// there still moves when it is taken away. Settling that would need the day
-/// stored as a day, which is a change to the database.
+/// **Good for a plan made from 13 hours ahead, New Zealand in summer, to 10
+/// behind, Hawaii.** Zones span more than a day, so three kinds of date still
+/// move:
+///
+/// - One made further east than UTC+13 (Kiribati, the Chatham Islands in summer)
+///   reads a day early once it is taken away, and one made further west than
+///   UTC-10 (American Samoa) a day late.
+/// - One read exactly 24 hours of offset from where it was made. Midnight there
+///   is midnight here too, on another day: made at UTC+13 and read at UTC-11 it
+///   is a day early, and the other way about a day late.
+/// - A race day stored with a time of day on it, as some were before 2.0.0. It
+///   is midnight nowhere the phone knows of, so it is read as if from another
+///   zone, and from 11:00 UTC onwards, mid-morning or so in Britain, that is
+///   the day after.
+///
+/// Settling all three would need the day stored as a day, which is a change to
+/// the database.
 ///
 /// [offset] is how far ahead of UTC the phone is at that moment. Its own when
 /// null, which is all the app asks for; a test cannot move the phone.
