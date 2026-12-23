@@ -10,6 +10,7 @@ import 'package:mgk_run/src/features/coaching/domain/training_plan.dart';
 import 'package:mgk_run/src/features/coaching/presentation/plan_arc_screen.dart';
 import 'package:mgk_run/src/features/coaching/presentation/plan_block_screen.dart';
 import 'package:mgk_run/src/features/coaching/presentation/plan_calendar_screen.dart';
+import 'package:mgk_run/src/features/coaching/presentation/plan_reveal_screen.dart';
 import 'package:mgk_run/src/features/coaching/presentation/plan_screen.dart';
 import 'package:mgk_run/src/features/coaching/presentation/plan_volume_line.dart';
 import 'package:mgk_run/src/features/coaching/presentation/week_calendar.dart';
@@ -43,6 +44,25 @@ void main() {
       startDate: start,
     );
   }
+
+  /// A big week over few days, none longer than the long run, so the days come
+  /// to far less than the arc asked for.
+  final fewDays = () {
+    final profile = RunnerProfile(
+      goalDistanceMeters: 42195,
+      eventDate: addDays(start, 16 * 7 - 1),
+      currentWeeklyMeters: 80000,
+      longestRecentMeters: 32000,
+      daysPerWeek: 3,
+      availableWeekdays: const <int>{1, 2, 4, 6, 7},
+    );
+    return StoredPlan(
+      id: 'few days',
+      profile: profile,
+      skeleton: buildSkeleton(profile, now: start),
+      startDate: start,
+    );
+  }();
 
   const rhythmProfile = RunnerProfile(
     currentWeeklyMeters: 30000,
@@ -164,9 +184,23 @@ void main() {
           ),
   };
 
+  /// The number beside [label] where the finished plan is first shown.
+  int factOf(WidgetTester tester, String label) {
+    final row = find.ancestor(of: find.text(label), matching: find.byType(Row));
+    return tester
+        .widgetList<Text>(
+          find.descendant(of: row.first, matching: find.byType(Text)),
+        )
+        .map((t) => RegExp(r'^(\d+) (?:km|mi)$').firstMatch(t.data ?? ''))
+        .nonNulls
+        .map((m) => int.parse(m.group(1)!))
+        .single;
+  }
+
   for (final (String name, StoredPlan plan) in <(String, StoredPlan)>[
     ('12 weeks', planOf(12)),
     ('24 weeks', planOf(24)),
+    ('few days', fewDays),
     ('105 weeks', planOf(105)),
     ('a rhythm', rhythm),
   ]) {
@@ -265,6 +299,24 @@ void main() {
         await unfold();
         expect(rowsOf(tester), before);
         expect(line(), volumes(before));
+
+        await show(
+          tester,
+          PlanRevealScreen(
+            build: () async => plan,
+            onDone: (_) {},
+            unit: unit,
+            now: () => start,
+          ),
+        );
+        int most(int Function((int, int)) of) =>
+            before.values.map(of).reduce((a, b) => a > b ? a : b);
+        if (shapeOf(plan.profile).progresses) {
+          expect(factOf(tester, 'Biggest week'), most((w) => w.$1));
+          expect(factOf(tester, 'Longest run'), most((w) => w.$2));
+        } else {
+          expect(find.text('Biggest week'), findsNothing);
+        }
       });
     }
   }

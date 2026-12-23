@@ -117,7 +117,8 @@ This is 2.0.0: a redesign, which is what moves the first number
   or deleted, and a week the coach had changed, did not show there until the
   app was opened again.
 - **A week's heading in the calendar is the sum of its days.** For weeks further
-  off it could be a kilometre or more out.
+  off it could be a kilometre or more out. A new plan's biggest week and longest
+  run are now read off the same days.
 - **Near the end of a plan the calendar shows the weeks before this one,**
   instead of a blank space.
 - **Distances on the Plan screens are never cut off,** on a small phone or in
