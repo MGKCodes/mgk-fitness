@@ -248,7 +248,7 @@ void main() {
         theme: AppTheme.dark,
         home: OnboardingScreen(
           controller: OnboardingController(coach: _Intake()),
-          onReview: (_) {},
+          onReview: () {},
           reporter: reports,
         ),
       ),

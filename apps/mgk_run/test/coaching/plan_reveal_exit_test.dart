@@ -64,7 +64,8 @@ void main() {
     // state is the future completing, which is the service's job.
     expect(find.text('Try again'), findsNothing);
     expect(find.text('Not now'), findsNothing);
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byType(CoachOrb), findsOneWidget);
+    expect(find.textContaining('put your weeks together'), findsOneWidget);
 
     final PopScope<void> scope = tester.widget(find.byType(PopScope<void>));
     expect(scope.canPop, isFalse);

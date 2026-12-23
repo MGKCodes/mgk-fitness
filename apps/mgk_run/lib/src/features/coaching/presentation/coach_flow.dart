@@ -6,23 +6,26 @@ import '../../legal/domain/disclaimer_store.dart';
 import '../../legal/presentation/medical_disclaimer_screen.dart';
 import '../data/coach_client.dart';
 import '../domain/intake_slots.dart';
-import '../domain/plan_shape.dart';
 import '../domain/runner_profile.dart';
+import '../domain/shape_question.dart';
 import '../domain/stored_plan.dart';
 import 'onboarding_controller.dart';
 import 'onboarding_screen.dart';
 import 'plan_reveal_screen.dart';
-import 'profile_confirmation_screen.dart';
+import 'plan_summary_screen.dart';
 import 'shape_question_screen.dart';
 
 /// The coach **setup flow** as a single route: the medical disclaimer, the
-/// shape question, the onboarding conversation, the editable confirmation, and
-/// then the plan itself. Navigation is contained and unambiguous:
+/// shape question, the conversation that shows each answer as it is understood,
+/// the summary of them, and then the plan itself. Navigation is contained and
+/// unambiguous:
 ///  - declining the disclaimer exits the flow (pops with no result);
 ///  - backing out of the shape question exits the flow;
 ///  - closing onboarding exits the flow (pops with no result);
-///  - the confirmation's back returns to the conversation;
-///  - confirming builds the plan and pops the flow with the [StoredPlan].
+///  - the summary's back returns to the conversation, with nothing lost: both
+///    read the answers from one [OnboardingController] (ADR-0054);
+///  - building from the summary makes the plan and pops the flow with the
+///    [StoredPlan].
 ///
 /// The Plan tab pushes this and awaits the plan, so the flow flows cleanly in
 /// (from the tab) and out (back to the tab, with or without a plan).
@@ -109,7 +112,7 @@ enum _Step {
   disclaimer,
   shape,
   conversation,
-  confirmation,
+  summary,
   reveal,
 }
 
@@ -122,7 +125,9 @@ class _CoachFlowState extends State<CoachFlow> {
       widget.disclaimer ?? createDisclaimerStore();
 
   _Step _step = _Step.checkingDisclaimer;
-  IntakeSlots? _slots;
+
+  /// The shape question's answer, in the runner's words.
+  String? _opening;
 
   @override
   void initState() {
@@ -152,65 +157,38 @@ class _CoachFlowState extends State<CoachFlow> {
 
   /// Null is a real answer here ("I'm not sure yet") and is merged in as null,
   /// leaving the coach to settle it on its first turn.
-  void _chooseShape(PlanShape? shape) {
+  void _chooseShape(ShapeOption option) {
     setState(() {
       _controller = OnboardingController(
         coach: widget.coach,
         now: widget.now,
-        initialSlots: widget.initialSlots.merge(IntakeSlots(shape: shape)),
+        initialSlots: widget.initialSlots.merge(
+          IntakeSlots(shape: option.shape),
+        ),
       );
+      _opening = option.label;
       _step = _Step.conversation;
     });
   }
 
   void _exit() => Navigator.of(context).pop();
 
-  void _backToChat() => setState(() {
-    _slots = null;
-    _step = _Step.conversation;
-  });
+  void _go(_Step step) => setState(() => _step = step);
 
-  /// The confirmed profile, held so the reveal can rebuild from it on a retry
-  /// without sending the runner back through the conversation.
+  /// What the plan is being built from, held so the reveal can try it again
+  /// without sending the runner back.
   RunnerProfile? _profile;
-
-  /// [profile] as slots again, for the confirmation screen to open on.
-  ///
-  /// The answers the confirmation filled in for questions nobody was asked go
-  /// back to blank: no volume is zero there and no constraint is every day, and
-  /// showing those as though the runner had said them would be the screen
-  /// putting words in their mouth. The shape is read off the profile, so a race
-  /// taken out on the way here stays out.
-  static IntakeSlots _slotsFrom(RunnerProfile profile) => IntakeSlots(
-    shape: shapeOf(profile),
-    commitments: profile.commitments.isEmpty ? null : profile.commitments,
-    goalDistanceMeters: profile.goalDistanceMeters,
-    eventDate: profile.eventDate,
-    currentWeeklyMeters: profile.currentWeeklyMeters > 0
-        ? profile.currentWeeklyMeters
-        : null,
-    longestRecentMeters: profile.longestRecentMeters > 0
-        ? profile.longestRecentMeters
-        : null,
-    daysPerWeek: profile.daysPerWeek > 0 ? profile.daysPerWeek : null,
-    availableWeekdays: profile.availableWeekdays.length >= 7
-        ? null
-        : profile.availableWeekdays,
-    timeTrialDistanceMeters: profile.timeTrialDistanceMeters,
-    timeTrialDuration: profile.timeTrialDuration,
-    injuryNotes: profile.injuryNotes,
-  );
 
   @override
   Widget build(BuildContext context) {
-    final atConfirm = _step == _Step.confirmation;
+    final atSummary = _step == _Step.summary;
     return PopScope<StoredPlan>(
       // At the conversation, the shape question or the gate, a system back
-      // exits the flow. At the confirmation, it returns to the conversation
-      // instead of leaving.
-      canPop: !atConfirm,
+      // exits the flow. At the summary, it returns to the conversation instead
+      // of leaving.
+      canPop: !atSummary,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && atConfirm) _backToChat();
+        if (!didPop && atSummary) _go(_Step.conversation);
       },
       child: switch (_step) {
         // A frame or two while the store is read. Blank rather than a spinner:
@@ -227,17 +205,21 @@ class _CoachFlowState extends State<CoachFlow> {
         ),
         _Step.conversation => OnboardingScreen(
           controller: _controller!,
-          onExit: _exit,
-          onReview: (slots) => setState(() {
-            _slots = slots;
-            _step = _Step.confirmation;
-          }),
-        ),
-        _Step.confirmation => ProfileConfirmationScreen(
-          slots: _slots!,
+          opening: (
+            question: shapeQuestion(name: widget.name),
+            answer: _opening!,
+          ),
+          unit: widget.unit,
           now: widget.now,
-          onBack: _backToChat,
-          onConfirm: (profile) => setState(() {
+          onExit: _exit,
+          onReview: () => _go(_Step.summary),
+        ),
+        _Step.summary => PlanSummaryScreen(
+          controller: _controller!,
+          unit: widget.unit,
+          now: widget.now,
+          onBack: () => _go(_Step.conversation),
+          onBuild: (profile) => setState(() {
             _profile = profile;
             _step = _Step.reveal;
           }),
@@ -251,12 +233,9 @@ class _CoachFlowState extends State<CoachFlow> {
           unit: widget.unit,
           now: widget.now,
           onDone: (plan) => Navigator.of(context).pop(plan),
-          // A refused build goes back to the details with the runner's own
-          // edits in them, not to what intake first heard.
-          onChangeDetails: () => setState(() {
-            _slots = _slotsFrom(_profile!);
-            _step = _Step.confirmation;
-          }),
+          // A refused build goes back to the summary, whose answers are still
+          // the ones it was built from.
+          onChangeDetails: () => _go(_Step.summary),
         ),
       },
     );

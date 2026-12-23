@@ -29,8 +29,8 @@ Each record uses: **Status · Context · Decision · Consequences.**
 | [0015](0015-spend-is-capped-over-three-windows.md) | Spend is capped over three windows, not one | Accepted |
 | [0016](0016-a-run-is-editable-its-trace-is-not.md) | A run is editable; its trace is not | Accepted |
 | [0017](0017-the-coach-is-the-entry-point.md) | The coach is the entry point; completion is observed | Amended by [0030](0030-the-coach-is-the-paid-half.md); superseded in part by [0051](0051-the-coach-is-a-tab.md) |
-| [0018](0018-onboarding-opens-as-a-conversation.md) | Onboarding opens as a conversation; the form comes last | Accepted |
-| [0019](0019-onboarding-is-two-moments.md) | Onboarding is two moments; only the second is about a plan | Accepted |
+| [0018](0018-onboarding-opens-as-a-conversation.md) | Onboarding opens as a conversation; the form comes last | Superseded in part by [0054](0054-a-plan-is-set-up-in-one-pass.md) |
+| [0019](0019-onboarding-is-two-moments.md) | Onboarding is two moments; only the second is about a plan | Superseded in part by [0054](0054-a-plan-is-set-up-in-one-pass.md) |
 | [0020](0020-codemagic-is-the-build-path.md) | Codemagic is the build and submit path | Amended in part by [0039](0039-one-commit-two-stores-and-the-pubspec-owns-the-build-number.md) |
 | [0021](0021-android-is-a-target.md) | Android is a target, and recording must survive Doze | Accepted |
 | [0022](0022-the-in-run-map-is-north-up.md) | The in-run map is north-up | Amended in part by [0031](0031-the-in-run-map-pans-and-follow-is-a-mode.md) |
@@ -65,3 +65,4 @@ Each record uses: **Status · Context · Decision · Consequences.**
 | [0051](0051-the-coach-is-a-tab.md) | The coach is a tab | Accepted |
 | [0052](0052-a-race-plan-ends-in-race-week.md) | A race plan ends in race week | Accepted |
 | [0053](0053-a-far-race-gets-base-weeks-first.md) | A far race gets base weeks first | Accepted |
+| [0054](0054-a-plan-is-set-up-in-one-pass.md) | A plan is set up in one pass | Accepted |

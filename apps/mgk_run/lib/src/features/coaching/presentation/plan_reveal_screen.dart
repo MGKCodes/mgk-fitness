@@ -2,13 +2,17 @@ import 'package:flutter/material.dart';
 
 import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
+import '../../auth/presentation/form_pieces.dart'
+    show QuietButton, statementTitle;
+import '../../auth/presentation/photo_page.dart';
+import '../../auth/presentation/sign_in_screen.dart' show nightRoad;
 import '../data/plan_store.dart';
 import '../domain/drawn_week.dart';
 import '../domain/goal_draft.dart';
-import '../domain/plan_headline.dart';
 import '../domain/plan_shape.dart';
 import '../domain/stored_plan.dart';
-import 'scripted_conversation.dart';
+import '../domain/training_plan.dart';
+import 'plan_words.dart';
 
 /// The end of the plan flow: the wait, and then the plan.
 ///
@@ -29,7 +33,7 @@ import 'scripted_conversation.dart';
 ///
 /// ## What it shows
 ///
-/// Computed facts only — the headline the Plan tab already writes, and numbers
+/// Computed facts only: the heading the Plan tab writes ([planTitle]), and numbers
 /// read straight off the skeleton. Nothing here is generated prose, so there is
 /// nothing here that can be confidently wrong at the exact moment a runner is
 /// deciding whether to trust the thing (ADR-0003).
@@ -56,7 +60,7 @@ class PlanRevealScreen extends StatefulWidget {
   /// build failed and they backed out.
   final void Function(StoredPlan? plan) onDone;
 
-  /// Back to the confirmation screen, for a build the validator refused: the
+  /// Back to the summary, for a build the validator refused: the
   /// details are what has to change, so asking again with the same ones would
   /// fail the same way. Null offers only [onDone]'s way out.
   final VoidCallback? onChangeDetails;
@@ -98,63 +102,161 @@ class _PlanRevealScreenState extends State<PlanRevealScreen> {
       // answered and the profile is spent. Leaving is a decision made with the
       // buttons, which say what leaving means.
       canPop: false,
-      child: Scaffold(
-        body: PhotoBackdrop(
-          image: 'assets/images/backgrounds/onboarding.jpg',
-          opacity: 0.34,
-          scrim: ScrimStrength.grounded,
-          child: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.xl),
-              child: _failure != null
-                  ? _Failed(
-                      failure: _failure!,
-                      onRetry: _build,
-                      onChangeDetails: widget.onChangeDetails,
-                      onLeave: _leave,
-                    )
-                  : plan == null
-                  ? const _Building()
-                  : _Revealed(
-                      plan: plan,
-                      unit: widget.unit,
-                      now: widget.now(),
-                      onDone: () => widget.onDone(plan),
-                    ),
-            ),
-          ),
-        ),
+      child: PhotoPage(
+        photo: nightRoad(context),
+        children: _failure != null
+            ? _failed(_failure!)
+            : plan == null
+            ? _building()
+            : _revealed(plan),
       ),
     );
   }
 
   void _leave() => widget.onDone(null);
-}
 
-/// The wait. Two LLM calls deep and honestly slow, so it says what is happening
-/// rather than spinning silently.
-class _Building extends StatelessWidget {
-  const _Building();
+  /// The wait. It can be slow, so it says what is happening rather than
+  /// breathing silently.
+  List<Widget> _building() => <Widget>[
+    const Align(alignment: Alignment.centerLeft, child: CoachOrb(size: 22)),
+    const SizedBox(height: AppSpacing.lg),
+    _said('Right. Give me a moment to put your weeks together.'),
+  ];
 
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.end,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        const Said('Right. Give me a moment to put your weeks together.'),
-        const SizedBox(height: AppSpacing.xl),
-        const Center(
-          child: SizedBox(
-            width: 22,
-            height: 22,
-            child: CircularProgressIndicator(strokeWidth: 2),
+  /// The coach's line, spoken as it changes: nobody asked for this page, it
+  /// arrives.
+  Widget _said(String words) => Semantics(
+    liveRegion: true,
+    header: true,
+    child: Text(words, style: statementTitle),
+  );
+
+  /// The plan could not be built. Never a dead end: there is always a way off
+  /// the screen, and a second attempt is offered only where one could work.
+  List<Widget> _failed(PlanBuildFailure failure) {
+    final String? change = failure.changeLabel;
+    // The first button is whatever can actually move things on. With nothing
+    // to retry and nowhere to go back to, leaving is it.
+    final Widget? first = failure.canRetry
+        ? PillButton(label: 'Try again', onPressed: _build)
+        : change != null && widget.onChangeDetails != null
+        ? PillButton(label: change, onPressed: widget.onChangeDetails)
+        : null;
+    return <Widget>[
+      _said(failure.said),
+      if (failure.detail case final String detail) ...<Widget>[
+        const SizedBox(height: AppSpacing.md),
+        Text(
+          detail,
+          style: AppType.text(16, color: AppColors.textBody, line: 24),
+        ),
+      ],
+      const SizedBox(height: AppSpacing.xl),
+      if (first == null)
+        PillButton(label: 'Not now', onPressed: _leave)
+      else ...<Widget>[
+        first,
+        const SizedBox(height: AppSpacing.sm),
+        Center(
+          child: QuietButton(label: 'Not now', onPressed: _leave),
+        ),
+      ],
+    ];
+  }
+
+  /// The plan, the moment it exists.
+  ///
+  /// The coach says here it is, then the thing itself, then what shape it is,
+  /// because that is the order it is read in. Each arrives a little after the
+  /// one above, and none waits to be asked for: somebody who has already waited
+  /// for a plan is not made to wait twice.
+  List<Widget> _revealed(StoredPlan plan) {
+    final title = planTitle(plan, widget.now(), unit: widget.unit);
+    // The days added up, as the Plan tab and the calendar say them.
+    final List<SkeletonWeek> drawn = weeksAsDrawn(plan, unit: widget.unit);
+    final int base = plan.skeleton.weeks.where((w) => w.easyOnly).length;
+    String most(double Function(SkeletonWeek) of) => Distance.meters(
+      drawn.map(of).reduce((a, b) => a > b ? a : b),
+    ).format(widget.unit, fractionDigits: 0);
+
+    final bool progresses = shapeOf(plan.profile).progresses;
+    // On its side, or small with large text, the figure would push the goal off
+    // the top, so the weeks are a line like the rest.
+    final bool tight =
+        MediaQuery.sizeOf(context).height <
+        480 * MediaQuery.textScalerOf(context).scale(16) / 16;
+
+    return <Widget>[
+      Entrance(
+        child: Semantics(
+          liveRegion: true,
+          child: Text(
+            'Here it is.',
+            style: AppType.text(17, color: AppColors.textBody, line: 24),
           ),
         ),
-        const SizedBox(height: AppSpacing.xxl),
+      ),
+      const SizedBox(height: AppSpacing.sm),
+      Entrance(
+        index: 1,
+        child: Semantics(
+          header: true,
+          child: Text(title.goal, style: statementTitle),
+        ),
+      ),
+      const SizedBox(height: AppSpacing.xs),
+      Entrance(
+        index: 2,
+        child: Text(
+          title.position.join(tight ? ' ' : '\n'),
+          style: AppType.text(16, color: AppColors.textBody, line: 24),
+        ),
+      ),
+      // Only where the plan climbs toward something. A rhythm has no peak to
+      // quote, and inventing one would describe a habit as a project.
+      if (progresses) ...<Widget>[
+        if (!tight) ...<Widget>[
+          const SizedBox(height: AppSpacing.lg),
+          Entrance(
+            index: 3,
+            child: ThinNumeral('${drawn.length}', unit: 'weeks'),
+          ),
+        ],
+        const SizedBox(height: AppSpacing.lg),
+        Entrance(
+          index: 4,
+          child: RuledTable(
+            rows: <RuledRow>[
+              if (tight) _fact('Weeks', '${drawn.length}'),
+              if (base > 0) _fact('Easy base weeks first', '$base'),
+              _fact('Biggest week', most((w) => w.volumeMeters)),
+              _fact('Longest run', most((w) => w.longRunMeters)),
+            ],
+          ),
+        ),
       ],
-    );
+      SizedBox(height: tight ? AppSpacing.lg : AppSpacing.xl),
+      PillButton(label: 'See my week', onPressed: () => widget.onDone(plan)),
+    ];
   }
+
+  /// One line of the plan's shape: what it is, and the number.
+  static RuledRow _fact(String label, String value) => RuledRow(
+    cells: <RuledCell>[
+      RuledCell(
+        Padding(
+          padding: const EdgeInsets.fromLTRB(0, 8, AppSpacing.md, 8),
+          child: Text(
+            label,
+            style: AppType.text(16, color: AppColors.textBody, line: 24),
+          ),
+        ),
+      ),
+      RuledCell.fit(
+        Text(value, style: AppType.text(16, weight: FontWeight.w600, line: 24)),
+      ),
+    ],
+  );
 }
 
 /// What a failed build says to the runner, and what it can offer them.
@@ -177,7 +279,7 @@ class PlanBuildFailure {
 
   factory PlanBuildFailure.from(Object error) {
     if (error is PlanRejectedException) {
-      // The confirmation screen stops a race this close before it gets here,
+      // The summary stops a race this close before it gets here,
       // with the same words; this is the builder's copy of the same rule, for
       // anything that reaches it another way.
       //
@@ -221,187 +323,4 @@ class PlanBuildFailure {
 
   /// What going back to the details is called, when that is the fix.
   final String? changeLabel;
-}
-
-/// The plan could not be built. Never a dead end: there is always a way off
-/// the screen, and a second attempt is offered only where one could work.
-class _Failed extends StatelessWidget {
-  const _Failed({
-    required this.failure,
-    required this.onRetry,
-    required this.onLeave,
-    this.onChangeDetails,
-  });
-
-  final PlanBuildFailure failure;
-  final VoidCallback onRetry;
-  final VoidCallback onLeave;
-  final VoidCallback? onChangeDetails;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final detail = failure.detail;
-    final change = failure.changeLabel;
-    // The primary is whatever can actually move things on. With nothing to
-    // retry and nowhere to go back to, leaving is it.
-    final Widget? primary = failure.canRetry
-        ? PrimaryButton(label: 'Try again', onPressed: onRetry)
-        : change != null && onChangeDetails != null
-        ? PrimaryButton(label: change, onPressed: onChangeDetails)
-        : null;
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.end,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        Said(failure.said),
-        if (detail != null) ...<Widget>[
-          const SizedBox(height: AppSpacing.md),
-          Text(
-            detail,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: AppColors.textSecondary,
-              height: 1.4,
-            ),
-          ),
-        ],
-        const SizedBox(height: AppSpacing.xl),
-        if (primary != null) ...<Widget>[
-          primary,
-          const SizedBox(height: AppSpacing.sm),
-          Center(
-            child: AppTextButton(
-              label: 'Not now',
-              onPressed: onLeave,
-              style: TextButton.styleFrom(
-                foregroundColor: AppColors.textSecondary,
-              ),
-            ),
-          ),
-        ] else
-          PrimaryButton(label: 'Not now', onPressed: onLeave),
-      ],
-    );
-  }
-}
-
-/// The plan, the moment it exists.
-class _Revealed extends StatelessWidget {
-  const _Revealed({
-    required this.plan,
-    required this.unit,
-    required this.now,
-    required this.onDone,
-  });
-
-  final StoredPlan plan;
-  final UnitSystem unit;
-  final DateTime now;
-  final VoidCallback onDone;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final headline = planHeadline(plan, now, unit: unit);
-    final shape = shapeOf(plan.profile);
-    // The days added up, as the block and the calendar say them.
-    final drawn = weeksAsDrawn(plan, unit: unit);
-
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.end,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        // The payoff of the whole of onboarding, and it used to land in one
-        // frame. The coach says here it is, then the thing itself, then what
-        // shape it is — in that order, because that is the order somebody
-        // reads it in and the order it was promised in.
-        //
-        // Entrance rather than SequencedReveal: this is read, not answered, but
-        // it is still a screen somebody has been waiting on, and a paced reveal
-        // that holds back a plan they have already waited for would be making
-        // them wait twice.
-        const Entrance(child: Said('Here it is.')),
-        const SizedBox(height: AppSpacing.xl),
-
-        Entrance(
-          index: 1,
-          child: Text(
-            headline.goal,
-            style: theme.textTheme.headlineMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-              height: 1.1,
-            ),
-          ),
-        ),
-        const SizedBox(height: AppSpacing.xs),
-        Entrance(
-          index: 2,
-          child: Text(
-            headline.position,
-            style: theme.textTheme.bodyLarge?.copyWith(
-              color: AppColors.textSecondary,
-            ),
-          ),
-        ),
-
-        // Only where the plan climbs toward something. A rhythm has no peak to
-        // quote, and inventing one would describe a habit as a project.
-        if (shape.progresses) ...<Widget>[
-          const SizedBox(height: AppSpacing.xl),
-          const Entrance(index: 3, child: SectionLabel('The shape of it')),
-          const SizedBox(height: AppSpacing.md),
-          _Fact(label: 'Length', value: '${drawn.length} weeks'),
-          _Fact(
-            label: 'Biggest week',
-            value: Distance.meters(
-              drawn.map((w) => w.volumeMeters).reduce((a, b) => a > b ? a : b),
-            ).format(unit, fractionDigits: 0),
-          ),
-          _Fact(
-            label: 'Longest run',
-            value: Distance.meters(
-              drawn.map((w) => w.longRunMeters).reduce((a, b) => a > b ? a : b),
-            ).format(unit, fractionDigits: 0),
-          ),
-        ],
-
-        const SizedBox(height: AppSpacing.xl),
-        PrimaryButton(label: 'See my week', onPressed: onDone),
-      ],
-    );
-  }
-}
-
-/// One line of the plan's shape: what it is, and the number.
-class _Fact extends StatelessWidget {
-  const _Fact({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-      child: Row(
-        children: <Widget>[
-          Expanded(
-            child: Text(
-              label,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: AppColors.textSecondary,
-              ),
-            ),
-          ),
-          Text(
-            value,
-            style: theme.textTheme.bodyLarge?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }

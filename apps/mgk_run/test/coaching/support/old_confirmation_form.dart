@@ -2,11 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'package:mgk_ui/mgk_ui.dart';
-import '../domain/goal_draft.dart';
-import '../domain/intake_slots.dart';
-import '../domain/plan_shape.dart';
-import '../domain/runner_profile.dart';
+import 'package:mgk_run/src/features/coaching/domain/goal_draft.dart';
+import 'package:mgk_run/src/features/coaching/domain/intake_slots.dart';
+import 'package:mgk_run/src/features/coaching/domain/plan_shape.dart';
+import 'package:mgk_run/src/features/coaching/domain/runner_profile.dart';
 
+/// **The form Run 1.x ended its setup with, kept as it was and used only by
+/// `the_same_answers_make_the_same_plan_test.dart`** (ADR-0054): it is the
+/// other side of that comparison. Nothing in the app draws it.
+///
 /// The editable end of onboarding. Extraction is sometimes wrong and the plan
 /// is built on these numbers, so every gathered slot is shown and editable
 /// (onboarding.md). The same Dart sanity checks that guarded the conversation

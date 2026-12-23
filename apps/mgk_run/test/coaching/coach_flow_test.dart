@@ -12,7 +12,7 @@ import 'package:mgk_run/src/features/coaching/presentation/coach_flow.dart';
 import 'package:mgk_run/src/features/legal/domain/disclaimer_store.dart';
 
 /// Greets instantly, then completes on the first answer — enough to reach the
-/// confirmation step without timers.
+/// summary without timers.
 class _InstantCoach implements CoachClient {
   _InstantCoach({required this.race});
 
@@ -82,7 +82,7 @@ void main() {
                         buildPlan: buildPlan ?? aPlan,
                         now: () => now,
                         // These tests are about navigation between the
-                        // conversation and the confirmation. The medical
+                        // conversation and the summary. The medical
                         // disclaimer gate that precedes both has its own suite
                         // (test/legal/disclaimer_gate_test.dart), so start past
                         // it.
@@ -126,40 +126,44 @@ void main() {
     expect(popped, isTrue); // closing exits the whole flow
   });
 
-  testWidgets('review moves to confirmation; back returns to the chat', (
-    tester,
-  ) async {
-    await tester.binding.setSurfaceSize(const Size(420, 1600));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    await openFlow(tester, onPop: () {});
+  testWidgets(
+    'the summary follows the conversation; back returns to the chat',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(420, 1600));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await openFlow(tester, onPop: () {});
 
-    // One answer completes the (instant) conversation.
-    await tester.enterText(find.byType(TextField).first, '5k in 22');
-    await tester.testTextInput.receiveAction(TextInputAction.send);
-    await tester.pump(const Duration(milliseconds: 50));
+      // One answer completes the (instant) conversation.
+      await tester.enterText(find.byType(TextField).first, '5k in 22');
+      await tester.testTextInput.receiveAction(TextInputAction.send);
+      await tester.pump(const Duration(milliseconds: 50));
 
-    await tester.tap(find.text('Review details'));
-    await tester.pumpAndSettle();
-    expect(find.text('Confirm your details'), findsOneWidget);
+      await tester.tap(find.text('See the summary'));
+      await tester.pumpAndSettle();
+      expect(find.text("Here's what I heard"), findsOneWidget);
 
-    // Back returns to the conversation, not out of the flow.
-    await tester.tap(find.byIcon(Icons.arrow_back));
-    await tester.pumpAndSettle();
-    expect(find.text('Your coach'), findsOneWidget);
-    expect(find.text('Review details'), findsOneWidget); // chat still complete
-  });
+      // Back returns to the conversation, not out of the flow.
+      await tester.tap(find.byIcon(Icons.arrow_back));
+      await tester.pumpAndSettle();
+      expect(find.text('Your coach'), findsOneWidget);
+      expect(
+        find.text('See the summary'),
+        findsOneWidget,
+      ); // chat still complete
+    },
+  );
 
   /// The flow used to pop the profile the moment the runner confirmed, and the
   /// tab underneath built the plan behind its own spinner. Four questions about
   /// yourself ended with a screen vanishing, and the plan turned up afterwards
   /// somewhere else, unannounced (ADR-0019).
   group('the flow does not end before the plan does', () {
-    /// Walks to the confirmation and confirms.
+    /// Walks to the summary and builds.
     Future<void> toReveal(WidgetTester tester) async {
       await tester.enterText(find.byType(TextField).first, '5k in 22');
       await tester.testTextInput.receiveAction(TextInputAction.send);
       await tester.pump(const Duration(milliseconds: 50));
-      await tester.tap(find.text('Review details'));
+      await tester.tap(find.text('See the summary'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Build my plan'));
       await tester.pump();
@@ -198,8 +202,8 @@ void main() {
 
       // Computed off the skeleton, never generated prose: this is the moment a
       // runner decides whether to trust the thing (ADR-0003).
-      expect(find.text('THE SHAPE OF IT'), findsOneWidget);
-      expect(find.text('Length'), findsOneWidget);
+      expect(find.text('14'), findsOneWidget); // Mon 2 March to Sun 7 June
+      expect(find.text('weeks'), findsOneWidget);
       expect(find.text('Biggest week'), findsOneWidget);
       expect(find.text('Longest run'), findsOneWidget);
     });
@@ -257,16 +261,9 @@ void main() {
 
       await tester.tap(find.text('Change the race'));
       await tester.pumpAndSettle();
-      expect(find.text('Confirm your details'), findsOneWidget);
-      const months = <String>[
-        'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
-        'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-      ];
-      expect(
-        find.text('${race.day} ${months[race.month - 1]} ${race.year}'),
-        findsOneWidget,
-      );
-      expect(find.text('40.0'), findsOneWidget);
+      expect(find.text("Here's what I heard"), findsOneWidget);
+      expect(find.text('Sun 7 Jun 2026'), findsOneWidget);
+      expect(find.text('40 km'), findsOneWidget);
     });
   });
 }

@@ -96,6 +96,14 @@ This is 2.0.0: a redesign, which is what moves the first number
   phone on its side. If a backup or a payment has failed, that is marked beside
   the line it is about. The privacy policy is set larger, and its parts are
   headings to a screen reader. What each page does has not changed.
+- **Setting up a plan is one pass, not two.** What the coach understood is shown
+  under each answer as you give it, and pressing a line puts that one answer
+  right. The long form at the end is now a short table of what the plan is built
+  from, with one button. A race less than six weeks off is said straight away,
+  with both ways on, in place of after the last question. Distances are in your
+  own unit, where the form was always in kilometres. What a plan is built from
+  has not changed.
+- **Your new plan arrives in the new look**, its weeks as one large figure.
 - **The tour points at the four tabs**, and says plainly that a day's run comes
   with a plan and that asking the coach needs the subscription.
 

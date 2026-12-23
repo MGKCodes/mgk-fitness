@@ -247,12 +247,12 @@ class _CoachConversationState extends State<CoachConversation> {
         ..._turn(entries[i], i == 0 ? null : entries[i - 1], now),
       if (_c.isBusy || _c.isProposing)
         // The day it was asked on, as the line under the answer will have it.
-        _Thinking(
+        CoachThinking(
           lookingUpLine(_c.lookingUp, today: entries.lastOrNull?.at ?? now),
         ),
       // Next to the message it refers to rather than stranded above the
       // composer.
-      if (_c.error case final String error) _Failure(error),
+      if (_c.error case final String error) CoachProblem(error),
     ]);
   }
 
@@ -272,7 +272,7 @@ class _CoachConversationState extends State<CoachConversation> {
       if (entry.isUser)
         QuestionBubble(entry.text)
       else ...<Widget>[
-        _Answer(
+        CoachAnswer(
           text: entry.text,
           onReport: () => unawaited(_report(entry)),
           reported: _reported.contains(entry),
@@ -362,7 +362,7 @@ class _CoachConversationState extends State<CoachConversation> {
         ],
       ),
     ],
-    if (_c.error case final String error) _Failure(error),
+    if (_c.error case final String error) CoachProblem(error),
   ]);
 }
 
@@ -393,8 +393,9 @@ class CoachLookedAtLine extends StatelessWidget {
 
 /// What the coach said: plain text across the page. Only the runner's side has
 /// a bubble.
-class _Answer extends StatelessWidget {
-  const _Answer({
+class CoachAnswer extends StatelessWidget {
+  const CoachAnswer({
+    super.key,
     required this.text,
     required this.onReport,
     required this.reported,
@@ -432,8 +433,8 @@ class _Answer extends StatelessWidget {
 }
 
 /// The coach composing a reply: its orb, with what it is doing beside it.
-class _Thinking extends StatelessWidget {
-  const _Thinking(this.lookingUp);
+class CoachThinking extends StatelessWidget {
+  const CoachThinking(this.lookingUp, {super.key});
 
   /// What it is looking up, or null while it only thinks.
   final String? lookingUp;
@@ -457,8 +458,8 @@ class _Thinking extends StatelessWidget {
 }
 
 /// Why there is no answer, in the server's words where it gave any.
-class _Failure extends StatelessWidget {
-  const _Failure(this.message);
+class CoachProblem extends StatelessWidget {
+  const CoachProblem(this.message, {super.key});
 
   final String message;
 
