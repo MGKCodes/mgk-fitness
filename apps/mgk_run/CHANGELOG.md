@@ -23,6 +23,15 @@ This is 2.0.0: a redesign, which is what moves the first number
 [docs/run-2.0.0.md](docs/run-2.0.0.md), and it is built on the branch
 `run/2.0.0`, not on `develop`, until it is ready to merge.
 
+### Added
+
+- **The coach can write on the app's own screens, and does not yet.** A review
+  of a run just finished, a line on Today, a line on Plan and a few words when a
+  training week ends. Any with a figure in it that the app did not send is
+  dropped, and the app's own words stay. It is closed until the coach's
+  permission says what this sends and a runner agrees to that. What is written
+  stays on the phone and goes when you sign out.
+
 ### Changed
 
 - **Home is now Today, and it opens on the session.** The date and the days
