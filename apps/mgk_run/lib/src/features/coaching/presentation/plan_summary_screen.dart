@@ -6,6 +6,7 @@ import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
 import '../../auth/presentation/form_pieces.dart' show statementTitle;
 import '../domain/intake_slots.dart';
+import '../domain/plan_shape.dart';
 import '../domain/runner_profile.dart';
 import 'answer_sheets.dart';
 import 'onboarding_controller.dart';
@@ -88,7 +89,7 @@ class _PlanSummaryScreenState extends State<PlanSummaryScreen> {
     final PlanAnswer? wrong = answers
         .where(
           (a) =>
-              answerProblem(a, slots, at) != null ||
+              answerProblem(a, slots, at, unit: unit) != null ||
               slots.missingRequired.contains(a.slot),
         )
         .firstOrNull;
@@ -174,7 +175,12 @@ class _PlanSummaryScreenState extends State<PlanSummaryScreen> {
               const SizedBox(height: AppSpacing.md),
             ],
             PillButton(
-              label: 'Build my plan',
+              // With no plan to build, what it does is let them get on with it.
+              label:
+                  slots.missingRequired.isEmpty &&
+                      shapeAsAnswered(slots) == PlanShape.log
+                  ? 'Start without a plan'
+                  : 'Build my plan',
               onPressed: canBuildFrom(slots, at)
                   ? () => widget.onBuild(profileFrom(slots))
                   : null,

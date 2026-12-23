@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mgk_run/src/core/date_sheet.dart';
 import 'package:mgk_run/src/features/coaching/data/coach_service.dart';
 import 'package:mgk_run/src/features/coaching/domain/goal_draft.dart';
 import 'package:mgk_run/src/features/coaching/domain/intake_slots.dart';
@@ -16,6 +17,10 @@ import 'support/plan_setup.dart';
 
 /// Each answer is shown as it was understood, where it was given, and put right
 /// there or on the summary (ADR-0056).
+const String kLongQuestion =
+    'That is a solid start. How many days a week do you want to run, and which '
+    'ones suit you?';
+
 void main() {
   setUpAll(loadInter);
 
@@ -273,15 +278,49 @@ void main() {
         await pump(tester, c);
         await say(tester, 'A 10k on 7 March');
         expect(
-          find.text('The event date must be in the future.'),
+          find.text('Race day has to be after today. Pick a later date.'),
           findsOneWidget,
         );
         await tester.tap(find.text('Race day'));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
-        expect(find.byType(DatePickerDialog), findsOneWidget);
+        expect(find.byType(DateSheet), findsOneWidget);
       },
     );
+
+    for (final (String kind, String question) in const <(String, String)>[
+      ('a long', kLongQuestion),
+      ('a short', 'And your longest recent run?'),
+    ]) {
+      testWidgets('$kind question is all in view above the message box on the '
+          'smallest phone in large text', (tester) async {
+        final c = OnboardingController(
+          coach: ScriptedCoach(
+            <IntakeSlots>[
+              const IntakeSlots(),
+              IntakeSlots(goalDistanceMeters: 21097.5, eventDate: race),
+            ],
+            replies: <String>['Which race is it, and when?', question],
+          ),
+          now: () => now,
+          initialSlots: const IntakeSlots(shape: PlanShape.block),
+        );
+        addTearDown(c.dispose);
+        tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await pump(tester, c);
+        tester.view.physicalSize = const Size(320, 568);
+        await tester.pumpAndSettle();
+        await say(tester, 'A half on 7 March');
+
+        final Rect asked = tester.getRect(find.text(question));
+        expect(
+          asked.bottom,
+          lessThanOrEqualTo(tester.getRect(find.byType(MessageComposer)).top),
+        );
+        expect(asked.top, greaterThanOrEqualTo(0));
+      });
+    }
 
     testWidgets('the keyboard reaches a line and opens it', (tester) async {
       final c = controllerOf(<IntakeSlots>[

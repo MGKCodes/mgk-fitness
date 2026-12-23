@@ -68,6 +68,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   /// On the newest turn, to bring it into view.
   final GlobalKey _newest = GlobalKey();
 
+  /// On the coach's words in it.
+  final GlobalKey _question = GlobalKey();
+
   /// On the two ways on from a race too close, which stand together or not at
   /// all.
   final GlobalKey _waysOn = GlobalKey();
@@ -131,8 +134,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     }
   }
 
-  /// Brings the newest turn into view from its top: what was understood, then
-  /// the next question. Where it all fits, that is the end of the page.
+  /// Brings the newest turn into view: what was understood, then the next
+  /// question. That is the end of the page, and where the two do not both fit it
+  /// is what was understood that gives way, since the question is what the
+  /// runner has to answer. It used to be the question, and its last line stood
+  /// under the message box.
   void _showNewest() {
     if (!mounted || !_scroll.hasClients) return;
     double to = _scroll.position.maxScrollExtent;
@@ -145,11 +151,16 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         // It does not all fit. The keyboard has done its work, and what was
         // heard is worth more than the keys are.
         if (_c.messages.length > 1) _inputFocus.unfocus();
-        final RenderObject? ways = _waysOn.currentContext?.findRenderObject();
-        final double both = ways == null
-            ? 0
-            : view.getOffsetToReveal(ways, 1).offset + CoachFade.padding.bottom;
-        to = math.min(to, math.max(math.max(top, both), 0));
+        // One taller than the page by itself is read from its first line. A
+        // race that was refused is settled before anything else is answered, so
+        // the two ways on from it stay.
+        for (final GlobalKey first in <GlobalKey>[_question, _waysOn]) {
+          final RenderObject? part = first.currentContext?.findRenderObject();
+          if (part == null) continue;
+          final double from =
+              view.getOffsetToReveal(part, 0).offset - CoachFade.padding.top;
+          to = math.max(0, math.min(to, from));
+        }
       }
     }
     unawaited(
@@ -395,6 +406,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           const SizedBox(height: AppSpacing.lg),
         ],
         CoachAnswer(
+          key: newest ? _question : null,
           text: message.text,
           onReport: () => unawaited(_report(message)),
           reported: _reported.contains(message),

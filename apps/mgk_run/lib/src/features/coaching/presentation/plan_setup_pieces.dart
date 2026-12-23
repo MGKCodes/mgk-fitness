@@ -148,7 +148,7 @@ RuledRow answerRow(
   // Half an answer is one that is still needed.
   final bool half =
       value != null && slots.missingRequired.contains(answer.slot);
-  final String? problem = answerProblem(answer, slots, now);
+  final String? problem = answerProblem(answer, slots, now, unit: unit);
   final String shown =
       value ??
       (noRace

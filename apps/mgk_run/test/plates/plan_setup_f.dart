@@ -149,6 +149,9 @@ void main() {
     double textScale = 1,
     Future<void> Function(WidgetTester tester)? then,
   }) async {
+    // A week starts where the phone says it does.
+    tester.platformDispatcher.localeTestValue = const Locale('en', 'GB');
+    addTearDown(tester.platformDispatcher.clearLocaleTestValue);
     tester.platformDispatcher.textScaleFactorTestValue = textScale;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await plate(
@@ -245,7 +248,8 @@ void main() {
     at(
       'heard-$n',
       () => talk(_raceTalk),
-      every: n == 1,
+      // The third asks the longest question of them.
+      every: n == 1 || n == 3,
       then: (tester, _) => tellAll(tester, _raceTalk.take(n).toList()),
     );
   }
@@ -433,6 +437,24 @@ void main() {
   );
   at('summary-wrong', () => summary(_with(weekly: 9000)));
   at(
+    'summary-all-wrong',
+    () => summary(
+      IntakeSlots(
+        shape: PlanShape.block,
+        goalDistanceMeters: 400,
+        eventDate: DateTime(2026, 10, 1),
+        currentWeeklyMeters: 2000,
+        longestRecentMeters: 90000,
+        daysPerWeek: 5,
+        availableWeekdays: const <int>{2, 4},
+        timeTrialDistanceMeters: 5000,
+        timeTrialDuration: const Duration(minutes: 5),
+      ),
+      unit: UnitSystem.imperial,
+    ),
+    every: true,
+  );
+  at(
     'summary-near-race',
     () => summary(_with(race: DateTime(2026, 11, 15))),
     every: true,
@@ -477,6 +499,12 @@ void main() {
   fix('kind', PlanAnswer.kind, _halfInJanuary, every: true);
   fix('goal', PlanAnswer.goal, _halfInJanuary, every: true);
   fix('race', PlanAnswer.race, _halfInJanuary, every: true);
+  fix(
+    'race-years',
+    PlanAnswer.race,
+    _halfInJanuary,
+    then: (tester) => tester.tap(find.text('January 2027')),
+  );
   fix('weekly', PlanAnswer.weekly, _halfInJanuary, every: true, typing: true);
   fix(
     'weekly-refused',
@@ -486,6 +514,13 @@ void main() {
     then: (tester) => tester.enterText(find.byType(TextField), '2'),
   );
   fix('longest', PlanAnswer.longest, _halfInJanuary, typing: true);
+  fix(
+    'longest-refused',
+    PlanAnswer.longest,
+    _halfInJanuary,
+    typing: true,
+    then: (tester) => tester.enterText(find.byType(TextField), '40'),
+  );
   fix('days', PlanAnswer.days, _halfInJanuary, every: true);
   fix(
     'days-refused',
