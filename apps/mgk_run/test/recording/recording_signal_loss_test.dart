@@ -121,10 +121,10 @@ void main() {
 
     // Warmed up and still hearing satellites: the band is judging.
     final Iterable<String> before = <String>[
-      'PICK IT UP',
-      'ON TARGET',
-      'EASE OFF',
-    ].where((String v) => find.text(v).evaluate().isNotEmpty);
+      'Pick it up',
+      'On pace',
+      'Ease off',
+    ].where((String v) => find.textContaining(v).evaluate().isNotEmpty);
     expect(before, isNotEmpty, reason: 'the band should be speaking here');
 
     await advance(tester, 30);
@@ -132,13 +132,13 @@ void main() {
     // No pace means no standing, so no instruction is issued against a number
     // the screen has just admitted it cannot compute.
     for (final String verdict in <String>[
-      'PICK IT UP',
-      'ON TARGET',
-      'EASE OFF',
+      'Pick it up',
+      'On pace',
+      'Ease off',
     ]) {
-      expect(find.text(verdict), findsNothing);
+      expect(find.textContaining(verdict), findsNothing);
     }
-    expect(find.text('FINDING YOUR PACE'), findsOneWidget);
+    expect(find.text('Finding your pace.'), findsOneWidget);
 
     await recorder.stop();
   });

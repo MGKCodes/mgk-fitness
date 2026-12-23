@@ -1,0 +1,105 @@
+import '../../coaching/domain/session_steps.dart';
+import '../../coaching/domain/training_plan.dart';
+
+/// Which step of the session the runner is on, worked out from how far and how
+/// long they have run.
+///
+/// For the screen only. Nothing here is saved, nothing tells the recorder, and
+/// the run is recorded the same whatever it says. It reads the steps derived in
+/// Dart and never a model (docs/run-2.0.0.md, 5.2).
+///
+/// It cannot know that a runner started a rep late or cut a jog short: a step
+/// is over when its distance or its time has gone by.
+class StepFollower {
+  StepFollower(List<SessionStep> steps) : _steps = expandSteps(steps);
+
+  final List<RunStep> _steps;
+  int _index = 0;
+
+  double _startMeters = 0;
+  Duration _startedAt = Duration.zero;
+  double _meters = 0;
+  Duration _elapsed = Duration.zero;
+
+  /// Moves on to wherever [meters] and [elapsed] put the runner. True when the
+  /// step changed.
+  bool update(double meters, Duration elapsed) {
+    final int before = _index;
+    _meters = meters;
+    _elapsed = elapsed;
+    while (_index < _steps.length) {
+      final SingleStep step = _steps[_index].step;
+      if (step.distanceMeters case final double length) {
+        if (meters < _startMeters + length) break;
+        // From where the step ended, so a long gap between two fixes does not
+        // push every later step back.
+        _startMeters += length;
+        _startedAt = elapsed;
+      } else {
+        final Duration length = step.duration!;
+        if (elapsed < _startedAt + length) break;
+        _startedAt += length;
+        _startMeters = meters;
+      }
+      _index++;
+    }
+    return _index != before;
+  }
+
+  /// The step being run, or null once they are all done.
+  RunStep? get current => _index < _steps.length ? _steps[_index] : null;
+
+  /// What comes after it.
+  RunStep? get next => _index + 1 < _steps.length ? _steps[_index + 1] : null;
+
+  bool get onFirst => _index == 0;
+
+  /// How long this step has been going.
+  Duration get inStep => _elapsed - _startedAt;
+
+  /// What is left of a measured step, or null for a timed one.
+  double? get leftMeters {
+    final double? length = current?.step.distanceMeters;
+    if (length == null) return null;
+    return (_startMeters + length - _meters).clamp(0, length);
+  }
+
+  /// What is left of a timed step, or null for a measured one.
+  Duration? get leftTime {
+    final Duration? length = current?.step.duration;
+    if (length == null) return null;
+    final Duration left = _startedAt + length - _elapsed;
+    return left.isNegative ? Duration.zero : left;
+  }
+
+  /// The bar over the figures: one part to a rep where the session has reps,
+  /// one to a step where it has not, and how far the part under way has got.
+  ({int total, int completed, double current}) get progress {
+    final RunStep? now = current;
+    final int? reps = _steps.map((s) => s.of).nonNulls.firstOrNull;
+    if (reps == null) {
+      return (total: _steps.length, completed: _index, current: _through);
+    }
+    if (now == null) return (total: reps, completed: reps, current: 0);
+    if (now.rep case final int rep) {
+      final bool working = now.step.role != StepRole.recovery;
+      return (
+        total: reps,
+        completed: working ? rep - 1 : rep,
+        current: working ? _through : 0,
+      );
+    }
+    final bool before = _steps.indexWhere((s) => s.rep != null) > _index;
+    return (total: reps, completed: before ? 0 : reps, current: 0);
+  }
+
+  double get _through {
+    final SingleStep? step = current?.step;
+    if (step == null) return 0;
+    if (step.distanceMeters case final double length) {
+      return length <= 0 ? 0 : ((_meters - _startMeters) / length).clamp(0, 1);
+    }
+    final int length = step.duration!.inMilliseconds;
+    return length <= 0 ? 0 : (inStep.inMilliseconds / length).clamp(0, 1);
+  }
+}

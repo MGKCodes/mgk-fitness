@@ -161,9 +161,9 @@ void main() {
 
     // Two acts, which is the point of the control model: a run cannot end from
     // the running state at all.
-    await tester.tap(find.widgetWithText(FilledButton, 'Pause'));
+    await tester.tap(find.widgetWithText(PillButton, 'Pause'));
     await settle(tester, 3);
-    await tester.tap(find.widgetWithText(OutlinedButton, 'Finish'));
+    await tester.tap(find.widgetWithText(PillButton, 'Finish'));
     await settle(tester, 10);
   }
 

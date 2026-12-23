@@ -22,6 +22,10 @@ const Size kPhone = Size(393, 852);
 /// The narrowest phone still worth supporting.
 const Size kSmallPhone = Size(320, 568);
 
+/// How loud the button called [label] is.
+PillButtonKind kindOf(WidgetTester tester, String label) =>
+    tester.widget<PillButton>(find.widgetWithText(PillButton, label)).kind;
+
 void main() {
   testWidgets(
     'shows live stats and controls, and time advances while recording',
@@ -45,7 +49,7 @@ void main() {
       // Initial frame: no fix has landed yet, so the screen says so rather
       // than presenting a confident 0.00 km.
       expect(find.text('Acquiring GPS'), findsOneWidget);
-      expect(find.text('DISTANCE'), findsOneWidget);
+      expect(find.text('Distance'), findsOneWidget);
       expect(find.text('0:00'), findsOneWidget);
       // Value and unit are separate widgets — the hero numeral sets the number
       // at 112pt and the unit small beside it, so `0.00 km` is never one string.
@@ -55,25 +59,24 @@ void main() {
       // The unit lives in the column label now rather than being repeated in
       // every value — which is what buys the width three figures need on a
       // real phone.
-      expect(find.text('PACE /KM'), findsOneWidget);
-      expect(find.text('AVG /KM'), findsOneWidget);
+      expect(find.text('Pace /km'), findsOneWidget);
+      expect(find.text('Average /km'), findsOneWidget);
       expect(find.text('--:--'), findsNWidgets(2));
       // Pause is the filled control while the run is going, and Finish is not
       // on the screen at all — see the control row in `recording_screen.dart`
       // and the group below for what the swap is protecting.
-      expect(find.widgetWithText(FilledButton, 'Pause'), findsOneWidget);
-      expect(find.widgetWithText(OutlinedButton, 'Lap'), findsOneWidget);
+      expect(kindOf(tester, 'Pause'), PillButtonKind.filled);
+      expect(kindOf(tester, 'Lap'), PillButtonKind.quiet);
       expect(find.text('Finish'), findsNothing);
-      // Each control carries a glyph as well as its word, asked for off the
-      // build 13 field test: text alone is hard to hit at a glance while
-      // moving. **Both**, not one — the word is asserted above, because an
-      // icon-only control asks somebody out of breath to recognise a glyph at
-      // arm's length, and `Finish` is not worth guessing at.
-      expect(find.widgetWithIcon(FilledButton, Icons.pause), findsOneWidget);
-      expect(
-        find.widgetWithIcon(OutlinedButton, Icons.flag_outlined),
-        findsOneWidget,
-      );
+      // Words and no glyphs, as the approved design draws them. What the
+      // build 13 field test asked for was a control that can be hit while
+      // moving, and that is now in the size: each is at least 64 tall.
+      for (final label in <String>['Pause', 'Lap']) {
+        expect(
+          tester.getSize(find.widgetWithText(PillButton, label)).height,
+          greaterThanOrEqualTo(64),
+        );
+      }
 
       // Advance: fixes land, so the label settles to Recording, the clock
       // moves off the recorder's wall time, and distance leaves zero.
@@ -206,8 +209,8 @@ void main() {
     await tester.pump(const Duration(seconds: 4));
     await tester.pump(AppMotion.slow);
 
-    expect(find.text('PACE /KM'), findsOneWidget);
-    expect(find.text('AVG /KM'), findsOneWidget);
+    expect(find.text('Pace /km'), findsOneWidget);
+    expect(find.text('Average /km'), findsOneWidget);
     // Enough of the canned trace has replayed for both to be real numbers.
     expect(find.text('--:--'), findsNothing);
 
@@ -241,7 +244,14 @@ void main() {
     // the figures a runner reads mid-stride, and today's target is not one of
     // them. Reaching it means opening the sheet, which is the behaviour being
     // asserted as much as the content is.
-    expect(find.text('Easy run'), findsNothing);
+    // Its name is at the top of the screen, and its distance is not up there.
+    expect(find.text('Easy run'), findsOneWidget);
+    final Finder target = find.textContaining('of 5.00 km');
+    bool showing() =>
+        target.evaluate().isNotEmpty &&
+        tester.getRect(target).bottom <=
+            tester.getRect(find.widgetWithText(PillButton, 'Pause')).top;
+    expect(showing(), isFalse);
 
     // Dragged from a point inside the panel, not from the sheet widget's
     // centre: DraggableScrollableSheet lays out across the whole screen, so its
@@ -250,16 +260,16 @@ void main() {
     // the sheet is the assertion that the two do not contend: the panel is an
     // opaque surface above the map, so a pointer landing on it is the sheet's
     // for the whole gesture.
-    await tester.dragFrom(const Offset(196, 700), const Offset(0, -420));
+    await tester.dragFrom(const Offset(196, 560), const Offset(0, -420));
     // Fixed pumps, not pumpAndSettle: the fake recorder emits on a repeating
     // timer, so the tree never goes quiet and settling waits forever. Same trap
     // as the busy-spinner one in this app's CLAUDE.md.
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
-    expect(find.text('TODAY'), findsOneWidget);
+    expect(find.text('Today'), findsOneWidget);
     expect(find.text('Easy run'), findsOneWidget);
-    expect(find.textContaining('of 5.00 km'), findsOneWidget);
+    expect(showing(), isTrue);
 
     await recorder.stop();
   });
@@ -282,7 +292,7 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('TODAY'), findsNothing);
+    expect(find.text('Today'), findsNothing);
 
     await recorder.stop();
   });
@@ -309,7 +319,7 @@ void main() {
       find.textContaining('Location is turned off for Run'),
       findsOneWidget,
     );
-    expect(find.widgetWithText(TextButton, 'Open Settings'), findsOneWidget);
+    expect(find.widgetWithText(PillButton, 'Open Settings'), findsOneWidget);
     // Nothing is being recorded, so it must not claim to be.
     expect(find.text('Recording'), findsNothing);
   });
@@ -335,7 +345,7 @@ void main() {
     await tester.pump();
 
     expect(find.textContaining('Location Services are off'), findsOneWidget);
-    expect(find.widgetWithText(TextButton, 'Open Settings'), findsNothing);
+    expect(find.widgetWithText(PillButton, 'Open Settings'), findsNothing);
   });
 
   testWidgets('pause swaps the controls and the status label', (tester) async {
@@ -353,12 +363,12 @@ void main() {
       ),
     );
 
-    await tester.tap(find.widgetWithText(FilledButton, 'Pause'));
+    await tester.tap(find.widgetWithText(PillButton, 'Pause'));
     await tester.pump(); // deliver the status change
     await tester.pump();
 
     expect(find.text('Paused'), findsOneWidget);
-    expect(find.widgetWithText(FilledButton, 'Resume'), findsOneWidget);
+    expect(find.widgetWithText(PillButton, 'Resume'), findsOneWidget);
     // Lap goes with the running state: there is no lap in progress to cut.
     expect(find.text('Lap'), findsNothing);
 
@@ -399,16 +409,16 @@ void main() {
     testWidgets('and appears once the runner pauses', (tester) async {
       final recorder = await open(tester);
 
-      await tester.tap(find.widgetWithText(FilledButton, 'Pause'));
+      await tester.tap(find.widgetWithText(PillButton, 'Pause'));
       await tester.pump();
       await tester.pump();
 
       expect(find.text('Finish'), findsOneWidget);
-      // Outlined, not filled. A runner who stopped at a crossing is far more
+      // Quiet, not filled. A runner who stopped at a crossing is far more
       // likely to be carrying on, so Resume is the one under the thumb and
       // ending the run is the one they have to look for.
-      expect(find.widgetWithText(OutlinedButton, 'Finish'), findsOneWidget);
-      expect(find.widgetWithText(FilledButton, 'Resume'), findsOneWidget);
+      expect(kindOf(tester, 'Finish'), PillButtonKind.quiet);
+      expect(kindOf(tester, 'Resume'), PillButtonKind.filled);
 
       await recorder.stop();
     });
@@ -423,10 +433,10 @@ void main() {
         ),
       );
 
-      await tester.tap(find.widgetWithText(FilledButton, 'Pause'));
+      await tester.tap(find.widgetWithText(PillButton, 'Pause'));
       await tester.pump();
       await tester.pump();
-      await tester.tap(find.widgetWithText(OutlinedButton, 'Finish'));
+      await tester.tap(find.widgetWithText(PillButton, 'Finish'));
       await tester.pump();
       await tester.pump();
 
@@ -577,14 +587,15 @@ void main() {
 
         expectReachable(<String>['Lap', 'Pause']);
 
-        await tester.tap(find.widgetWithText(FilledButton, 'Pause'));
+        await tester.tap(find.widgetWithText(PillButton, 'Pause'));
         await tester.pump();
         await tester.pump();
         expect(tester.takeException(), isNull);
         expectReachable(<String>['Resume', 'Finish']);
 
-        // And the figure the screen exists for.
-        expect(find.text('DISTANCE'), findsOneWidget);
+        // And the figure the screen exists for: the pace, on a day that gives
+        // one to hold.
+        expect(find.text('Pace /km'), findsOneWidget);
 
         await recorder.stop();
       });

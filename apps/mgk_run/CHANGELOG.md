@@ -37,6 +37,14 @@ This is 2.0.0: a redesign, which is what moves the first number
 - **In miles, a session has one distance.** An easy run that says 4 mi says it
   again in its steps, and reps are given closely enough to add up: *4 × 0.62 mi*
   is 2.5 mi.
+- **The running screen says what to do now.** On a session of reps it names the
+  one you are on (*Rep 3 of 4*), what is left of it and what comes next, and the
+  pace is the large figure, with a sentence under it: *On pace. Hold 5:04 to
+  5:14.* On a free run or a race the distance is the large figure. *Pause* and
+  *Lap* stay at the foot of the screen at every text size, and the screen now
+  works with the phone on its side. If your phone can read your heart rate, it
+  is there too; if not, nothing is missing from the screen. The start screen
+  shows the session's steps, and its time now counts the warm-up and the jogs.
 - **The coach has its own tab.** The tabs are Today, Plan, Coach and You, and
   the C that floated over the other three is gone, with the line it said on
   Home. The conversation keeps its place and a half-written message while you
