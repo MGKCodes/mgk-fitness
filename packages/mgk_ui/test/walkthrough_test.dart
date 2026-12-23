@@ -287,6 +287,35 @@ void main() {
       expect(top, 0);
     });
 
+    testWidgets("an app's own card stands where this one would", (
+      tester,
+    ) async {
+      final targets = WalkthroughTargets();
+      final frame = ValueNotifier<WalkthroughFrame?>(
+        const WalkthroughFrame(line: 'Mine.'),
+      );
+      addTearDown(frame.dispose);
+      await tester.pumpWidget(
+        host(
+          WalkthroughOverlay(
+            targets: targets,
+            frame: frame,
+            onNext: () {},
+            onSkip: () {},
+            card: (_, frame) => SizedBox(height: 90, child: Text(frame.line)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Mine.'), findsOneWidget);
+      expect(find.text('Next'), findsNothing);
+      // Its width and its place are still the overlay's.
+      final Rect own = tester.getRect(find.text('Mine.'));
+      expect(own.width, 420);
+      expect(own.center.dx, 400);
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('a screen reader hears the line and its two buttons, and '
         'nothing under the veil', (tester) async {
       final semantics = tester.ensureSemantics();

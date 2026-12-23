@@ -91,6 +91,13 @@ class PaceBand {
     (slow.secondsPerKilometer + fast.secondsPerKilometer) / 2,
   );
 
+  @override
+  bool operator ==(Object other) =>
+      other is PaceBand && other.slow == slow && other.fast == fast;
+
+  @override
+  int get hashCode => Object.hash(slow, fast);
+
   /// `5:40–6:00 /km` — one unit suffix, not two.
   String format(UnitSystem unit) {
     final fastText = fast.format(unit);
@@ -110,6 +117,9 @@ class PaceBand {
 /// the honest answer, and every surface that shows a pace target has to handle
 /// it — the in-run band simply does not draw.
 ///
+/// A time trial of no distance or no time is the same as none. A stored or
+/// restored row can hold one, and it must not stop a week being built.
+///
 /// Lives here rather than on a screen because two surfaces need it: the plan
 /// tab, which lists the week's target paces, and the in-run readout, which
 /// judges the current one against them. It was private to the first, so the
@@ -118,5 +128,6 @@ TrainingPaces? pacesFor(RunnerProfile profile) {
   final distance = profile.timeTrialDistanceMeters;
   final time = profile.timeTrialDuration;
   if (distance == null || time == null) return null;
+  if (!distance.isFinite || distance <= 0 || time.inSeconds <= 0) return null;
   return TrainingPaces.fromRace(Distance.meters(distance), time);
 }

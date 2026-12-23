@@ -1,8 +1,10 @@
 import 'dart:math' as math;
 
+import 'plan_builder.dart' show kMinPlanWeeks;
 import 'plan_shape.dart';
 import 'prescribed_distance.dart';
 import 'runner_profile.dart';
+import 'session_steps.dart';
 import 'stored_plan.dart';
 import 'training_plan.dart';
 import 'week_progress.dart';
@@ -47,7 +49,15 @@ class PlanRules {
     this.requireTaper = true,
     this.requireDeloadCadence = true,
     this.rejectPastDays = true,
+    this.keepBaseWeeksEasy = true,
   });
+
+  /// Whether a base week ahead of the build ([SkeletonWeek.easyOnly]) must be
+  /// easy running only.
+  ///
+  /// True for a week being generated. False for one being adjusted: a runner
+  /// who asks for something quicker in one is allowed it.
+  final bool keepBaseWeeksEasy;
 
   /// Whether a session may fall on a day that has already gone.
   ///
@@ -88,7 +98,8 @@ class PlanRules {
       // on Thursday is holding a week that already contains Monday, and telling
       // them Monday is in the past would refuse every mid-week change they
       // could possibly make.
-      rejectPastDays = false;
+      rejectPastDays = false,
+      keepBaseWeeksEasy = false;
 
   /// The rules for a plan that **holds a level** rather than climbing to one —
   /// a [PlanShape.rhythm].
@@ -111,7 +122,8 @@ class PlanRules {
       requireExactSessionCount = false,
       requireTaper = false,
       requireDeloadCadence = false,
-      rejectPastDays = true;
+      rejectPastDays = true,
+      keepBaseWeeksEasy = true;
 
   /// The rules for a [PlanShape.horizon] — ramps like a block, with nothing to
   /// taper into.
@@ -127,7 +139,8 @@ class PlanRules {
       requireExactSessionCount = true,
       requireTaper = false,
       requireDeloadCadence = true,
-      rejectPastDays = true;
+      rejectPastDays = true,
+      keepBaseWeeksEasy = true;
 
   /// The rule set for [shape]. The one place the mapping lives, so a new shape
   /// is a compile error here rather than a silently-wrong validation.
@@ -290,48 +303,39 @@ ValidationResult validateSkeleton(
 
   _checkLongRuns(weeks, rules, v);
 
-  // Race day must fall at or near the final week (EDGE-18). The taper's
-  // whole job is to sit before the event; a block whose race lands much
-  // earlier ends with build or peak weeks and a taper scheduled for after
-  // race day already happened — which `total`'s clamp to at least
-  // [kMinPlanWeeks] used to produce silently for any race 7-41 days out.
-  // `GoalDraft.issues` now refuses a date that close, so this checks the
-  // skeleton's own work rather than trusting the door stayed shut, the way
-  // every other invariant in this function does.
+  // Race day must fall in the final week (EDGE-18, ADR-0052). A plan that ends
+  // the week before leaves the runner a long run on race day; one that ends
+  // after it schedules the taper for when the race is over.
   //
-  // **A one-week tolerance, not exact equality.** `buildSkeleton`'s own
-  // week count is derived from `now`, not from this [startDate] (the coming
-  // Monday) — a pre-existing, separate rounding gap of up to a week between
-  // the two reference points, unrelated to EDGE-18 and out of scope to
-  // close here. Requiring the two to agree exactly would flag a large share
-  // of entirely ordinary plans over a rounding difference of one week,
-  // which is not the defect this exists to catch; requiring them to agree
-  // within a week still catches a block built far too short to be safe.
+  // Asked only where a new plan is made, because only those callers pass a
+  // [startDate]. A plan already on the phone may end a week early, from when
+  // one week was allowed, and nothing that loads, adapts or restores it comes
+  // through here.
   if (startDate != null && profile.eventDate != null) {
-    final DateTime start = DateTime(
-      startDate.year,
-      startDate.month,
-      startDate.day,
-    );
-    final DateTime race = DateTime(
-      profile.eventDate!.year,
-      profile.eventDate!.month,
-      profile.eventDate!.day,
-    );
+    final int raceWeek = planWeeksTo(startDate, profile.eventDate!);
     // A race already behind the plan's own start is a stale profile, not a
     // short block — a different question, and not this function's to ask
     // (GoalDraft.issues refuses it long before a skeleton is built from
     // one). Asking it here as well would turn a profile carrying last
     // year's race into a skeleton failure instead of the plan simply
     // ignoring a date that is not its concern.
-    if (!race.isBefore(start)) {
-      final int raceWeek = (daysBetweenDates(start, race) / 7).floor() + 1;
-      if ((raceWeek - weeks.length).abs() > 1) {
+    if (raceWeek >= 1 && raceWeek != weeks.length) {
+      v.add(
+        Violation(
+          'race_day_outside_final_week',
+          'race day falls in week $raceWeek of ${weeks.length}, not the '
+              'final week',
+        ),
+      );
+      // Said as well when the race left room for a plan, so the fault is the
+      // plan's length and not the date. It tells the model what to fix, and
+      // stops a screen calling a far race too close.
+      if (raceWeek >= kMinPlanWeeks) {
         v.add(
           Violation(
-            'race_day_outside_final_week',
-            'race day falls in week $raceWeek of ${weeks.length}, not the '
-                'final week',
+            'plan_length',
+            'the plan must have exactly $raceWeek weeks to end in race week, '
+                'and has ${weeks.length}',
           ),
         );
       }
@@ -566,6 +570,28 @@ ValidationResult validateWeek(
     );
   }
 
+  // The steps are ours, not the model's, and are checked all the same: they
+  // are what the runner is told to do rep by rep. A session with none passes,
+  // which is every session the model writes: its steps are derived after this,
+  // so it is never refused for, or told about, something it did not write.
+  for (final s in week.sessions) {
+    v.addAll(stepFaults(s));
+  }
+
+  // The weeks ahead of the build are easy running (ADR-0053).
+  if (rules.keepBaseWeeksEasy && slot.easyOnly) {
+    for (final s in runs) {
+      if (!s.kind.isHard && s.kind != SessionKind.marathonPace) continue;
+      v.add(
+        Violation(
+          'quality_in_base_week',
+          'a ${s.kind.name} session on weekday ${s.weekday}, in a base week, '
+              'which has only easy, recovery and long runs',
+        ),
+      );
+    }
+  }
+
   // Never two hard sessions on consecutive days.
   final hardDays = <int>[
     for (final s in runs)
@@ -677,6 +703,125 @@ ValidationResult validateWeek(
   }
 
   return ValidationResult(v);
+}
+
+/// What is wrong with the steps of [session], or nothing.
+///
+/// A session with no steps has nothing wrong with it: a rest day, a strength
+/// day and anything stored before 2.0.0 are all like that.
+///
+/// Reports the first kind of fault it meets, in the order that makes the next
+/// question worth asking: steps that belong here, steps that each make sense,
+/// steps in the right order, steps that fit the kind, steps that add up.
+///
+/// **It takes no paces, on purpose.** Each timed step carries the ground it was
+/// counted as when it was derived, so a day that was right when it was stored
+/// stays right after the runner gets faster or the rules in `session_steps.dart`
+/// change. Measured again at today's pace, a stored day could fail and have a
+/// whole refit refused over a session already run.
+List<Violation> stepFaults(PlannedSession session) {
+  final steps = session.steps;
+  if (steps.isEmpty) return const <Violation>[];
+  final where =
+      'the ${session.kind.name} session on weekday ${session.weekday}';
+
+  if (!session.kind.isRun) {
+    return <Violation>[
+      Violation('steps_without_a_run', '$where is not a run and has steps'),
+    ];
+  }
+  if (!steps.every(_isWellFormed)) {
+    return <Violation>[
+      Violation(
+        'step_malformed',
+        '$where has a step with no length, no running effort, a pace range the '
+            'wrong way round, or a repeat of fewer than two',
+      ),
+    ];
+  }
+  if (!_inOrder(steps)) {
+    return <Violation>[
+      Violation(
+        'step_order',
+        '$where is not one steady block, nor work with at most a warm-up '
+            'before it and a cool-down after it',
+      ),
+    ];
+  }
+  if (!_fitKind(session.kind, steps)) {
+    return <Violation>[
+      Violation('step_kind', '$where has steps of another kind of session'),
+    ];
+  }
+  final total = estimatedStepsMeters(steps);
+  if ((total - session.distanceMeters).abs() > stepsToleranceMeters) {
+    return <Violation>[
+      Violation(
+        'steps_total',
+        'the steps of $where come to ${total.round()} m, not within '
+            '${stepsToleranceMeters.round()} m of its '
+            '${session.distanceMeters.round()} m',
+      ),
+    ];
+  }
+  return const <Violation>[];
+}
+
+bool _isWellFormed(SessionStep step) => switch (step) {
+  RepeatStep() =>
+    step.count >= 2 && _isWellFormed(step.work) && _isWellFormed(step.recovery),
+  SingleStep(:final duration, :final countedMeters, :final pace) =>
+    step.effort.isRun &&
+        countedMeters.isFinite &&
+        countedMeters > 0 &&
+        (duration == null || duration > Duration.zero) &&
+        (pace == null ||
+            (pace.fast.secondsPerKilometer > 0 &&
+                pace.fast.secondsPerKilometer <=
+                    pace.slow.secondsPerKilometer)),
+};
+
+bool _inOrder(List<SessionStep> steps) {
+  bool has(SessionStep step, StepRole role) =>
+      step is SingleStep && step.role == role;
+
+  if (steps.length == 1 && has(steps.single, StepRole.steady)) return true;
+  final from = has(steps.first, StepRole.warmUp) ? 1 : 0;
+  final to = steps.length - (has(steps.last, StepRole.coolDown) ? 1 : 0);
+  if (from >= to) return false;
+  return steps
+      .sublist(from, to)
+      .every(
+        (s) => switch (s) {
+          SingleStep() => s.role == StepRole.work,
+          RepeatStep() =>
+            s.work.role == StepRole.work &&
+                s.recovery.role == StepRole.recovery,
+        },
+      );
+}
+
+/// Whether [steps] are the ones a [kind] session may have.
+///
+/// Easy, long and recovery runs and time trials are one block at their own
+/// effort. Steady, threshold and interval sessions may also be work at their own
+/// effort, between easy running, with recovery jogs. Assumes [_inOrder].
+bool _fitKind(SessionKind kind, List<SessionStep> steps) {
+  final hasWork =
+      kind == SessionKind.marathonPace ||
+      kind == SessionKind.threshold ||
+      kind == SessionKind.interval;
+  return steps.every(
+    (s) => switch (s) {
+      RepeatStep() =>
+        hasWork &&
+            s.work.effort == kind &&
+            s.recovery.effort == SessionKind.recovery,
+      SingleStep(role: StepRole.steady) => s.effort == kind,
+      SingleStep(role: StepRole.work) => hasWork && s.effort == kind,
+      SingleStep() => hasWork && s.effort == SessionKind.easy,
+    },
+  );
 }
 
 /// The longest run in [week] that has **not** already been run.

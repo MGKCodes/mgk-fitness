@@ -18,10 +18,299 @@ change.
 
 ## [Unreleased]
 
-This is 1.1.1
-([ADR-0046](docs/decisions/0046-a-version-is-submitted-once.md)). A new
-screen or feature makes it 1.2.0 ([CONTRIBUTING.md](../../CONTRIBUTING.md)
-› Versions).
+This is 2.0.0: a redesign, which is what moves the first number
+([CONTRIBUTING.md](../../CONTRIBUTING.md) › Versions). Its plan is
+[docs/run-2.0.0.md](docs/run-2.0.0.md), and it is built on the branch
+`run/2.0.0`, not on `develop`, until it is ready to merge.
+
+### Added
+
+- **The coach can write on the app's own screens, and does not yet.** A review
+  of a run just finished, a line on Today, a line on Plan and a few words when a
+  training week ends. Any with a figure in it that the app did not send is
+  dropped, and the app's own words stay. It is closed until the coach's
+  permission says what this sends and a runner agrees to that. What is written
+  stays on the phone, goes when you sign out or take that permission back, and
+  can be reported with a long press.
+
+### Changed
+
+- **Your coach asks you again before it next answers.** It now sends more than
+  when you first agreed: your splits, how hard your runs felt, older runs it
+  looks up to answer you, and training it sends without being asked, to write
+  your plan's next week. The question says all of it, and what is never sent.
+  Until you agree the coach is off and says so. Recording, your log and the
+  plan you have work as before. Settings › Privacy & legal takes it back.
+- *Back up my data* says that heart rate and calories from Health stay on the
+  phone and are not backed up.
+- **Home is now Today, and it opens on the session.** The date and the days
+  left to your race are at the top. Under them is what to run, as a runner
+  would say it (*4 × 1 km*), with every step: the warm-up, the reps and their
+  pace, the jog after each and the cool-down. *Start* is under that, then a
+  line from the coach about the session, and the week on one line, with a flag
+  on race day. Pressing the
+  coach's line opens the Coach tab with a question written for you, and nothing
+  is sent until you send it. The week's figures, the treadmill run,
+  your last run and the weekly chart are further down the same page.
+- **In miles, a session has one distance.** An easy run that says 4 mi says it
+  again in its steps, and reps are given closely enough to add up: *4 × 0.62 mi*
+  is 2.5 mi.
+- **The running screen says what to do now.** On a session of reps it names the
+  one you are on (*Rep 3 of 4*), what is left of it and what comes next, and the
+  pace is the large figure, with a sentence under it: *On pace. Hold 5:04 to
+  5:14.* On a free run or a race the distance is the large figure. *Pause*
+  and the rest have an icon beside the word. They stay at the foot of the
+  screen at every text size, and the screen now works with the phone on its
+  side. If your phone can read your heart rate, it
+  is there too; if not, nothing is missing from the screen. The start screen
+  shows the session's steps, and its time now counts the warm-up and the jogs.
+- **You can skip a rep.** On a session with steps, *Skip rep* stands beside
+  *Pause*. It starts the next step from where you are, and for a few seconds the
+  same button is *Undo*. It works for a jog and the warm-up too. Your distance,
+  time, splits and laps are not touched. *Lap* is on the panel you pull up, and
+  is beside *Pause* on every other run.
+- **Run can talk to you.** With *Spoken cues* on, it says each step as it starts,
+  when a rep or a jog is nearly over, and when your pace has been off for a
+  while. On any other run it says each kilometre or mile and its pace, and in a
+  race what you are on for. It uses your phone's own voice, works with the
+  screen locked and with no signal, and your music goes quiet while it speaks.
+  It is off until you turn it on, at the start of a run or in Settings, and you
+  can turn it off or on during a run from the panel you pull up.
+- **A finished run and a finished race have a new page.** Your route is drawn on
+  the photograph, with the distance or the race time under it, then the coach's
+  line, a record if you set one, and your figures by name. The map of the
+  streets is further down, and opens over the whole screen. Where they were
+  measured, the page also shows your average and highest heart rate, your
+  active energy in kcal, and the average heart rate of each split. Pressing the
+  coach's line writes a question for you in the Coach tab and sends nothing.
+- **"How did it feel?"** A run just finished asks, with four answers: *Easy*,
+  *Fine*, *Hard* and *All out*. A press saves it and a second press takes it
+  back. The form for adding or correcting a run asks the same question where it
+  had a scale of 1 to 10. A number you gave before stays as it was until you
+  press an answer. A run opened from your log says how it felt when it has an
+  answer.
+- **Splits are a mile each if you use miles.** They were a kilometre each with
+  a pace per mile. The splits on a finished run, the pins on its map, the
+  sections of a 5K race and the splits on the running screen now count miles.
+  Runs already in your log are shown that way too. A split's average heart rate
+  is worked out from the kilometres it covers. A run with no route shows no
+  splits in miles. Nothing changes in kilometres.
+- **The coach has its own tab.** The tabs are Today, Plan, Coach and You, and
+  the C that floated over the other three is gone, with the line it said on
+  Home. The conversation keeps its place and a half-written message while you
+  look at another tab, and the tab's icon changes when the coach has noticed
+  something new. A change it suggests is a small table, now and instead, with
+  *Change it* and *Keep* under it.
+- **The coach can look things up.** Ask about a run from last month, a week of
+  your plan or your best times, and it asks your phone for that before it
+  answers. It says what it is looking at while you wait, and under the answer
+  what it looked at. It is given distances, times, paces, splits, how a run
+  felt, and that a run was a race with its official time. It is never given
+  your route, your notes, your heart rate or a run's name.
+- **A question the coach could not take is kept.** If your subscription has ended
+  or your permission is needed, the tab shows what to settle, and your question
+  is back in the message box when you have. If this phone and our server do not
+  agree about either, it says so and what to try.
+- **The coach knows your week.** It is told each session with its steps, what
+  you ran against it, and your last run's splits and the effort you gave it.
+- **Opening the coach asks for nothing.** Without a subscription the tab says
+  what needs one and what stays free, and *See the plans* goes
+  straight to the plans. If your permission is still needed, the tab says so
+  and waits for you to press *Continue*.
+- **A question asked from another screen opens the Coach tab**, and closes the
+  run it was asked from.
+- **An earlier conversation reads back on the Coach tab's own page**, and a
+  long answer fades out before it reaches the title.
+- **You has the new look**, and its title matches its tab. Your distance leads
+  the page as one large figure, and your records, your goal, your past plans
+  and your runs are plain tables in place of cards. A run's distance has a
+  column to itself, so a month of them can be compared at a glance.
+- **Adding and correcting a run has the new look too.** Each line has its field
+  beside it, Effort is two rows of five so every number is big enough to press,
+  and what is wrong with a figure is said in white rather than in red.
+
+- **Plan shows what you ran beside what was planned.** The race and a line of
+  your weekly distance are at the top, and pressing them opens the whole block.
+  Under them the week is a table: each day, its session, how far the plan asked
+  for and how far you went, with a total. *Adjust this week* and *Calendar* are
+  under it. Pressing a day opens that session with every step, under the name
+  Today gives it. A line from the coach about the week is there too, and
+  pressing it opens the Coach tab with a question written and not sent. In race
+  week the total is the training before the race.
+- **The calendar, a week and the whole block are in the new design too.** The
+  block lists each week's distance and its long run. A plan for a far-off race
+  names its base weeks and folds them, so the build is not eighty rows down.
+- **Arriving and signing in have the new look.** The welcome leads with a
+  photograph and says one thing, the coach's introduction looks like the Coach
+  tab it leads to, and every step of signing in keeps its button and any error
+  above the keyboard. On a small phone or with large text, the way back stays
+  on screen. What is asked, and when, has not changed.
+- **The plans and your account have the new look.** The page that sells the
+  coach stands on the same ground as the Coach tab's door, and its two tiers are
+  two lines of one table with the price as the largest figure in each. Account
+  leads with your name, then your details and your subscription as plain tables.
+- **Settings, the legal pages and deleting your account have the new look.**
+  Each is one column of plain tables, readable with large text and with the
+  phone on its side. If a backup or a payment has failed, that is marked beside
+  the line it is about. The privacy policy is set larger, and its parts are
+  headings to a screen reader. What each page does has not changed.
+- **Setting up a plan is one pass, not two.** What the coach understood is shown
+  under each answer as you give it, and pressing a line puts that one answer
+  right. The long form at the end is now a short table of what the plan is built
+  from, with one button. A race less than six weeks off is said straight away,
+  with both ways on, in place of after the last question. Distances are in your
+  own unit, where the form was always in kilometres. What a plan is built from
+  has not changed.
+- **A day is picked on the app's own calendar**, for a race and for a run you
+  add yourself. The week starts on the day your phone says it does, a day that
+  cannot be picked is dimmed, and the button names the day you are choosing.
+- **An answer the plan cannot use says what to change**, in your own unit: *A
+  plan needs at least 5 km a week to build on.* Choosing to keep your runs
+  without a plan ends on *Start without a plan*.
+- **Saying how your race went, and the end of a plan, have the new look.**
+- **Your new plan arrives in the new look**, its weeks as one large figure.
+- **On an iPhone with iOS 26 or later, a run also measures heart rate and active
+  energy.** Heart rate needs a sensor that Apple Health takes it from, such as
+  AirPods Pro 3 or a watch. The average, the maximum, the average of each split
+  and the energy are kept with the run. They are not backed up to your
+  MGKFitness account and not sent to the coach. The run is also sent to Apple
+  Health to be saved as a workout. Health is asked for this once, on the way to
+  the start screen, and a run records exactly as before if you say no or nothing
+  is worn.
+- **The privacy policy, the terms and the Health questions say what 2.0.0
+  does.** What the coach is sent, asked and unasked, has a part of its own.
+  Heart rate and calories from Apple Health stay on your phone, a finished run
+  is saved to Health as a workout, and turning backup off turns it off for your
+  account. Settings and the first conversation name everything Health is asked
+  for, where they named steps alone. The medical disclaimer says the app does
+  not watch your heart rate for signs of a problem.
+- **The tour points at the four tabs**, and says plainly that a day's run comes
+  with a plan and that asking the coach needs the subscription.
+- **The Android app is built with newer tools:** Gradle 9.5.0, the Android
+  Gradle Plugin 9.3.1 and Kotlin 2.4.20, which Flutter 3.50.4 asks for. Nothing
+  in the app changes.
+
+### Fixed
+
+- **A run that never started recording no longer shows 0.00 km.** The screen
+  says what stopped it and what to do, and nothing else.
+- **"The race could not be saved" has room of its own.** It covered your splits,
+  and went away by itself.
+- **Marking a race opens with the time in view.** The official time now comes
+  before the race's name.
+- **Marking a run as a race of another distance no longer fails.** Choosing
+  *Other* on a run that was not yet a race broke the sheet.
+- **The new buttons, rows and tabs work from a keyboard.** Tab reaches them,
+  Enter or Space presses the one it is on, and a white ring shows which that
+  is. In 2.0.0's new design Tab had passed over them. Nothing changes under
+  touch.
+- **The tour lights your week on a small phone.** With a plan it lit the tab bar
+  in front of the week instead. On a day with no start button, its last line no
+  longer says to press one.
+- **A long price stays in one piece on the Subscribe button,** with its
+  "/month", in place of breaking between them.
+- **Your plan keeps its days when you travel.** On a phone taken west, a plan
+  began a day early and race day moved to the day before. Plans already on
+  your phone are put right too.
+- **Race day is the day you chose** in a plan set up before 2.0.0, some of which
+  kept a time with the date.
+- The whole block, the line over your plan and the calendar give a week the same
+  distance: what its days add up to. The block could be a kilometre out, and
+  did not show a week you had changed.
+- A plan built around regular runs asks for the distance you already run. A
+  parkrun or club night with no distance given to it was added on top of the
+  week, so 30 km a week came out as 40, and the plan said 30 over it. A runner
+  whose regular runs are all the days they run is no longer given one more.
+  One with no distance is never cut to a token kilometre by the others.
+  Weeks already written stay as they are, and are now described as what they
+  add up to.
+- **A week you change on its own page is changed on Today too.** Today went on
+  showing the week, and the day's session, as they were.
+- **Opening a week of your plan no longer waits for its backup.** With backup
+  on and a poor connection, Today and Plan could sit loading over a week that
+  was already on the phone. The upload now finishes behind the screen, or is
+  given up on after 30 seconds.
+- **A conversation with the coach stays with the account it was had on.** What
+  had been said, what the coach remembers of it and a plan it was still writing
+  could outlast the account, or reach the phone after its data had been removed
+  from it, and the next account would find them there. They no longer do, and a
+  past conversation left open closes when the account goes. The
+  same account signing back in finds its conversation where it was, except for a
+  reply that was still loading when it signed out.
+- **Signing out with no signal removes your data when you asked it to.** With
+  *Also remove my data from this phone* on and no connection, it signed you out,
+  removed nothing and did not say so. It no longer waits for our server either,
+  or for Google's sign-out.
+- **A name saved as you sign out does not come back.** On a slow connection it
+  could be put back on a phone whose data had just been removed, and the coach
+  would use it for the next runner.
+- **Signing in while another account's backup is still being fetched brings back
+  yours.** On an empty phone it brought back nothing until the app was next
+  opened.
+- **A route cut off while it was being backed up is finished the next time the
+  app opens.** It was left as it was, so a new phone would have brought back part
+  of the route and no splits. Runs already like that are put right too.
+- **Your plan and what the coach remembers are caught up in the backup when the
+  app opens.** Only your runs were. If the signal went while a plan was being
+  saved, or you turned backup off and on again, a new phone could have come back
+  with your runs and no plan.
+- **Opening an old phone no longer changes a plan week you have changed on your
+  new one.** With both on the same account, the old phone could put its own
+  version of this week over the backup's. A session marked on the new phone also
+  keeps its time when it is brought back.
+- **A backup still going up when you sign out stops there.** If somebody else
+  signed in on the same phone before it had finished, the rest of your runs,
+  routes included, could be saved to their account.
+- **Nothing is backed up while your data is being deleted.** Turning backup off,
+  or deleting your account, while runs were still going up could leave some of
+  them on our server.
+- **Turning backup off turns it off for your account, not just this phone**
+  ([ADR-0054](docs/decisions/0054-backup-off-is-off-for-the-account.md)). It
+  deleted what we had stored, and another phone still signed in with backup on
+  sent it all up again. That phone now stops, and says once that backup was
+  turned off on another phone. Turned off with no signal, it is off and deleted
+  the next time the app opens with some, even if another phone has turned backup
+  on since.
+- **Deleting your account and keeping this phone's copy keeps your runs and
+  plan, and not what you told the coach**
+  ([ADR-0055](docs/decisions/0055-a-kept-copy-passes-on-the-training-not-the-coach.md)).
+  The next account to sign in on the phone was given your coach conversations,
+  injury notes, name and photo too.
+- **A backup still being fetched when you sign out goes no further.** It went on
+  arriving on the phone, even after its data had been removed.
+- **The calendar opens on this week,** whatever the length of the plan or the
+  size of your text. Later in a long plan it could open several weeks away.
+- **Plan keeps up with your log.** A run you had just recorded, added, corrected
+  or deleted, and a week the coach had changed, did not show there until the
+  app was opened again.
+- **A week's heading in the calendar is the sum of its days.** For weeks further
+  off it could be a kilometre or more out. A new plan's biggest week and longest
+  run are now read off the same days.
+- **Near the end of a plan the calendar shows the weeks before this one,**
+  instead of a blank space.
+- **Distances on the Plan screens are never cut off,** on a small phone or in
+  larger text.
+- **A plan that ends the week before its race says when the race is.** Some
+  plans built before 2.0.0 do. In race week the last week no longer shows a day
+  of it as today.
+- **What you said before withdrawing your permission is not lost to the
+  coach's memory.** Nothing is sent while it is withdrawn, as before; if you
+  give it again before closing the app, the coach catches up.
+- **Opening the Coach tab and typing nothing no longer uses up the coach's
+  allowance.**
+- **Asking the coach something while it is still answering no longer loses the
+  question.** The conversation stays as it was and the new question waits in
+  the message box.
+- **A race plan reaches race day**
+  ([ADR-0052](docs/decisions/0052-a-race-plan-ends-in-race-week.md)). Many race
+  plans ended the week before the race, every one built on a Monday among them,
+  and race day showed a long run. The last week is now always the week of the
+  race. Plans already saved stay as they are.
+- **A race more than 24 weeks off can be planned**
+  ([ADR-0053](docs/decisions/0053-a-far-race-gets-base-weeks-first.md)). It was
+  refused, with a message saying the race was too close. The plan now opens with
+  easy base weeks at the distance you already run, then builds for 24 weeks to
+  race day.
 
 ## [1.1.0] — released 2026-10-30, build 33
 

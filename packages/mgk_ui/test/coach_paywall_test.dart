@@ -1,5 +1,5 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
@@ -103,6 +103,26 @@ void main() {
     await tester.pump();
     return bought;
   }
+
+  testWidgets('a keyboard chooses the other tier and buys it', (tester) async {
+    final bought = await pump(tester);
+    Future<void> tabTo(Finder target) async {
+      for (int i = 0; i < 20; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        final Rect at = FocusManager.instance.primaryFocus!.rect;
+        if (at.contains(tester.getCenter(target))) return;
+      }
+      fail('Tab never reached $target');
+    }
+
+    await tabTo(find.text('Premium Coach'));
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    await tabTo(find.textContaining('Subscribe'));
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(bought.single.id, 'premium');
+  });
 
   testWidgets('fits a 390 by 844 phone without scrolling', (tester) async {
     await pump(tester);

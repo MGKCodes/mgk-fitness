@@ -37,6 +37,14 @@ class CoachMemoryRepository {
   /// [CoachMemoryRetention] for why both bounds exist.
   final CoachMemoryRetention retention;
 
+  /// Counts the runners this has remembered for, as `PlanRepository` does.
+  int _runner = 0;
+
+  /// The account on this phone has changed, or gone, and nothing more of what
+  /// was being mirrored for it is started: the prune after a turn waits for the
+  /// turn to go up, and by then would be of somebody else's memory.
+  void accountChanged() => _runner++;
+
   // --- the always-loaded tier -------------------------------------------------
 
   /// What the coach remembers about this runner, or null if it has not written
@@ -61,6 +69,7 @@ class CoachMemoryRepository {
     String? model,
     int turnsCovered = 0,
   }) async {
+    final runner = _runner;
     final summary = CoachSummary(
       text: text,
       updatedAt: _now(),
@@ -68,7 +77,13 @@ class CoachMemoryRepository {
       turnsCovered: turnsCovered,
     );
     await _store.saveSummary(summary);
-    await _bestEffort(() => _mirror?.pushSummary(summary));
+    await _uploadSummary(runner, (mirror, sent) async {
+      final change = await _store.unsentSummary();
+      final latest = await _store.loadSummary();
+      if (change == null || latest == null) return;
+      await mirror.pushSummary(latest);
+      await sent(change);
+    });
     return summary;
   }
 
@@ -91,6 +106,7 @@ class CoachMemoryRepository {
     required String text,
     String kind = coachConversationKindDefault,
   }) async {
+    final runner = _runner;
     final turn = await _store.appendTurn(
       conversationId: conversationId,
       role: role,
@@ -99,8 +115,8 @@ class CoachMemoryRepository {
       at: _now(),
     );
     await _store.prune(retention, now: _now());
-    await _bestEffort(() => _mirror?.pushTurn(turn, kind: kind));
-    await _pushPrune();
+    await _bestEffort(runner, () => _mirror?.pushTurn(turn, kind: kind));
+    await _pushPrune(runner);
     return turn;
   }
 
@@ -156,6 +172,76 @@ class CoachMemoryRepository {
   Future<List<CoachTurn>> recall(String query, {int limit = 8}) =>
       _recall.search(query, limit: limit);
 
+  /// Sends the mirror what it is missing: a push that failed or was closed
+  /// over, or everything, after a spell with backup turned off.
+  ///
+  /// For the runner here when it is called, and only once the memory on the
+  /// phone is known to be theirs (ADR-0035). Never throws.
+  Future<void> catchUp() {
+    final runner = _runner;
+    return _uploadSummary(
+      runner,
+      (mirror, sent) => mirror.catchUp(() async {
+        final change = await _store.unsentSummary();
+        final summary = await _store.loadSummary();
+        final turns = await _store.recentTurns(
+          limit: retention.maxTurns ?? 0x7fffffff,
+        );
+        // Pruning runs when something is said, so the phone can hold a turn
+        // the server was right to let go of.
+        final old = retention.victims(turns, _now()).toSet();
+        final kept = <CoachTurn>[
+          for (final turn in turns)
+            if (!old.contains(turn)) turn,
+        ];
+        final conversations = kept.isEmpty
+            ? const <CoachConversationSummary>[]
+            : await _store.recentConversations(limit: turns.length);
+        if (runner != _runner || (summary == null && kept.isEmpty)) return null;
+        return MemoryOnPhone(
+          summary: summary,
+          unsentSummary: change,
+          conversations: conversations,
+          turns: kept,
+        );
+      }, summarySent: sent),
+    );
+  }
+
+  /// How many uploads that may write the summary are on their way.
+  int _summaryUploads = 0;
+
+  /// Whether two of them have been at once since there were last none.
+  bool _summaryCrossed = false;
+
+  /// Runs an upload that may write the summary.
+  ///
+  /// **Two at once can land in either order**, and an older summary landing
+  /// last would replace a newer one. So one that set off beside another settles
+  /// nothing, and when the last of them is back the summary is looked at again.
+  Future<void> _uploadSummary(
+    int runner,
+    Future<void> Function(
+      CoachMemoryMirror mirror,
+      Future<void> Function(int change) sent,
+    )
+    upload,
+  ) async {
+    final mirror = _mirror;
+    if (mirror == null) return;
+    final alone = _summaryUploads++ == 0;
+    if (!alone) _summaryCrossed = true;
+    await _bestEffort(
+      runner,
+      () => upload(mirror, (change) async {
+        if (alone) await _store.summarySent(change);
+      }),
+    );
+    if (--_summaryUploads > 0 || !_summaryCrossed) return;
+    _summaryCrossed = false;
+    if (runner == _runner) await catchUp();
+  }
+
   // --- mirror: best effort, never load-bearing --------------------------------
 
   /// Re-applies the retention window on the server.
@@ -164,17 +250,18 @@ class CoachMemoryRepository {
   /// what makes it self-healing. A prune that happened while the device was
   /// offline removes nothing locally next time, so a conditional push would
   /// leave the server holding transcript rows the device erased months ago.
-  Future<void> _pushPrune() async {
+  Future<void> _pushPrune(int runner) async {
     final olderThan = retention.cutoff(_now());
     if (olderThan == null) return;
-    await _bestEffort(() => _mirror?.pushPrune(olderThan: olderThan));
+    await _bestEffort(runner, () => _mirror?.pushPrune(olderThan: olderThan));
   }
 
   /// Runs a mirror push, swallowing anything it throws. The local write has
   /// already committed, so a dead network is not an error the runner needs to
   /// see. Deliberately silent — the coach's memory is health data and
   /// CLAUDE.md rule 6 forbids logging it.
-  Future<void> _bestEffort(Future<void>? Function() push) async {
+  Future<void> _bestEffort(int runner, Future<void>? Function() push) async {
+    if (runner != _runner) return;
     try {
       await push();
     } catch (_) {

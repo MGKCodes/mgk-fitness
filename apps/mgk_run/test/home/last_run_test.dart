@@ -82,7 +82,7 @@ void main() {
       // The heading stays, so the offer is a proposition rather than a mystery
       // — a blurred rectangle says you are missing something without saying
       // what of, which is a worse offer and a ruder one.
-      expect(find.text('AGAINST THE PLAN'), findsOneWidget);
+      expect(find.text('Against the plan'), findsOneWidget);
       // But nothing the coach asked for leaks through it.
       expect(find.textContaining('Threshold'), findsNothing);
       expect(find.text('9 km'), findsNothing);
@@ -98,7 +98,7 @@ void main() {
       await pump(tester, run: ran);
 
       expect(find.text('Upgrade to see this stat'), findsNothing);
-      expect(find.text('AGAINST THE PLAN'), findsNothing);
+      expect(find.text('Against the plan'), findsNothing);
       expect(find.text('8.6 km'), findsOneWidget);
     });
 

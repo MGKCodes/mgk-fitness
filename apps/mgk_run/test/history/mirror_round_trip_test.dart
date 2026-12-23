@@ -25,7 +25,7 @@ void main() {
     ).readAsStringSync();
     final upsert = source.substring(
       source.indexOf("from('runs').upsert"),
-      source.indexOf('});', source.indexOf("from('runs').upsert")),
+      source.indexOf('})', source.indexOf("from('runs').upsert")),
     );
     return RegExp(
       r"'([a-z_]+)':",

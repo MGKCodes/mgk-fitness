@@ -86,29 +86,22 @@ class GpsSignalBars extends StatelessWidget {
   }
 }
 
-/// Today's prescribed session and how the run is tracking against it.
+/// How far through today's session the run is: `0.72 of 5.00 km`.
 ///
-/// The differentiator: a generic tracker cannot tell a runner they are ahead of
-/// the pace their coach set, because it does not know there was one. The band
-/// is the claim; the verdict underneath is what makes it useful mid-stride.
+/// The bar at the top of the screen shows the same thing drawn. This is the
+/// figure behind it, in the opened panel.
 class TargetBand extends StatelessWidget {
   const TargetBand({
     super.key,
-    required this.title,
     required this.unit,
     required this.doneMeters,
     this.targetMeters = 0,
-    this.eyebrow = 'TODAY',
+    this.name,
   });
 
-  /// The label above the title. Defaults to the session case this was written
-  /// for; a caller measuring something other than today — a week's volume, say
-  /// — passes its own, because a `TODAY` eyebrow under a `THIS WEEK` heading
-  /// contradicts itself.
-  final String eyebrow;
-
-  /// What the session is: "Easy 5k", "Long run".
-  final String title;
+  /// What the session is called, where the top of the screen is naming the step
+  /// instead.
+  final String? name;
   final UnitSystem unit;
 
   /// How far the runner has come.
@@ -119,75 +112,42 @@ class TargetBand extends StatelessWidget {
   /// exactly the thing the validator rule exists to stop.
   final double targetMeters;
 
-  bool get _hasTarget => targetMeters > 0;
-
-  double get _progress =>
-      _hasTarget ? (doneMeters / targetMeters).clamp(0.0, 1.0) : 0;
-
-  /// Pace targets are deliberately absent for now.
-  ///
-  /// A band would have to come from the runner's threshold and a percentage —
-  /// derived from a formula, never a copied VDOT table — and that derivation
-  /// does not exist yet in the coaching domain. Showing the distance the plan
-  /// actually names is honest; a made-up pace would not be.
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
+    final String done = Distance.meters(
+      doneMeters,
+    ).inDisplayUnit(unit).toStringAsFixed(2);
+    final TextStyle quiet = AppType.text(
+      15,
+      color: AppColors.textQuiet,
+      tabular: true,
+    );
     return Column(
-      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        Wrap(
+          spacing: AppSpacing.lg,
+          runSpacing: AppSpacing.xs,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: <Widget>[
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  SectionLabel(eyebrow, emphasis: LabelEmphasis.stat),
-                  const SizedBox(height: 4),
-                  Text(
-                    title,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
+            Semantics(
+              header: true,
+              child: Text(
+                'Today',
+                style: AppType.text(17, weight: FontWeight.w600),
               ),
             ),
-            if (_hasTarget) ...<Widget>[
-              const SizedBox(width: AppSpacing.md),
+            if (targetMeters > 0)
               Text(
-                '${Distance.meters(doneMeters).inDisplayUnit(unit).toStringAsFixed(2)}'
-                ' of ${Distance.meters(targetMeters).format(unit)}',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: AppColors.textSecondary,
-                  fontFeatures: const <FontFeature>[
-                    FontFeature.tabularFigures(),
-                  ],
-                ),
+                '$done of ${Distance.meters(targetMeters).format(unit)}',
+                style: quiet,
               ),
-            ],
           ],
         ),
-        if (_hasTarget) ...<Widget>[
-          const SizedBox(height: 10),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(2),
-            child: Stack(
-              children: <Widget>[
-                Container(height: 4, color: AppColors.elevated),
-                AnimatedFractionallySizedBox(
-                  duration: AppMotion.base,
-                  curve: AppMotion.standard,
-                  widthFactor: _progress,
-                  child: Container(height: 4, color: AppColors.primary),
-                ),
-              ],
-            ),
-          ),
+        if (name != null) ...<Widget>[
+          const SizedBox(height: AppSpacing.xs),
+          Text(name!, style: quiet),
         ],
       ],
     );

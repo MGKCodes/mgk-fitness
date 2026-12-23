@@ -40,9 +40,11 @@ See [ADR-0007](../decisions/0007-secrets-via-backend-proxy.md).
   [`supabase/functions/coach/README.md`](../../../../supabase/functions/coach/README.md).
 - **Model portability.** Swapping model or provider is a server change; the app
   ships unchanged.
-- **Data minimisation.** The server decides exactly what context leaves the
-  system — structured training data, not raw GPS or unnecessary identifiers
-  (see [compliance.md](../compliance.md)).
+- **Data minimisation.** The app writes what is said of the training, from
+  fixed lists of fields, and the server decides what of it goes on to the
+  provider. The runner's own messages go as they wrote them. Raw GPS, heart
+  rate and identifiers do not go (see [compliance.md](../compliance.md) for
+  what each surface sends).
 
 ## Prompt surfaces
 
@@ -55,7 +57,7 @@ The coach persona and tone are defined **once** and shared across all prompts:
 | `week` | Seven sessions from a skeleton slot + recent history. |
 | `adapt` | Natural-language request → structured diff. |
 | `rationale` | Why this session, given the block and recent history. |
-| `checkin` | Post-run and weekly reflection. |
+| `run_review`, `today_line`, `plan_line`, `check_in` | A few words for a screen, asked for by the app and not the runner: a finished run, today's session, the week, and a week that has ended. |
 | `chat` | The open conversation — anything the runner asks. |
 | `summarise` | Rewrites the coach's rolling memory when the conversation sheet closes, over the turns said since the last rewrite. |
 

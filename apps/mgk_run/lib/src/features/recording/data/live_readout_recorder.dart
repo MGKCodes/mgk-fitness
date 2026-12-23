@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:mgk_units/mgk_units.dart';
 
+import '../../health/domain/run_heart.dart';
 import '../domain/live_metrics.dart';
 import '../domain/live_readout.dart';
 import '../domain/route_metrics.dart';
@@ -152,6 +153,12 @@ class LiveReadoutRecorder implements RunRecorder {
 
   @override
   Duration? get sinceLastFix => _inner.sinceLastFix;
+
+  @override
+  LiveHeart get heart => _inner.heart;
+
+  @override
+  Stream<LiveHeart> get heartChanges => _inner.heartChanges;
 
   @override
   Duration get elapsed => _inner.elapsed;

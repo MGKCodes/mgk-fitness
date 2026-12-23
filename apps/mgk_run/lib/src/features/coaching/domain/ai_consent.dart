@@ -23,7 +23,30 @@ library;
 ///
 /// Raise it when the coach starts sending something new, or sending it
 /// somewhere new, and every runner is asked again before their next request.
-const int kAiConsentVersion = 1;
+///
+/// Version 2 (2.0.0) says that splits and effort are sent, that the coach can
+/// look up older runs, and that the app sends training without being asked. A
+/// yes to version 1 covers none of that, so on this version it opens nothing.
+const int kAiConsentVersion = 2;
+
+/// The first version of the question that covers the words on Run's screens:
+/// the review of a run, the lines on Today and Plan, and the week's check-in.
+///
+/// They send splits and effort, and the app sends them by itself rather than
+/// because somebody asked, and version 1 said neither. The server holds the
+/// same line (`403 consent_required`).
+///
+/// A yes is not enough by itself: see [kScreenWordsOpen].
+const int kScreenWordsConsentVersion = 2;
+
+/// Whether the coach writes on Run's screens at all.
+///
+/// **Shut, whatever anybody has agreed to.** No review of a run, line on Today,
+/// line on Plan or check-in is asked for while this is false. It is opened by
+/// changing this one word, once a paid test on the real models has counted how
+/// many replies the app's number check drops. The question already covers what
+/// these send, so opening it asks nobody anything new.
+const bool kScreenWordsOpen = false;
 
 /// Where the answer is kept on the account, in auth user metadata.
 ///
@@ -34,7 +57,7 @@ const String kAiConsentMetadataKey = 'run_ai_consent';
 
 /// One answer: which version of the question, and when.
 ///
-/// Stored as `{"version": 1, "at": "<ISO-8601 UTC>"}`. The date is there
+/// Stored as `{"version": 2, "at": "<ISO-8601 UTC>"}`. The date is there
 /// because consent has to be demonstrable, not only true.
 ///
 /// A **withdrawal** is version 0. It only ever exists on the phone, as a
@@ -64,6 +87,9 @@ class AiConsent {
   bool get isCurrent => version >= kAiConsentVersion;
 
   bool get isWithdrawal => version == withdrawnVersion;
+
+  /// Whether this covers the words on Run's screens.
+  bool get coversScreenWords => version >= kScreenWordsConsentVersion;
 
   Map<String, Object> toJson() => <String, Object>{
     'version': version,
@@ -104,6 +130,12 @@ abstract interface class AiConsentStore {
   /// Must not throw. Anything that cannot be read is a no, which is the only
   /// safe direction for a question whose yes sends health data.
   Future<bool> isGranted();
+
+  /// What the signed-in runner agreed to and when, or null for no agreement,
+  /// a withdrawal, or anything that cannot be read.
+  ///
+  /// For what needs a later version than [isGranted] does. Must not throw.
+  Future<AiConsent?> agreement();
 
   /// Records agreement to the current version.
   Future<void> grant();
@@ -162,6 +194,12 @@ class InMemoryAiConsentStore implements AiConsentStore {
     final id = _userId();
     if (id == null) return false;
     return _answers[id]?.isCurrent ?? false;
+  }
+
+  @override
+  Future<AiConsent?> agreement() async {
+    final answer = _answers[_userId()];
+    return answer == null || answer.isWithdrawal ? null : answer;
   }
 
   @override

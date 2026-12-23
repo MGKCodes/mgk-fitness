@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:mgk_ui/mgk_ui.dart';
 
 import '../../health/domain/workout_source.dart';
 import 'permissions_section.dart';
+import 'settings_pieces.dart';
 
 /// Location and Health, one tap off the settings index.
 ///
@@ -18,15 +18,8 @@ class PermissionsScreen extends StatelessWidget {
   final WorkoutSource? health;
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Permissions')),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.only(bottom: AppSpacing.xxl),
-          children: <Widget>[PermissionsSection(health: health, startIndex: 0)],
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => SettingsPage(
+    title: 'Permissions',
+    children: <Widget>[PermissionsSection(health: health)],
+  );
 }

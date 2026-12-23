@@ -6,6 +6,7 @@ import 'package:mgk_run/src/features/coaching/domain/training_plan.dart';
 import 'package:mgk_run/src/features/recording/domain/run_recorder.dart';
 import 'package:mgk_run/src/features/recording/presentation/recording_readout.dart';
 import 'package:mgk_run/src/features/recording/presentation/recording_screen.dart';
+import 'package:mgk_run/src/features/recording/presentation/running_pieces.dart';
 import 'package:mgk_units/mgk_units.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
@@ -175,10 +176,10 @@ void main() {
 
     // The panel has just said nothing is being tracked. A pace rail underneath
     // it is a second, contradictory answer to the same question — and
-    // FINDING YOUR PACE claims to be looking for a pace on a run that never
+    // "Finding your pace" claims to be looking for a pace on a run that never
     // started.
-    expect(find.text('FINDING YOUR PACE'), findsNothing);
-    expect(find.textContaining('NO FASTER THAN'), findsNothing);
+    expect(find.textContaining('Finding your pace'), findsNothing);
+    expect(find.textContaining('No faster than'), findsNothing);
     expect(find.byType(PaceBandMeter), findsNothing);
     // The message itself is still there, and so is the way out.
     expect(find.textContaining('Nothing is being tracked'), findsOneWidget);
@@ -232,7 +233,7 @@ void main() {
     for (final RecorderProblem problem in RecorderProblem.values) {
       final _CountingRecorder recorder = await pumpProblem(tester, problem);
 
-      expect(find.textContaining('TO GO'), findsNothing, reason: '$problem');
+      expect(find.textContaining('To go'), findsNothing, reason: '$problem');
       expect(
         find.byWidgetPredicate(
           (w) => w.runtimeType.toString() == '_EffortBrief',
@@ -245,8 +246,13 @@ void main() {
         findsNothing,
         reason: '$problem',
       );
-      // What is true stays: nothing has been recorded.
-      expect(find.text('0.00'), findsOneWidget, reason: '$problem');
+      // Nor a figure. This asked for a `0.00`, as the one true thing about a
+      // run with nothing in it. Under the reason it was the largest thing on
+      // the screen, and it says that something is being measured.
+      expect(find.text('0.00'), findsNothing, reason: '$problem');
+      expect(find.text('0:00'), findsNothing, reason: '$problem');
+      expect(find.byType(LeadingFigure), findsNothing, reason: '$problem');
+      expect(find.byType(PeekFigures), findsNothing, reason: '$problem');
 
       await recorder.stop();
     }

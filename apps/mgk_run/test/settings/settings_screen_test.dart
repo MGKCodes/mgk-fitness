@@ -1,6 +1,7 @@
 import 'package:mgk_run/src/core/brand.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mgk_run/src/features/auth/presentation/form_pieces.dart';
 import 'package:mgk_run/preview/fake_auth_repository.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
@@ -124,7 +125,7 @@ void main() {
       await tester.tap(find.text('Coach calls you'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'Sam');
-      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.tap(find.widgetWithText(PillButton, 'Save'));
       await tester.pumpAndSettle();
 
       expect(auth.currentName, 'Sam');
@@ -145,7 +146,7 @@ void main() {
       await tester.tap(find.text('Coach calls you'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), '   ');
-      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.tap(find.widgetWithText(PillButton, 'Save'));
       await tester.pumpAndSettle();
 
       expect(auth.currentName, isNull);
@@ -288,12 +289,12 @@ void main() {
       // existing at all asserts that every row drew.
       final order = <String>[
         'dev@mgkfitness.mgkcodes.com',
-        'PREFERENCES',
+        'Preferences',
         'Distance',
-        'YOUR DATA',
+        'Your data',
         'Back up my data',
         'Permissions',
-        'ABOUT',
+        'About',
         'Support',
         'Privacy & legal',
       ];
@@ -335,11 +336,14 @@ void main() {
       // The only sanctioned use of colour here (ADR-0009). A deletion moved
       // behind a tap and then greyed to match its neighbour would trade one
       // signal for another rather than add one.
-      expect(
-        find.widgetWithText(DestructiveButton, 'Delete account'),
-        findsOneWidget,
+      final Finder delete = find.widgetWithText(MarkPill, 'Delete account');
+      final Finder red = find.byWidgetPredicate(
+        (widget) => widget is Icon && widget.color == AppColors.danger,
       );
-      expect(find.widgetWithText(OutlinedButton, 'Sign out'), findsOneWidget);
+      expect(delete, findsOneWidget);
+      expect(find.descendant(of: delete, matching: red), findsOneWidget);
+      expect(red, findsOneWidget, reason: 'and nothing else is');
+      expect(find.widgetWithText(PillButton, 'Sign out'), findsOneWidget);
     });
 
     testWidgets('the card still opens without an account, because the '
@@ -400,7 +404,7 @@ void main() {
 
     // Whole row, not just its top edge: a row half off the bottom of the
     // screen is a row somebody has to go looking for.
-    final row = find.widgetWithText(SettingsRow, 'Back up my data');
+    final row = find.widgetWithText(PressScale, 'Back up my data');
     expect(row, findsOneWidget);
     expect(tester.getBottomLeft(row).dy, lessThan(fold));
 
@@ -445,7 +449,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(SettingsRow, 'Back up my data'));
+      await tester.tap(find.widgetWithText(PressScale, 'Back up my data'));
       await tester.pumpAndSettle();
     }
 

@@ -15,6 +15,9 @@ import '../../../dev/dev_persona_controls.dart';
 import '../../legal/domain/legal_urls.dart';
 import '../../legal/presentation/privacy_policy_screen.dart';
 import '../data/auth_repository.dart';
+import 'email_steps.dart';
+import 'form_pieces.dart';
+import 'photo_page.dart';
 
 /// Sign in or sign up: with Apple, with Google, or with an email address.
 ///
@@ -23,12 +26,10 @@ import '../data/auth_repository.dart';
 /// offered beside Apple (App Store guideline 4.8), and the two are drawn with
 /// equal weight.
 ///
-/// **Laid out as Lift's sign-in is (1.0.1).** The photograph above, at full
-/// strength, and everything to read and press below it, on the dark the
-/// photograph fades into: which app this is and whose account, the three ways
-/// in, and the terms and privacy line at the foot. It was the welcome's
-/// photograph dimmed to a third under content centred on the screen, which
-/// read as a different screen from Lift's for the same account.
+/// **The photograph above, and everything to read and press below it** (2.0.0),
+/// on the ground it fades into: which app this is and whose account, what this
+/// visit is, the three ways in, and the terms and privacy line at the foot.
+/// The order and the words are Lift's sign-in's, because it is one account.
 ///
 /// **The email path is a second step, behind "Continue with email"**, as it is
 /// in Lift. With the three choices and a form on one screen, Password and the
@@ -47,8 +48,8 @@ import '../data/auth_repository.dart';
 ///
 /// **The steps are the suite's, not this screen's.** Which step comes next and
 /// what each failure is called live in `mgk_auth`'s [EmailSignInFlow], and
-/// `mgk_ui`'s [EmailSignInSteps] draws them, so Lift's sign-in says the same
-/// thing in the same words. What this screen decides is everything around
+/// [EmailSteps] draws them, so Lift's sign-in says the same thing in the same
+/// words. What this screen decides is everything around
 /// them: the head, the providers, the debug sign-in, and what happens once
 /// somebody is signed in.
 class SignInScreen extends StatefulWidget {
@@ -93,7 +94,7 @@ class SignInScreen extends StatefulWidget {
 
 class _SignInScreenState extends State<SignInScreen> {
   /// The email path: its step, the address, what it is saying and whether a
-  /// request is running. Owned here and drawn by [EmailSignInSteps].
+  /// request is running. Owned here and drawn by [EmailSteps].
   late final EmailSignInFlow _flow = EmailSignInFlow(
     api: widget.auth.emailSignIn(),
     clock: widget.clock,
@@ -255,212 +256,245 @@ class _SignInScreenState extends State<SignInScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final stage = _stageOf(_flow.step);
-    return Scaffold(
-      appBar: widget.onBack == null
+    final bool short = PhotoPage.isShort(context);
+    return PhotoPage(
+      photo: nightRoad(context),
+      bar: widget.onBack == null
           ? null
-          : AppBar(
-              backgroundColor: Colors.transparent,
-              leading: BackButton(onPressed: widget.onBack),
-            ),
-      // A photograph at full strength above, fading to the base where the
-      // choices are, the way Lift's sign-in draws its own. The night road,
-      // which the summary uses too: dark and backlit, as Lift's is. The
-      // welcome's foggy path was tried first and came out a flat grey. Its
-      // runner sits behind the heading; a photograph made for this screen, as
-      // Lift's was, would put the runner above it.
-      extendBodyBehindAppBar: true,
-      backgroundColor: AppColors.bg,
-      body: PhotoBackdrop.hero(
-        image: 'assets/images/backgrounds/summary.jpg',
-        child: SafeArea(
-          child: LayoutBuilder(
-            builder: (context, constraints) => SingleChildScrollView(
-              // Anchored to the bottom, as Lift's is: with the keyboard up, the
-              // field being typed in and its button stay in view and the head
-              // is what scrolls away.
-              reverse: true,
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.xl,
-                AppSpacing.xxl + AppSpacing.xl,
-                AppSpacing.xl,
-                AppSpacing.lg,
+          : Padding(
+              padding: const EdgeInsets.only(left: 12),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: BackButton(
+                  color: AppColors.textPrimary,
+                  onPressed: widget.onBack,
+                ),
               ),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  minHeight:
-                      constraints.maxHeight -
-                      AppSpacing.xxl -
-                      AppSpacing.xl -
-                      AppSpacing.lg,
-                ),
-                child: Align(
-                  alignment: Alignment.bottomCenter,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 400),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        // Which app this is, then whose account: the suite's
-                        // head, shared with Lift. The account is one account,
-                        // so both apps say so in the same words, each under its
-                        // own icon.
-                        // On the choices and the address it says both, as
-                        // Lift's does: nothing yet says which this is. Once
-                        // the address has been looked up, the step says.
-                        ProfileHeader(
-                          line: _withEmail
-                              ? stage.headline
-                              : 'Sign in or create your account',
-                          otherApp: 'Lift',
-                          app: const AppIdentity(
-                            icon: AssetImage(
-                              'assets/images/brand/app_icon.png',
-                            ),
-                            name: kAppName,
-                          ),
-                        ),
-                        // No list of what an account gives, as Lift's has none:
-                        // the head says what the account is, and the welcome
-                        // has already made the promise.
-                        const SizedBox(height: AppSpacing.xl),
-                        if (!_withEmail) ...<Widget>[
-                          ProviderSignInButton.apple(
-                            busy: _asking == SignInProvider.apple,
-                            onPressed: _working
-                                ? null
-                                : () => _withProvider(SignInProvider.apple),
-                          ),
-                          const SizedBox(height: 12),
-                          ProviderSignInButton.google(
-                            busy: _asking == SignInProvider.google,
-                            onPressed: _working
-                                ? null
-                                : () => _withProvider(SignInProvider.google),
-                          ),
-                          const SizedBox(height: 12),
-                          AppOutlinedButton(
-                            label: 'Continue with email',
-                            icon: Icons.mail_outline,
-                            expand: true,
-                            onPressed: _working ? null : () => _showEmail(true),
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            // O2. Apple's relay address is a different address,
-                            // so there is nothing to join it to an existing
-                            // account by, and the lookup cannot see it coming.
-                            'Choosing Hide My Email with Apple starts a separate '
-                            'account.',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: AppColors.textTertiary,
-                              height: 1.4,
-                            ),
-                            textAlign: TextAlign.center,
-                          ),
-                          if (_message != null) ...[
-                            const SizedBox(height: 16),
-                            Text(
-                              _message!,
-                              style: TextStyle(color: theme.colorScheme.error),
-                              textAlign: TextAlign.center,
-                            ),
-                          ],
-                          if (_notice != null) ...[
-                            const SizedBox(height: 16),
-                            Text(
-                              _notice!,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                color: AppColors.textSecondary,
-                              ),
-                              textAlign: TextAlign.center,
-                            ),
-                          ],
-                        ] else
-                          EmailSignInSteps(
-                            stage: stage,
-                            email: _flow.email,
-                            provider: _flow.status == AccountStatus.google
-                                ? SignInProvider.google
-                                : SignInProvider.apple,
-                            busy: _flow.busy || _busy,
-                            providerBusy: _asking != null,
-                            // The provider's and the debug sign-in's failures
-                            // are said where the step says its own.
-                            error: _flow.error ?? _message,
-                            notice: _flow.notice ?? _notice,
-                            resendAt: _flow.resendAt,
-                            clock: widget.clock ?? DateTime.now,
-                            suggest: _flow.suggestionFor,
-                            requirements: _requirements,
-                            onAddress: (typed) =>
-                                unawaited(_flow.submitAddress(typed)),
-                            onPassword: (password) =>
-                                unawaited(_finish(_flow.signIn(password))),
-                            onForgotPassword: () =>
-                                unawaited(_flow.forgotPassword()),
-                            onProvider: () => unawaited(
-                              _withProvider(
-                                _flow.status == AccountStatus.google
-                                    ? SignInProvider.google
-                                    : SignInProvider.apple,
-                              ),
-                            ),
-                            onSetPassword: () =>
-                                unawaited(_flow.setPasswordInstead()),
-                            onCreate: (password) => unawaited(
-                              _finish(_flow.createAccount(password)),
-                            ),
-                            onCode: (code) =>
-                                unawaited(_finish(_flow.confirm(code))),
-                            onResend: () => unawaited(_flow.resend()),
-                            onChangeAddress: _flow.changeAddress,
-                            onOtherWays: () => _showEmail(false),
-                          ),
-                        if (kDebugMode &&
-                            widget.devAccounts.isNotEmpty) ...<Widget>[
-                          _DevSignIn(
-                            accounts: widget.devAccounts,
-                            busy: _working,
-                            onSelected: (account) {
-                              // Signing in plainly means the real account: drop
-                              // a persona left on from an earlier session, or
-                              // the runner's own data would silently stay
-                              // hidden.
-                              setDevPersona(null);
-                              unawaited(_quickSignIn(account));
-                            },
-                          ),
-                          // The same sign-in, entered as a seeded runner. Uses
-                          // the first configured account because the persona
-                          // decides what is on screen — the account only gets
-                          // us past auth.
-                          DevPersonaButtons(
-                            busy: _working,
-                            onSelected: (persona) {
-                              setDevPersona(persona);
-                              unawaited(_quickSignIn(widget.devAccounts.first));
-                            },
-                          ),
-                        ],
-                        // Required wherever an account can be made, and shown
-                        // on every step, as Lift shows it: somebody signing in
-                        // on a new phone is accepting the same terms.
-                        const SizedBox(height: AppSpacing.xl),
-                        const _LegalLinks(),
-                      ],
-                    ),
-                  ),
-                ),
+            ),
+      children: <Widget>[
+        // On the choices and the address it says both, as Lift's does: nothing
+        // yet says which this is. Once the address has been looked up, the
+        // step says.
+        _Head(
+          line: _withEmail ? stage.headline : 'Sign in or create your account',
+        ),
+        SizedBox(height: short ? AppSpacing.md : AppSpacing.screen),
+        if (!_withEmail)
+          ..._choices(short: short)
+        else
+          EmailSteps(
+            stage: stage,
+            email: _flow.email,
+            provider: _flow.status == AccountStatus.google
+                ? SignInProvider.google
+                : SignInProvider.apple,
+            busy: _flow.busy || _busy,
+            providerBusy: _asking != null,
+            // The provider's and the debug sign-in's failures are said where
+            // the step says its own.
+            error: _flow.error ?? _message,
+            notice: _flow.notice ?? _notice,
+            resendAt: _flow.resendAt,
+            clock: widget.clock ?? DateTime.now,
+            suggest: _flow.suggestionFor,
+            requirements: _requirements,
+            onAddress: (typed) => unawaited(_flow.submitAddress(typed)),
+            onPassword: (password) =>
+                unawaited(_finish(_flow.signIn(password))),
+            onForgotPassword: () => unawaited(_flow.forgotPassword()),
+            onProvider: () => unawaited(
+              _withProvider(
+                _flow.status == AccountStatus.google
+                    ? SignInProvider.google
+                    : SignInProvider.apple,
+              ),
+            ),
+            onSetPassword: () => unawaited(_flow.setPasswordInstead()),
+            onCreate: (password) =>
+                unawaited(_finish(_flow.createAccount(password))),
+            onCode: (code) => unawaited(_finish(_flow.confirm(code))),
+            onResend: () => unawaited(_flow.resend()),
+            onChangeAddress: _flow.changeAddress,
+            onOtherWays: () => _showEmail(false),
+          ),
+        if (kDebugMode && widget.devAccounts.isNotEmpty) ...<Widget>[
+          _DevSignIn(
+            accounts: widget.devAccounts,
+            busy: _working,
+            onSelected: (account) {
+              // Signing in plainly means the real account: drop a persona left
+              // on from an earlier session, or the runner's own data would
+              // silently stay hidden.
+              setDevPersona(null);
+              unawaited(_quickSignIn(account));
+            },
+          ),
+          // The same sign-in, entered as a seeded runner. Uses the first
+          // configured account because the persona decides what is on screen:
+          // the account only gets us past auth.
+          DevPersonaButtons(
+            busy: _working,
+            onSelected: (persona) {
+              setDevPersona(persona);
+              unawaited(_quickSignIn(widget.devAccounts.first));
+            },
+          ),
+        ],
+        // Required wherever an account can be made, and shown on every step,
+        // as Lift shows it: somebody signing in on a new phone is accepting the
+        // same terms.
+        SizedBox(height: short ? AppSpacing.sm : AppSpacing.lg),
+        const _LegalLinks(),
+      ],
+    );
+  }
+
+  /// Apple, Google and email, and what went wrong with the first two.
+  List<Widget> _choices({required bool short}) => <Widget>[
+    MarkPill.provider(
+      SignInProvider.apple,
+      busy: _asking == SignInProvider.apple,
+      onPressed: _working ? null : () => _withProvider(SignInProvider.apple),
+    ),
+    SizedBox(height: short ? AppSpacing.sm : 10),
+    MarkPill.provider(
+      SignInProvider.google,
+      busy: _asking == SignInProvider.google,
+      onPressed: _working ? null : () => _withProvider(SignInProvider.google),
+    ),
+    SizedBox(height: short ? AppSpacing.sm : 10),
+    MarkPill(
+      label: 'Continue with email',
+      mark: const Icon(
+        Icons.mail_outline,
+        size: 20,
+        color: AppColors.textPrimary,
+      ),
+      onPressed: _working ? null : () => _showEmail(true),
+    ),
+    if (_message case final String message) ...<Widget>[
+      const SizedBox(height: AppSpacing.lg),
+      ProblemLine(message),
+    ],
+    if (_notice case final String notice) ...<Widget>[
+      const SizedBox(height: AppSpacing.lg),
+      NoticeLine(notice),
+    ],
+    SizedBox(height: short ? AppSpacing.sm : AppSpacing.lg),
+    Text(
+      // O2. Apple's relay address is a different address, so there is nothing
+      // to join it to an existing account by, and the lookup cannot see it
+      // coming.
+      'Choosing Hide My Email with Apple starts a separate account.',
+      style: smallPrint,
+      textAlign: TextAlign.center,
+    ),
+  ];
+}
+
+/// The night road, as Today shows it: the runner above, and the road running
+/// out into the ground the words stand on.
+PhotoGround nightRoad(BuildContext context) => PhotoGround(
+  image: const AssetImage('assets/images/backgrounds/summary.jpg'),
+  ground: AppColors.groundPhoto,
+  // Today's own crop: the picture at the screen's width, less 246 in 390 of
+  // sky off the top.
+  height: MediaQuery.sizeOf(context).width * (1344 / 768 - 246 / 390),
+  alignment: Alignment.bottomCenter,
+  scrim: const <ScrimStop>[
+    (0, 0.6),
+    (0.2, 0.5),
+    (0.28, 0.08),
+    (0.52, 0.12),
+    (0.74, 0.86),
+    (1, 1),
+  ],
+);
+
+/// Which app this is and whose account, then what this visit is.
+///
+/// **The account is named for the suite, never for the app.** What is made here
+/// is the MGKFitness Account, which works in every app of the suite. The app
+/// shows itself over it, with its own icon, so nobody wonders either which app
+/// they are in or whose account it is. The words are `ProfileHeader`'s, which
+/// Lift's sign-in is headed with.
+class _Head extends StatelessWidget {
+  const _Head({required this.line});
+
+  final String line;
+
+  static const double _icon = 44;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: <Widget>[
+      Row(
+        children: <Widget>[
+          // A hairline edge keeps the charcoal square from dissolving into the
+          // photograph.
+          Container(
+            width: _icon,
+            height: _icon,
+            foregroundDecoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(_icon * 0.225),
+              border: Border.all(color: AppColors.veilEdge),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(_icon * 0.225),
+              child: Image.asset(
+                'assets/images/brand/app_icon.png',
+                width: _icon,
+                height: _icon,
+                fit: BoxFit.cover,
+                // The name beside it says the same thing to a screen reader.
+                excludeFromSemantics: true,
+                errorBuilder: (_, _, _) =>
+                    const SizedBox.square(dimension: _icon),
               ),
             ),
           ),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  kAppName,
+                  style: AppType.text(17, weight: FontWeight.w600, line: 22),
+                ),
+                Text(
+                  '$kPlatformName Account',
+                  style: AppType.text(15, color: AppColors.textSoft, line: 20),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: AppSpacing.lg),
+      // The words arrive; the form under them does not. Staggering the fields
+      // would put movement under a cursor and risk fighting autofill and focus
+      // on the one screen that should feel most solid.
+      Entrance(
+        child: Semantics(header: true, child: Text(line, style: AppType.title)),
+      ),
+      const SizedBox(height: AppSpacing.sm),
+      // Said whether signing in or signing up. Somebody signing in may be
+      // arriving from Lift with an account they did not know reached this far.
+      Entrance(
+        child: Text(
+          'One account for every $kPlatformName app. The same '
+          // A hyphen that never breaks: split over two lines, "sign-" read as a
+          // word of its own.
+          'sign‑in works in Lift and in anything else we make, '
+          'so you only set this up once.',
+          style: AppType.body,
         ),
       ),
-    );
-  }
+    ],
+  );
 }
 
 /// What to print when Apple, Google or the debug sign-in fails. The email path
@@ -554,15 +588,11 @@ class _LegalLinksState extends State<_LegalLinks> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final base = theme.textTheme.bodySmall?.copyWith(
-      color: AppColors.textTertiary,
-      height: 1.4,
-    );
-    final link = base?.copyWith(
-      color: AppColors.textSecondary,
+    final base = smallPrint;
+    final link = base.copyWith(
+      color: AppColors.textSoft,
       decoration: TextDecoration.underline,
-      decorationColor: AppColors.textTertiary,
+      decorationColor: AppColors.textLabel,
     );
     return Text.rich(
       TextSpan(

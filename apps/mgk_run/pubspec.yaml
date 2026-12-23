@@ -24,7 +24,7 @@ publish_to: none
 # Bump this before every submission — the stores refuse a number already used
 # for this version — and from here the number in the docs and the number in the
 # binary are the same number, because this line is the only source of it.
-version: 1.1.1+34
+version: 2.0.0+35
 
 environment:
   sdk: ^3.11.5
@@ -53,7 +53,7 @@ dependencies:
     path: ../../packages/mgk_auth
 
   cupertino_icons: ^1.0.8
-  drift: ^2.34.2
+  drift: ^2.36.0
   sqlite3_flutter_libs: ^0.6.0+eol
   path_provider: ^2.1.6
   path: ^1.9.1
@@ -75,6 +75,10 @@ dependencies:
   health: 13.2.0
   purchases_flutter: ^10.10.1
   url_launcher: ^6.3.2
+  # The phone's own voice, for spoken cues during a run (D4). MIT. It ducks
+  # other audio by itself on both platforms, so there is no audio-session
+  # package beside it. Only plugin_run_speaker.dart may import it.
+  flutter_tts: ^4.2.5
   # The tile client that answers from the phone's cache when the network
   # cannot (basemap_cache.dart). Already resolved through supabase_flutter and
   # flutter_map; declared because the app now imports it. Tests use its
@@ -85,7 +89,7 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
-  drift_dev: ^2.34.0
+  drift_dev: ^2.36.0
   build_runner: ^2.15.1
   # Already resolves transitively (drift depends on it); declared directly
   # because tests inspect a migration's raw file state with `sqlite3`,

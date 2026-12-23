@@ -92,16 +92,20 @@ void main() {
   ) async {
     final writer = await pumpHome(tester);
 
+    // Below the first screen.
+    await tester.ensureVisible(find.text('Add a treadmill run'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Add a treadmill run'));
     await tester.pumpAndSettle();
 
     expect(find.text('Add a run'), findsOneWidget);
-    expect(
-      tester
-          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Treadmill'))
-          .selected,
-      isTrue,
+    final kinds = tester.widget<ChoicePills>(
+      find.ancestor(
+        of: find.text('Treadmill'),
+        matching: find.byType(ChoicePills),
+      ),
     );
+    expect(kinds.labels[kinds.selectedIndex!], 'Treadmill');
 
     await tester.enterText(find.byType(TextField).at(0), '6');
     await tester.enterText(find.byType(TextField).at(1), '32:00');

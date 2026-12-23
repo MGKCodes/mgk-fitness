@@ -41,6 +41,10 @@ const TEST_LIMITS: LimitConfig = {
     log_run: { windowSeconds: 3600, max: 2 },
     edit_run: { windowSeconds: 3600, max: 2 },
     set_goal: { windowSeconds: 3600, max: 2 },
+    run_review: { windowSeconds: 86_400, max: 2 },
+    today_line: { windowSeconds: 86_400, max: 2 },
+    plan_line: { windowSeconds: 86_400, max: 2 },
+    check_in: { windowSeconds: 86_400, max: 2 },
     lift_chat: { windowSeconds: 300, max: 5 },
     lift_summarise: { windowSeconds: 3600, max: 2 },
     lift_plan: { windowSeconds: 3600, max: 6 },
@@ -620,6 +624,25 @@ Deno.test("the shipped defaults permit a real conversation", () => {
     );
     history = [...history, { atMs: at, surface: "chat", costCredits: 0.0004 }];
   }
+});
+
+Deno.test("five questions that each take both lookup rounds fit in five minutes", () => {
+  // A lookup round is a chat call, so a turn is up to three of them. This is
+  // the deepest anybody can ask, and past it the runner is told to wait.
+  let history: UsageRow[] = [];
+  for (let i = 0; i < 15; i++) {
+    const at = NOW + i * 15_000;
+    assertEquals(
+      decide("chat", history, at, DEFAULT_LIMITS),
+      { allowed: true },
+      `call ${i + 1} should be allowed`,
+    );
+    history = [...history, { atMs: at, surface: "chat", costCredits: 0.0004 }];
+  }
+  assertEquals(
+    denial(decide("chat", history, NOW + 15 * 15_000, DEFAULT_LIMITS)).scope,
+    "chat",
+  );
 });
 
 Deno.test("a client looping the chat surface is stopped without touching the plan", () => {

@@ -1,7 +1,13 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
+import '../../auth/presentation/form_pieces.dart' show QuietButton;
+import '../../auth/presentation/photo_page.dart' show PageColumn;
+import '../../recording/presentation/finished_pieces.dart';
+import '../../recording/presentation/finished_words.dart';
 import '../domain/race_day.dart';
 
 /// What the runner answers when their race has been and gone: the time they
@@ -61,9 +67,14 @@ class RaceResultSheet extends StatefulWidget {
   }) => showModalBottomSheet<RaceAnswer>(
     context: context,
     isScrollControlled: true,
+    // In large text it can be as tall as the phone, and stops at the clock.
+    useSafeArea: true,
     backgroundColor: AppColors.surface,
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    constraints: const BoxConstraints(
+      maxWidth: PageColumn.width + 2 * AppSpacing.screen,
     ),
     builder: (_) => RaceResultSheet(race: race, observed: observed, unit: unit),
   );
@@ -103,167 +114,194 @@ class _RaceResultSheetState extends State<RaceResultSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final observed = widget.observed;
+    final double end = screenFoot(context);
+    // The buttons stay in view where that leaves room for the wheels. Larger
+    // text needs more of it.
+    final double text = math.max(1, MediaQuery.textScalerOf(context).scale(1));
+    final bool pinned = MediaQuery.sizeOf(context).height > 540 * text;
+    final Widget buttons = _buttons();
 
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.xl,
-          AppSpacing.xl,
-          AppSpacing.xl,
-          AppSpacing.lg,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        const Padding(
+          padding: EdgeInsets.only(top: AppSpacing.md),
+          child: SheetHandle(),
         ),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
-                'Your ${midSentenceRaceName(widget.race.name)}',
-                style: theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
+        Flexible(
+          child: ScrollEdgeFade(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(
+                AppSpacing.screen,
+                0,
+                AppSpacing.screen,
+                pinned ? AppSpacing.lg : end,
               ),
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                observed == null
-                    ? 'Nothing was recorded on the day, so tell me what you '
-                          'ran and I will close the plan out.'
-                    // Said before they look at the number, not after they
-                    // notice it is wrong. The disagreement is the expected
-                    // case in any chip-timed race and it is not a fault.
-                    : 'This is what your phone recorded. If your chip time is '
-                          'different, that is normal — put the official one in '
-                          'and it is the one I will keep.',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: AppColors.textSecondary,
-                  height: 1.4,
-                ),
-              ),
-              const SizedBox(height: AppSpacing.lg),
-
-              if (observed != null) ...<Widget>[
-                _Observed(observed: observed, unit: widget.unit),
-                const SizedBox(height: AppSpacing.lg),
-              ],
-
-              const SectionLabel('Finish time'),
-              const SizedBox(height: AppSpacing.sm),
-              Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  Expanded(
-                    child: WheelPicker(
-                      label: 'Hours',
-                      min: 0,
-                      max: 12,
-                      initial: _hours,
-                      onChanged: (v) => setState(() => _hours = v),
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      'Your ${midSentenceRaceName(widget.race.name)}',
+                      style: AppType.text(
+                        22,
+                        weight: FontWeight.w600,
+                        tracking: -0.3,
+                        line: 28,
+                      ),
                     ),
                   ),
-                  Expanded(
-                    child: WheelPicker(
-                      label: 'Minutes',
-                      min: 0,
-                      max: 59,
-                      initial: _minutes,
-                      format: _twoDigits,
-                      onChanged: (v) => setState(() => _minutes = v),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    observed == null
+                        ? 'Nothing was recorded on the day, so tell me what '
+                              'you ran and I will close the plan out.'
+                        // Said before they look at the number, not after they
+                        // notice it is wrong. The disagreement is the expected
+                        // case in any chip-timed race and it is not a fault.
+                        : 'This is what your phone recorded. If your chip '
+                              'time is different, that is normal: put the '
+                              'official one in and it is the one I will keep.',
+                    style: AppType.body,
+                  ),
+                  if (observed != null) ...<Widget>[
+                    const SizedBox(height: AppSpacing.lg),
+                    FiguresTable(_recorded(observed)),
+                  ],
+                  const SizedBox(height: AppSpacing.xl),
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      'Finish time',
+                      style: AppType.text(16, weight: FontWeight.w600),
                     ),
                   ),
-                  Expanded(
-                    child: WheelPicker(
-                      label: 'Seconds',
-                      min: 0,
-                      max: 59,
-                      initial: _seconds,
-                      format: _twoDigits,
-                      onChanged: (v) => setState(() => _seconds = v),
-                    ),
-                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  _wheels(),
+                  if (!pinned) ...<Widget>[
+                    const SizedBox(height: AppSpacing.xl),
+                    buttons,
+                  ],
                 ],
               ),
-              const SizedBox(height: AppSpacing.lg),
-              PrimaryButton(
-                // The number in the label, so the thing being agreed to is on
-                // the control that agrees to it rather than three wheels above.
-                label: _hasTime
-                    ? 'That was my time · ${_time.hoursMinutesSeconds}'
-                    : 'Enter your time',
-                onPressed: _hasTime
-                    ? () => Navigator.of(
-                        context,
-                      ).pop(RaceAnswer(closure: PlanClosure.raced, time: _time))
-                    : null,
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              Center(
-                child: AppTextButton(
-                  // **Not "abandon".** The stored value is `abandoned` because
-                  // that is what the column has said since it was written, and
-                  // nothing the runner reads will ever use the word. Getting
-                  // injured is not a failure of character.
-                  label: 'I did not race in the end',
-                  onPressed: () => Navigator.of(
-                    context,
-                  ).pop(const RaceAnswer(closure: PlanClosure.didNotRace)),
-                ),
-              ),
-              Center(
-                child: AppTextButton(
-                  // Leaves the plan exactly as it is, and the card asking.
-                  label: 'Not now',
-                  onPressed: () => Navigator.of(context).pop(),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
-      ),
+        if (pinned)
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              AppSpacing.screen,
+              AppSpacing.sm,
+              AppSpacing.screen,
+              end,
+            ),
+            child: buttons,
+          ),
+      ],
     );
   }
 
-  static String _twoDigits(int v) => v.toString().padLeft(2, '0');
-}
+  /// What the phone made of the day.
+  ///
+  /// Shown as evidence rather than as the answer: it is what the runner is
+  /// being asked to confirm or correct, and the line over it saying whose
+  /// figures they are is what keeps a GPS distance of 42.61 km from reading as
+  /// a claim that they ran a longer marathon than everyone else.
+  List<Figure> _recorded(RaceResult observed) => <Figure>[
+    (
+      name: 'Time',
+      shown: observed.time.hoursMinutesSeconds,
+      said: 'Time, ${sayDuration(observed.time)}',
+    ),
+    if (observed.watchDistanceMeters case final double meters)
+      (
+        name: 'Distance',
+        // Decimals, because this is a distance the runner covered rather than
+        // one the plan asked for: prescriptions round where achievements do
+        // not.
+        shown: Distance.meters(meters).format(widget.unit, fractionDigits: 2),
+        said: 'Distance, ${sayDistance(meters, widget.unit)}',
+      ),
+  ];
 
-/// What the phone made of the day.
-///
-/// Shown as evidence rather than as the answer: it is what the runner is being
-/// asked to confirm or correct, and labelling it "your phone" is what keeps a
-/// GPS distance of 42.61 km from reading as a claim that they ran a longer
-/// marathon than everyone else.
-class _Observed extends StatelessWidget {
-  const _Observed({required this.observed, required this.unit});
+  Widget _wheels() => Row(
+    children: <Widget>[
+      Expanded(
+        child: WheelPicker(
+          label: 'Hours',
+          min: 0,
+          max: 12,
+          initial: _hours,
+          onChanged: (v) => setState(() => _hours = v),
+        ),
+      ),
+      const SizedBox(width: AppSpacing.sm),
+      Expanded(
+        child: WheelPicker(
+          label: 'Minutes',
+          min: 0,
+          max: 59,
+          initial: _minutes,
+          format: _twoDigits,
+          onChanged: (v) => setState(() => _minutes = v),
+        ),
+      ),
+      const SizedBox(width: AppSpacing.sm),
+      Expanded(
+        child: WheelPicker(
+          label: 'Seconds',
+          min: 0,
+          max: 59,
+          initial: _seconds,
+          format: _twoDigits,
+          onChanged: (v) => setState(() => _seconds = v),
+        ),
+      ),
+    ],
+  );
 
-  final RaceResult observed;
-  final UnitSystem unit;
-
-  @override
-  Widget build(BuildContext context) {
-    final watched = observed.watchDistanceMeters;
-    return AppCard(
-      child: Row(
+  Widget _buttons() => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: <Widget>[
+      PillButton(
+        // The number in the label, so the thing being agreed to is on the
+        // control that agrees to it rather than three wheels above.
+        label: _hasTime
+            ? 'That was my time · ${_time.hoursMinutesSeconds}'
+            : 'Enter your time',
+        onPressed: _hasTime
+            ? () => Navigator.of(
+                context,
+              ).pop(RaceAnswer(closure: PlanClosure.raced, time: _time))
+            : null,
+      ),
+      const SizedBox(height: AppSpacing.xs),
+      Wrap(
+        alignment: WrapAlignment.spaceBetween,
         children: <Widget>[
-          Expanded(
-            child: StatBlock(
-              label: 'TIME',
-              value: observed.time.hoursMinutesSeconds,
-              size: StatSize.standard,
-            ),
+          QuietButton(
+            // **Not "abandon".** The stored value is `abandoned` because that
+            // is what the column has said since it was written, and nothing the
+            // runner reads will ever use the word. Getting injured is not a
+            // failure of character.
+            label: 'I did not race in the end',
+            onPressed: () => Navigator.of(
+              context,
+            ).pop(const RaceAnswer(closure: PlanClosure.didNotRace)),
           ),
-          if (watched != null)
-            Expanded(
-              child: StatBlock(
-                label: 'DISTANCE',
-                // A decimal, because this is a distance the runner covered
-                // rather than one the plan asked for — prescriptions round
-                // where achievements do not.
-                value: Distance.meters(watched).format(unit, fractionDigits: 2),
-                size: StatSize.standard,
-              ),
-            ),
+          QuietButton(
+            // Leaves the plan exactly as it is, and the card asking.
+            label: 'Not now',
+            onPressed: () => Navigator.of(context).pop(),
+          ),
         ],
       ),
-    );
-  }
+    ],
+  );
+
+  static String _twoDigits(int v) => v.toString().padLeft(2, '0');
 }

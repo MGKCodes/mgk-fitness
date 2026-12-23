@@ -74,4 +74,12 @@ class FileProfilePhoto implements ProfilePhotoStore {
       // existence rather than trusting a flag.
     }
   }
+
+  /// Not through [_file], which answers a failure with silence.
+  @override
+  Future<void> forget() async {
+    final dir = directory ?? await getApplicationDocumentsDirectory();
+    final f = File(p.join(dir.path, _name));
+    if (await f.exists()) await f.delete();
+  }
 }

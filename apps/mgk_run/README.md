@@ -48,8 +48,9 @@ components came home.
 ## What it does
 
 - **Records runs** with a GPS trace, splits and pace, and on iPhone the step
-  count and cadence from Apple Health. No elevation or heart rate: there is no
-  barometric source, and the app reads no heart rate
+  count and cadence from Apple Health. On iOS 26 or later it also reads heart
+  rate and active energy during the run, keeps them on the phone only, and saves
+  the run to Health as a workout. No elevation: there is no barometric source
   ([ADR-0024](docs/decisions/0024-elevation-is-barometric-or-absent.md)).
 - **Builds a training plan** from your goal, your current volume, and the days
   you can actually run.

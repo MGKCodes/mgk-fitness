@@ -128,10 +128,33 @@ void main() {
       // The shape of the year is the promise, and a runner with nothing
       // recorded is exactly who is deciding whether the promise is worth
       // anything. No zero anywhere: a dash is an absence, a zero is a claim.
-      expect(find.text('THE YEAR'), findsOneWidget);
+      expect(find.text('The year'), findsOneWidget);
       expect(find.textContaining('shows up here'), findsOneWidget);
       expect(find.textContaining('0 km'), findsNothing);
       expect(find.textContaining('0 days'), findsNothing);
+    });
+
+    testWidgets('says what a tapped day held, until it is tapped again', (
+      tester,
+    ) async {
+      await pump(tester, <RunSummary>[run(DateTime(2026, 8, 19), 8000)]);
+      Finder day(String date) => find.byWidgetPredicate(
+        (w) =>
+            w is Semantics && (w.properties.label ?? '').startsWith('$date: '),
+      );
+
+      await tester.tap(day('19/8'));
+      await tester.pump();
+      expect(find.text('19 Aug 2026 · 8.0 km'), findsOneWidget);
+      expect(find.text('Ran'), findsNothing);
+
+      await tester.tap(day('20/8'));
+      await tester.pump();
+      expect(find.text('20 Aug 2026 · no run'), findsOneWidget);
+
+      await tester.tap(day('20/8'));
+      await tester.pump();
+      expect(find.text('Ran'), findsOneWidget);
     });
 
     testWidgets('carries a key while nothing is selected', (tester) async {

@@ -92,9 +92,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Opened the way a runner opens it. The mark rather than the reveal — see
-    // `flows.dart`, which learned the same thing the hard way.
-    await tester.tap(find.byType(CoachButton));
+    // Opened the way a runner opens it.
+    await tester.tap(find.text('Coach'));
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byType(TextField), 'How am I doing?');

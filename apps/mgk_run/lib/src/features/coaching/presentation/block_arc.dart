@@ -171,8 +171,8 @@ class _ArcPainter extends CustomPainter {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: <Color>[
-            AppColors.primary.withValues(alpha: 0.28),
-            AppColors.primary.withValues(alpha: 0.03),
+            AppColors.textPrimary.withValues(alpha: 0.28),
+            AppColors.textPrimary.withValues(alpha: 0.03),
           ],
         ).createShader(Offset.zero & size),
     );
@@ -184,7 +184,7 @@ class _ArcPainter extends CustomPainter {
         ..strokeWidth = 2.5
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round
-        ..color = AppColors.primary,
+        ..color = AppColors.textPrimary,
     );
 
     // Where the runner is. The one thing on here worth pointing at, so it is

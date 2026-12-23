@@ -58,6 +58,13 @@ abstract interface class IntroStore {
   ///
   /// Must not throw. A failed write costs the runner an edit, not the app.
   Future<void> writeName(String? name);
+
+  /// Removes the name, for a phone that is about to be somebody else's.
+  ///
+  /// **Throws if it could not be removed**, which is how it differs from
+  /// [writeName] with nothing: a name left behind would greet the next runner
+  /// and be written to their account.
+  Future<void> forgetName();
 }
 
 /// An [IntroStore] that forgets on restart. Used by widget tests and by the
@@ -86,6 +93,9 @@ class InMemoryIntroStore implements IntroStore {
     if (name != null) _name = name;
     markCount++;
   }
+
+  @override
+  Future<void> forgetName() async => _name = null;
 
   @override
   Future<void> writeName(String? name) async {

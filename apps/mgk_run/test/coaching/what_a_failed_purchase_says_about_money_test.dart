@@ -8,6 +8,8 @@ import 'package:mgk_run/src/features/coaching/presentation/purchase_screen.dart'
 import 'package:mgk_ui/mgk_ui.dart';
 import 'package:purchases_flutter/purchases_flutter.dart';
 
+import '../plates/plate.dart' show loadInter;
+
 /// **Every refusal from the store was "Nothing has been charged."**
 ///
 /// A payment still pending, a dropped connection, a subscription the runner
@@ -76,6 +78,8 @@ void main() {
 
   group('the paywall', () {
     Future<void> pump(WidgetTester tester, FakePurchases purchases) async {
+      // Real letters: the button's words depend on whether they fit.
+      await loadInter();
       await tester.binding.setSurfaceSize(const Size(430, 2000));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(
@@ -116,7 +120,7 @@ void main() {
       await subscribe(tester);
 
       expect(
-        find.text("No connection — try again when you're online."),
+        find.text("No connection. Try again when you're online."),
         findsOneWidget,
       );
       expect(find.textContaining('Nothing has been charged'), findsNothing);
@@ -133,8 +137,7 @@ void main() {
 
       expect(
         find.text(
-          'This Google Play account already has a subscription. Tap Restore '
-          'purchases.',
+          'This Google Play account already has a subscription. Tap Restore.',
         ),
         findsOneWidget,
       );
@@ -187,7 +190,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.text("No connection — try again when you're online."),
+        find.text("No connection. Try again when you're online."),
         findsOneWidget,
       );
     });

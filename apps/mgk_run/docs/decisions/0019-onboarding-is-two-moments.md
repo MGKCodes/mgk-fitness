@@ -1,6 +1,7 @@
 # 0019 — Onboarding is two moments, and only the second one is about a plan
 
-**Status:** Accepted
+**Status:** Superseded in part by [0056](0056-a-plan-is-set-up-in-one-pass.md), for the
+editable confirmation at the end of plan setup
 **Extends:** [0018](0018-onboarding-opens-as-a-conversation.md), [0017](0017-the-coach-is-the-entry-point.md)
 
 ## Context

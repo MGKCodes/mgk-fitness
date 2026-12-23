@@ -22,6 +22,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_run/src/core/database/app_database.dart';
 import 'package:sqlite3/sqlite3.dart' as sqlite3;
 
+import '../../support/before_schema_15.dart';
+
 void main() {
   test('an upgrade interrupted partway rolls back every earlier step too, so '
       'the next launch succeeds', () async {
@@ -55,6 +57,7 @@ void main() {
     // schema 9 (a table create *and* a real backfill over it) both run to
     // completion this attempt before the real, unmodified onUpgrade hits a
     // genuine conflict at schema 10's own `addColumn`.
+    await dropSchema15(db);
     await db.customStatement('PRAGMA user_version = 7');
     await db.close();
 

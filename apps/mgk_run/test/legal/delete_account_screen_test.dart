@@ -1,3 +1,4 @@
+import 'package:mgk_run/src/features/auth/presentation/form_pieces.dart';
 import 'package:mgk_run/src/core/brand.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -104,9 +105,7 @@ void main() {
       final deleter = _FakeDeleter();
       await pumpScreen(tester, deleter: deleter);
       await typeConfirmation(tester, 'DELETE');
-      await tester.tap(
-        find.widgetWithText(OutlinedButton, "Delete this app's data"),
-      );
+      await tester.tap(find.widgetWithText(MarkPill, "Delete this app's data"));
       await tester.pumpAndSettle();
       expect(deleter.scopes, <DeletionScope>[DeletionScope.runOnly]);
     });
@@ -126,7 +125,7 @@ void main() {
       );
       await typeConfirmation(tester, 'DELETE');
       await tester.tap(
-        find.widgetWithText(OutlinedButton, 'Delete my whole account'),
+        find.widgetWithText(MarkPill, 'Delete my whole account'),
       );
       await tester.pumpAndSettle();
       expect(wide.scopes, <DeletionScope>[DeletionScope.everything]);
@@ -144,11 +143,8 @@ void main() {
       final deleter = _FakeDeleter();
       await pumpScreen(tester, deleter: deleter);
 
-      final button = find.widgetWithText(
-        OutlinedButton,
-        "Delete this app's data",
-      );
-      expect(tester.widget<OutlinedButton>(button).onPressed, isNull);
+      final button = find.widgetWithText(MarkPill, "Delete this app's data");
+      expect(tester.widget<MarkPill>(button).onPressed, isNull);
 
       // Tapping a disabled button must not delete anything.
       await tester.tap(button);
@@ -161,11 +157,8 @@ void main() {
       await pumpScreen(tester, deleter: deleter);
 
       await typeConfirmation(tester, 'DELET');
-      final button = find.widgetWithText(
-        OutlinedButton,
-        "Delete this app's data",
-      );
-      expect(tester.widget<OutlinedButton>(button).onPressed, isNull);
+      final button = find.widgetWithText(MarkPill, "Delete this app's data");
+      expect(tester.widget<MarkPill>(button).onPressed, isNull);
 
       await tester.tap(button);
       await tester.pump();
@@ -179,11 +172,8 @@ void main() {
       await pumpScreen(tester, deleter: deleter);
 
       await typeConfirmation(tester, 'DELETE');
-      final button = find.widgetWithText(
-        OutlinedButton,
-        "Delete this app's data",
-      );
-      expect(tester.widget<OutlinedButton>(button).onPressed, isNotNull);
+      final button = find.widgetWithText(MarkPill, "Delete this app's data");
+      expect(tester.widget<MarkPill>(button).onPressed, isNotNull);
 
       await tester.tap(button);
       await tester.pumpAndSettle();
@@ -198,9 +188,7 @@ void main() {
       await pumpScreen(tester, deleter: deleter);
 
       await typeConfirmation(tester, ' delete ');
-      await tester.tap(
-        find.widgetWithText(OutlinedButton, "Delete this app's data"),
-      );
+      await tester.tap(find.widgetWithText(MarkPill, "Delete this app's data"));
       await tester.pumpAndSettle();
 
       expect(deleter.calls, 1);
@@ -277,15 +265,13 @@ void main() {
       await tester.pumpAndSettle();
 
       await typeConfirmation(tester, 'DELETE');
-      await tester.tap(
-        find.widgetWithText(OutlinedButton, "Delete this app's data"),
-      );
+      await tester.tap(find.widgetWithText(MarkPill, "Delete this app's data"));
       await tester.pumpAndSettle();
 
       expect(auth.isSignedIn, isFalse);
       expect(find.text('Your data is deleted'), findsOneWidget);
 
-      await tester.tap(find.widgetWithText(FilledButton, 'Done'));
+      await tester.tap(find.widgetWithText(PillButton, 'Done'));
       await tester.pumpAndSettle();
 
       expect(find.text('open'), findsOneWidget);
@@ -309,9 +295,7 @@ void main() {
       );
 
       await typeConfirmation(tester, 'DELETE');
-      await tester.tap(
-        find.widgetWithText(OutlinedButton, "Delete this app's data"),
-      );
+      await tester.tap(find.widgetWithText(MarkPill, "Delete this app's data"));
       await tester.pumpAndSettle();
 
       expect(find.text('Your data is deleted'), findsOneWidget);
@@ -341,9 +325,7 @@ void main() {
       );
 
       await typeConfirmation(tester, 'DELETE');
-      await tester.tap(
-        find.widgetWithText(OutlinedButton, "Delete this app's data"),
-      );
+      await tester.tap(find.widgetWithText(MarkPill, "Delete this app's data"));
       await tester.pumpAndSettle();
 
       expect(find.textContaining('account is still active'), findsOneWidget);
@@ -365,9 +347,7 @@ void main() {
       );
 
       await typeConfirmation(tester, 'DELETE');
-      await tester.tap(
-        find.widgetWithText(OutlinedButton, "Delete this app's data"),
-      );
+      await tester.tap(find.widgetWithText(MarkPill, "Delete this app's data"));
       await tester.pumpAndSettle();
 
       expect(find.textContaining('along with your login'), findsNothing);
@@ -395,9 +375,7 @@ void main() {
       );
 
       await typeConfirmation(tester, 'DELETE');
-      await tester.tap(
-        find.widgetWithText(OutlinedButton, "Delete this app's data"),
-      );
+      await tester.tap(find.widgetWithText(MarkPill, "Delete this app's data"));
       await tester.pumpAndSettle();
 
       expect(find.textContaining('nothing else was using it'), findsOneWidget);
@@ -424,9 +402,7 @@ void main() {
       );
 
       await typeConfirmation(tester, 'DELETE');
-      await tester.tap(
-        find.widgetWithText(OutlinedButton, "Delete this app's data"),
-      );
+      await tester.tap(find.widgetWithText(MarkPill, "Delete this app's data"));
       await tester.pumpAndSettle();
 
       expect(
@@ -445,13 +421,9 @@ void main() {
       await pumpScreen(tester, deleter: deleter);
 
       await typeConfirmation(tester, 'DELETE');
-      await tester.tap(
-        find.widgetWithText(OutlinedButton, "Delete this app's data"),
-      );
+      await tester.tap(find.widgetWithText(MarkPill, "Delete this app's data"));
       await tester.pumpAndSettle();
-      await tester.tap(
-        find.widgetWithText(OutlinedButton, "Delete this app's data"),
-      );
+      await tester.tap(find.widgetWithText(MarkPill, "Delete this app's data"));
       await tester.pumpAndSettle();
 
       expect(deleter.calls, 2);

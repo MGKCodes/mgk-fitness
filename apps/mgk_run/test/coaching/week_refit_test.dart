@@ -83,6 +83,41 @@ void main() {
       expect(after.distanceMeters, before.distanceMeters);
     });
 
+    test('a week stored before sessions had steps keeps its run days bare', () {
+      final soFar = standing(addDays(monday, 3), <RunSummary>[
+        runAt(monday, meters: 8000),
+      ]);
+      final old = TrainingWeek(
+        skeletonIndex: base.skeletonIndex,
+        sessions: <PlannedSession>[
+          for (final s in base.sessions)
+            PlannedSession(
+              weekday: s.weekday,
+              kind: s.kind,
+              distanceMeters: s.distanceMeters,
+            ),
+        ],
+      );
+      final after = refitWeek(
+        week: old,
+        slot: slot,
+        profile: profile,
+        soFar: soFar,
+      );
+
+      // What was run is a matter of record. What is still ahead is new.
+      expect(after.runOn(DateTime.monday)!.steps, isEmpty);
+      expect(after.runOn(DateTime.sunday)!.steps, isNotEmpty);
+      final result = validateWeek(
+        after,
+        slot,
+        profile,
+        rules: const PlanRules.adaptation(),
+        soFar: soFar,
+      );
+      expect(result.isValid, isTrue, reason: '${result.violations}');
+    });
+
     test('and the refit it produces satisfies the rule that says so', () {
       // The builder and the validator drawing the same line, on purpose: one
       // cannot break what the other refuses.

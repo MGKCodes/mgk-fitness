@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_run/preview/fake_auth_repository.dart';
-import 'package:mgk_run/src/features/coaching/data/coach_client.dart';
 import 'package:mgk_run/src/features/coaching/domain/coach_access.dart';
 import 'package:mgk_run/src/features/home/presentation/home_shell.dart';
 import 'package:mgk_run/src/features/recording/domain/run_summary.dart';
@@ -54,13 +53,13 @@ void main() {
       isNull,
       reason: 'still in the slot means it still reserves height',
     );
-    expect(find.byType(FloatingNavBar), findsOneWidget);
+    expect(find.byType(IconTabBar), findsOneWidget);
   });
 
   testWidgets('every label is on screen and hittable', (tester) async {
     await pumpShell(tester);
 
-    for (final label in <String>['Home', 'Plan', 'Profile']) {
+    for (final label in <String>['Today', 'Plan', 'Coach', 'You']) {
       expect(find.text(label).hitTestable(), findsOneWidget, reason: label);
     }
   });
@@ -69,58 +68,60 @@ void main() {
     await pumpShell(tester);
 
     // Asserted on the bar's own selection rather than on a widget from the
-    // tab: the three tabs live in an `IndexedStack`, so all of them are in the
+    // tab: the tabs live in a `TabStack`, so all of them are in the
     // tree at all times and finding one proves nothing about which is showing.
-    int selected() => tester
-        .widget<FloatingNavBar>(find.byType(FloatingNavBar))
-        .selectedIndex;
+    int selected() =>
+        tester.widget<IconTabBar>(find.byType(IconTabBar)).selectedIndex;
 
     expect(selected(), 0);
 
-    await tester.tap(find.text('Profile'));
+    await tester.tap(find.text('You'));
     await tester.pumpAndSettle();
-    expect(selected(), 2);
+    expect(selected(), HomeTabs.you);
 
     await tester.tap(find.text('Plan'));
     await tester.pumpAndSettle();
     expect(selected(), 1);
   });
 
-  testWidgets('the coach mark clears the pill rather than sharing its band', (
+  testWidgets('the tabs are Today, Plan, Coach and You, in that order, and say '
+      'which is open', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await pumpShell(tester);
+
+    const labels = <String>['Today', 'Plan', 'Coach', 'You'];
+    final lefts = <double>[
+      for (final label in labels) tester.getTopLeft(find.text(label)).dx,
+    ];
+    expect(lefts, orderedEquals(<double>[...lefts]..sort()));
+
+    for (final label in labels) {
+      expect(
+        tester.getSemantics(find.bySemanticsLabel(label)),
+        isSemantics(
+          label: label,
+          isButton: true,
+          isSelected: label == 'Today',
+          hasTapAction: true,
+        ),
+        reason: label,
+      );
+    }
+    semantics.dispose();
+  });
+
+  testWidgets('the keyboard takes their place rather than carrying them up', (
     tester,
   ) async {
-    // Both are full width in Run — the reveal expands to deliver a note as
-    // prose, so it cannot be right-aligned the way Lift's mark is. Two
-    // full-width things at the same `bottom` would sit on top of one another.
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.dark,
-        home: HomeShell(
-          auth: FakeAuthRepository(signedIn: true, email: 'sam@example.com'),
-          access: CoachAccess.subscribed,
-          historySource: () async => runs(),
-          chatClient: _SilentChat(),
-        ),
-      ),
-    );
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
+    await pumpShell(tester);
+    addTearDown(tester.view.resetViewInsets);
 
-    final Rect pill = tester.getRect(find.byType(FloatingNavBar));
-    final Rect mark = tester.getRect(find.byType(CoachReveal));
-    expect(
-      mark.bottom,
-      lessThanOrEqualTo(pill.top),
-      reason: 'the mark sits above the pill, not over it',
-    );
+    tester.view.viewInsets = const FakeViewPadding(bottom: 900);
+    await tester.pumpAndSettle();
+    expect(find.byType(IconTabBar), findsNothing);
+
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
+    expect(find.byType(IconTabBar), findsOneWidget);
   });
-}
-
-class _SilentChat implements CoachChatClient {
-  @override
-  Future<ChatTurn> chat({
-    required String brief,
-    required List<ChatMessage> history,
-    required String message,
-  }) async => const ChatTurn(reply: '');
 }

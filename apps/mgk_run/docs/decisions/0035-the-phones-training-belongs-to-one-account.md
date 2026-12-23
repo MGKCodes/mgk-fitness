@@ -1,6 +1,7 @@
 # 0035 — The phone's training belongs to one account
 
 **Status:** Accepted
+**Superseded in part by:** [0055](0055-a-kept-copy-passes-on-the-training-not-the-coach.md), for a copy whose account has been deleted
 **Amends:** [0012](0012-backup-is-consented-restore-only-adds.md), [0032](0032-identity-is-an-event-and-the-tier-is-re-read.md) in part
 
 ## Context
@@ -50,6 +51,15 @@ file records who answered, and a grant applies only while that account is the
 one signed in and the training on the phone is theirs. A no is a no for
 everybody: it can never send anything. A grant written before this, with no
 account attached, reads as unknown and is asked again.
+
+**An upload is for the account it was started for** (`Uploads`). A backfill is
+many requests, and each goes out in the session of whoever is signed in by then.
+Stamping each run with the account signed in at that moment gave the rest of one
+runner's log to the next. An upload now reads its account once, names it on
+every row and filter, and sends nothing more once that account has signed out.
+The next account's own backfill, after it has claimed what is on the phone, is
+a new upload and is theirs. Nothing goes up while the backup or the account is
+being deleted either.
 
 **Leaving can take the training with it.** Signing out offers "Also remove my
 data from this phone", **off by default**: the phone is where the training lives

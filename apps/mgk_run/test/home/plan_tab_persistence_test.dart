@@ -14,7 +14,9 @@ import 'package:mgk_run/src/features/coaching/domain/stored_plan.dart';
 import 'package:mgk_run/src/features/coaching/domain/plan_history.dart';
 import 'package:mgk_run/src/features/coaching/domain/race_day.dart';
 import 'package:mgk_run/src/features/coaching/domain/training_plan.dart';
+import 'package:mgk_run/src/features/coaching/presentation/coach_tab.dart';
 import 'package:mgk_run/src/features/recording/domain/run_summary.dart';
+import 'package:mgk_run/src/features/coaching/presentation/session_labels.dart';
 import 'package:mgk_run/src/features/home/presentation/home_shell.dart';
 
 /// A store whose reads always fail, standing in for a corrupt row or a schema
@@ -49,7 +51,11 @@ class _UnreadableStore implements PlanStore {
   Future<TrainingWeek?> loadWeek(StoredPlan plan, int weekNumber) async => null;
 
   @override
-  Future<void> saveWeek(StoredPlan plan, TrainingWeek week) async {}
+  Future<void> saveWeek(
+    StoredPlan plan,
+    TrainingWeek week, {
+    bool built = false,
+  }) async {}
 
   @override
   Future<SessionStatus?> statusOn(StoredPlan plan, DateTime date) async => null;
@@ -60,6 +66,15 @@ class _UnreadableStore implements PlanStore {
     DateTime date,
     SessionStatus status,
   ) async => false;
+
+  @override
+  Future<List<SessionMark>> marks(StoredPlan plan) async =>
+      const <SessionMark>[];
+  @override
+  Future<List<Unsent>> unsent(StoredPlan plan) async => const <Unsent>[];
+
+  @override
+  Future<void> sent(Unsent change) async {}
 }
 
 /// Three weeks ago, so the plan is under way on whatever day the suite runs.
@@ -139,9 +154,21 @@ void main() {
       openPlanTab: true,
     );
 
-    expect(find.text('No plan — that’s fine'), findsOneWidget);
+    expect(find.text('No plan, and that is fine'), findsOneWidget);
     expect(find.text('Build a plan'), findsOneWidget);
-    expect(find.byType(CoachButton), findsOneWidget);
+    // The Coach tab itself, there to be pressed, and not only its name.
+    final tab = find.descendant(
+      of: find.byType(IconTabBar),
+      matching: find.bySemanticsLabel('Coach'),
+    );
+    expect(tab, findsOneWidget);
+    expect(
+      tester.getSemantics(tab),
+      isSemantics(isButton: true, isSelected: false, hasTapAction: true),
+    );
+    await tester.tap(tab);
+    await tester.pumpAndSettle();
+    expect(find.byType(CoachTab), findsOneWidget);
   });
 
   testWidgets('a stored plan is shown on launch, with no coach and no network', (
@@ -156,7 +183,7 @@ void main() {
 
     expect(find.text('No plan yet'), findsNothing);
     // Today's card came back with the plan, carrying its own action.
-    expect(find.textContaining('TODAY'), findsWidgets);
+    expect(find.text(dayAndLongDate(DateTime.now())), findsOneWidget);
     expect(find.text('Start'), findsOneWidget);
   });
 
@@ -213,7 +240,7 @@ void main() {
     expect(find.text("Couldn't open your plan"), findsOneWidget);
     expect(find.text('Try again'), findsOneWidget);
     // Crucially NOT the empty state — the plan may still be recoverable.
-    expect(find.text('No plan — that’s fine'), findsNothing);
+    expect(find.text('No plan, and that is fine'), findsNothing);
   });
 
   testWidgets('the plan tab does not disturb Home', (tester) async {
@@ -226,7 +253,7 @@ void main() {
     // The shell still opens on Home, with the plan quietly loaded behind it —
     // and Home shows today's session from that plan rather than a coach prompt.
     expect(find.text('Start'), findsOneWidget);
-    expect(find.textContaining('TODAY'), findsWidgets);
+    expect(find.text(dayAndLongDate(DateTime.now())), findsOneWidget);
   });
 
   testWidgets('with no store injected the tab still works, in memory', (
@@ -247,8 +274,14 @@ void main() {
     await tester.tap(find.text('Plan'));
     await tester.pumpAndSettle();
 
-    // No coach and no store: the empty state, and no mark at all — a mark
-    // that cannot open anything is worse than no mark.
-    expect(find.byType(CoachButton), findsNothing);
+    expect(find.text('No plan, and that is fine'), findsOneWidget);
+
+    // No coach and no store: the Coach tab says so, and offers nothing to type
+    // into or to buy.
+    await tester.tap(find.text('Coach'));
+    await tester.pumpAndSettle();
+    expect(find.text(kCoachUnavailableCopy), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.byType(PillButton), findsNothing);
   });
 }

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:mgk_units/mgk_units.dart';
 
 import '../../recording/domain/run_summary.dart';
@@ -15,12 +16,19 @@ import '../domain/training_plan.dart';
 import 'plan_service.dart';
 import 'plan_store.dart';
 
+/// How long one upload to the backup gets before it is given up on.
+///
+/// The same as a finished run's (`RecordingRunRecorder`), and for the same
+/// reason: a bound, not a target.
+const Duration planPushTimeout = Duration(seconds: 30);
+
 /// The plan's persistence logic, sitting on a [PlanStore].
 ///
 /// **Offline-first (CLAUDE.md rule 1):** every read and every write goes to the
 /// local store first and completes there. [PlanBackup] is then poked
-/// best-effort; a failed or absent backup can never fail a write or block a
-/// read, so the runner's plan does not depend on the network.
+/// best-effort, **behind** whoever asked: a failed, silent or absent backup can
+/// never fail a write or hold up a read, so the runner's plan does not depend on
+/// the network.
 ///
 /// **The validator disposes (rule 2):** a skeleton is validated *before* it is
 /// persisted. Nothing the validator would reject is allowed onto disk, so a plan
@@ -41,6 +49,38 @@ class PlanRepository {
 
   final PlanStore _store;
   final PlanBackup? _backup;
+
+  /// Counts the runners this has worked for.
+  ///
+  /// **A plan is written for whoever asked for it** (ADR-0035). The model takes
+  /// seconds and an upload up to half a minute, and an account can sign out,
+  /// or the phone be erased, in either. Everything here that waits notes this
+  /// first and looks again before it writes, sends or asks once more, as
+  /// `ChatController` does.
+  int _runner = 0;
+  bool _disposed = false;
+
+  bool _isStill(int runner) => !_disposed && runner == _runner;
+
+  /// The account on this phone has changed, or gone. Whatever was under way for
+  /// it is dropped when it comes back.
+  void accountChanged() => _runner++;
+
+  /// The shell this belongs to has gone, for one reason an erased phone. A
+  /// screen still reading is answered, and nothing more is written.
+  void dispose() => _disposed = true;
+
+  /// Whether the runner here now is still the one here when it is called, for a
+  /// caller with a wait of its own.
+  bool Function() sameRunner() {
+    final runner = _runner;
+    return () => _isStill(runner);
+  }
+
+  void _mustStillBe(int runner) {
+    if (_isStill(runner)) return;
+    throw PlanStoreException('the account changed before this was saved');
+  }
 
   /// The model-backed generator, or null for a plan built entirely in Dart.
   ///
@@ -88,22 +128,29 @@ class PlanRepository {
   /// The current week's sessions are generated and stored in the same call, so
   /// today's session — and any mark on it — is durable from the moment the plan
   /// exists rather than from the next time the tab happens to build.
+  ///
+  /// Throws a [PlanStoreException], and saves nothing, when the account changed
+  /// while the model was writing.
   Future<StoredPlan> create(RunnerProfile profile) async {
+    final runner = _runner;
+    bool wanted() => _isStill(runner);
     final now = _now();
+    // The coming Monday, not this one (ADR-0034). A plan built on a Friday
+    // used to open with Monday to Thursday already behind it. Computed once,
+    // first, so the weeks are counted from, and checked against, the exact date
+    // the plan will be stored against.
+    final start = comingMondayFrom(now);
+
     // The one place a wait is honest: the runner has just tapped "Build my
     // plan" and is watching a spinner that says so. Every other path into this
     // file is a screen already on screen, which is why they stay local.
     final generator = _generator;
-    final skeleton = generator == null
-        ? buildSkeleton(profile, now: now)
-        : (await generator.generateSkeleton(profile)).plan;
-
-    // The coming Monday, not this one (ADR-0034). A plan built on a Friday
-    // used to open with Monday to Thursday already behind it. Computed once,
-    // ahead of validation, so the skeleton is checked against the exact date
-    // it will actually be stored against rather than a second calculation of
-    // the same thing.
-    final start = comingMondayFrom(now);
+    final arc = await generator?.generateSkeleton(
+      profile,
+      startDate: start,
+      wanted: wanted,
+    );
+    final skeleton = arc?.plan ?? buildSkeleton(profile, now: start);
 
     // Judged by its own shape's rules. A repository holding one rule set
     // rejects every plan that is not a block — which is how a parkrun runner's
@@ -122,8 +169,27 @@ class PlanRepository {
       skeleton: skeleton,
       startDate: start,
     );
+
+    // **An arc laid out by rule has not been near the server**, which is what
+    // refuses a runner with no subscription (ADR-0030). So its first week is
+    // asked for before anything is saved. Asked for after, the refusal would
+    // leave the plan behind on the phone.
+    final opening = generator != null && arc?.source == PlanSource.rule
+        ? (await generator.generateWeek(
+            skeleton.weeks.first,
+            profile,
+            weekStart: start,
+            wanted: wanted,
+          )).plan
+        : null;
+
+    _mustStillBe(runner);
     await _store.savePlan(plan);
-    await _pushPlan(plan);
+    _pushPlan();
+    if (opening != null && wanted()) {
+      await _store.saveWeek(plan, opening, built: true);
+      _pushWeek(plan, opening.skeletonIndex, built: true);
+    }
 
     // Materialise this week and the next, under the same spinner. One week
     // ahead is what plan-generation.md specifies, and doing it here rather than
@@ -135,13 +201,14 @@ class PlanRepository {
     // brand-new plan materialise the last week of its cycle and then fail to
     // find a next one. Asking the start date gives week 1 for either shape,
     // which is what "the week this plan opens on" has always meant.
+    if (!wanted()) return plan;
     final current = plan.weekOn(plan.startDate);
     await weekFor(plan, current, allowModel: true);
     final next = plan.skeleton.weeks.firstWhere(
       (w) => w.index == current.index + 1,
       orElse: () => current,
     );
-    if (next.index != current.index) {
+    if (next.index != current.index && wanted()) {
       await weekFor(plan, next, allowModel: true);
     }
     return plan;
@@ -162,11 +229,14 @@ class PlanRepository {
   /// Weeks are stored as generated rather than re-validated on the way in: the
   /// deterministic builder satisfies [validateWeek] by construction, and the
   /// model path is already gated by [PlanService].
+  ///
+  /// A week the account changed under is answered and not stored.
   Future<TrainingWeek> weekFor(
     StoredPlan plan,
     SkeletonWeek slot, {
     bool allowModel = false,
   }) async {
+    final runner = _runner;
     final stored = await _store.loadWeek(plan, slot.index);
     final int? raceWeekday = raceWeekdayIn(plan, slot);
     if (stored != null) {
@@ -184,8 +254,9 @@ class PlanRepository {
       // that was wrong with it. Nothing to write, and writing it would repeat
       // on every read until Sunday.
       if (_sameSessions(stored, repaired)) return stored;
-      await _store.saveWeek(plan, repaired);
-      await _pushWeek(plan, repaired);
+      if (!_isStill(runner)) return repaired;
+      await _store.saveWeek(plan, repaired, built: true);
+      _pushWeek(plan, slot.index, built: true);
       return repaired;
     }
 
@@ -204,11 +275,35 @@ class PlanRepository {
               weekday: 1,
               on: _now(),
             ),
+            wanted: () => _isStill(runner),
           )).plan
         : buildFallbackWeek(slot, plan.profile);
-    await _store.saveWeek(plan, week);
-    await _pushWeek(plan, week);
+    if (!_isStill(runner)) return week;
+    await _store.saveWeek(plan, week, built: true);
+    _pushWeek(plan, slot.index, built: true);
     return week;
+  }
+
+  /// The sessions on disk for [slot], or null when none have been written.
+  ///
+  /// **[weekFor] without building one**, for a caller that only wants to know. A
+  /// week on disk is never built again, so building one here would settle what
+  /// the runner trains because somebody asked about it.
+  ///
+  /// Nothing goes to the backup and nothing is asked of the network. The load
+  /// itself can write, as it can for every screen: sessions stored before 2.0.0
+  /// have no steps, and the ones worked out for them are kept on this phone
+  /// (`DriftPlanStore.loadWeek`). A race week mended here is not saved.
+  Future<TrainingWeek?> storedWeek(StoredPlan plan, SkeletonWeek slot) async {
+    final stored = await _store.loadWeek(plan, slot.index);
+    final int? raceWeekday = raceWeekdayIn(plan, slot);
+    if (stored == null ||
+        raceWeekday == null ||
+        isRaceWeekShaped(stored, raceWeekday: raceWeekday)) {
+      return stored;
+    }
+    // As every screen shows it.
+    return _repairedRaceWeek(plan, slot, stored, raceWeekday);
   }
 
   static bool _sameSessions(TrainingWeek a, TrainingWeek b) {
@@ -274,6 +369,7 @@ class PlanRepository {
   Future<bool> lookAhead(StoredPlan plan) async {
     final generator = _generator;
     if (generator == null) return false;
+    final runner = _runner;
     final now = _now();
     final current = plan.weekOn(now);
     final next = plan.skeleton.weeks.where((w) => w.index == current.index + 1);
@@ -282,6 +378,7 @@ class PlanRepository {
     final slot = next.first;
     try {
       if (await _store.loadWeek(plan, slot.index) != null) return false;
+      if (!_isStill(runner)) return false;
       // Which weekday (if any) is race day, and a calendar to check sessions
       // against. Without these this was the path EDGE-17 named: a week
       // written a week ahead of time, by the only caller with no session
@@ -292,10 +389,11 @@ class PlanRepository {
         // Race week comes back built by rule, not proposed, and is kept.
         raceWeekday: raceWeekdayIn(plan, slot),
         weekStart: plan.dateFor(weekIndex: slot.index, weekday: 1, on: now),
+        wanted: () => _isStill(runner),
       );
-      if (result.isFallback) return false;
-      await _store.saveWeek(plan, result.plan);
-      await _pushWeek(plan, result.plan);
+      if (result.isFallback || !_isStill(runner)) return false;
+      await _store.saveWeek(plan, result.plan, built: true);
+      _pushWeek(plan, slot.index, built: true);
       return true;
     } catch (_) {
       return false;
@@ -310,8 +408,9 @@ class PlanRepository {
   /// disposed of by the validator. Statuses already recorded against the week
   /// survive — the store updates sessions in place rather than replacing them.
   Future<void> saveRevisedWeek(StoredPlan plan, TrainingWeek week) async {
+    _mustStillBe(_runner);
     await _store.saveWeek(plan, week);
-    await _pushWeek(plan, week);
+    _pushWeek(plan, week.skeletonIndex);
   }
 
   /// Everything the Today card needs, resolved against **one** reading of the
@@ -436,42 +535,189 @@ class PlanRepository {
     final now = _now();
     final marked = await _store.setStatusOn(plan, now, status);
     if (!marked) return false;
-    await _pushStatus(plan, now, status);
+    _pushStatus(plan, plan.weekIndexOn(now), now.weekday);
     return true;
   }
 
   // --- backup: best effort, never load-bearing --------------------------------
 
-  Future<void> _pushPlan(StoredPlan plan) =>
-      _bestEffort(() => _backup?.pushPlan(plan));
-
-  Future<void> _pushWeek(StoredPlan plan, TrainingWeek week) =>
-      _bestEffort(() => _backup?.pushWeek(plan, week));
-
-  Future<void> _pushStatus(
-    StoredPlan plan,
-    DateTime date,
-    SessionStatus status,
-  ) => _bestEffort(
-    () => _backup?.pushStatus(
-      plan: plan,
-      weekIndex: plan.weekIndexOn(date),
-      weekday: date.weekday,
-      date: date,
-      status: status,
+  /// Sends the backup what this phone has changed about the plan and not had an
+  /// answer for, and anything of it the server has no row for: an upload that
+  /// failed or was closed over, or everything, after a spell with backup turned
+  /// off. What another phone has changed since is left alone.
+  ///
+  /// It takes its turn among the uploads and gets as long as one, and whatever
+  /// it did not reach is found again by the next. For the runner here when it
+  /// is called, and only once the plan on the phone is known to be theirs
+  /// (ADR-0035). Never throws.
+  void catchUp() => _upload(
+    (backup, wanted, sent) => backup.catchUp(
+      () async => wanted() ? await _onPhone() : null,
+      wanted: wanted,
+      sent: sent,
     ),
+    newChange: false,
   );
 
-  /// Runs a backup push, swallowing anything it throws. The local write has
-  /// already committed, so a dead network is not an error the runner needs to
-  /// see. Deliberately silent: a plan is derived from health data, and CLAUDE.md
-  /// rule 6 forbids logging those values.
-  Future<void> _bestEffort(Future<void>? Function() push) async {
-    try {
-      await push();
-    } catch (_) {
-      // Ignored on purpose — see above.
+  /// The plan and everything stored under it, or null with no plan.
+  Future<PlanOnPhone?> _onPhone() async {
+    final plan = await _store.loadActivePlan();
+    if (plan == null) return null;
+    final unsent = await _store.unsent(plan);
+    return PlanOnPhone(
+      unsent: unsent,
+      plan: plan,
+      weeks: <TrainingWeek>[
+        for (final slot in plan.skeleton.weeks)
+          ?await _store.loadWeek(plan, slot.index),
+      ],
+      marks: await _store.marks(plan),
+      earlier: <String>{
+        for (final record in await _store.loadHistory())
+          if (record.id != plan.id) record.id,
+      },
+    );
+  }
+
+  // Each of these sends what the phone holds when its turn comes, which may be
+  // newer than when it was asked for, and nothing if that has gone already. The
+  // record of the change is read before the change, so what is sent is never
+  // older than what is struck off.
+
+  void _pushPlan() => _upload((backup, _, sent) async {
+    final plan = await _store.loadActivePlan();
+    if (plan == null) return;
+    final change = await _unsent(plan, UnsentKind.plan);
+    if (change == null) return;
+    await backup.pushPlan(plan);
+    await sent(change);
+  });
+
+  /// [built] for a week nobody asked to change: the server's is left as it is.
+  void _pushWeek(StoredPlan plan, int number, {bool built = false}) =>
+      _upload((backup, _, sent) async {
+        final change = await _unsent(plan, UnsentKind.week, week: number);
+        if (change == null && !built) return;
+        final week = await _store.loadWeek(plan, number);
+        if (week == null) return;
+        await backup.pushWeek(
+          plan,
+          week,
+          marks: await _store.marks(plan),
+          onlyIfMissing: change == null,
+        );
+        if (change != null) await sent(change);
+      });
+
+  void _pushStatus(StoredPlan plan, int week, int weekday) =>
+      _upload((backup, _, sent) async {
+        final change = await _unsent(
+          plan,
+          UnsentKind.mark,
+          week: week,
+          weekday: weekday,
+        );
+        if (change == null) return;
+        for (final mark in await _store.marks(plan)) {
+          if (mark.week != week || mark.weekday != weekday) continue;
+          await backup.pushStatus(
+            plan: plan,
+            weekIndex: week,
+            weekday: weekday,
+            status: mark.status,
+            at: mark.at,
+          );
+          await sent(change);
+        }
+      });
+
+  Future<Unsent?> _unsent(
+    StoredPlan plan,
+    UnsentKind what, {
+    int week = 0,
+    int weekday = 0,
+  }) async {
+    for (final change in await _store.unsent(plan)) {
+      if (change.what == what &&
+          change.week == week &&
+          change.weekday == weekday) {
+        return change;
+      }
     }
+    return null;
+  }
+
+  /// The last upload asked for, which the next one waits its turn behind: a
+  /// week refers to its plan, so the plan has to be there first.
+  Future<void>? _pushes;
+
+  /// How many uploads there have been of something just changed.
+  int _asked = 0;
+
+  /// How many are on their way, the ones given up on included.
+  int _out = 0;
+
+  /// Completes when every upload asked for so far has finished or been given up
+  /// on. For a test that reads the server. Nothing in the app waits for it.
+  @visibleForTesting
+  Future<void> get pushesSettled async => _pushes;
+
+  /// Runs [push] once the uploads before it are done, swallowing anything it
+  /// throws. The local write has already committed, so a dead network is not an
+  /// error the runner needs to see, and what was not sent is still on record as
+  /// unsent. Deliberately silent: a plan is derived from health data, and
+  /// CLAUDE.md rule 6 forbids logging those values.
+  ///
+  /// **Not waited for, and not for ever.** Opening a week used to wait for its
+  /// upload, so a server that took the call and never answered kept Today and
+  /// the Plan tab loading over a week already on the phone.
+  ///
+  /// **For the runner it was asked for, or not at all.** It goes under whoever
+  /// is signed in when its turn comes.
+  ///
+  /// **One given up on is still out there**, and can write its rows after a
+  /// later upload has written newer ones. So a later one, sent beside it,
+  /// strikes nothing off, and when the late one lands [catchUp] sends what is
+  /// still on record. Only if something was changed since: one that comes back
+  /// late with nothing newer behind it left the server right, and looking again
+  /// would go round for ever on a slow connection.
+  void _upload(
+    Future<void> Function(
+      PlanBackup backup,
+      bool Function() wanted,
+      Future<void> Function(Unsent change) sent,
+    )
+    push, {
+    bool newChange = true,
+  }) {
+    final backup = _backup;
+    if (backup == null) return;
+    final runner = _runner;
+    final before = _pushes;
+    _pushes = () async {
+      await before;
+      if (!_isStill(runner)) return;
+      if (newChange) _asked++;
+      final asked = _asked;
+      final alone = _out++ == 0;
+      var givenUpOn = false;
+      try {
+        await push(backup, () => !givenUpOn && _isStill(runner), (
+              change,
+            ) async {
+              if (alone) await _store.sent(change);
+            })
+            .whenComplete(() {
+              _out--;
+              if (givenUpOn && _asked > asked && _isStill(runner)) catchUp();
+            })
+            .timeout(planPushTimeout);
+      } catch (_) {
+        // Ignored on purpose: see above.
+      } finally {
+        givenUpOn = true;
+      }
+    }();
   }
 }
 

@@ -1,3 +1,4 @@
+import '../../health/domain/run_heart.dart';
 import 'best_effort.dart';
 import 'run_point.dart';
 import 'run_race.dart';
@@ -28,6 +29,7 @@ class RunSummary {
     this.splits = const <RunSplit>[],
     this.bestEfforts = const <BestEffort>[],
     this.race,
+    this.heart,
   });
 
   /// The stored run's id, when this summary came from a row.
@@ -105,6 +107,10 @@ class RunSummary {
   /// runner's earlier races at the distance, and that is a fold over the log.
   final RunRace? race;
 
+  /// Heart rate and energy measured while this run was recorded, or null when
+  /// nothing was. Not [avgHr], [maxHr] or [caloriesEst]: see [RunHeart].
+  final RunHeart? heart;
+
   bool get hasRoute => points.length >= 2;
 
   /// The efforts this run contributes to the runner's records: its
@@ -159,5 +165,6 @@ class RunSummary {
     splits: splits,
     bestEfforts: bestEfforts,
     race: race,
+    heart: heart,
   );
 }

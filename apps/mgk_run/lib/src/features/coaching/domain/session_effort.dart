@@ -67,7 +67,7 @@ SessionEffort effortFor(SessionKind kind) => switch (kind) {
     label: 'Very easy',
     cue: 'slower than feels natural',
     feel:
-        'Slower than feels natural — you should finish half-wondering whether '
+        'Slower than feels natural. You should finish half wondering whether '
         'it counted. If you are pushing at all, ease off.',
     purpose:
         'Blood to the legs after a hard day, without asking anything of them. '
@@ -79,7 +79,7 @@ SessionEffort effortFor(SessionKind kind) => switch (kind) {
     label: 'Easy',
     cue: 'conversational the whole way',
     feel:
-        'Conversational the whole way — full sentences, not gasped words. You '
+        'Conversational the whole way, in full sentences and not gasped words. You '
         'should be able to breathe through your nose if you tried.',
     purpose:
         'This is the aerobic base, and most of your running lives here. '
@@ -93,7 +93,7 @@ SessionEffort effortFor(SessionKind kind) => switch (kind) {
     cue: 'easy effort, longer distance',
     feel:
         'The same conversational effort as an easy run. The distance does the '
-        'work here, not the pace — if the last few kilometres are a fight, it '
+        'work here, not the pace. If the last few kilometres are a fight, it '
         'started too fast.',
     purpose:
         'Time on your feet is what builds the endurance your goal is made of. '
@@ -106,7 +106,7 @@ SessionEffort effortFor(SessionKind kind) => switch (kind) {
     label: 'Steady',
     cue: 'controlled, race effort',
     feel:
-        'Comfortable but purposeful — you could talk, but you would rather '
+        'Comfortable but purposeful. You could talk, but you would rather '
         'not. Controlled, never strained.',
     purpose:
         'Rehearses race effort while it is still cheap, so the pace feels '
@@ -118,7 +118,7 @@ SessionEffort effortFor(SessionKind kind) => switch (kind) {
     label: 'Comfortably hard',
     cue: 'comfortably hard, an hour’s worth',
     feel:
-        'Hard but controlled — a few words at a time, not a sentence. The test '
+        'Hard but controlled. A few words at a time, not a sentence. The test '
         'is that you could hold it for about an hour if you had to.',
     purpose:
         'Raises the effort you can sustain before fatigue starts to build. '
@@ -131,7 +131,7 @@ SessionEffort effortFor(SessionKind kind) => switch (kind) {
     label: 'Hard',
     cue: 'fast, and repeatable',
     feel:
-        'Fast and repeatable. Every rep should feel strong — if the last one '
+        'Fast and repeatable. Every rep should feel strong. If the last one '
         'is falling apart, the first ones were too quick.',
     purpose:
         'Sharpens speed and running economy. Repeatability is the whole point, '
@@ -144,7 +144,7 @@ SessionEffort effortFor(SessionKind kind) => switch (kind) {
     cue: 'as hard as you can hold',
     feel:
         'Hard from the start and harder at the end. You are finding out where '
-        'you are, not practising a pace — if you finish with plenty left, you '
+        'you are, not practising a pace. If you finish with plenty left, you '
         'went out too carefully.',
     purpose:
         'A repeated measurement. Without a race on the calendar this is how '

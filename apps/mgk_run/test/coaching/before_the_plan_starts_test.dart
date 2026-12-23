@@ -35,9 +35,9 @@ void main() {
   ];
   final monday = DateTime(2026, 10, 5);
 
-  RunnerProfile block() => RunnerProfile(
+  RunnerProfile block({DateTime? race}) => RunnerProfile(
     goalDistanceMeters: 10000,
-    eventDate: DateTime(2027, 1, 17),
+    eventDate: race ?? DateTime(2027, 1, 17),
     currentWeeklyMeters: 30000,
     longestRecentMeters: 12000,
     daysPerWeek: 5,
@@ -132,7 +132,6 @@ void main() {
                 today: today,
                 onFreeRun: () {},
                 onStartSession: () {},
-                onOpenPlan: () {},
               ),
             ),
           ),
@@ -211,8 +210,7 @@ void main() {
         (tester) async {
           await pump(tester, day);
 
-          expect(find.text('STARTS MONDAY 5 OCT'), findsOneWidget);
-          expect(find.textContaining('THIS WEEK'), findsNothing);
+          expect(find.textContaining('Starts Monday 5 Oct'), findsOneWidget);
           final list = tester.widget<WeekList>(find.byType(WeekList));
           expect(list.today, isNull, reason: 'no day of next week is today');
           expect(list.statusFor, isNull);
@@ -224,7 +222,7 @@ void main() {
     testWidgets('and from the Monday it is this week again', (tester) async {
       await pump(tester, monday);
 
-      expect(find.text('THIS WEEK · 5 – 11 OCT'), findsOneWidget);
+      expect(find.textContaining('5 to 11 October'), findsOneWidget);
       final list = tester.widget<WeekList>(find.byType(WeekList));
       expect(list.today, monday);
     });
@@ -267,12 +265,17 @@ void main() {
 
     testWidgets('Home and Plan agree the plan has not started', (tester) async {
       // Built "tomorrow", so its first Monday is still ahead whichever day
-      // the suite runs on, including a Monday.
+      // the suite runs on, including a Monday. The race is counted from the
+      // same day: the shell reads the real clock, and a fixed race date comes
+      // too close to build a plan for.
+      final now = DateTime.now();
+      final builtOn = DateTime(now.year, now.month, now.day + 1);
+      final race = DateTime(builtOn.year, builtOn.month, builtOn.day + 110);
       final store = DriftPlanStore(db);
       final plan = await PlanRepository(
         store: store,
-        now: () => DateTime.now().add(const Duration(days: 1)),
-      ).create(block());
+        now: () => builtOn,
+      ).create(block(race: race));
       final starts = plan.startDate;
       const days = <String>[
         'Monday',
@@ -309,16 +312,15 @@ void main() {
       expect(find.text('Your plan starts $label'), findsOneWidget);
       expect(find.text('Start'), findsNothing);
       // The week is counted off the log, not against sessions not yet due.
-      expect(find.text('SESSIONS'), findsNothing);
+      expect(find.text('Sessions'), findsNothing);
       expect(find.textContaining(' of '), findsNothing);
-      expect(find.text('RUNS'), findsOneWidget);
+      expect(find.text('Runs'), findsOneWidget);
 
       await tester.tap(find.text('Plan'));
       for (var i = 0; i < 12; i++) {
         await tester.pump(const Duration(milliseconds: 120));
       }
-      expect(find.text('STARTS ${label.toUpperCase()}'), findsOneWidget);
-      expect(find.textContaining('THIS WEEK'), findsNothing);
+      expect(find.textContaining('Starts $label'), findsOneWidget);
     });
   });
 }

@@ -157,14 +157,32 @@ it were a fact.
   fulfilled (nullable — not every run belongs to a plan).
 - **`run_points`** is the raw trace. It can be large; keep it out of list
   queries and render history thumbnails from a pre-simplified path.
-- **`plan_sessions.structure_json`** holds the workout structure (e.g. intervals)
-  as validated JSON — never free-form model text used directly.
+- **`plan_sessions.structure_json`** holds the session's steps (warm-up, reps
+  with their recoveries, cool-down) as a JSON list, on both sides, written since
+  2.0.0. The shape is in `session_step_json.dart`. Steps are derived in Dart and
+  never come from the model. Null means no steps: strength, or a row older than
+  2.0.0. An older row whose day has no run in the log yet gets its steps when the
+  week is first loaded, and they are saved then; a day already run keeps none. Steps that cannot be read, or do
+  not fit their session, are derived again by `DriftPlanStore` when the week is
+  loaded.
+- What the live workout measured (`heart_avg_bpm`, `heart_max_bpm` and
+  `active_energy_kcal` on `runs`, `heart_avg_bpm` on `run_splits`) is in the
+  Drift schema only, from version 15. It is not backed up and a restored run has
+  none, until package R1 of `run-2.0.0.md` says otherwise.
 - A **treadmill/manual** run has no `run_points` and may have no `run_splits`.
   The plan and coaching layers must tolerate a session with no route and no
   splits.
 - **`plans.start_date`** is the Monday of week 1. It is what maps a week *index*
   onto real calendar dates, so today's session stays correct as weeks pass —
-  without it, a reloaded plan insists it is still week 1 forever.
+  without it, a reloaded plan insists it is still week 1 forever. `plans.weeks`
+  is counted from it too: for a race, the last week is the one that holds
+  `event_date` ([ADR-0052](../decisions/0052-a-race-plan-ends-in-race-week.md)).
+  A plan saved before 2.0.0 may end the week before.
+- **A plan can have up to 105 `plan_weeks` rows**, for a race two years off. In a
+  race plan longer than 24 weeks that the app's own builder laid out, the weeks
+  before the last 24 are easy base weeks. That is worked out from the count and
+  the volumes when the plan is loaded, and has no column. A longer plan the model
+  laid out before 2.0.0 has no base weeks ([ADR-0053](../decisions/0053-a-far-race-gets-base-weeks-first.md)).
 - **`plans` snapshots the runner profile it was built for.** The validator checks
   a skeleton against a profile ([plan-generation.md](plan-generation.md)); if the
   profile were read live, editing it would retroactively invalidate a stored
@@ -222,9 +240,20 @@ until it is finished and synced.
 
 The **plan** follows the same rule and is already wired this way: `DriftPlanStore`
 owns it and every read is local, so the Plan tab works with no network.
-`SupabasePlanBackup` is a **push-only** mirror invoked *after* the local write
-commits, and any failure is swallowed — a dead network must never cost the runner
-a plan or a marked session.
+`SupabasePlanBackup` is a mirror invoked *after* the local write commits, and any
+failure is swallowed: a dead network must never cost the runner a plan or a
+marked session. What has been changed and not confirmed as sent is kept in
+`unsent_changes`, a table only the phone has. At launch, and when backup is
+turned on, that is sent, with whatever the server has no row for. What only
+differs is left alone, because another phone changed it. The coach's memory does
+the same
+([ADR-0012](../decisions/0012-backup-is-consented-restore-only-adds.md)).
+
+Whether an account is backed up at all is `core.backup_answers`: one row for each
+account and app, and none means allowed. While it is off, a restrictive policy
+refuses inserts and updates on every table above that a backup writes, and never
+a read or a delete
+([ADR-0054](../decisions/0054-backup-off-is-off-for-the-account.md)).
 
 Two differences from the Postgres shape, both deliberate:
 
@@ -236,5 +265,5 @@ Two differences from the Postgres shape, both deliberate:
 - `available_weekdays` is a Postgres `smallint[]` and a sorted comma-separated
   `TEXT` in SQLite, which has no array type.
 
-**Not yet built:** pull/restore. The mirror is write-only, so signing in on a new
-device does not yet recover a plan from Supabase.
+`SupabaseRestore` is the way back: it brings the current plan down onto a phone
+that has none.

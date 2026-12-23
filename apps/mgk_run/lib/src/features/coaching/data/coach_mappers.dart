@@ -95,8 +95,15 @@ List<PlanCommitment>? _toCommitments(Object? v) {
 
 String? _dateToWire(DateTime? d) => d?.toIso8601String().split('T').first;
 
-DateTime? _wireToDate(Object? v) =>
-    v is String && v.isNotEmpty ? DateTime.tryParse(v) : null;
+/// The day as it was written. It is asked for as a date alone; given a time or
+/// a zone as well, those would move it to another day here.
+DateTime? _wireToDate(Object? v) {
+  if (v is! String) return null;
+  final said = v.trim();
+  return DateTime.tryParse(said) == null
+      ? null
+      : DateTime.tryParse(said.split(RegExp('[T ]')).first);
+}
 
 double? _toDouble(Object? v) => v is num ? v.toDouble() : null;
 
@@ -271,6 +278,6 @@ class GoalChange {
 /// which the caller treats as "nothing to propose".
 GoalChange goalChangeFromResponse(Map<String, dynamic> data) => GoalChange(
   goalDistanceMeters: _double(data['goal_distance_meters']),
-  eventDate: _dateTime(data['event_date']),
+  eventDate: _wireToDate(data['event_date']),
   clearsGoal: data['clears_goal'] == true,
 );

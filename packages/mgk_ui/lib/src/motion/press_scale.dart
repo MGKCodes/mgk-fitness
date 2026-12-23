@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../theme/app_radius.dart';
 import 'app_haptics.dart';
 import 'app_motion.dart';
+import 'keyboard_press.dart';
 
 /// Shrinks its child a little while it is held down.
 ///
@@ -15,6 +17,10 @@ import 'app_motion.dart';
 ///
 /// Wraps anything tappable, including widgets with their own gesture handling:
 /// this only listens, it never consumes.
+///
+/// With an [onTap] it is also a stop for the keyboard ([KeyboardPress]).
+/// Without one it is not, because the child handles its own tap and takes its
+/// own focus.
 class PressScale extends StatefulWidget {
   const PressScale({
     super.key,
@@ -23,6 +29,8 @@ class PressScale extends StatefulWidget {
     this.scale = 0.97,
     this.enabled = true,
     this.haptic = true,
+    this.focusRadius = AppRadius.controlAll,
+    this.focusInset = EdgeInsets.zero,
   });
 
   final Widget child;
@@ -44,6 +52,13 @@ class PressScale extends StatefulWidget {
   final double scale;
 
   final bool enabled;
+
+  /// The corners of the ring shown when a keyboard is on this: those of what
+  /// is drawn.
+  final BorderRadius focusRadius;
+
+  /// How far in from the child's edges that ring is. See [KeyboardPress.inset].
+  final EdgeInsets focusInset;
 
   @override
   State<PressScale> createState() => _PressScaleState();
@@ -82,7 +97,12 @@ class _PressScaleState extends State<PressScale> {
           scale: _down && !reduceMotion ? widget.scale : 1,
           duration: _down ? AppMotion.fast : AppMotion.base,
           curve: _down ? AppMotion.standard : AppMotion.snappy,
-          child: widget.child,
+          child: KeyboardPress(
+            onPressed: widget.enabled ? widget.onTap : null,
+            radius: widget.focusRadius,
+            inset: widget.focusInset,
+            child: widget.child,
+          ),
         ),
       ),
     );

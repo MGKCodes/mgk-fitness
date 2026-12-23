@@ -95,6 +95,86 @@ came from each screen re-deriving this README's prose.
   huge thin figure and the unit small beside it. Value and unit are separate
   arguments, because one formatted string sets `km` at 112pt too.
 
+## Direction F
+
+The look approved for Run 2.0.0: a photograph and one thin numeral lead each
+still screen, with no cards, white pill buttons, icon tabs and ruled tables.
+These pieces sit **beside** the ones above. Nothing above changed, and a screen
+uses one set or the other, not a mix.
+
+- **`AppType`** holds complete text styles that take nothing from the theme.
+  `title`, `finding`, `answer` and `body` are named. `AppType.text(size, ...)`
+  sets anything else and refuses a size under 13.
+- **`ThinNumeral`** is the one figure that leads a screen, at one of three
+  `NumeralScale`s: `live` (136), `lead` (80), `result` (76). It shrinks to fit
+  and does not grow with the phone's text size. Its `semanticsLabel` stands for
+  the unit too.
+- **`RuledTable`** takes a `RuledHeader` and `RuledRow`s of `RuledCell`s. A cell
+  holds text that fills the row (`RuledCell`), a label (`.label`), a figure
+  (`.end`), something drawn (`.drawing`), or is as wide as its contents
+  (`.fit`). Text shrinks before a word is broken. One row can be `highlighted`,
+  and a row with an `onTap` is a button at least 44 tall. Give a row with more
+  than one figure a `semanticsLabel`, or its figures are read without their
+  columns.
+- **`PillButton`** is `filled`, `quiet` or `quietOnPhoto`, and `compact` (52),
+  `standard` (56) or `live` (64, for the controls used mid-run).
+- **`CoachBadge`** is the coach's mark. **`CoachBar`** is one line from the
+  coach that opens the conversation.
+- **`IconTabBar`** is the tabs. It takes the same `NavPillDestination`s as
+  `FloatingNavBar`. Leave `IconTabBar.heightOf(context)` at the foot of a screen
+  that scrolls behind it. Name a tab's index in `unread` and it carries a dot
+  and is announced as new.
+- **`PhotoGround`** is a placed photograph: which part shows, how strongly, and
+  where the scrim falls. The photographs stay with the app.
+- **`ChoicePills`** is a few short answers side by side.
+- **`SegmentProgress`** is one bar to a rep, with the current one part filled.
+- **`MessageComposer`** and **`QuestionBubble`** are your side of the
+  conversation. The coach's side is plain text in `AppType.answer`.
+- **`AppOpacity.disabled`** is how far a control that cannot be used is faded.
+- **`screenFoot(context)`** is the home indicator's inset, or a minimum on a
+  phone that has none.
+
+### Where each part of the plates went
+
+`apps/mgk_run/test/plates/direction_f.dart` is the approved look, drawn from
+private widgets. `direction_f_pieces.dart` beside it draws the same screens from
+this package. Every value in the first is accounted for here.
+
+| In `direction_f.dart` | Value | Kind | Now |
+|---|---|---|---|
+| `_Ink.white`, `.onWhite`, `.mark` | `#FFFFFF`, `#1A1A1A`, `#6B7280` | Existing token | `textPrimary`, `onPrimary`, `textTertiary` |
+| `_Ink.secondFill`, `.street` | `#2D2D2D` | Existing token | `surface` |
+| `_Ink.secondFillOnPhoto`, `.notYet` | `#404040` | Existing token | `elevated` |
+| `_Ink.soft`, `.body`, `.quiet`, `.label` | `#E3E5E8`, `#D5D8DD`, `#C9CDD3`, `#A9AFB9` | New token | `textSoft`, `textBody`, `textQuiet`, `textLabel` |
+| `_Ink.choiceEdge` | `#5A5F68` | New token | `choiceEdge` |
+| `_Ink.rule`, `.todayRow` | white at 0.2, 0.14 | New token | `hairline`, `rowHighlight` |
+| `_Ink.lineEdge`, `.lineFill`, `.fieldFill` | white at 0.22, black at 0.34, 0.4 | New token | `veilEdge`, `veil`, `fieldVeil` |
+| `_Ink.groundToday`, `.ground`, `.groundRunning` | `#0A0A0A`, `#0E0E0E`, `#121212` | New token | `groundPhoto`, `ground`, `groundLive` |
+| `_margin` | 24 | New token | `AppSpacing.screen` |
+| Gaps of 4, 8, 12, 16, 20 | | Existing token | `AppSpacing.xs` to `xl` |
+| Gaps of 2, 6, 10, 14, 18, 22 between blocks | | Screen | Literals. They are off the 4 point scale, and each screen decides whether to keep them |
+| Pill and row corners | 999, 16 | Existing token | `AppRadius.pill`, `.control` |
+| Bubble corners | 22, 6 | New token | `AppRadius.bubble`, `.bubbleTail` |
+| `_t` | Any size from 13 | New token | `AppType.text` |
+| 34 semi bold, tracking -1 | `Half marathon` | New token | `AppType.title` |
+| 19 semi bold on 25, 18 on 27, 15 on 22 | | New token | `AppType.finding`, `.answer`, `.body` |
+| 136, 80 and 76 thin, with their shift left | 8, 5, 4 | New token | `NumeralScale.live`, `.lead`, `.result` |
+| The thin figures | | New component | `ThinNumeral` |
+| `_Ruled`, `_cell` and the header rows | | New component | `RuledTable`, `RuledRow`, `RuledCell`, `RuledHeader` |
+| `_Pill` | 52, 56, 64 | New component | `PillButton` |
+| `_CoachLetter`, `_CoachLine` | 26 and 30, 52 | New component | `CoachBadge`, `CoachBar` |
+| `_Tabs`, `_foot` | 52 | New component | `IconTabBar`, `screenFoot` |
+| `_Photo`, `_scrim`, `_Screen` | | New component | `PhotoGround`, `PhotoGround.gradient` |
+| `_Feel` | 44 | New component | `ChoicePills` |
+| `_RepBar` | 6 | New component | `SegmentProgress` |
+| `_Composer` | 52 | New component | `MessageComposer` |
+| The question's bubble | 270 at most | New component | `QuestionBubble` |
+| `_StepsTable`, `_WeekTable`, `_RepsTable`, `_ChangeTable` | | Run | `RuledTable`s with Run's columns |
+| `_WeekStrip`, `_ArcPainter` | | Run | A training week, and a plan's weekly distance |
+| `_Map`, `_RoutePainter` | | Run | A route |
+| `_RepTrack` | | Run | Where a rep's pace landed in its range |
+| `_RunningFigures`, the figures row on Finished, the close cross | | Run | One screen's own layout |
+
 ## Motion components
 
 Tokens alone were not enough: `AppMotion` and `Entrance` existed for months
@@ -108,7 +188,13 @@ that *were* animated had each hand-rolled their own. These are the vocabulary.
   `pumpAndSettle`.
 - **`PressScale`** — a control acknowledging the finger. Wraps anything,
   including widgets with their own gesture handling. Already inside
-  `PrimaryButton` and `DestructiveButton`, so most screens get it free.
+  `PrimaryButton` and `DestructiveButton`, so most screens get it free. With an
+  `onTap` it is also a stop for the keyboard: give it the `focusRadius` of what
+  it wraps.
+- **`KeyboardPress`** — the keyboard's half of `PressScale`, for something with
+  its own touch handling: one stop for Tab, pressed by Enter or Space, ringed
+  while a keyboard is on it. Never round a Material button or a text field,
+  which take focus themselves.
 - **`TypingIndicator`** — three dots, for a **scripted** beat. Distinct from
   `ThinkingIndicator`, which says "Thinking…" and is for a real model call.
   Dots for a beat, words for a wait — using words for a scripted pause would be

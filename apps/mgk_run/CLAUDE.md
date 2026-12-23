@@ -6,9 +6,10 @@ specific to the running app.
 
 ## Current state
 
-**On both stores' test tracks, not yet submitted.** Which build is on a phone,
-which is the release candidate and what is left, in order, is in
-`docs/app-store-1.0.0.md`. **The build number is deliberately not written
+**Live on both stores since October 2026.** The next release is 2.0.0, a
+redesign with a deeper coach. Its plan, its work packages and the agent that
+does each are in `docs/run-2.0.0.md`: read it before any 2.0.0 work. How 1.0.0
+shipped is in `docs/app-store-1.0.0.md`. **The build number is deliberately not written
 here**, for the same reason as the test count below: this paragraph still said
 build 26 was "not cut yet" after it had shipped to both test tracks. Builds come
 from `develop` (CONTRIBUTING.md, Branching).

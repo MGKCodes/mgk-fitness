@@ -21,7 +21,7 @@ import '../motion/app_motion.dart';
 ///
 /// Everything [IndexedStack] promises still holds. Each child stays in the
 /// tree in the same place whatever is showing, so state survives; a child
-/// that is not on screen is offstage, takes no taps, and is skipped by a
+/// that is not on screen is offstage, takes no taps and no keyboard focus, and is skipped by a
 /// finder that skips offstage widgets.
 ///
 /// With Reduce Motion on, the change is immediate.
@@ -135,9 +135,13 @@ class _TabStackState extends State<TabStack>
         // Only the tab that is staying takes a tap. One on its way out would
         // act on a screen the runner has already left.
         ignoring: !arriving,
-        child: Transform.translate(
-          offset: Offset(dx, 0),
-          child: Opacity(opacity: opacity, child: widget.children[i]),
+        // Nor a key: `Offstage` alone leaves its controls in Tab's way.
+        child: ExcludeFocus(
+          excluding: !arriving,
+          child: Transform.translate(
+            offset: Offset(dx, 0),
+            child: Opacity(opacity: opacity, child: widget.children[i]),
+          ),
         ),
       ),
     );

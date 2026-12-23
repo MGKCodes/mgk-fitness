@@ -5,6 +5,7 @@ import 'package:mgk_run/src/features/coaching/data/coach_client.dart';
 import 'package:mgk_run/src/features/coaching/data/coach_errors.dart';
 import 'package:mgk_run/src/features/coaching/presentation/chat_controller.dart';
 import 'package:mgk_run/src/features/coaching/presentation/coach_conversation.dart';
+import 'package:mgk_run/src/features/coaching/presentation/coach_tab.dart';
 
 /// A chat backend under the test's control: it records what it was asked and
 /// answers with whatever the test queued.
@@ -279,7 +280,7 @@ void main() {
     });
   });
 
-  group('the conversation sheet', () {
+  group('the conversation', () {
     Future<ChatController> pump(
       WidgetTester tester, {
       List<ChatTurn>? turns,
@@ -300,39 +301,15 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.dark,
-          home: Builder(
-            builder: (context) => Scaffold(
-              body: Center(
-                child: CoachButton(
-                  onTap: () => CoachConversationSheet.show(
-                    context,
-                    controller: controller,
-                    suggestions: suggestions,
-                  ),
-                ),
-              ),
-            ),
+          home: CoachConversation(
+            controller: controller,
+            suggestions: suggestions,
           ),
         ),
       );
       await tester.pumpAndSettle();
       return controller;
     }
-
-    // The mark is the way in, and it is the only thing spent at rest. The dock
-    // it replaces cost 76px of every screen it was on and could only be on one.
-    testWidgets('the mark opens it, and nothing before that', (tester) async {
-      await pump(tester);
-
-      expect(find.byType(CoachConversationSheet), findsNothing);
-      expect(find.text('C'), findsOneWidget);
-
-      await tester.tap(find.byType(CoachButton));
-      await tester.pumpAndSettle();
-
-      expect(find.byType(CoachConversationSheet), findsOneWidget);
-      expect(find.byType(TextField), findsOneWidget);
-    });
 
     testWidgets('with no coach it says so rather than offering a dead field', (
       tester,
@@ -342,19 +319,12 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.dark,
-          home: Builder(
-            builder: (context) => Scaffold(
-              body: Center(
-                child: CoachButton(
-                  onTap: () =>
-                      CoachConversationSheet.show(context, controller: null),
-                ),
-              ),
-            ),
+          home: const CoachTab(
+            view: CoachTabView.conversation,
+            controller: null,
           ),
         ),
       );
-      await tester.tap(find.byType(CoachButton));
       await tester.pumpAndSettle();
 
       expect(find.textContaining('unavailable'), findsOneWidget);
@@ -369,9 +339,6 @@ void main() {
           'What could I run a half marathon in?',
         ],
       );
-      await tester.tap(find.byType(CoachButton));
-      await tester.pumpAndSettle();
-
       expect(
         find.textContaining('can see your plan and your recent runs'),
         findsOneWidget,
@@ -386,9 +353,6 @@ void main() {
         tester,
         suggestions: const <String>['How has my training been going?'],
       );
-      await tester.tap(find.byType(CoachButton));
-      await tester.pumpAndSettle();
-
       await tester.tap(find.text('How has my training been going?'));
       await tester.pumpAndSettle();
 
@@ -400,9 +364,6 @@ void main() {
       tester,
     ) async {
       await pump(tester, client: _LimitedChat());
-      await tester.tap(find.byType(CoachButton));
-      await tester.pumpAndSettle();
-
       await tester.enterText(find.byType(TextField), 'how am I doing?');
       await tester.tap(find.byIcon(Icons.arrow_upward).last);
       await tester.pumpAndSettle();
@@ -415,8 +376,6 @@ void main() {
 
     testWidgets('the coach opens on what it had noticed', (tester) async {
       final controller = await pump(tester);
-      await tester.tap(find.byType(CoachButton));
-      await tester.pumpAndSettle();
       await controller.openWithNote('Longest one yet.');
       await tester.pumpAndSettle();
 

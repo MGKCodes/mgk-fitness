@@ -4,9 +4,21 @@ import '../data/adaptation_service.dart';
 import '../data/coach_client.dart';
 import '../data/coach_errors.dart';
 import '../data/coach_memory_repository.dart';
+import '../domain/coach_lookup.dart';
 import '../domain/coach_memory.dart';
 import '../domain/training_plan.dart';
 import 'chat_entry.dart';
+
+/// What the runner has to settle before the coach may answer.
+enum CoachRefusalKind { subscription, permission }
+
+/// A turn that was refused, and the question it was refused on.
+class CoachRefusal {
+  const CoachRefusal(this.kind, this.question);
+
+  final CoachRefusalKind kind;
+  final String question;
+}
 
 /// Drives the open coach conversation — the one a runner can ask anything, as
 /// opposed to the slot-filling intake in `onboarding_controller.dart`.
@@ -61,6 +73,7 @@ class ChatController extends ChangeNotifier {
   ChatController({
     required CoachChatClient client,
     required Future<String> Function(String message) brief,
+    this.lookUp,
     this.onAdaptRequest,
     this.onLogRunRequest,
     this.onEditRunRequest,
@@ -72,11 +85,13 @@ class ChatController extends ChangeNotifier {
     DateTime Function()? now,
     CoachMemoryRepository? memory,
     CoachSummariseClient? summariser,
+    Future<bool> Function()? maySummarise,
     String Function()? newConversationId,
   }) : _client = client,
        _brief = brief,
        _memory = memory,
        _summariser = summariser,
+       _maySummarise = maySummarise,
        _now = now ?? DateTime.now,
        _newConversationId =
            newConversationId ??
@@ -85,6 +100,10 @@ class ChatController extends ChangeNotifier {
   final CoachChatClient _client;
   final Future<String> Function(String message) _brief;
 
+  /// Answers what the coach asks to look up. Null, or a client that cannot ask,
+  /// is a coach that answers from the brief alone.
+  final LookupAnswerer? lookUp;
+
   /// Where the transcript and the rolling summary live. Null keeps the
   /// conversation to this session, which is what a build with no database does.
   final CoachMemoryRepository? _memory;
@@ -92,6 +111,13 @@ class ChatController extends ChangeNotifier {
   /// Rewrites the rolling summary. Separate from [_client] because a build can
   /// have a coach that talks without one that remembers.
   final CoachSummariseClient? _summariser;
+
+  /// Whether the runner currently allows their words to go to the AI provider.
+  /// Asked immediately before every summary request.
+  ///
+  /// **Null is a no.** A summary is a request nobody sees being made, so a
+  /// controller built without an answer sends none.
+  final Future<bool> Function()? _maySummarise;
 
   /// How long a conversation stays open with nothing said in it. Injected so a
   /// test can make a session lapse without waiting half an hour.
@@ -125,6 +151,12 @@ class ChatController extends ChangeNotifier {
   /// conversation, which is how a fold can happen twice in one conversation
   /// without handing the summariser anything it has already seen.
   int _unsummarised = 0;
+
+  /// Conversations that ended while the runner's permission was missing, and
+  /// how many of each one's last turns were never folded. Summarised with the
+  /// next conversation once the permission is given again. Kept for as long as
+  /// the app runs, like [_unsummarised].
+  final List<({String id, int turns})> _owed = <({String id, int turns})>[];
 
   /// True while a summary is being written, so two closes cannot race into two
   /// model calls.
@@ -172,7 +204,23 @@ class ChatController extends ChangeNotifier {
   final List<ChatEntry> _entries = <ChatEntry>[];
   bool _busy = false;
   bool _proposing = false;
+
+  /// [ask] is closing the old conversation and has not sent its question yet.
+  bool _opening = false;
   String? _error;
+  CoachRefusal? _refusal;
+
+  /// The question the last turn was refused on, until something else is said.
+  /// Asked again as it was, it is the same question and not a second one.
+  String? _refused;
+
+  /// Counts the runners this has belonged to. Everything here that waits takes
+  /// the number first, and does nothing with what it waited for once the number
+  /// has moved on: the words were the last runner's, and by then the phone may
+  /// have been erased and handed to somebody else (ADR-0035).
+  int _runner = 0;
+
+  bool _isStill(int runner) => runner == _runner;
 
   /// The transcript so far, oldest first — the wire view.
   List<ChatMessage> get messages =>
@@ -184,18 +232,79 @@ class ChatController extends ChangeNotifier {
   /// A turn is in flight.
   bool get isBusy => _busy;
 
+  /// What the coach is looking up for the turn in flight, or empty when it is
+  /// only thinking. Set when a round is asked for, and kept until the next one
+  /// or the end, because reading it takes no time and answering from it does.
+  List<CoachLookup> get lookingUp => _lookingUp;
+  List<CoachLookup> _lookingUp = const <CoachLookup>[];
+
   /// A change is being worked out. Distinct from [isBusy] because it happens
   /// *after* the reply is on screen, and the runner should see that something
   /// is still coming rather than a finished-looking answer.
   bool get isProposing => _proposing;
+
+  /// Something is still on its way into this conversation: a reply, a change
+  /// being worked out, or a question about to be sent. [ask] does nothing
+  /// then, so a caller with a question keeps it for later.
+  bool get isAnswering => _busy || _proposing || _opening;
 
   /// A user-presentable reason the last turn failed, if any. Already phrased for
   /// the runner — [CoachLimitException] carries its own wording so an allowance
   /// that has run out does not read as "something went wrong".
   String? get error => _error;
 
+  /// Set when the last turn was refused for want of the subscription or of the
+  /// runner's permission, on whichever call of the turn that came. [error] says
+  /// it in words; this is for whoever can settle it, who then calls
+  /// [settleRefusal].
+  CoachRefusal? get refusal => _refusal;
+
+  /// The runner has been shown what to settle, so the line saying so goes. The
+  /// question stays where it was asked.
+  void settleRefusal() {
+    if (_refusal == null) return;
+    _refusal = null;
+    _error = null;
+    notifyListeners();
+  }
+
+  /// Says [text] where a failed turn says why, until the next message.
+  void explain(String text) {
+    _error = text;
+    notifyListeners();
+  }
+
+  /// Somebody else is signed in, or nobody is. Nothing said here outlives the
+  /// account it was said on: not what is on screen, not a reply or a summary
+  /// still on its way, not what was owed to the next summary.
+  ///
+  /// What is stored is left alone. It belongs to the phone's training, and
+  /// [restore] picks it up again for an account that may use that.
+  void accountChanged() {
+    _runner++;
+    _entries.clear();
+    _conversationId = null;
+    _lastTurnAt = null;
+    _unsummarised = 0;
+    _owed.clear();
+    _summarising = false;
+    _busy = false;
+    _proposing = false;
+    _opening = false;
+    _lookingUp = const <CoachLookup>[];
+    _error = null;
+    _refusal = null;
+    _refused = null;
+    accountChanges.value++;
+    notifyListeners();
+  }
+
+  /// Moved on by [accountChanged], for a page over the conversation that has
+  /// the last account's words on it.
+  final ValueNotifier<int> accountChanges = ValueNotifier<int>(0);
+
   /// Whether the composer should accept another message.
-  bool get canSend => !_busy;
+  bool get canSend => !_busy && !_opening;
 
   /// True before the first word is said either way.
   bool get isEmpty => _entries.isEmpty;
@@ -216,10 +325,21 @@ class ChatController extends ChangeNotifier {
   /// own subject rather than as the next line of whatever was being discussed.
   /// Continuing into it is how a half-finished conversation about a sore calf
   /// becomes the context for "how has my training been going".
+  ///
+  /// **Never over a reply that is still coming** ([isAnswering]). Clearing the
+  /// conversation then took the open question off the screen, dropped the new
+  /// one, and left the answer under nothing.
   Future<void> ask(String text) async {
     openRequests.value++;
-    await startNewSession();
-    await send(text);
+    if (isAnswering) return;
+    final runner = _runner;
+    _opening = true;
+    try {
+      await startNewSession();
+    } finally {
+      if (_isStill(runner)) _opening = false;
+    }
+    if (_isStill(runner)) await send(text);
   }
 
   /// Ends the current conversation and clears the dock, so the next thing said
@@ -231,12 +351,19 @@ class ChatController extends ChangeNotifier {
   /// folded — they are still in the transcript and still reachable through
   /// recall, so the cost is a stale summary rather than lost words. A boundary
   /// that waited for a summariser to come back would be a boundary the network
-  /// could veto.
+  /// could veto. A fold refused for want of the runner's permission is the
+  /// exception: those turns are remembered as owed ([_owed]).
   Future<void> startNewSession() async {
-    await endConversation();
+    final runner = _runner;
+    final permitted = await _fold();
+    if (!_isStill(runner)) return;
     if (_entries.isEmpty && _conversationId == null) return;
+    if (_conversationId case final String id when !permitted) {
+      if (_unsummarised > 0) _owed.add((id: id, turns: _unsummarised));
+    }
     _entries.clear();
     _conversationId = null;
+    _refused = null;
     _unsummarised = 0;
     _lastTurnAt = null;
     notifyListeners();
@@ -248,9 +375,12 @@ class ChatController extends ChangeNotifier {
   /// Called when the app comes back to the foreground. The gap is what decides,
   /// not the fact of having been away: ten seconds in the notification centre is
   /// not a new conversation, and half an hour on the school run is.
+  ///
+  /// **Never while an answer is on its way.** The reply would land in the
+  /// conversation after, under a question that is no longer there.
   Future<bool> endStaleConversation() async {
     final last = _lastTurnAt;
-    if (last == null) return false;
+    if (last == null || isAnswering) return false;
     if (_now().difference(last) <= sessionWindow) return false;
     await startNewSession();
     return true;
@@ -316,7 +446,10 @@ class ChatController extends ChangeNotifier {
 
   @override
   void dispose() {
+    // A reply can still be on its way, and has nowhere to go.
+    _runner++;
     openRequests.dispose();
+    accountChanges.dispose();
     super.dispose();
   }
 
@@ -339,10 +472,13 @@ class ChatController extends ChangeNotifier {
   Future<void> restore() async {
     final memory = _memory;
     if (memory == null || _entries.isNotEmpty) return;
+    final runner = _runner;
     try {
       final id = await memory.openConversationId(window: sessionWindow);
       if (id == null) return;
       final turns = await memory.transcript(id);
+      // Something may have been said, or the runner may have gone, meanwhile.
+      if (!_isStill(runner) || _entries.isNotEmpty || isAnswering) return;
       if (turns.isEmpty) return;
       _conversationId = id;
       _lastTurnAt = turns.last.at;
@@ -390,26 +526,44 @@ class ChatController extends ChangeNotifier {
   /// conversation never shows the summariser a turn it has already seen. That
   /// was previously true only as a side effect of resetting the conversation
   /// id, which is exactly the thing that no longer happens here.
-  Future<void> endConversation() async {
+  ///
+  /// **Nothing is sent without the runner's permission**, and this is the one
+  /// place that asks: every summary goes through here, whoever ended the
+  /// conversation and whatever was on screen when they did. Without it the
+  /// turns stay unfolded, and are handed over once it is given again.
+  Future<void> endConversation() => _fold();
+
+  /// See [endConversation]. False when there was something to summarise and the
+  /// runner's permission was missing.
+  Future<bool> _fold() async {
     final memory = _memory;
     final summariser = _summariser;
+    if (memory == null || summariser == null || _summarising) return true;
     final id = _conversationId;
-    if (memory == null || summariser == null || id == null) return;
-    if (_unsummarised == 0 || _summarising) return;
-
-    _summarising = true;
     final covered = _unsummarised;
+    final owed = _owed.length;
+    final parts = <({String id, int turns})>[
+      ..._owed,
+      if (id != null && covered > 0) (id: id, turns: covered),
+    ];
+    if (parts.isEmpty) return true;
+
+    final runner = _runner;
+    _summarising = true;
     try {
       final previous = await memory.summary();
-      final transcript = await memory.transcript(id);
-      // The last `covered` turns are the ones written since the previous fold.
-      // `skip` on a negative count is an error, so the slice is clamped rather
-      // than trusted — a prune between the append and the fold can leave the
-      // transcript shorter than the count of what was appended to it.
-      final from = transcript.length - covered;
-      final unfolded = transcript.skip(from < 0 ? 0 : from).toList();
-      if (unfolded.isEmpty) return;
+      final unfolded = <CoachTurn>[
+        for (final part in parts)
+          ..._last(await memory.transcript(part.id), part.turns),
+      ];
+      // The coach's own note opens a conversation, and with nothing said back
+      // there is nothing to learn from it. The hour allows six summaries.
+      if (!unfolded.any((t) => t.isUser)) return true;
 
+      // Last, so nothing is waited for between the answer and the request.
+      if (!await _permitted()) return false;
+      // The yes may be the next runner's, and these are not their words.
+      if (!_isStill(runner)) return true;
       final rewritten = await summariser.summarise(
         previous: previous?.text,
         transcript: <ChatMessage>[
@@ -419,64 +573,146 @@ class ChatController extends ChangeNotifier {
                 : ChatMessage.coach(t.text),
         ],
       );
-      // Null means "could not rewrite" — keep what we have. An empty string is
-      // a legitimate answer meaning "nothing worth keeping", and is equally not
-      // a reason to throw away a summary that already exists.
-      if (rewritten == null || rewritten.trim().isEmpty) return;
+      // Null means "could not rewrite" — keep what we have, and ask again.
+      if (rewritten == null || !_isStill(runner)) return true;
 
-      await memory.replaceSummary(rewritten.trim(), turnsCovered: covered);
-      _unsummarised = 0;
+      // An empty string is a legitimate answer meaning "nothing worth keeping".
+      // It is not a reason to throw away a summary that already exists, and it
+      // settles these turns: asked again, the answer would be the same.
+      final text = rewritten.trim();
+      if (text.isNotEmpty) {
+        await memory.replaceSummary(text, turnsCovered: unfolded.length);
+        if (!_isStill(runner)) return true;
+      }
+      _owed.removeRange(0, owed);
+      // Less what was covered rather than to nothing: a reply that landed
+      // while the summary was being written is not in it. And only if this is
+      // still the conversation it was counted in.
+      if (_conversationId == id) _unsummarised -= covered;
+    } on CoachConsentRequiredException {
+      // The account said no where this phone thought yes.
+      return false;
     } catch (_) {
       // Silent on purpose: nothing the runner did failed.
     } finally {
-      _summarising = false;
+      if (_isStill(runner)) _summarising = false;
+    }
+    return true;
+  }
+
+  /// The last [count] turns of [transcript]: the ones written since the
+  /// previous fold. `skip` on a negative count is an error, so the slice is
+  /// clamped rather than trusted — a prune between the append and the fold can
+  /// leave the transcript shorter than the count of what was appended to it.
+  static Iterable<CoachTurn> _last(List<CoachTurn> transcript, int count) {
+    final from = transcript.length - count;
+    return transcript.skip(from < 0 ? 0 : from);
+  }
+
+  Future<bool> _permitted() async {
+    try {
+      return await _maySummarise?.call() ?? false;
+    } catch (_) {
+      return false;
     }
   }
 
   /// Sends [text] and appends the coach's reply.
   Future<void> send(String text) async {
     final trimmed = text.trim();
-    if (trimmed.isEmpty || _busy) return;
+    if (trimmed.isEmpty || !canSend) return;
 
     // The contract keeps "what they just said" out of the history, so the
     // transcript is captured before the new message joins it.
-    final history = messages;
+    final history = _answered();
 
-    _entries.add(ChatEntry(message: ChatMessage.user(trimmed), at: _now()));
+    // The turn's one "now". A turn with lookups in it can outlast midnight.
+    final askedAt = _now();
+    final entry = ChatEntry(message: ChatMessage.user(trimmed), at: askedAt);
+    // Still the last thing said, on screen and in the transcript.
+    final again =
+        trimmed == _refused &&
+        _entries.isNotEmpty &&
+        _entries.last.isUser &&
+        _entries.last.text == trimmed;
+    again ? _entries.last = entry : _entries.add(entry);
+    final runner = _runner;
     _busy = true;
     _error = null;
+    _refusal = null;
+    _refused = null;
     notifyListeners();
 
     // Written before the call goes out, not after it comes back: a question
     // asked into a tunnel is still a question the runner asked.
-    await _remember(CoachRole.user, trimmed);
+    if (again) {
+      _lastTurnAt = askedAt;
+    } else {
+      await _remember(CoachRole.user, trimmed);
+    }
 
     CoachIntent? intent;
     try {
-      final turn = await _client.chat(
-        // The message goes to the brief as well as to the coach: the recall
-        // tier of the memory is a search, and a search needs a query.
-        brief: await _writeBrief(trimmed),
-        history: history,
-        message: trimmed,
-      );
+      // The message goes to the brief as well as to the coach: the recall tier
+      // of the memory is a search, and a search needs a query.
+      final brief = await _writeBrief(trimmed);
+      // It would go out as whoever is signed in now.
+      if (!_isStill(runner)) return;
+      final client = _client;
+      final answer = lookUp;
+      final turn = answer != null && client is CoachLookupChatClient
+          ? await (client as CoachLookupChatClient).chatWithLookups(
+              brief: brief,
+              history: history,
+              message: trimmed,
+              askedAt: askedAt,
+              answer: answer,
+              onLookUp: (round) {
+                if (!_isStill(runner)) return;
+                _lookingUp = round;
+                notifyListeners();
+              },
+            )
+          : await client.chat(brief: brief, history: history, message: trimmed);
+      if (!_isStill(runner)) return;
       _entries.add(
-        ChatEntry(message: ChatMessage.coach(turn.reply), at: _now()),
+        ChatEntry(
+          message: ChatMessage.coach(turn.reply),
+          at: _now(),
+          lookedUp: turn.lookedUp,
+        ),
       );
       await _remember(CoachRole.assistant, turn.reply);
       intent = turn.intent;
     } on CoachException catch (e) {
+      if (!_isStill(runner)) return;
       _error = e.message;
+      _refusal = switch (e) {
+        CoachNotEntitledException() => CoachRefusal(
+          CoachRefusalKind.subscription,
+          trimmed,
+        ),
+        CoachConsentRequiredException() => CoachRefusal(
+          CoachRefusalKind.permission,
+          trimmed,
+        ),
+        _ => null,
+      };
+      _refused = _refusal?.question;
     } catch (_) {
+      if (!_isStill(runner)) return;
       _error = 'The coach hit a problem. Please try again.';
     } finally {
-      _busy = false;
-      notifyListeners();
+      if (_isStill(runner)) {
+        _busy = false;
+        _lookingUp = const <CoachLookup>[];
+        notifyListeners();
+      }
     }
 
     // After the reply is on screen, not before: the runner should read what the
     // coach said and *then* see the change it is proposing.
-    if (intent == null) return;
+    if (intent == null || !_isStill(runner)) return;
     if (intent.isAdaptWeek) {
       await _proposeFor(intent.request);
     } else if (intent.isLogRun) {
@@ -488,6 +724,16 @@ class ChatController extends ChangeNotifier {
     }
   }
 
+  /// What has been said, less any question that never got an answer.
+  ///
+  /// A turn that failed keeps its question on screen for the runner to ask
+  /// again. Sent as history too, the coach would be asked it twice.
+  List<ChatMessage> _answered() => <ChatMessage>[
+    for (final (i, entry) in _entries.indexed)
+      if (!entry.isUser || (i + 1 < _entries.length && !_entries[i + 1].isUser))
+        entry.message,
+  ];
+
   /// Asks for a validated target and pins it to the reply that raised it.
   ///
   /// Its own method rather than a branch of [_proposeRunFor] because the
@@ -498,6 +744,7 @@ class ChatController extends ChangeNotifier {
     final setGoal = onSetGoalRequest;
     if (setGoal == null || _entries.isEmpty) return;
 
+    final runner = _runner;
     _proposing = true;
     notifyListeners();
     GoalProposal? proposal;
@@ -506,8 +753,9 @@ class ChatController extends ChangeNotifier {
     } catch (_) {
       proposal = null;
     } finally {
-      _proposing = false;
+      if (_isStill(runner)) _proposing = false;
     }
+    if (!_isStill(runner)) return;
 
     if (proposal == null) {
       _entries.add(
@@ -538,6 +786,7 @@ class ChatController extends ChangeNotifier {
     final edit = onEditRunRequest;
     if (edit == null || _entries.isEmpty) return;
 
+    final runner = _runner;
     _proposing = true;
     notifyListeners();
     RunProposal? proposal;
@@ -546,8 +795,9 @@ class ChatController extends ChangeNotifier {
     } catch (_) {
       proposal = null;
     } finally {
-      _proposing = false;
+      if (_isStill(runner)) _proposing = false;
     }
+    if (!_isStill(runner)) return;
 
     if (proposal == null) {
       _entries.add(
@@ -578,6 +828,7 @@ class ChatController extends ChangeNotifier {
     final log = onLogRunRequest;
     if (log == null || _entries.isEmpty) return;
 
+    final runner = _runner;
     _proposing = true;
     notifyListeners();
     RunProposal? proposal;
@@ -586,8 +837,9 @@ class ChatController extends ChangeNotifier {
     } catch (_) {
       proposal = null;
     } finally {
-      _proposing = false;
+      if (_isStill(runner)) _proposing = false;
     }
+    if (!_isStill(runner)) return;
 
     if (proposal == null) {
       _entries.add(
@@ -614,6 +866,7 @@ class ChatController extends ChangeNotifier {
     final adapt = onAdaptRequest;
     if (adapt == null || _entries.isEmpty) return;
 
+    final runner = _runner;
     _proposing = true;
     notifyListeners();
     ChatProposal? proposal;
@@ -630,8 +883,9 @@ class ChatController extends ChangeNotifier {
     } catch (_) {
       proposal = null;
     } finally {
-      _proposing = false;
+      if (_isStill(runner)) _proposing = false;
     }
+    if (!_isStill(runner)) return;
 
     // Nothing valid came back. Said plainly rather than silently: the coach
     // offered a change and the runner is entitled to know it did not survive.
@@ -665,6 +919,7 @@ class ChatController extends ChangeNotifier {
     final index = _entries.indexOf(entry);
     if (index < 0) return;
 
+    final runner = _runner;
     var stored = false;
     try {
       // Exhaustive by construction: a new kind of proposal will not compile
@@ -682,6 +937,7 @@ class ChatController extends ChangeNotifier {
     } catch (_) {
       stored = false;
     }
+    if (!_isStill(runner)) return;
     _entries[index] = _entries[index].withProposal(
       proposal.withState(stored ? ProposalState.applied : ProposalState.failed),
     );
@@ -715,10 +971,11 @@ class ChatController extends ChangeNotifier {
     _lastTurnAt = _now();
     final memory = _memory;
     if (memory == null) return;
+    final runner = _runner;
     try {
       final id = _conversationId ??= _newConversationId();
       await memory.appendTurn(conversationId: id, role: role, text: text);
-      _unsummarised++;
+      if (_isStill(runner)) _unsummarised++;
     } catch (_) {
       // See above.
     }

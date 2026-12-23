@@ -27,7 +27,7 @@ void main() {
     expect(find.byType(TextField), findsOneWidget);
     expect(find.text('Email'), findsOneWidget);
     expect(find.text('Password'), findsNothing);
-    expect(find.widgetWithText(FilledButton, 'Continue'), findsOneWidget);
+    expect(find.widgetWithText(PillButton, 'Continue'), findsOneWidget);
   });
 
   testWidgets('welcome screen renders wordmark and CTA', (tester) async {

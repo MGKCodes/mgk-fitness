@@ -58,6 +58,9 @@ class _Unanswerable implements AiConsentStore {
   Future<bool> isGranted() async => throw StateError('unreadable');
 
   @override
+  Future<AiConsent?> agreement() async => throw StateError('unreadable');
+
+  @override
   Future<void> grant() async {}
 
   @override

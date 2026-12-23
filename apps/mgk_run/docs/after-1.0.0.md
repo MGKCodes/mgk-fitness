@@ -144,7 +144,7 @@ a promise to ship by then.
 | **Retention is not enforced on a schedule.** The usage prune only ran when the same person next made a request, so a runner who stopped using the coach kept records past the 31 days the policy promises. Production held rows five months old on 22 Dec. **Built 22 Dec:** `coach.prune_usage()` deletes every usage record older than 31 days, whoever it belongs to, and a `pg_cron` job, `coach-prune-usage`, calls it once a day at 03:17 UTC (`20261222205522_coach_prune_usage.sql`, held by `supabase/tests/coach_usage_retention.sql`). `coach.record_usage` still clears the caller's own old rows as it writes. **Done 22 Dec:** the migration is applied to the hosted project, the job is scheduled there, and the 248 records already past 31 days were deleted by hand the same day | Done 22 Dec |
 | **Foreign keys that bind each row to its owner, and index housekeeping**, across `run` and `coach` | 2026-11-15 |
 | **Backup off, then on, never re-uploads the plan or the coach's memory**, only runs | 2026-10-31 |
-| **Turning backup off with no connection has no retry.** The server copy stays until the runner switches it on and off again online | 2026-10-31 |
+| **Turning backup off with no connection has no retry.** The server copy stays until the runner switches it on and off again online. **Fixed in 2.0.0** (ADR-0054): it is retried the next time the app opens or returns to the front | 2026-10-31 |
 | **A same-account OS restore carries the backup answer across** (ADR-0035). Excluding it from iCloud and Google backup is native configuration | 2026-11-15 |
 
 ### Plans, recording and the app

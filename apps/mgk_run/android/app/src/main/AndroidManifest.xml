@@ -87,5 +87,11 @@
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
         </intent>
+        <!-- The phone's own voice, for spoken cues. From Android 11 an app
+             cannot see the speech service without saying that it looks for
+             one. No permission goes with it. -->
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE"/>
+        </intent>
     </queries>
 </manifest>

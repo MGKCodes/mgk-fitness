@@ -7,6 +7,11 @@ import '../../../core/config/app_config.dart';
 import '../../coaching/data/coach_client.dart';
 import '../../coaching/data/plan_client.dart';
 import '../../coaching/data/coach_memory_store.dart';
+import '../../coaching/data/screen_words_client.dart';
+import '../../coaching/data/screen_words_store.dart';
+import '../../health/domain/run_workout.dart';
+import '../../voice/domain/run_speaker.dart';
+import '../../voice/domain/voice_setting.dart';
 import '../../history/domain/run_writer.dart';
 import '../../settings/domain/backup_consent.dart';
 import '../../settings/domain/backup_health.dart';
@@ -29,6 +34,7 @@ import '../../onboarding/presentation/intro_screen.dart';
 import '../../settings/data/backup_eraser.dart';
 import 'package:mgk_auth/mgk_auth.dart';
 import 'package:mgk_ui/mgk_ui.dart';
+import 'other_account_screen.dart';
 import 'sign_in_screen.dart';
 
 /// Routes between the sign-in flow and the app shell based on auth state.
@@ -39,6 +45,9 @@ class AuthGate extends StatefulWidget {
     this.devAccounts,
     this.recorderFactory,
     this.liveReadout,
+    this.workoutWarmUp,
+    this.speaker,
+    this.voiceSetting,
     this.historySource,
     this.runEditor,
     this.restore,
@@ -51,6 +60,8 @@ class AuthGate extends StatefulWidget {
     this.planBackup,
     this.memoryStore,
     this.memoryMirror,
+    this.screenWords,
+    this.screenWordsStore,
     this.unitSettings,
     this.entitlements,
     this.purchases,
@@ -77,6 +88,15 @@ class AuthGate extends StatefulWidget {
 
   /// The run's figures on the lock screen. See [HomeShell.liveReadout].
   final LiveRunReadout? liveReadout;
+
+  /// See [HomeShell.workoutWarmUp].
+  final WorkoutWarmUp? workoutWarmUp;
+
+  /// See [HomeShell.speaker].
+  final RunSpeaker? speaker;
+
+  /// See [HomeShell.voiceSetting].
+  final VoiceSetting? voiceSetting;
   final Future<List<RunSummary>> Function()? historySource;
 
   /// Adds and corrects runs. Forwarded straight to the shell.
@@ -102,6 +122,10 @@ class AuthGate extends StatefulWidget {
   /// Where the coach's memory lives — its transcript and rolling summary.
   final CoachMemoryStore? memoryStore;
   final CoachMemoryMirror? memoryMirror;
+
+  /// Forwarded to the shell. See [HomeShell.screenWords].
+  final ScreenWordsClient? screenWords;
+  final ScreenWordsStore? screenWordsStore;
 
   /// Where the display unit is read and written.
   final UnitSettings? unitSettings;
@@ -293,11 +317,14 @@ class _AuthGateState extends State<AuthGate> {
     });
     await _intro.markDone(name: name);
     if (!auth.isSignedIn) return;
+    final account = auth.currentUserId;
     // Not allowed to fail loudly: the conversation has happened either way, and
     // a dropped connection must not strand somebody on an intro they have just
     // finished. The cost of losing it is that it is asked once more.
     try {
       await auth.markCoachMet();
+      // The name is this account's, and another may be signed in by now.
+      if (auth.currentUserId != account) return;
       // **And the name goes to the profile too, when there is one.**
       //
       // Only somebody arriving already signed in reaches this - from Lift, or
@@ -321,8 +348,10 @@ class _AuthGateState extends State<AuthGate> {
   /// than one typed into this intro before there was an account. Fails
   /// quietly, as [_introFinished] does: losing it costs one more check.
   Future<void> _recordMet(AuthRepository auth) async {
+    final account = auth.currentUserId;
     try {
       await auth.markCoachMet();
+      if (auth.currentUserId != account) return;
       final local = _localName;
       if (auth.currentName == null &&
           local != null &&
@@ -376,7 +405,7 @@ class _AuthGateState extends State<AuthGate> {
             // One or two frames while the marker is read. Blank rather than a
             // spinner, for the reason `CoachFlow` gives about the disclaimer: a
             // loader that flashes before a first impression looks like a fault.
-            return const Scaffold(body: SizedBox.shrink());
+            return _blank;
           }
           if (_introDone == false) {
             return _SignedOutFlow(
@@ -407,8 +436,7 @@ class _AuthGateState extends State<AuthGate> {
           }
           if (_mayUse == false) {
             _drewShell = false;
-            return AnotherAccountScreen(
-              whatIsHere: 'The runs, plan and coach conversations',
+            return OtherAccountScreen(
               email: auth.currentEmail,
               onErase: () async {
                 await guard.eraseFor(userId);
@@ -421,7 +449,7 @@ class _AuthGateState extends State<AuthGate> {
           if (_mayUse == null && !_drewShell) {
             // A frame or two at launch, for the reason the intro marker's
             // blank frame gives: better than painting another account's log.
-            return const Scaffold(body: SizedBox.shrink());
+            return _blank;
           }
         }
         // **Signed in is not the same as onboarded.**
@@ -450,7 +478,7 @@ class _AuthGateState extends State<AuthGate> {
           if (_introDone == null) {
             // A frame or two at launch while the marker is read, for the
             // reason the signed-out branch gives.
-            return const Scaffold(body: SizedBox.shrink());
+            return _blank;
           }
           if (_introDone == true) {
             // **This install has already had the conversation.** The runner
@@ -485,6 +513,12 @@ class _AuthGateState extends State<AuthGate> {
     );
   }
 
+  /// A frame or two of nothing, on the ground every screen after it stands on.
+  static const Widget _blank = Scaffold(
+    backgroundColor: AppColors.ground,
+    body: SizedBox.shrink(),
+  );
+
   Widget _shell(AuthRepository auth) => HomeShell(
     // Constant until the phone is erased, so every other rebuild reuses the
     // shell exactly as before; see [_generation].
@@ -505,6 +539,9 @@ class _AuthGateState extends State<AuthGate> {
     introStore: _intro,
     recorderFactory: widget.recorderFactory,
     liveReadout: widget.liveReadout,
+    workoutWarmUp: widget.workoutWarmUp,
+    speaker: widget.speaker,
+    voiceSetting: widget.voiceSetting,
     historySource: widget.historySource,
     runEditor: widget.runEditor,
     restore: widget.restore,
@@ -516,10 +553,13 @@ class _AuthGateState extends State<AuthGate> {
     planBackup: widget.planBackup,
     memoryStore: widget.memoryStore,
     memoryMirror: widget.memoryMirror,
+    screenWords: widget.screenWords,
+    screenWordsStore: widget.screenWordsStore,
     unitSettings: widget.unitSettings,
-    // Read once on launch so the coach mark can say the door is locked before
-    // somebody walks into it. Not the gate — the Edge Function refuses an
-    // unentitled request whatever this says (ADR-0030).
+    // Read on launch, and again on every resume, so the Coach tab opens on the
+    // right thing: the conversation, or the door to the subscription. Not the
+    // gate — the Edge Function refuses an unentitled request whatever this says
+    // (ADR-0030).
     entitlements: widget.entitlements ?? SupabaseEntitlements(),
     // Presents and performs; never asked what the runner owns. The line above
     // is the one that answers that, and the Edge Function is the one that

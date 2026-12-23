@@ -25,7 +25,7 @@
 ///   on the lock screen, and ends with a run in the log, and none of that is
 ///   something a tour should set off by accident (ADR-0050). The veil
 ///   takes every tap, so the lit button cannot be pressed through it either.
-/// - **The price is said once, plainly, where the C is**, as Lift's is: no
+/// - **The price is said once, plainly, where the coach is**, as Lift's is: no
 ///   figure, since prices are the store's. Plan says its own half where Plan
 ///   is lit.
 /// - **The runs are said to be on the phone**, to somebody signed out, and
@@ -55,22 +55,26 @@ const String kShowMeAround = 'Show me around';
 /// at this text size; and a control that is not drawn is a step that is not
 /// shown.
 enum TourSpot {
-  /// Home's Today card: today's session, or the day with no plan.
+  /// The day, on the Today tab: today's session, or the day with no plan.
   today,
 
-  /// Home's week card, under it.
+  /// What leads the day, its name and its figure, on a phone where the whole
+  /// of [today] and the card are together taller than the screen.
+  todayLead,
+
+  /// Today's week strip, under it.
   week,
 
   /// The Plan tab, on the bar.
   planTab,
 
-  /// The Profile tab, on the bar.
+  /// The You tab, on the bar.
   profileTab,
 
-  /// Profile's way into Settings, the gear at the top.
+  /// The You tab's way into Settings, the gear at the top.
   settings,
 
-  /// The coach's C, floating over every tab. Absent in a build with no coach.
+  /// The Coach tab, on the bar. Not lit in a build with no coach.
   coach,
 
   /// The button on the Today card that starts a run, whatever it says today
@@ -84,14 +88,15 @@ enum TourPlace { home, plan, profile }
 /// The tour, in order.
 ///
 /// **Each step names a control, and a control that is not drawn is a step
-/// that is not shown**: the C in a build with no coach. The last step is the
+/// that is not shown**: the coach in a build with no coach. The last step is the
 /// exception, since it is the way out: with no start button on the Today card
 /// (the day after a race, say) it is said with nothing lit.
 enum TourStep {
   today(
     TourPlace.home,
     TourSpot.today,
-    "This is Home. It opens on today, so you can see what's on at a glance.",
+    "This is Today. With a plan, the day's run is here. Without one, start a "
+    'run whenever you like.',
   ),
 
   week(
@@ -111,7 +116,7 @@ enum TourStep {
   profile(
     TourPlace.profile,
     TourSpot.profileTab,
-    'Profile keeps every run you do, with your totals and your records.',
+    'Every run you do is kept under You, with your totals and your records.',
   ),
 
   /// Said to somebody signed out. Somebody signed in, replaying it from
@@ -127,8 +132,8 @@ enum TourStep {
   coach(
     null,
     TourSpot.coach,
-    'And this is me. Tap the C any time to ask about your running. Coaching '
-    'is a subscription. Recording your runs never is.',
+    'And this is me, in the Coach tab. Subscribe and you can ask me about your '
+    'running any time. Recording your runs never needs a subscription.',
   ),
 
   /// The last step: [kTourDone], and no Skip, since the button is the way
@@ -143,7 +148,8 @@ enum TourStep {
   const TourStep(this.place, this.spot, this.line);
 
   /// The tab the step is shown on. Null stays wherever the step before left
-  /// the app: the C floats over every tab.
+  /// the app: the tabs are on every one of them, and opening the coach is the
+  /// runner's to do.
   final TourPlace? place;
 
   /// The control the step lights.
@@ -153,9 +159,11 @@ enum TourStep {
   final String line;
 
   /// What the coach says to this runner: [line], or the variant for somebody
-  /// it would not be true for.
-  String lineFor({required bool signedIn}) => switch (this) {
+  /// it would not be true for. [lit] is whether the step's control is on
+  /// screen: only the last step is ever said without it.
+  String lineFor({required bool signedIn, bool lit = true}) => switch (this) {
     settings when signedIn => kSettingsLineSignedIn,
+    start when !lit => kStartLineUnlit,
     _ => line,
   };
 }
@@ -164,3 +172,9 @@ enum TourStep {
 /// backup is its own answer in Settings.
 const String kSettingsLineSignedIn =
     'Settings is where you choose whether your runs back up to your account.';
+
+/// [TourStep.start], on a day whose Today card has no button to light. The
+/// usual line says to press "this", which would point at nothing.
+const String kStartLineUnlit =
+    "That's it. When you head out, start a run from Today and your route, pace "
+    'and splits are recorded as you go.';

@@ -1,4 +1,5 @@
 import '../../recording/domain/run_race.dart';
+import '../../recording/domain/run_split.dart';
 import '../../recording/domain/run_summary.dart';
 import 'run_draft.dart';
 
@@ -72,6 +73,10 @@ abstract interface class RunDetailSource {
   /// One run in full — its summary, its trace and its splits. Null when there
   /// is no such run.
   Future<RunSummary?> runDetail(String runId);
+
+  /// One run's splits, in order, without the thousands of points in its trace.
+  /// Empty when it has none, and when there is no such run.
+  Future<List<RunSplit>> splitsOf(String runId);
 
   /// The run that finished after [since], in full, or null when none did.
   ///

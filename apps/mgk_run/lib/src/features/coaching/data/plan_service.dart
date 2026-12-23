@@ -1,7 +1,10 @@
+import '../domain/pace_model.dart';
 import '../domain/plan_builder.dart';
 import '../domain/plan_shape.dart';
 import '../domain/plan_validator.dart';
 import '../domain/runner_profile.dart';
+import '../domain/session_steps.dart';
+import '../domain/stored_plan.dart';
 import '../domain/training_plan.dart';
 import 'coach_errors.dart';
 import 'plan_client.dart';
@@ -14,8 +17,9 @@ enum PlanSource {
   /// The model failed twice; built deterministically from the skeleton.
   fallback,
 
-  /// Decided by a rule in Dart, and the model was never asked: race week. Not
-  /// a second choice, so unlike [fallback] it is kept.
+  /// Decided by a rule in Dart, and the model was never asked: race week, and
+  /// the arc of a race too far off to ask about. Not a second choice, so unlike
+  /// [fallback] it is kept.
   rule,
 }
 
@@ -67,12 +71,36 @@ class PlanService {
 
   /// The plan arc. Validated against the skeleton invariants; deterministic
   /// fallback if the model can't produce a valid one.
+  ///
+  /// [startDate] is the Monday the plan will be stored against. It defaults to
+  /// the coming Monday (ADR-0034). The proposal is held to it here, so one with
+  /// the wrong number of weeks for the race is asked for again rather than
+  /// refused later, when there is no second try (ADR-0052).
+  ///
+  /// [wanted] is asked before each try. A second one after the account has
+  /// changed would send this runner's profile as somebody else, so on a no the
+  /// answer is the fallback, which the caller is about to drop.
   Future<PlanResult<PlanSkeleton>> generateSkeleton(
-    RunnerProfile profile,
-  ) async {
+    RunnerProfile profile, {
+    DateTime? startDate,
+    bool Function()? wanted,
+  }) async {
+    final start = startDate ?? comingMondayFrom(_now());
+    // **A race further off than the build is not put to the model** (ADR-0053).
+    // Its instructions describe one block of 8 to 20 weeks, and two years of
+    // weeks do not fit in the answer it is allowed.
+    if (shapeOf(profile) == PlanShape.block &&
+        planWeeksTo(start, profile.eventDate!) > kBuildWeeks) {
+      return PlanResult(
+        buildSkeleton(profile, now: start),
+        PlanSource.rule,
+        modelAttempts: 0,
+      );
+    }
     var violations = const <String>[];
     var attempts = 0;
     for (var attempt = 1; attempt <= maxModelAttempts; attempt++) {
+      if (wanted?.call() == false) break;
       attempts = attempt;
       final PlanSkeleton? proposal;
       try {
@@ -82,7 +110,7 @@ class PlanService {
         );
       } on CoachLimitException catch (e) {
         return PlanResult(
-          buildSkeleton(profile, now: _now()),
+          buildSkeleton(profile, now: start),
           PlanSource.fallback,
           modelAttempts: attempt - 1,
           limit: e,
@@ -93,6 +121,7 @@ class PlanService {
           proposal,
           profile,
           rules: rules ?? PlanRules.forShape(shapeOf(profile)),
+          startDate: start,
         );
         if (result.isValid) {
           return PlanResult(proposal, PlanSource.model, modelAttempts: attempt);
@@ -103,7 +132,7 @@ class PlanService {
       }
     }
     return PlanResult(
-      buildSkeleton(profile, now: _now()),
+      buildSkeleton(profile, now: start),
       PlanSource.fallback,
       modelAttempts: attempts,
     );
@@ -111,11 +140,13 @@ class PlanService {
 
   /// One week of sessions for its skeleton [slot]. Validated against the week
   /// invariants; deterministic (provisional) fallback if the model fails.
+  /// [wanted] as in [generateSkeleton].
   Future<PlanResult<TrainingWeek>> generateWeek(
     SkeletonWeek slot,
     RunnerProfile profile, {
     int? raceWeekday,
     DateTime? weekStart,
+    bool Function()? wanted,
   }) async {
     // **Race week is not proposed.** It has one right shape whoever the
     // runner is (see [buildRaceWeek]), and a model asked for it had to satisfy
@@ -131,6 +162,7 @@ class PlanService {
     var violations = const <String>[];
     var attempts = 0;
     for (var attempt = 1; attempt <= maxModelAttempts; attempt++) {
+      if (wanted?.call() == false) break;
       attempts = attempt;
       final TrainingWeek? proposal;
       try {
@@ -164,7 +196,13 @@ class PlanService {
           now: _now(),
         );
         if (result.isValid) {
-          return PlanResult(proposal, PlanSource.model, modelAttempts: attempt);
+          // The steps go on after the week is accepted. The model wrote a kind
+          // and a distance per day, and that is all it is judged on.
+          return PlanResult(
+            weekWithDerivedSteps(proposal, pacesFor(profile)),
+            PlanSource.model,
+            modelAttempts: attempt,
+          );
         }
         violations = _codes(result);
       } else {

@@ -38,6 +38,8 @@ part 'app_database.g.dart';
     CoachSummaries,
     CoachConversations,
     CoachTurns,
+    UnsentChanges,
+    CoachScreenWords,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -47,7 +49,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.open() : this(_openConnection());
 
   @override
-  int get schemaVersion => 13;
+  int get schemaVersion => 16;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -197,8 +199,135 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(runs, runs.raceTimeS);
         await m.addColumn(runs, runs.raceName);
       }
+      if (from < 14) {
+        // What has been changed and not confirmed as sent. A new table, and it
+        // starts empty: nothing on the phone says which of its uploads failed
+        // before this. Whatever the server has no row for is found without it.
+        await m.createTable(unsentChanges);
+      }
+      if (from < 15) {
+        // Heart rate and active energy from the workout beside a run. Nullable,
+        // additive and **not backfilled**: nothing measured the runs already
+        // here, so they go on having no figures.
+        await m.addColumn(runs, runs.heartAvgBpm);
+        await m.addColumn(runs, runs.heartMaxBpm);
+        await m.addColumn(runs, runs.activeEnergyKcal);
+        await m.addColumn(runSplits, runSplits.heartAvgBpm);
+      }
+      if (from < 16) {
+        // What the coach wrote for Run's own screens. Empty for everybody:
+        // nothing from before this is asked about.
+        await m.createTable(coachScreenWords);
+      }
     }),
   );
+
+  // --- What has not been sent -------------------------------------------------
+
+  /// Records a change, in the transaction that makes it. The same thing changed
+  /// again is one row with a new number.
+  Future<void> _recordUnsent(
+    String what, {
+    String planId = '',
+    int weekNumber = 0,
+    int weekday = 0,
+    DateTime? at,
+  }) => into(unsentChanges).insert(
+    UnsentChangesCompanion.insert(
+      what: what,
+      planId: Value(planId),
+      weekNumber: Value(weekNumber),
+      weekday: Value(weekday),
+      changedAt: at ?? DateTime.now(),
+    ),
+    mode: InsertMode.insertOrReplace,
+  );
+
+  /// What has changed about [planId] and is not known to have been sent, in the
+  /// order it was changed.
+  Future<List<UnsentRow>> unsentForPlan(String planId) =>
+      (select(unsentChanges)
+            ..where((u) => u.planId.equals(planId))
+            ..orderBy([(u) => OrderingTerm.asc(u.change)]))
+          .get();
+
+  /// The number of the summary's unsent change, or null when it was sent.
+  Future<int?> unsentSummaryChange() async => (await (select(
+    unsentChanges,
+  )..where((u) => u.what.equals(unsentSummary))).getSingleOrNull())?.change;
+
+  /// The server has [change]. One made since has another number and stays.
+  Future<void> settleUnsent(int change) =>
+      (delete(unsentChanges)..where((u) => u.change.equals(change))).go();
+
+  /// Writes the coach's summary over the last one.
+  Future<void> saveCoachSummary(CoachSummariesCompanion summary) =>
+      transaction(() async {
+        await into(coachSummaries).insertOnConflictUpdate(summary);
+        await _recordUnsent(unsentSummary);
+      });
+
+  // --- What the coach wrote for Run's screens ---------------------------------
+
+  Future<ScreenWordsRow?> screenWords(
+    String accountId,
+    String surface,
+    String subject,
+  ) =>
+      (select(coachScreenWords)..where(
+            (w) =>
+                w.accountId.equals(accountId) &
+                w.surface.equals(surface) &
+                w.subject.equals(subject),
+          ))
+          .getSingleOrNull();
+
+  Future<void> saveScreenWords(CoachScreenWordsCompanion row) =>
+      into(coachScreenWords).insertOnConflictUpdate(row);
+
+  /// Puts the answer in the row that was written when it was asked for, and
+  /// says whether it was still there. A run deleted, a runner signed out or a
+  /// question asked again since then has no place for it.
+  Future<bool> fillScreenWords({
+    required String accountId,
+    required String surface,
+    required String subject,
+    required String about,
+    required int tries,
+    required String? headline,
+    required String body,
+    required bool offerChange,
+  }) async =>
+      await (update(coachScreenWords)..where(
+            (w) =>
+                w.accountId.equals(accountId) &
+                w.surface.equals(surface) &
+                w.subject.equals(subject) &
+                w.about.equals(about) &
+                w.tries.equals(tries),
+          ))
+          .write(
+            CoachScreenWordsCompanion(
+              headline: Value(headline),
+              body: Value(body),
+              offerChange: Value(offerChange),
+            ),
+          ) >
+      0;
+
+  /// Every account's but [accountId]'s, or everybody's.
+  Future<void> forgetScreenWordsExcept(String? accountId) {
+    final gone = delete(coachScreenWords);
+    if (accountId != null) {
+      gone.where((w) => w.accountId.equals(accountId).not());
+    }
+    return gone.go();
+  }
+
+  /// All of [accountId]'s, with the record of what was asked.
+  Future<void> forgetScreenWordsOf(String accountId) => (delete(
+    coachScreenWords,
+  )..where((w) => w.accountId.equals(accountId))).go();
 
   // --- Runs ------------------------------------------------------------------
 
@@ -213,6 +342,18 @@ class AppDatabase extends _$AppDatabase {
   /// Watches all runs, most recent first.
   Stream<List<RunRow>> watchRuns() =>
       (select(runs)..orderBy([(r) => OrderingTerm.desc(r.startedAt)])).watch();
+
+  /// The finished runs that started from [from] up to, not including, [to] and
+  /// covered some ground.
+  Future<List<RunRow>> finishedRunsBetween(DateTime from, DateTime to) =>
+      (select(runs)..where(
+            (r) =>
+                r.endedAt.isNotNull() &
+                r.distanceM.isBiggerThanValue(0) &
+                r.startedAt.isBiggerOrEqualValue(from) &
+                r.startedAt.isSmallerThanValue(to),
+          ))
+          .get();
 
   /// A single run by id, or null.
   Future<RunRow?> runById(String id) =>
@@ -234,8 +375,23 @@ class AppDatabase extends _$AppDatabase {
     await (delete(runPoints)..where((pt) => pt.runId.equals(id))).go();
     await (delete(runSplits)..where((s) => s.runId.equals(id))).go();
     await (delete(runBestEfforts)..where((e) => e.runId.equals(id))).go();
+    await (delete(coachScreenWords)..where((w) => _isReviewOf(w, id))).go();
     await (delete(runs)..where((r) => r.id.equals(id))).go();
   });
+
+  static Expression<bool> _isReviewOf($CoachScreenWordsTable w, String runId) =>
+      w.surface.equals('run_review') & w.subject.equals(runId);
+
+  /// Takes the words out of the coach's review of a run whose figures have
+  /// changed. What stays says it was asked, so that it is asked at most once
+  /// more.
+  Future<void> _dropReviewOf(String runId) =>
+      (update(coachScreenWords)..where((w) => _isReviewOf(w, runId))).write(
+        const CoachScreenWordsCompanion(
+          headline: Value(null),
+          body: Value(null),
+        ),
+      );
 
   /// Rewrites the parts of a run a person is allowed to correct.
   ///
@@ -250,6 +406,9 @@ class AppDatabase extends _$AppDatabase {
   /// trace saying something else. That is intended. The trace is evidence and
   /// the summary is the runner's account of it, and when they disagree the
   /// runner wins for training purposes while the evidence stays intact.
+  ///
+  /// A new start, time or distance also takes away what the coach had written
+  /// about the old one. An effort or a note does not: neither is in it.
   Future<void> updateRunDetails({
     required String runId,
     required DateTime startedAt,
@@ -260,20 +419,29 @@ class AppDatabase extends _$AppDatabase {
     int? avgHr,
     int? rpe,
     String? notes,
-  }) => (update(runs)..where((r) => r.id.equals(runId))).write(
-    RunsCompanion(
-      startedAt: Value(startedAt),
-      durationS: Value(durationS),
-      distanceM: Value(distanceM),
-      avgPaceSPerKm: Value(avgPaceSPerKm),
-      // Absent stays absent rather than becoming null: omitting a field in the
-      // draft means "leave it", not "clear it".
-      type: type == null ? const Value.absent() : Value(type),
-      avgHr: Value(avgHr),
-      rpe: Value(rpe),
-      notes: Value(notes),
-    ),
-  );
+  }) => transaction(() async {
+    final before = await runById(runId);
+    await (update(runs)..where((r) => r.id.equals(runId))).write(
+      RunsCompanion(
+        startedAt: Value(startedAt),
+        durationS: Value(durationS),
+        distanceM: Value(distanceM),
+        avgPaceSPerKm: Value(avgPaceSPerKm),
+        // Absent stays absent rather than becoming null: omitting a field in the
+        // draft means "leave it", not "clear it".
+        type: type == null ? const Value.absent() : Value(type),
+        avgHr: Value(avgHr),
+        rpe: Value(rpe),
+        notes: Value(notes),
+      ),
+    );
+    if (before != null &&
+        (!before.startedAt.isAtSameMomentAs(startedAt) ||
+            before.durationS != durationS ||
+            before.distanceM != distanceM)) {
+      await _dropReviewOf(runId);
+    }
+  });
 
   /// Marks a run finished and writes its computed summary.
   ///
@@ -348,13 +516,21 @@ class AppDatabase extends _$AppDatabase {
     double? distanceM,
     int? officialTimeS,
     String? name,
-  }) => (update(runs)..where((r) => r.id.equals(runId))).write(
-    RunsCompanion(
-      raceDistanceM: Value(distanceM),
-      raceTimeS: Value(distanceM == null ? null : officialTimeS),
-      raceName: Value(distanceM == null ? null : name),
-    ),
-  );
+  }) => transaction(() async {
+    final time = distanceM == null ? null : officialTimeS;
+    final before = await runById(runId);
+    if (before != null &&
+        (before.raceDistanceM != distanceM || before.raceTimeS != time)) {
+      await _dropReviewOf(runId);
+    }
+    return (update(runs)..where((r) => r.id.equals(runId))).write(
+      RunsCompanion(
+        raceDistanceM: Value(distanceM),
+        raceTimeS: Value(time),
+        raceName: Value(distanceM == null ? null : name),
+      ),
+    );
+  });
 
   /// Writes what Health said about a finished run.
   ///
@@ -373,6 +549,29 @@ class AppDatabase extends _$AppDatabase {
       (update(runs)..where((r) => r.id.equals(runId))).write(
         RunsCompanion(steps: Value(steps)),
       );
+
+  /// Stores what the workout beside a finished run measured. Its own write, for
+  /// [recordRunSteps]' reasons, and called only with something to store.
+  Future<void> recordRunHeart({
+    required String runId,
+    int? averageBpm,
+    int? maximumBpm,
+    double? activeKilocalories,
+    Map<int, int> splitBpm = const <int, int>{},
+  }) => transaction(() async {
+    await (update(runs)..where((r) => r.id.equals(runId))).write(
+      RunsCompanion(
+        heartAvgBpm: Value(averageBpm),
+        heartMaxBpm: Value(maximumBpm),
+        activeEnergyKcal: Value(activeKilocalories),
+      ),
+    );
+    for (final MapEntry(key: seq, value: bpm) in splitBpm.entries) {
+      await (update(runSplits)
+            ..where((s) => s.runId.equals(runId) & s.seq.equals(seq)))
+          .write(RunSplitsCompanion(heartAvgBpm: Value(bpm)));
+    }
+  });
 
   // --- Points (persisted as they arrive) -------------------------------------
 
@@ -588,6 +787,10 @@ class AppDatabase extends _$AppDatabase {
   Future<bool> hasNoPlan() async =>
       (await (select(plans)..limit(1)).get()).isEmpty;
 
+  Future<bool> hasPlan(String id) async =>
+      await (select(plans)..where((p) => p.id.equals(id))).getSingleOrNull() !=
+      null;
+
   /// Restores the coach's memory: the conversations, then their turns.
   ///
   /// Insert-or-ignore like the rest, which matters more here than anywhere
@@ -636,6 +839,28 @@ class AppDatabase extends _$AppDatabase {
             ..orderBy([(s) => OrderingTerm.asc(s.seq)]))
           .get();
 
+  /// Where each run's trace and splits end: the highest `seq` of each, and null
+  /// for a run with none.
+  ///
+  /// A lookup per run on each table's own key, so what it costs follows the
+  /// number of runs and not the hundreds of thousands of points under them.
+  Future<Map<String, ({int? point, int? split})>> traceEnds() async {
+    final rows = await customSelect(
+      'SELECT id, '
+      '(SELECT MAX(seq) FROM run_points WHERE run_id = runs.id) AS point, '
+      '(SELECT MAX(seq) FROM run_splits WHERE run_id = runs.id) AS split '
+      'FROM runs',
+      readsFrom: {runs, runPoints, runSplits},
+    ).get();
+    return <String, ({int? point, int? split})>{
+      for (final row in rows)
+        row.read<String>('id'): (
+          point: row.readNullable<int>('point'),
+          split: row.readNullable<int>('split'),
+        ),
+    };
+  }
+
   /// The trace for a run, in recorded order.
   Future<List<RunPointRow>> pointsForRun(String runId) =>
       (select(runPoints)
@@ -683,6 +908,14 @@ class AppDatabase extends _$AppDatabase {
     for (final week in weeks) {
       await into(planWeeks).insertOnConflictUpdate(week);
     }
+    // Only the current plan is backed up, so what was left of the one before
+    // has nowhere to go.
+    final id = plan.id.value;
+    await (delete(unsentChanges)..where(
+          (u) => u.what.equals(unsentSummary).not() & u.planId.equals(id).not(),
+        ))
+        .go();
+    await _recordUnsent(unsentPlan, planId: id);
   });
 
   /// Closes a plan out: it reached its own end rather than being replaced.
@@ -721,6 +954,16 @@ class AppDatabase extends _$AppDatabase {
             ..orderBy([(w) => OrderingTerm.asc(w.weekNumber)]))
           .get();
 
+  /// Every generated session of a plan.
+  Future<List<PlanSessionRow>> sessionsForPlan(String planId) =>
+      (select(planSessions)
+            ..where((s) => s.planId.equals(planId))
+            ..orderBy([
+              (s) => OrderingTerm.asc(s.weekNumber),
+              (s) => OrderingTerm.asc(s.weekday),
+            ]))
+          .get();
+
   /// The generated sessions of one week, in weekday order. Empty when the week
   /// has not been generated yet — sessions come a week ahead of time.
   Future<List<PlanSessionRow>> sessionsForWeek(String planId, int weekNumber) =>
@@ -737,11 +980,18 @@ class AppDatabase extends _$AppDatabase {
   ///
   /// Statuses the runner already set are preserved: rewriting the week's shape
   /// must not resurrect a session they had marked done.
+  ///
+  /// [changed] is false for a week this phone has only just worked out, which
+  /// is no reason to replace the one the server may have.
   Future<void> replaceWeekSessions({
     required String planId,
     required int weekNumber,
     required List<PlanSessionsCompanion> sessions,
+    bool changed = true,
   }) => transaction(() async {
+    if (changed) {
+      await _recordUnsent(unsentWeek, planId: planId, weekNumber: weekNumber);
+    }
     final existing = await sessionsForWeek(planId, weekNumber);
     final priorStatus = <int, PlanSessionRow>{
       for (final row in existing) row.weekday: row,
@@ -800,6 +1050,28 @@ class AppDatabase extends _$AppDatabase {
             ..limit(1))
           .getSingleOrNull();
 
+  /// Gives the sessions in [steps], keyed by the row as it was read, the steps
+  /// worked out for them. Nothing else on a row is written.
+  ///
+  /// A row is only changed while it still has none and still holds the session
+  /// that was read, so a week saved in between keeps what it was saved with.
+  Future<void> fillSessionSteps(Map<PlanSessionRow, String> steps) =>
+      batch((b) {
+        for (final MapEntry(key: row, value: json) in steps.entries) {
+          b.update(
+            planSessions,
+            PlanSessionsCompanion(structureJson: Value(json)),
+            where: (s) =>
+                s.planId.equals(row.planId) &
+                s.weekNumber.equals(row.weekNumber) &
+                s.weekday.equals(row.weekday) &
+                s.kind.equals(row.kind) &
+                s.targetDistanceM.equals(row.targetDistanceM) &
+                s.structureJson.isNull(),
+          );
+        }
+      });
+
   /// Marks a session done / skipped / planned again. A single row write that the
   /// caller awaits, so the mark is on disk before the UI shows it — not deferred
   /// to a later flush.
@@ -812,19 +1084,33 @@ class AppDatabase extends _$AppDatabase {
     required int weekday,
     required String status,
     DateTime? statusAt,
-  }) =>
-      (update(planSessions)..where(
-            (s) =>
-                s.planId.equals(planId) &
-                s.weekNumber.equals(weekNumber) &
-                s.weekday.equals(weekday),
-          ))
-          .write(
-            PlanSessionsCompanion(
-              status: Value(status),
-              statusAt: Value(status == sessionStatusPlanned ? null : statusAt),
-            ),
-          );
+  }) => transaction(() async {
+    final rows =
+        await (update(planSessions)..where(
+              (s) =>
+                  s.planId.equals(planId) &
+                  s.weekNumber.equals(weekNumber) &
+                  s.weekday.equals(weekday),
+            ))
+            .write(
+              PlanSessionsCompanion(
+                status: Value(status),
+                statusAt: Value(
+                  status == sessionStatusPlanned ? null : statusAt,
+                ),
+              ),
+            );
+    if (rows > 0) {
+      await _recordUnsent(
+        unsentMark,
+        planId: planId,
+        weekNumber: weekNumber,
+        weekday: weekday,
+        at: statusAt,
+      );
+    }
+    return rows;
+  });
 }
 
 /// Plan lifecycle states, shared with `runio.plans.status`.

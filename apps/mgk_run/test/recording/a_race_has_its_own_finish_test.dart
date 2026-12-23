@@ -96,9 +96,13 @@ void main() {
       await pump(tester, sunday(race: official));
 
       expect(find.text('Race summary'), findsOneWidget);
-      expect(find.text('2:00:30'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('Race time, 2 hours 30 seconds'),
+        findsOneWidget,
+      );
       // 2:00:30 over 21.0975 km, not over the phone's 21.69.
-      expect(find.text('Half marathon  ·  5:43 /km'), findsOneWidget);
+      expect(find.text('Half marathon'), findsOneWidget);
+      expect(find.text('5:43 /km'), findsOneWidget);
       expect(find.textContaining('Royal Parks Half'), findsOneWidget);
     });
 
@@ -142,8 +146,8 @@ void main() {
     ) async {
       await pump(tester, sunday(race: official));
 
-      expect(find.text('HOW YOU RAN IT'), findsOneWidget);
-      expect(find.text('FIRST HALF'), findsOneWidget);
+      expect(find.text('How you ran it'), findsOneWidget);
+      expect(find.text('First half'), findsOneWidget);
       expect(find.text('Finish'), findsOneWidget);
       expect(
         find.textContaining('The biggest drop came after 10K.'),
@@ -153,7 +157,7 @@ void main() {
 
     testWidgets('has no training section without a plan', (tester) async {
       await pump(tester, sunday(race: official));
-      expect(find.text('THE TRAINING'), findsNothing);
+      expect(find.text('The training'), findsNothing);
     });
 
     testWidgets('and has one when a plan was aimed at it', (tester) async {
@@ -181,9 +185,9 @@ void main() {
         ],
       );
 
-      expect(find.text('THE TRAINING'), findsOneWidget);
+      expect(find.text('The training'), findsOneWidget);
       expect(find.text('Half marathon plan · 12 weeks'), findsOneWidget);
-      expect(find.text('LONGEST'), findsOneWidget);
+      expect(find.text('Longest'), findsOneWidget);
     });
   });
 
@@ -228,6 +232,36 @@ void main() {
       expect(saved?.officialTime, isNull);
       expect(find.text('Race summary'), findsOneWidget);
       expect(find.text('Your first half marathon.'), findsOneWidget);
+    });
+
+    testWidgets('can be a race of a distance with no name', (tester) async {
+      RunRace? saved;
+      await pump(
+        tester,
+        sunday(),
+        onSave: (race) async {
+          saved = race;
+          return RaceSaveOutcome.saved;
+        },
+      );
+
+      await tester.tap(find.text('Was this a race?'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Other'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      // Nothing to save until there is a distance.
+      final save = find.widgetWithText(PillButton, 'Save race · 2:00:47');
+      expect(tester.widget<PillButton>(save).onPressed, isNull);
+
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('race-other-distance')),
+        '20',
+      );
+      await tester.pump();
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(saved?.distanceMeters, 20000);
     });
 
     testWidgets('stays as it was when the save fails', (tester) async {

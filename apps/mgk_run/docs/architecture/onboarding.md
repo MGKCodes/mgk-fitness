@@ -56,16 +56,18 @@ extracted slots. Terminate when required slots are full.
   question is the difference between a coach and an interrogation.
 - **Accept overshoot.** If a user answers three things in one paragraph, extract
   all three and skip ahead.
-- **Confirmation screen at the end.** Editable. The plan is built on these
-  numbers and extraction will sometimes be wrong.
+- **Confirm each answer as it is given.** Extraction will sometimes be wrong,
+  so what was understood is shown under the message it came from, and pressing a
+  line opens that one answer. The summary at the end is the same lines together,
+  with the build button. There is no form
+  ([0056](../decisions/0056-a-plan-is-set-up-in-one-pass.md)).
 - **Turn cap (12)** to prevent loops, and *only* to prevent loops. It was 6–7,
   sized for the batching above. From `IntakeSlots.requiredSlots`, a block is the
   deepest shape at six required slots and a runner whose shape is unknown spends
   one more settling it — so seven turns is the *perfect* case, every question
   answered cleanly first time. A cap is a loop-breaker rather than a budget:
-  reaching it drops the runner on the confirmation screen with holes in their
-  profile, and a hole where the training days go leaves that screen's build
-  button doing nothing. It should be hit by a model that has stopped listening,
+  reaching it sends the runner to the summary with holes in their profile, each
+  marked there and theirs to fill in. It should be hit by a model that has stopped listening,
   never by a runner who asked something back.
 - **Sanity-check extractions in Dart, not in the prompt.** Date in the future,
   volume within plausible human bounds, time trial parseable. The model will

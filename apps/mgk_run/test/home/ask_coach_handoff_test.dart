@@ -74,7 +74,7 @@ void main() {
           historySource: () async => runs(),
           coach: FakeCoachService(),
           chatClient: chat,
-          initialTab: 2,
+          initialTab: HomeTabs.you,
         ),
       ),
     );
@@ -118,7 +118,7 @@ void main() {
           historySource: () async => runs(),
           coach: FakeCoachService(),
           chatClient: chat,
-          initialTab: 2,
+          initialTab: HomeTabs.you,
         ),
       ),
     );
@@ -159,7 +159,7 @@ void main() {
             email: 'dev@mgkfitness.mgkcodes.com',
           ),
           historySource: () async => runs(),
-          initialTab: 2,
+          initialTab: HomeTabs.you,
         ),
       ),
     );
@@ -203,7 +203,7 @@ void main() {
           historySource: () async => runs(),
           coach: FakeCoachService(),
           chatClient: chat,
-          initialTab: 2,
+          initialTab: HomeTabs.you,
         ),
       ),
     );
@@ -258,7 +258,7 @@ void main() {
           historySource: () async => runs(),
           coach: FakeCoachService(),
           chatClient: chat,
-          initialTab: 1,
+          initialTab: HomeTabs.plan,
         ),
       ),
     );

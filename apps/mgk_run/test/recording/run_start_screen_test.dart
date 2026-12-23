@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart' show MarkerLayer;
 import 'package:flutter_test/flutter_test.dart';
@@ -9,6 +11,8 @@ import 'package:mgk_run/src/features/recording/domain/run_point.dart';
 import 'package:mgk_run/src/features/recording/presentation/run_start_screen.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
+
+import 'support/live_run.dart';
 
 /// **The tap that opens the screen used to start the clock.**
 ///
@@ -29,6 +33,8 @@ void main() {
     LatLng? focus,
     StartLocator? locate,
     TrainingPaces? paces,
+    Future<void>? countInAfter,
+    Duration waitAtMost = const Duration(seconds: 45),
   }) => MaterialApp(
     theme: AppTheme.dark,
     home: RunStartScreen(
@@ -39,6 +45,8 @@ void main() {
       focus: focus,
       locate: locate,
       paces: paces,
+      countInAfter: countInAfter,
+      waitAtMost: waitAtMost,
     ),
   );
 
@@ -51,6 +59,39 @@ void main() {
       timestamp: DateTime(2026, 10, 2, 7),
     ),
   );
+
+  testWidgets('steps that go under Start fade there, and only then', (
+    tester,
+  ) async {
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1;
+    double shade() => tester
+        .widget<AnimatedOpacity>(
+          find.descendant(
+            of: find.byType(ScrollEdgeFade),
+            matching: find.byType(AnimatedOpacity),
+          ),
+        )
+        .opacity;
+    final PlannedSession reps = liveSession(SessionKind.threshold, 8000);
+
+    tester.view.physicalSize = const Size(320, 568);
+    await tester.pumpWidget(
+      host(onStart: () {}, session: reps, paces: livePaces),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(shade(), 1);
+
+    // Read to the end, there is nothing left to hint at.
+    await tester.drag(
+      find.byType(SingleChildScrollView),
+      const Offset(0, -900),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(shade(), 0);
+  });
 
   // ---- where the runner is ---------------------------------------------------
   //
@@ -115,6 +156,13 @@ void main() {
     await tester.tap(find.text('Start'));
     await tester.pump();
     final before = asked;
+    expect(
+      find.descendant(
+        of: find.widgetWithText(PillButton, 'Stop'),
+        matching: find.byIcon(Icons.stop),
+      ),
+      findsOneWidget,
+    );
 
     await tester.pump(const Duration(seconds: 2));
     expect(asked, before);
@@ -185,13 +233,13 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text("TODAY'S SESSION"), findsOneWidget);
     expect(find.text('6 km'), findsOneWidget);
     expect(find.text('Easy run'), findsOneWidget);
-    expect(find.text('PACE /KM'), findsOneWidget);
-    expect(find.text('ABOUT'), findsOneWidget);
-    expect(find.textContaining(' min'), findsWidgets);
-    expect(find.text('3–4/10'), findsOneWidget);
+    expect(find.text('Pace /km'), findsOneWidget);
+    expect(
+      find.textContaining(RegExp(r'^About \d+ min\. Effort 3–4/10\.$')),
+      findsOneWidget,
+    );
     expect(find.textContaining('Conversational the whole way'), findsOneWidget);
   });
 
@@ -210,9 +258,9 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('PACE /KM'), findsNothing);
-      expect(find.text('ABOUT'), findsNothing);
-      expect(find.text('3–4/10'), findsOneWidget);
+      expect(find.text('Pace /km'), findsNothing);
+      expect(find.textContaining('About'), findsNothing);
+      expect(find.text('Effort 3–4/10.'), findsOneWidget);
       expect(
         find.textContaining('Conversational the whole way'),
         findsOneWidget,
@@ -226,9 +274,9 @@ void main() {
     await tester.pumpWidget(host(onStart: () {}));
     await tester.pump();
 
-    expect(find.text('FREE RUN'), findsOneWidget);
+    expect(find.text('Free run'), findsOneWidget);
     expect(find.text('Run as you like'), findsOneWidget);
-    expect(find.text("TODAY'S SESSION"), findsNothing);
+    expect(find.textContaining('Effort'), findsNothing);
   });
 
   // ---- the map -------------------------------------------------------------
@@ -376,5 +424,76 @@ void main() {
     await tester.pump();
 
     expect(started, 1);
+  });
+
+  group('A question over the start screen', () {
+    Future<void> count(WidgetTester tester) async {
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+    }
+
+    testWidgets('holds the count until it is answered', (tester) async {
+      final answered = Completer<void>();
+      var started = 0;
+      await tester.pumpWidget(
+        host(onStart: () => started++, countInAfter: answered.future),
+      );
+      await tester.tap(find.text('Start'));
+      await tester.pump(const Duration(seconds: 20));
+      expect(started, 0);
+      expect(find.text('3'), findsNothing);
+
+      // One press is enough: it counts by itself once answered.
+      answered.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('3'), findsOneWidget);
+      await count(tester);
+      expect(started, 1);
+    });
+
+    testWidgets('that never comes back does not hold Start for good', (
+      tester,
+    ) async {
+      var started = 0;
+      await tester.pumpWidget(
+        host(
+          onStart: () => started++,
+          countInAfter: Completer<void>().future,
+          waitAtMost: const Duration(seconds: 5),
+        ),
+      );
+      await tester.tap(find.text('Start'));
+      await tester.pump(const Duration(seconds: 4));
+      expect(find.text('3'), findsNothing);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(find.text('3'), findsOneWidget);
+      await count(tester);
+      expect(started, 1);
+    });
+
+    testWidgets('that fails lets the count begin', (tester) async {
+      final answered = Completer<void>();
+      var started = 0;
+      await tester.pumpWidget(
+        host(onStart: () => started++, countInAfter: answered.future),
+      );
+      answered.completeError(StateError('no'));
+      await tester.pump();
+      await tester.tap(find.text('Start'));
+      await tester.pump();
+      expect(find.text('3'), findsOneWidget);
+      await count(tester);
+      expect(started, 1);
+    });
+
+    testWidgets('and with none, the count begins at the press', (tester) async {
+      await tester.pumpWidget(host(onStart: () {}));
+      await tester.tap(find.text('Start'));
+      await tester.pump();
+      expect(find.text('3'), findsOneWidget);
+    });
   });
 }

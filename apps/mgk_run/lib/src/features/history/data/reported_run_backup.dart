@@ -1,3 +1,4 @@
+import '../../../core/supabase/uploads.dart';
 import '../../settings/domain/backup_health.dart';
 import 'run_backup.dart';
 
@@ -71,6 +72,10 @@ class ReportedRunBackup implements RunBackup {
       final result = await push();
       await _record(succeeded: landed == null || landed(result));
       return result;
+    } on UploadNotWanted {
+      // Stopped on purpose, and this phone's record may be another runner's
+      // by now.
+      rethrow;
     } catch (_) {
       await _record(succeeded: false);
       rethrow;

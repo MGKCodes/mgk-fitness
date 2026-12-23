@@ -57,6 +57,7 @@ class ActionPill extends StatelessWidget {
       child: PressScale(
         enabled: enabled,
         onTap: enabled ? onPressed : null,
+        focusRadius: AppRadius.pillAll,
         child: AnimatedOpacity(
           duration: const Duration(milliseconds: 150),
           opacity: enabled ? 1 : 0.45,
@@ -142,6 +143,9 @@ class SmallPill extends StatelessWidget {
       child: PressScale(
         enabled: enabled,
         onTap: onPressed,
+        focusRadius: AppRadius.pillAll,
+        // The pill, not the taller target round it.
+        focusInset: const EdgeInsets.symmetric(vertical: 4),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
           child: Container(

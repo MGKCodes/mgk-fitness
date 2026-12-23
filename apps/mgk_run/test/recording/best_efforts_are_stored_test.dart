@@ -13,6 +13,8 @@ import 'package:mgk_run/src/features/recording/data/recording_run_recorder.dart'
 import 'package:mgk_run/src/features/recording/domain/run_point.dart';
 import 'package:mgk_run/src/features/recording/domain/run_summary.dart';
 
+import '../support/before_schema_15.dart';
+
 /// **Where a record is computed, and why it is not computed when Profile
 /// opens.**
 ///
@@ -356,6 +358,7 @@ void main() {
       ]) {
         await upgrading.customStatement('ALTER TABLE runs DROP COLUMN $column');
       }
+      await dropSchema15(upgrading);
       await upgrading.customStatement('PRAGMA user_version = 8');
       await upgrading.close();
 

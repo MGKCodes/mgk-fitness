@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_run/preview/fake_auth_repository.dart';
@@ -65,6 +67,7 @@ void main() {
       brief: (_) async => 'a brief',
       memory: memory,
       summariser: chat,
+      maySummarise: () async => true,
       now: () => clock,
       newConversationId: () => 'c${ids++}',
     );
@@ -177,6 +180,23 @@ void main() {
       expect(await memory.conversations(), hasLength(2));
     });
 
+    test('asking during a reply changes nothing', () async {
+      final slow = _SlowChat();
+      final controller = ChatController(client: slow, brief: (_) async => '');
+      final first = controller.send('How am I doing?');
+      await pumpEventQueue();
+      expect(controller.isAnswering, isTrue);
+
+      await controller.ask('What do you make of this run?');
+      expect(controller.messages.single.text, 'How am I doing?');
+
+      slow.reply.complete();
+      await first;
+      expect(controller.messages, hasLength(2));
+      expect(controller.isAnswering, isFalse);
+      expect(slow.asked, <String>['How am I doing?']);
+    });
+
     // The property the fold slice buys: two folds in one conversation must not
     // show the summariser the same turn twice.
     test('a second fold sees only what was said since the first', () async {
@@ -186,6 +206,7 @@ void main() {
         brief: (_) async => 'a brief',
         memory: memory,
         summariser: summariser,
+        maySummarise: () async => true,
         now: () => clock,
         newConversationId: () => 'c${ids++}',
       );
@@ -271,11 +292,15 @@ void main() {
 
     test('the live conversation is not one of them', () async {
       final store = InMemoryCoachMemoryStore();
-      final memory = CoachMemoryRepository(store: store);
+      // A week after the old conversation, or it ages out of the coach's
+      // 180 days and the test starts failing in February 2027.
+      DateTime now() => DateTime(2026, 8, 17, 9);
+      final memory = CoachMemoryRepository(store: store, now: now);
       final controller = ChatController(
         client: _Chat(),
         brief: (_) async => '',
         memory: memory,
+        now: now,
         newConversationId: () => 'live',
       );
 
@@ -321,7 +346,7 @@ void main() {
             historySource: () async => const <RunSummary>[],
             chatClient: coach,
             memoryStore: store,
-            initialTab: 1,
+            initialTab: HomeTabs.plan,
           ),
         ),
       );
@@ -347,7 +372,7 @@ void main() {
       );
 
       await pump(tester, store, _Chat());
-      await tester.tap(find.byType(CoachButton));
+      await tester.tap(find.text('Coach'));
       await tester.pumpAndSettle();
 
       expect(
@@ -397,7 +422,7 @@ void main() {
       );
 
       await pump(tester, store, coach);
-      await tester.tap(find.byType(CoachButton));
+      await tester.tap(find.text('Coach'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'Is my calf a problem?');
       await tester.tap(find.byIcon(Icons.arrow_upward).last);
@@ -426,9 +451,9 @@ void main() {
       );
     });
 
-    /// Mounts the sheet on its own, so the controller under test is one this
+    /// Mounts the conversation on its own, so the controller under test is one this
     /// test holds and can read [ChatController.openRequests] off.
-    Future<ChatController> pumpSheet(WidgetTester tester) async {
+    Future<ChatController> pumpConversation(WidgetTester tester) async {
       final controller = ChatController(
         client: _Chat(),
         brief: (_) async => '',
@@ -441,7 +466,7 @@ void main() {
         MaterialApp(
           theme: AppTheme.dark,
           home: Scaffold(
-            body: CoachConversationSheet(
+            body: CoachConversation(
               controller: controller,
               suggestions: const <String>['How has my training been going?'],
             ),
@@ -455,7 +480,7 @@ void main() {
     testWidgets('a tapped suggestion is a hand-off, not a composed message', (
       tester,
     ) async {
-      final controller = await pumpSheet(tester);
+      final controller = await pumpConversation(tester);
 
       await tester.tap(find.text('How has my training been going?'));
       await tester.pumpAndSettle();
@@ -471,7 +496,7 @@ void main() {
     });
 
     testWidgets('a typed message does not', (tester) async {
-      final controller = await pumpSheet(tester);
+      final controller = await pumpConversation(tester);
 
       await tester.enterText(find.byType(TextField), 'How am I doing?');
       await tester.tap(find.byIcon(Icons.arrow_upward).last);
@@ -533,5 +558,22 @@ class _Recorder implements CoachSummariseClient {
     calls++;
     transcripts.add(transcript);
     return 'A summary.';
+  }
+}
+
+/// Answers when it is told to.
+class _SlowChat implements CoachChatClient {
+  final Completer<void> reply = Completer<void>();
+  final List<String> asked = <String>[];
+
+  @override
+  Future<ChatTurn> chat({
+    required String brief,
+    required List<ChatMessage> history,
+    required String message,
+  }) async {
+    asked.add(message);
+    await reply.future;
+    return const ChatTurn(reply: 'Fine.');
   }
 }

@@ -28,8 +28,8 @@ class _Health implements WorkoutSource {
   }
 }
 
-/// **Every sentence about Health now says what the app does with it: steps
-/// over a run recorded here, and nothing else.**
+/// **Every sentence about Health says what the app does with it, for a run
+/// recorded here, and nothing else.**
 ///
 /// The purpose string promised runs from a watch "appear in your training log
 /// and your coach sees the whole picture". The intro promised "runs you have
@@ -48,22 +48,33 @@ void main() {
   }
 
   group('the purpose strings', () {
-    test('the read names steps, and nothing imported or shared', () {
+    test('the read names what is read, and nothing imported or shared', () {
       final read = plistString('NSHealthShareUsageDescription').toLowerCase();
 
-      expect(read, contains('step count'));
-      for (final claim in <String>['workout', 'training log', 'coach']) {
+      for (final kind in <String>[
+        'steps',
+        'heart rate',
+        'active energy',
+        'workouts',
+      ]) {
+        expect(read, contains(kind));
+      }
+      expect(read, contains('for the runs you record in run'));
+      expect(read, contains('does not import your other workouts'));
+      for (final claim in <String>['watch', 'training log', 'coach']) {
         expect(read, isNot(contains(claim)), reason: 'still claims "$claim"');
       }
     });
 
-    test('the write says the app never writes', () {
-      // The key has to stay: Apple's upload scan wants it because the Health
-      // library links write APIs (error 90683). What it says is ours.
-      final write = plistString('NSHealthUpdateUsageDescription');
-
-      expect(write, isNot(startsWith('Save')));
-      expect(write, contains('does not save anything to Health'));
+    test('the write says what is saved, now that something is', () {
+      // Until 2.0.0 this had to say the app never writes. A recorded run is now
+      // saved as a workout, on iOS 26 and later.
+      expect(
+        plistString('NSHealthUpdateUsageDescription'),
+        'Save each run you record in Run to Health as a workout, with the time '
+        'it took and what Health measured during it, so your runs are in Health '
+        'too.',
+      );
     });
   });
 
@@ -80,14 +91,23 @@ void main() {
       }
     });
 
-    test('Health is explained as steps on the runs recorded here', () {
+    test('Health is explained as what is read and saved, and on which iPhones, '
+        'for the runs recorded here', () {
       final health = introPermissions.firstWhere(
         (p) => p.kind == IntroPermissionKind.healthKit,
       );
       final said = '${health.explain} ${health.granted} ${health.denied}'
           .toLowerCase();
 
-      expect(said, contains('step'));
+      for (final fact in <String>[
+        'steps',
+        'heart rate',
+        'calories',
+        'as a workout',
+        'ios 26 or later',
+      ]) {
+        expect(said, contains(fact));
+      }
       for (final promise in <String>['watch', 'already done', 'pick it up']) {
         expect(said, isNot(contains(promise)), reason: 'promises "$promise"');
       }
@@ -96,7 +116,8 @@ void main() {
 
   group('the Settings row', () {
     testWidgets(
-      'asks for steps, says what follows, and reads nothing to say it',
+      'names what is read and saved, says what follows, and reads nothing to '
+      'say it',
       (tester) async {
         final health = _Health();
         await tester.pumpWidget(
@@ -105,7 +126,10 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(
-          find.text('Steps and cadence for the runs you record here'),
+          find.text(
+            'Steps for the runs you record here. On iOS 26 or later, heart rate '
+            'and calories too, and each run saved as a workout',
+          ),
           findsOneWidget,
         );
         expect(find.textContaining('watch'), findsNothing);
@@ -119,7 +143,10 @@ void main() {
           0,
           reason: 'workouts were read only to print how many there were',
         );
-        expect(find.textContaining('steps show on the runs'), findsOneWidget);
+        expect(
+          find.textContaining('What Health lets Run read shows on the runs'),
+          findsOneWidget,
+        );
       },
       variant: TargetPlatformVariant.only(TargetPlatform.iOS),
     );

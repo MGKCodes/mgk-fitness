@@ -284,7 +284,7 @@ double? _biggestDrop(RaceBreakdown breakdown) {
   return at;
 }
 
-/// "10K", "6 mi": a checkpoint as a runner says it.
+/// "10K", "6.2 mi", "2 mi": a checkpoint as a runner says it.
 String _checkpoint(double meters, UnitSystem unit) {
   if (unit.isMetric) {
     final km = meters / 1000;
@@ -293,7 +293,8 @@ String _checkpoint(double meters, UnitSystem unit) {
         : '${km.toStringAsFixed(1)}K';
   }
   final miles = Distance.meters(meters).miles;
-  return '${miles.toStringAsFixed(miles < 10 ? 1 : 0)} mi';
+  final whole = (miles - miles.roundToDouble()).abs() < 0.001;
+  return '${miles.toStringAsFixed(miles < 10 && !whole ? 1 : 0)} mi';
 }
 
 /// A section as the race screen labels it: the checkpoint it ends at, the way

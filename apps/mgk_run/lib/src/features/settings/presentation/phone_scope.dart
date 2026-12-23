@@ -4,6 +4,7 @@ import '../../coaching/data/purchase_client.dart';
 import '../../onboarding/domain/intro_store.dart';
 import '../domain/backup_consent.dart';
 import '../domain/backup_health.dart';
+import '../domain/phone_coach_memory.dart';
 import 'package:mgk_auth/mgk_auth.dart';
 
 /// What belongs to the phone rather than to any screen: one of each, made once
@@ -21,6 +22,7 @@ class PhoneServices {
     required this.backupHealth,
     required this.intro,
     required this.localData,
+    required this.coachMemory,
     this.purchases,
   });
 
@@ -30,6 +32,9 @@ class PhoneServices {
 
   /// Whose training is on the phone, and the only way to erase it.
   final LocalDataGuard localData;
+
+  /// What the coach knows of them, which a copy kept without its account loses.
+  final PhoneCoachMemory coachMemory;
 
   /// The store. Null in a build with no key, which cannot sell. One instance
   /// for the app, because it holds who it is attached to: the gate identifies

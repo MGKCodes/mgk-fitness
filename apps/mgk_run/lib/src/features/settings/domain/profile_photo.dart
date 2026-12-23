@@ -44,6 +44,13 @@ abstract class ProfilePhotoStore {
 
   /// Removes it. Safe to call when there is nothing stored.
   Future<void> clear();
+
+  /// Removes it from a phone that is about to be somebody else's.
+  ///
+  /// **Throws if it could not be removed**, which is how it differs from
+  /// [clear]: it is part of who the runner is on their account, like the name,
+  /// and must not greet the next one (ADR-0055).
+  Future<void> forget();
 }
 
 // What to draw when there is no photo is `initialsFor`, which moved to `mgk_ui`

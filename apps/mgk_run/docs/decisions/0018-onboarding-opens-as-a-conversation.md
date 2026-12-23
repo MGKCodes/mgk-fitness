@@ -1,6 +1,7 @@
 # 0018 — Onboarding opens as a conversation, and the form comes last
 
-**Status:** Accepted
+**Status:** Superseded in part by [0056](0056-a-plan-is-set-up-in-one-pass.md), for the form a
+plan conversation ended in
 **Extends:** [0017](0017-the-coach-is-the-entry-point.md)
 
 ## Context

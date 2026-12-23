@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'src/core/brand.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -16,10 +18,19 @@ import 'src/features/coaching/data/coach_memory_drift_store.dart';
 import 'src/features/coaching/data/coach_memory_mirror.dart';
 import 'src/features/coaching/data/coach_service.dart';
 import 'src/features/coaching/data/drift_plan_store.dart';
+import 'src/features/coaching/data/drift_screen_words_store.dart';
+import 'src/features/coaching/data/screen_words_client.dart';
 import 'src/features/coaching/data/supabase_plan_backup.dart';
 import 'src/features/coaching/data/consented_backups.dart';
+import 'src/features/health/data/channel_run_workout.dart';
+import 'src/features/health/data/health_warm_up.dart';
 import 'src/features/history/data/consented_run_backup.dart';
+import 'src/core/supabase/uploads.dart';
 import 'src/features/settings/data/backup_consent_factory.dart';
+import 'src/features/settings/data/file_backup_answer_notes.dart';
+import 'src/features/settings/data/supabase_account_backup.dart';
+import 'src/features/settings/domain/account_backup.dart';
+import 'src/features/auth/data/auth_repository.dart';
 import 'src/features/settings/data/backup_eraser.dart';
 import 'src/features/settings/data/backup_health_factory.dart';
 import 'src/features/settings/data/file_profile_photo.dart';
@@ -40,6 +51,9 @@ import 'src/features/recording/data/geolocator_location_source.dart';
 import 'src/features/recording/data/platform_live_readout.dart';
 import 'src/features/recording/data/recording_run_recorder.dart';
 import 'src/features/recording/data/run_recovery.dart';
+import 'src/features/voice/data/file_voice_setting.dart';
+import 'src/features/voice/data/plugin_run_speaker.dart';
+import 'src/features/voice/domain/run_speaker.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -60,6 +74,9 @@ Future<void> main() async {
   // and every persona, rather than depending on which shell happens to build.
   final db = configured ? AppDatabase.open() : null;
   if (db != null) await recoverInterruptedRun(db);
+  // iOS keeps a workout session going after its app is killed. The run it was
+  // for has just been settled above. Never waited for.
+  unawaited(endLeftoverWorkout());
   runApp(
     RunioApp(
       isConfigured: configured,
@@ -105,9 +122,25 @@ Future<LatLng?> _lastKnownPosition() async {
 /// record and intro marker the app reads are the ones an erase clears.
 PhoneServices _phoneServices(AppDatabase db) {
   final LocalDataOwnerStore owner = FileLocalDataOwner();
-  final consent = createBackupConsentStore(owner: owner);
+  // Kept in step with the account: backup turned off on one phone is off on
+  // all of them (ADR-0054). A row the server refuses for that reason is not a
+  // backup that failed.
+  final consent = AccountBackupConsent(
+    phone: createBackupConsentStore(owner: owner),
+    account: const SupabaseAccountBackup(),
+    notes: FileBackupAnswerNotes(),
+    signedIn: () => const AuthRepository().currentUserId,
+  );
+  Uploads.of(Supabase.instance.client).whenRefused = consent.isOff;
   final backupHealth = createBackupHealthStore();
   final intro = createIntroStore();
+  final data = PhoneRunnerData(
+    db: db,
+    photo: const FileProfilePhoto(),
+    intro: intro,
+    consent: consent,
+    backupHealth: backupHealth,
+  );
   return PhoneServices(
     consent: consent,
     backupHealth: backupHealth,
@@ -115,16 +148,8 @@ PhoneServices _phoneServices(AppDatabase db) {
     // Made here rather than in the gate, so the account screens can reach the
     // same instance the gate identifies and detaches.
     purchases: AppConfig.current.canSell ? RevenueCatPurchases() : null,
-    localData: LocalDataGuard(
-      owner: owner,
-      data: PhoneRunnerData(
-        db: db,
-        photo: const FileProfilePhoto(),
-        intro: intro,
-        consent: consent,
-        backupHealth: backupHealth,
-      ),
-    ),
+    localData: LocalDataGuard(owner: owner, data: data),
+    coachMemory: data,
   );
 }
 
@@ -194,6 +219,9 @@ class _AppRoot extends StatefulWidget {
 }
 
 class _AppRootState extends State<_AppRoot> {
+  /// One for the app: the plugin under it is one channel.
+  final RunSpeaker _speaker = PluginRunSpeaker();
+
   DevPersona? _persona;
 
   /// Held rather than created in [build]: a future rebuilt on every frame would
@@ -294,6 +322,7 @@ class _AppRootState extends State<_AppRoot> {
       recorderFactory: () => RecordingRunRecorder(
         source: GeolocatorLocationSource(),
         db: db,
+        workout: ChannelRunWorkout(),
         // Same persona rule as the plan below: invented runs never reach the
         // shared project.
         backup: runBackup,
@@ -301,6 +330,13 @@ class _AppRootState extends State<_AppRoot> {
       // The run's distance, time and pace on the lock screen: a Live Activity
       // on the iPhone, a notification on Android.
       liveReadout: const PlatformLiveReadout(),
+      // iPhone only: elsewhere there is nothing to ask, and Start must not wait
+      // to find that out.
+      workoutWarmUp: defaultTargetPlatform == TargetPlatform.iOS
+          ? HealthWarmUp()
+          : null,
+      speaker: _speaker,
+      voiceSetting: FileVoiceSetting(),
       // **The log is read from the phone** (ADR-0023). This was Supabase, which
       // meant a recorded run appeared only if it had been mirrored — so
       // declining backup, or losing a push, made a runner's own runs invisible
@@ -346,6 +382,11 @@ class _AppRootState extends State<_AppRoot> {
               consent: consent,
             )
           : null,
+      // The few words the coach has on the app's own screens. Kept on this
+      // phone and never mirrored. Not for a persona: invented runs are not
+      // sent to be written about, nor kept beside the runner's own.
+      screenWords: seed == null ? SupabaseScreenWordsClient() : null,
+      screenWordsStore: seed == null ? DriftScreenWordsStore(db) : null,
       // The display unit lives in the shared user_settings row, so it
       // follows the runner across to Liftio.
       unitSettings: SupabaseUnitSettings(),

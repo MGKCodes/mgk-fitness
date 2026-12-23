@@ -128,7 +128,7 @@ void main() {
       '5k in 22',
     ];
     for (final answer in answers) {
-      if (find.text('Review details').evaluate().isNotEmpty) return;
+      if (find.text('See the summary').evaluate().isNotEmpty) return;
       await tester.enterText(find.byType(TextField).first, answer);
       await tester.testTextInput.receiveAction(TextInputAction.send);
       await tester.pumpAndSettle();
@@ -579,7 +579,7 @@ void main() {
         await tester.pumpAndSettle();
         await tapText(tester, 'I have a race coming up');
         await untilReviewed(tester);
-        await tapText(tester, 'Review details');
+        await tapText(tester, 'See the summary');
       },
     );
   });
@@ -594,7 +594,7 @@ void main() {
         await tester.pumpAndSettle();
         await tapText(tester, 'I have a race coming up');
         await untilReviewed(tester);
-        await tapText(tester, 'Review details');
+        await tapText(tester, 'See the summary');
         await tapText(tester, 'Build my plan');
       },
     );
@@ -605,12 +605,12 @@ void main() {
   // New in build 26 (EDGE-18, test sheet D18): a race less than six weeks
   // after the coming Monday is refused, because the block would have to put
   // race day inside base training. The sheet expects the refusal *before*
-  // anything is built, and since build 27 the confirmation screen gives it,
-  // with Build my plan held until the date moves or the race comes out. The
+  // anything is built. The conversation gives it as the date is heard, and the
+  // summary again, with the two ways on where Build my plan would be. The
   // second plate is the builder's own refusal, for anything that reaches it
   // another way: it can no longer be reached from the first, so it is built.
 
-  testWidgets('a race three weeks out, as the confirmation hears it', (
+  testWidgets('a race three weeks out, as the summary refuses it', (
     tester,
   ) async {
     await plate(
@@ -622,7 +622,7 @@ void main() {
         await tester.pumpAndSettle();
         await tapText(tester, 'I have a race coming up');
         await untilReviewed(tester);
-        await tapText(tester, 'Review details');
+        await tapText(tester, 'See the summary');
       },
     );
   });

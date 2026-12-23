@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_run/preview/fake_auth_repository.dart';
@@ -103,6 +105,50 @@ void main() {
 
     expect(restore.calls, 2, reason: 'a second identity is a second history');
   });
+
+  testWidgets('even while the first one is still being fetched', (
+    tester,
+  ) async {
+    // Joined to it, the second runner got nothing until the next launch: a
+    // restore stops when its account goes.
+    final auth = FakeAuthRepository(signedIn: true, email: 'sam@example.com')
+      ..userId = 'sam';
+    final restore = _HeldRestore();
+    await pumpShell(tester, auth: auth, restore: restore);
+    expect(restore.asked, hasLength(1));
+
+    await auth.signOut();
+    await tester.pumpAndSettle();
+    auth.userId = 'alex';
+    await auth.signIn(email: 'alex@example.com', password: 'p');
+    await tester.pumpAndSettle();
+    expect(restore.asked, hasLength(2));
+
+    // Two callers for the same account still share one.
+    auth.emit(AuthChange.signedIn);
+    await tester.pumpAndSettle();
+    expect(restore.asked, hasLength(2));
+
+    // The first one's end says nothing to the second, nor ends theirs.
+    restore.asked.first.complete(RestoreResult()..runs = 3);
+    await tester.pumpAndSettle();
+    expect(find.byType(SnackBar), findsNothing);
+
+    restore.asked.last.complete(RestoreResult()..runs = 2);
+    await tester.pumpAndSettle();
+    expect(find.text('Restored 2 runs.'), findsOneWidget);
+  });
+}
+
+/// Answers each restore when told to.
+class _HeldRestore implements DataRestore {
+  final List<Completer<RestoreResult>> asked = <Completer<RestoreResult>>[];
+
+  @override
+  Future<RestoreResult> restoreAll() {
+    asked.add(Completer<RestoreResult>());
+    return asked.last.future;
+  }
 }
 
 /// Records that it was asked, and how much it claims to have brought back.

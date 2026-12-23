@@ -117,4 +117,19 @@ class FileIntroStore implements IntroStore {
       if (trimmed != null && trimmed.isNotEmpty) 'name': trimmed,
     });
   }
+
+  /// Not through [_read] and [_write], which answer a failure with silence. The
+  /// marker itself stays.
+  @override
+  Future<void> forgetName() async {
+    final file = await _markerFile();
+    if (!await file.exists()) return;
+    final Object? at = (await _read())['at'];
+    await file.writeAsString(
+      jsonEncode(<String, dynamic>{
+        'at': at ?? DateTime.now().toUtc().toIso8601String(),
+      }),
+      flush: true,
+    );
+  }
 }

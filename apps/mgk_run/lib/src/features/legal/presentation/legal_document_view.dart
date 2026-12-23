@@ -1,107 +1,84 @@
 import 'package:flutter/material.dart';
-
 import 'package:mgk_ui/mgk_ui.dart';
+
+import '../../settings/presentation/settings_pieces.dart';
 import '../domain/legal_document.dart';
 
-/// Renders a [LegalDocument] in the app's own greyscale typography: the lead in
-/// `textPrimary`, section headings as labels, body in `textSecondary`, bullets
-/// with a silver marker. No colour — a legal notice signals nothing.
+/// A [LegalDocument] as the blocks of a page, top to bottom, for the list of a
+/// `SettingsPage`. A list of blocks and not one widget, because the policy is
+/// long and the list builds only what is near the screen.
 ///
-/// Scrollable, and shrink-wrapped by the caller's [padding] so it drops into
-/// both a full screen and the acknowledgement gate.
-class LegalDocumentView extends StatelessWidget {
-  const LegalDocumentView({
-    super.key,
-    required this.document,
-    this.padding = const EdgeInsets.fromLTRB(20, 8, 20, 32),
-    this.controller,
-  });
+/// The words are the document's, untouched. No colour: a legal notice signals
+/// nothing. A section's name is a heading to a screen reader, which is how
+/// somebody finds their way through ten screens of it by ear.
+List<Widget> legalDocument(LegalDocument document) {
+  final TextStyle body = AppType.text(16, color: AppColors.textBody, line: 25);
 
-  final LegalDocument document;
-  final EdgeInsetsGeometry padding;
+  Widget block(Widget child, {required double after}) => Padding(
+    padding: settingsSide.copyWith(bottom: after),
+    child: child,
+  );
 
-  /// Lets the gate observe scrolling if it ever needs to.
-  final ScrollController? controller;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final body = theme.textTheme.bodyMedium?.copyWith(
-      color: AppColors.textSecondary,
-      height: 1.5,
-    );
-
-    return ListView(
-      controller: controller,
-      padding: padding,
-      children: <Widget>[
-        if (document.lead != null) ...<Widget>[
-          Text(
-            document.lead!,
-            style: theme.textTheme.bodyLarge?.copyWith(height: 1.45),
+  return <Widget>[
+    if (document.lead case final String lead)
+      block(Text(lead, style: AppType.text(17, line: 26)), after: 24),
+    for (final LegalSection section in document.sections) ...<Widget>[
+      if (section.heading case final String heading)
+        Padding(
+          padding: const EdgeInsets.only(top: 8, bottom: 10),
+          child: SectionTitle(heading),
+        ),
+      for (final String paragraph in section.paragraphs)
+        block(Text(paragraph, style: body), after: 14),
+      for (final String bullet in section.bullets)
+        block(_Bullet(bullet, style: body), after: 12),
+      const SizedBox(height: 12),
+    ],
+    if (document.footnote case final String footnote)
+      Padding(
+        padding: settingsSide,
+        child: DecoratedBox(
+          decoration: const BoxDecoration(
+            border: Border(top: BorderSide(color: AppColors.hairline)),
           ),
-          const SizedBox(height: 20),
-        ],
-        for (final section in document.sections) ...<Widget>[
-          if (section.heading != null) ...<Widget>[
-            SectionLabel(section.heading!, color: AppColors.textTertiary),
-            const SizedBox(height: 8),
-          ],
-          for (final paragraph in section.paragraphs) ...<Widget>[
-            Text(paragraph, style: body),
-            const SizedBox(height: 12),
-          ],
-          for (final bullet in section.bullets) _Bullet(text: bullet),
-          const SizedBox(height: 16),
-        ],
-        if (document.footnote != null) ...<Widget>[
-          const Divider(color: AppColors.elevated, height: 32),
-          Text(
-            document.footnote!,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: AppColors.textTertiary,
-              height: 1.5,
+          child: Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.lg),
+            child: Text(
+              footnote,
+              style: AppType.text(15, color: AppColors.textLabel, line: 23),
             ),
           ),
-        ],
-      ],
-    );
-  }
+        ),
+      ),
+  ];
 }
 
 class _Bullet extends StatelessWidget {
-  const _Bullet({required this.text});
+  const _Bullet(this.words, {required this.style});
 
-  final String text;
+  final String words;
+  final TextStyle style;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Container(
-            margin: const EdgeInsets.only(top: 8, right: 12),
-            width: 4,
-            height: 4,
-            decoration: const BoxDecoration(
-              color: AppColors.primary,
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: <Widget>[
+      // Level with the first line, however large the text is.
+      SizedBox(
+        width: 16,
+        height: MediaQuery.textScalerOf(context).scale(16) / 16 * 25,
+        child: const Align(
+          alignment: Alignment.centerLeft,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: AppColors.textLabel,
               shape: BoxShape.circle,
             ),
+            child: SizedBox.square(dimension: 5),
           ),
-          Expanded(
-            child: Text(
-              text,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: AppColors.textSecondary,
-                height: 1.5,
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
-    );
-  }
+      Expanded(child: Text(words, style: style)),
+    ],
+  );
 }

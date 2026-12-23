@@ -32,7 +32,7 @@ void main() {
         home: HomeShell(
           auth: FakeAuthRepository(signedIn: true, email: 'sam@example.com'),
           access: CoachAccess.subscribed,
-          initialTab: 2,
+          initialTab: HomeTabs.you,
           historySource: () async => <RunSummary>[
             for (var i = 1; i <= 12; i++)
               RunSummary(
@@ -51,7 +51,7 @@ void main() {
 
     // The oldest run is the last row, and the one the bar would eat.
     final Finder oldest = find.text('6.20 km');
-    // Scoped to Profile's own scrollable: all three tabs are in the
+    // Scoped to Profile's own scrollable: every tab is in the
     // `IndexedStack`, so `find.byType(Scrollable).first` is Home's.
     await tester.scrollUntilVisible(
       oldest,
@@ -66,12 +66,12 @@ void main() {
     await tester.pumpAndSettle();
 
     final Rect row = tester.getRect(oldest);
-    final Rect pill = tester.getRect(find.byType(FloatingNavBar));
+    final Rect tabs = tester.getRect(find.byType(IconTabBar));
 
     expect(
       row.bottom,
-      lessThanOrEqualTo(pill.top),
-      reason: 'scrolled fully, the last row still sits above the pill',
+      lessThanOrEqualTo(tabs.top),
+      reason: 'scrolled fully, the last row still sits above the tabs',
     );
   });
 }

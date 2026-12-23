@@ -32,11 +32,11 @@ void main() {
       );
 
       final List<TextSpan> runs = _runs(_numeralSpan(tester));
-      expect(
-        runs.map((TextSpan s) => s.text),
-        <String>['0', '.', '45'],
-        reason: 'digits and separators must be separate runs',
-      );
+      expect(runs.map((TextSpan s) => s.text), <String>[
+        '0',
+        '.',
+        '45',
+      ], reason: 'digits and separators must be separate runs');
 
       // The point is why this exists: tabular figures lock a *ticking* digit to
       // a fixed cell, and a separator never ticks. Left in the feature it takes

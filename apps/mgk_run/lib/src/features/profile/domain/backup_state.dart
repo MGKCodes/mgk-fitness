@@ -20,6 +20,7 @@ class ProfileBackupState {
     required this.syncing,
     required this.health,
     this.justSent = 0,
+    this.offElsewhere = false,
   });
 
   /// There is an account to attribute rows to. Without one the log is on the
@@ -29,6 +30,10 @@ class ProfileBackupState {
 
   /// Backup was asked for and granted (ADR-0012).
   final bool consented;
+
+  /// Backup went off here because it was turned off on another phone, and the
+  /// runner has not been told (ADR-0054).
+  final bool offElsewhere;
 
   /// Something is in flight right now — a restore, or a backfill.
   final bool syncing;
@@ -46,5 +51,5 @@ class ProfileBackupState {
 
   /// Whether there is anything worth drawing. A runner with no account and no
   /// consent has nothing to report and should not be shown an empty card.
-  bool get isWorthShowing => signedIn && consented;
+  bool get isWorthShowing => signedIn && (consented || offElsewhere);
 }

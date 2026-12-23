@@ -24,6 +24,7 @@ library;
 import 'package:mgk_units/mgk_units.dart';
 
 import 'plan_shape.dart';
+import 'stored_plan.dart';
 import 'race_day.dart';
 
 /// How a plan ended, as far as the record can tell.
@@ -143,7 +144,7 @@ class PlanRecord {
     // the last week by luck rather than by knowing.
     final end = closure == null ? endedAt : (finishedAt ?? endedAt);
     if (end == null) return weeks;
-    final days = end.difference(startDate).inDays;
+    final days = daysBetweenDates(startDate, end);
     if (days < 0) return 1;
     return (days ~/ 7 + 1).clamp(1, weeks);
   }

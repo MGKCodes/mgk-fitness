@@ -52,7 +52,7 @@ class AdjustReasonsSheet extends StatelessWidget {
       label: "I'm not feeling 100%",
       detail: 'Tired or run down. Take the edge off the rest of the week.',
       request:
-          "I'm not feeling 100% this week — tired and a bit run down. Please "
+          "I'm not feeling 100% this week, tired and a bit run down. Please "
           'make the rest of the week easier: less distance, and nothing hard.',
     ),
     AdjustReason(
@@ -91,123 +91,97 @@ class AdjustReasonsSheet extends StatelessWidget {
       showModalBottomSheet<String>(
         context: context,
         isScrollControlled: true,
+        // In large text it is as tall as the phone, and stops at the clock.
+        useSafeArea: true,
         backgroundColor: AppColors.surface,
         shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
         builder: (_) => const AdjustReasonsSheet(),
       );
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.xl,
-          AppSpacing.xl,
-          AppSpacing.xl,
-          AppSpacing.lg,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Text(
-              'What is going on?',
-              style: theme.textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
+    // It scrolls, because five reasons in large text are taller than a phone.
+    return SingleChildScrollView(
+      padding: EdgeInsets.only(
+        top: AppSpacing.md,
+        bottom: AppSpacing.screen + MediaQuery.paddingOf(context).bottom,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          const SheetHandle(bottomSpacing: AppSpacing.lg),
+          _inset(
+            Semantics(
+              container: true,
+              header: true,
+              child: Text('What is going on?', style: AppType.title),
             ),
-            const SizedBox(height: AppSpacing.xs),
+          ),
+          const SizedBox(height: 6),
+          _inset(
             Text(
               // Said before they pick, not after: the runner is about to hand
               // their week to a coach, and the one thing they want to know is
               // whether it changes under them.
               'The coach will suggest a change and show you what it is. '
               'Nothing moves until you say yes.',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: AppColors.textSecondary,
-                height: 1.4,
-              ),
+              style: AppType.text(16, color: AppColors.textBody, line: 23),
             ),
-            const SizedBox(height: AppSpacing.lg),
-            for (final reason in reasons)
-              _ReasonRow(
-                reason: reason,
-                onTap: () => Navigator.of(context).pop(reason.request),
-              ),
-            const SizedBox(height: AppSpacing.sm),
-            Align(
-              alignment: Alignment.centerRight,
-              child: AppTextButton(
-                label: 'Never mind',
-                onPressed: () => Navigator.of(context).pop(),
-              ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          RuledTable(
+            inset: AppSpacing.screen,
+            rows: <RuledRow>[
+              for (final AdjustReason reason in reasons)
+                _row(reason, () => Navigator.of(context).pop(reason.request)),
+            ],
+          ),
+          const SizedBox(height: 20),
+          _inset(
+            PillButton(
+              label: 'Never mind',
+              // The sheet is already the colour of the quiet one.
+              kind: PillButtonKind.quietOnPhoto,
+              onPressed: () => Navigator.of(context).pop(),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
-}
 
-class _ReasonRow extends StatelessWidget {
-  const _ReasonRow({required this.reason, required this.onTap});
+  static Widget _inset(Widget child) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.screen),
+    child: child,
+  );
 
-  final AdjustReason reason;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-      child: Material(
-        color: AppColors.elevated,
-        borderRadius: AppRadius.cardAll,
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.lg,
-              vertical: AppSpacing.md,
-            ),
-            child: Row(
-              children: <Widget>[
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        reason.label,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        reason.detail,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: AppColors.textSecondary,
-                          height: 1.3,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                const Icon(
-                  Icons.chevron_right,
-                  size: 20,
-                  color: AppColors.textTertiary,
-                ),
-              ],
-            ),
+  static RuledRow _row(AdjustReason reason, VoidCallback onTap) => RuledRow(
+    onTap: onTap,
+    semanticsLabel: '${reason.label}. ${reason.detail}',
+    cells: <RuledCell>[
+      RuledCell(
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 11),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Text(
+                reason.label,
+                style: AppType.text(17, weight: FontWeight.w600),
+              ),
+              const SizedBox(height: 2),
+              Text(reason.detail, style: AppType.body),
+            ],
           ),
         ),
       ),
-    );
-  }
+      const RuledCell.fit(
+        Icon(Icons.chevron_right, size: 22, color: AppColors.textBody),
+      ),
+    ],
+  );
 }

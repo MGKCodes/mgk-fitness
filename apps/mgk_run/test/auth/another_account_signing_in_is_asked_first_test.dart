@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_run/preview/fake_auth_repository.dart';
 import 'package:mgk_run/src/features/auth/presentation/auth_gate.dart';
+import 'package:mgk_run/src/features/auth/presentation/other_account_screen.dart';
 import 'package:mgk_run/src/features/history/domain/run_draft.dart';
 import 'package:mgk_run/src/features/history/domain/run_writer.dart';
 import 'package:mgk_run/src/features/onboarding/domain/intro_store.dart';
@@ -82,7 +83,7 @@ void main() {
     await tester.pumpAndSettle();
     await signInAs(tester, 'alex', 'alex@example.com');
 
-    expect(find.byType(AnotherAccountScreen), findsNothing);
+    expect(find.byType(OtherAccountScreen), findsNothing);
     expect(find.text('Record a run'), findsOneWidget);
     expect(restore.calls, restoredAtLaunch + 1, reason: 'their own history');
     expect(training.erased, 0);
@@ -101,7 +102,7 @@ void main() {
 
     await signInAs(tester, 'sam', 'sam@example.com');
 
-    expect(find.byType(AnotherAccountScreen), findsOneWidget);
+    expect(find.byType(OtherAccountScreen), findsOneWidget);
     expect(
       find.text("Erase this phone's training and continue as sam@example.com"),
       findsOneWidget,
@@ -143,7 +144,7 @@ void main() {
     expect(find.text('Record a run'), findsNothing);
 
     await tester.pumpAndSettle();
-    expect(find.byType(AnotherAccountScreen), findsOneWidget);
+    expect(find.byType(OtherAccountScreen), findsOneWidget);
     expect(find.text('Record a run'), findsNothing);
     expect(restore.calls, 0);
     expect(writer.backfills, 0);
@@ -164,7 +165,7 @@ void main() {
 
     expect(training.erased, 1);
     expect(await owner.read(), 'sam');
-    expect(find.byType(AnotherAccountScreen), findsNothing);
+    expect(find.byType(OtherAccountScreen), findsNothing);
     expect(find.text('Record a run'), findsOneWidget);
     expect(restore.calls, 1, reason: "Sam's own history, onto an empty phone");
   });
@@ -180,7 +181,7 @@ void main() {
     expect(auth.isSignedIn, isFalse);
     expect(training.erased, 0);
     expect(await owner.read(), 'alex');
-    expect(find.byType(AnotherAccountScreen), findsNothing);
+    expect(find.byType(OtherAccountScreen), findsNothing);
   });
 
   testWidgets('it clears whatever was open on top of the shell', (
@@ -208,7 +209,7 @@ void main() {
     await signInAs(tester, 'sam', 'sam@example.com');
 
     expect(find.text('Alex, in Settings'), findsNothing);
-    expect(find.byType(AnotherAccountScreen), findsOneWidget);
+    expect(find.byType(OtherAccountScreen), findsOneWidget);
   });
 
   testWidgets('the first account on a phone nobody has claimed is not asked', (
@@ -221,7 +222,7 @@ void main() {
 
     await signInAs(tester, 'sam', 'sam@example.com');
 
-    expect(find.byType(AnotherAccountScreen), findsNothing);
+    expect(find.byType(OtherAccountScreen), findsNothing);
     expect(await owner.read(), 'sam');
     expect(training.erased, 0);
   });

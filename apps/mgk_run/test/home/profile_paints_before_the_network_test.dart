@@ -51,7 +51,7 @@ void main() {
         theme: AppTheme.dark,
         home: HomeShell(
           auth: FakeAuthRepository(signedIn: true, email: 'sam@example.com'),
-          initialTab: 2,
+          initialTab: HomeTabs.you,
           restore: restore,
           historySource: () async => <RunSummary>[run(1), run(2), run(3)],
         ),
@@ -60,7 +60,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.text('3 RUNS'),
+      find.text('3 runs'),
       findsOneWidget,
       reason: 'the phone knew this before the server was asked',
     );
@@ -84,7 +84,7 @@ void main() {
         theme: AppTheme.dark,
         home: HomeShell(
           auth: FakeAuthRepository(signedIn: true, email: 'sam@example.com'),
-          initialTab: 2,
+          initialTab: HomeTabs.you,
           restore: restore,
           consentStore: InMemoryBackupConsent(BackupConsent.granted),
           backupHealth: InMemoryBackupHealth(),
@@ -109,7 +109,7 @@ void main() {
         theme: AppTheme.dark,
         home: HomeShell(
           auth: FakeAuthRepository(),
-          initialTab: 2,
+          initialTab: HomeTabs.you,
           consentStore: InMemoryBackupConsent(BackupConsent.granted),
           backupHealth: InMemoryBackupHealth(),
           historySource: () async => <RunSummary>[run(1)],

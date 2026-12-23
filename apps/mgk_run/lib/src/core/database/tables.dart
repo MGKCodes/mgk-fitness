@@ -91,6 +91,16 @@ class Runs extends Table {
   /// What the runner calls the race. Optional, and only on a race.
   TextColumn get raceName => text().nullable()();
 
+  /// Heart rate and active energy measured by the workout that ran beside this
+  /// run (`RunHeart`). Null is "not measured", never 0.
+  ///
+  /// **On the phone only.** Not [avgHr], [maxHr] or [caloriesEst], which the
+  /// backup sends: these stay here until the runner has been told what is
+  /// backed up (docs/run-2.0.0.md, package R1).
+  IntColumn get heartAvgBpm => integer().nullable()();
+  IntColumn get heartMaxBpm => integer().nullable()();
+  RealColumn get activeEnergyKcal => real().nullable()();
+
   @override
   Set<Column<Object>> get primaryKey => {id};
 }
@@ -124,6 +134,10 @@ class RunSplits extends Table {
   RealColumn get distanceM => real()();
   IntColumn get durationS => integer()();
   IntColumn get avgHr => integer().nullable()();
+
+  /// The split's average from the live workout. On the phone only, for the
+  /// reason given on [Runs.heartAvgBpm].
+  IntColumn get heartAvgBpm => integer().nullable()();
 
   @override
   Set<Column<Object>> get primaryKey => {runId, seq};
@@ -301,7 +315,11 @@ class PlanSessions extends Table {
   /// coach-authored override, not as a cache of a derived value.
   RealColumn get targetPaceSPerKm => real().nullable()();
 
-  /// Validated workout structure (e.g. intervals) — never raw model text.
+  /// The session's steps (warm-up, reps, cool-down) as a JSON list, written and
+  /// read by `session_step_json.dart`. Derived in Dart, never model text.
+  ///
+  /// Here since schema 3 and written since 2.0.0, so it needed no schema step.
+  /// Null is strength, or a row older than 2.0.0 (see `DriftPlanStore`).
   TextColumn get structureJson => text().nullable()();
   TextColumn get rationale => text().nullable()();
 
@@ -321,6 +339,46 @@ class PlanSessions extends Table {
   @override
   Set<Column<Object>> get primaryKey => {planId, weekNumber, weekday};
 }
+
+/// **What this phone has changed and the server has not confirmed.**
+///
+/// One row for each thing changed: a plan, a week, a session's mark, the
+/// coach's summary. It is written in the transaction that makes the change, so
+/// closing the app cannot part the two, and it goes when the upload is
+/// answered. A row on the server that differs from the phone's, with nothing
+/// here to say this phone changed it, came from somewhere else and is left
+/// alone (ADR-0012).
+///
+/// It holds no training and no words, only which thing changed and when. Like
+/// every table here it is part of the phone's copy: an erase clears it, and an
+/// account that claims the phone gets it with the rest (ADR-0035).
+@DataClassName('UnsentRow')
+class UnsentChanges extends Table {
+  /// Numbers the changes, and never the same twice. A thing changed again gets
+  /// a new number, so the answer to an older upload cannot settle it.
+  IntColumn get change => integer().autoIncrement()();
+
+  /// `plan` | `week` | `mark` | `summary`.
+  TextColumn get what => text()();
+
+  /// The rest of its name, for as much as it has one.
+  TextColumn get planId => text().withDefault(const Constant(''))();
+  IntColumn get weekNumber => integer().withDefault(const Constant(0))();
+  IntColumn get weekday => integer().withDefault(const Constant(0))();
+
+  DateTimeColumn get changedAt => dateTime()();
+
+  @override
+  List<Set<Column<Object>>> get uniqueKeys => <Set<Column<Object>>>[
+    {what, planId, weekNumber, weekday},
+  ];
+}
+
+/// The values of [UnsentChanges.what].
+const String unsentPlan = 'plan';
+const String unsentWeek = 'week';
+const String unsentMark = 'mark';
+const String unsentSummary = 'summary';
 
 /// A run's fastest continuous stretch at each of the standard distances —
 /// **searched for inside the run, not read off its summary**.

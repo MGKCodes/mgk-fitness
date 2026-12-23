@@ -89,3 +89,41 @@ class CoachTurns extends Table {
 
 /// The one and only key of the local summary row. See [CoachSummaries].
 const String coachSummarySingletonId = 'current';
+
+/// What the coach wrote for Run's own screens, and that it was asked: the
+/// review of a run, a day's line on Today and on Plan, a week's check-in.
+///
+/// **A row is written before the question is sent**, so that an app closed
+/// half way through does not ask again: each run, day and week is asked about
+/// once. A row with no [body] is one that was asked and has nothing to show,
+/// because it was refused, failed or held a figure the app had not sent.
+///
+/// Keyed by account, and read only for the account signed in. Special-category
+/// data like everything else here: on this phone only, never backed up and
+/// never logged.
+@DataClassName('ScreenWordsRow')
+class CoachScreenWords extends Table {
+  TextColumn get accountId => text()();
+
+  /// `run_review`, `today_line`, `plan_line` or `check_in`, or `open` for the
+  /// one row that holds when this account could first be written to.
+  TextColumn get surface => text()();
+
+  /// The run's id, the day as `YYYY-MM-DD`, or the plan's id and the Monday.
+  TextColumn get subject => text()();
+
+  /// What it was written about, to tell when that has changed.
+  TextColumn get about => text()();
+
+  /// How many times the server has been asked. 0 is a question that never left
+  /// the phone.
+  IntColumn get tries => integer().withDefault(const Constant(0))();
+
+  TextColumn get headline => text().nullable()();
+  TextColumn get body => text().nullable()();
+  BoolColumn get offerChange => boolean().withDefault(const Constant(false))();
+  DateTimeColumn get askedAt => dateTime()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {accountId, surface, subject};
+}

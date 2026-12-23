@@ -1,6 +1,9 @@
+import '../domain/pace_model.dart';
 import '../domain/plan_builder.dart';
 import '../domain/plan_validator.dart';
+import '../domain/prescribed_distance.dart';
 import '../domain/runner_profile.dart';
+import '../domain/session_steps.dart';
 import '../domain/training_plan.dart';
 import '../domain/week_adaptation.dart';
 import '../domain/week_progress.dart';
@@ -166,6 +169,10 @@ class AdaptationService {
       // And the same for the door: "couldn't adjust the week" would describe a
       // fault, where the truth is that adjusting weeks is what the coach is.
       rethrow;
+    } on CoachConsentRequiredException {
+      // And a missing permission: nothing was sent, so "try rephrasing" would
+      // be advice about the wrong thing.
+      rethrow;
     } catch (_) {
       revised = null;
     }
@@ -192,10 +199,48 @@ class AdaptationService {
     );
     if (!verdict.isValid) throw AdaptationRefused(verdict.violations);
 
-    final changes = diffWeek(week, revised);
+    final accepted = _stepped(revised, week, profile, soFar);
+    final changes = diffWeek(week, accepted);
     if (changes.isEmpty) return null; // nothing actually changed
-    return AdaptationProposal(week: revised, changes: changes);
+    return AdaptationProposal(week: accepted, changes: changes);
   }
+
+  /// An accepted [revised] with its steps, which the model does not write.
+  ///
+  /// Added after the verdict, so a fault in them can neither refuse the
+  /// revision nor be put to the model. A day already run and left alone stays
+  /// the stored one, as [refitWeek] has it: those are the steps it was run to.
+  TrainingWeek _stepped(
+    TrainingWeek revised,
+    TrainingWeek before,
+    RunnerProfile profile,
+    WeekAsRun? soFar,
+  ) {
+    final settled = soFar?.settledWeekdays ?? const <int>{};
+    final derived = weekWithDerivedSteps(revised, pacesFor(profile));
+    return TrainingWeek(
+      skeletonIndex: derived.skeletonIndex,
+      provisional: derived.provisional,
+      sessions: <PlannedSession>[
+        for (final s in derived.sessions)
+          if (settled.contains(s.weekday) && s.kind.isRun)
+            _asStored(s, before.runOn(s.weekday))
+          else
+            s,
+      ],
+    );
+  }
+
+  /// [stored] when [s] is the same session, by the tolerance the validator
+  /// passes a done day on ([prescribedGridSlackMeters]). A model that rounds
+  /// 8,047 m to 8,000 m has not changed the day, so nothing about it changes.
+  static PlannedSession _asStored(PlannedSession s, PlannedSession? stored) =>
+      stored != null &&
+          stored.kind == s.kind &&
+          (stored.distanceMeters - s.distanceMeters).abs() <=
+              prescribedGridSlackMeters
+      ? stored
+      : s;
 
   /// The deterministic answer, for when the model gave back nothing usable.
   ///

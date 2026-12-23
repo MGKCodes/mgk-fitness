@@ -79,9 +79,7 @@ void main() {
       // to be possible the moment the runner turns the radio back on.
       expect(
         tester
-            .widget<PrimaryButton>(
-              find.widgetWithText(PrimaryButton, 'Sign in'),
-            )
+            .widget<PillButton>(find.widgetWithText(PillButton, 'Sign in'))
             .busy,
         isFalse,
       );

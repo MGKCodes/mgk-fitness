@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mgk_ui/mgk_ui.dart';
+import 'package:mgk_run/src/features/coaching/presentation/coach_conversation.dart';
 import 'package:mgk_run/src/features/coaching/data/coach_client.dart';
 import 'package:mgk_run/src/features/coaching/domain/intake_conversation.dart';
 import 'package:mgk_run/src/features/coaching/domain/intake_slots.dart';
@@ -9,6 +9,8 @@ import 'package:mgk_run/src/features/coaching/domain/runner_profile.dart';
 import 'package:mgk_run/src/features/coaching/domain/stored_plan.dart';
 import 'package:mgk_run/src/features/coaching/presentation/coach_flow.dart';
 import 'package:mgk_run/src/features/legal/domain/disclaimer_store.dart';
+
+import '../plates/plate.dart' show loadInter;
 
 /// The flow builds its own plan now, so a test has to give it something to
 /// build (ADR-0019). These suites never reach the reveal; this exists to
@@ -92,6 +94,12 @@ void main() {
     testWidgets('a first-time runner sees the disclaimer, not the coach', (
       tester,
     ) async {
+      // A phone, in the letters it is set in: whether a sentence is on screen
+      // is a question about both.
+      await loadInter();
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(393, 852);
+      addTearDown(tester.view.reset);
       final coach = await openFlow(tester, store: InMemoryDisclaimerStore());
 
       expect(find.text('Before we start'), findsOneWidget);
@@ -106,7 +114,7 @@ void main() {
 
       // Nothing downstream has started: no conversation, and the coach has not
       // even been asked to greet.
-      expect(find.byType(CoachButton), findsNothing);
+      expect(find.byType(CoachConversation), findsNothing);
       expect(coach.calls, 0);
     });
 

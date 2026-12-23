@@ -12,6 +12,7 @@ import 'package:mgk_run/src/features/onboarding/domain/intro_store.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
 import '../auth/email_path.dart';
+import '../plates/plate.dart' show loadInter;
 
 /// **Signing out never logged out of RevenueCat.**
 ///
@@ -134,6 +135,8 @@ void main() {
       FakePurchases purchases,
     ) async {
       final auth = FakeAuthRepository()..userId = 'alex';
+      // Real letters: the button's words depend on whether they fit.
+      await loadInter();
       await tester.binding.setSurfaceSize(const Size(430, 2000));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(

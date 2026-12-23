@@ -1,4 +1,5 @@
 import '../data/coach_client.dart';
+import '../domain/coach_lookup.dart';
 import '../domain/goal_draft.dart';
 import '../domain/plan_shape.dart';
 import '../domain/training_plan.dart';
@@ -140,7 +141,12 @@ class GoalProposal extends CoachProposal {
 /// the *app* attaches to a reply after the fact, and putting it on the message
 /// would put display state into the contract with the server.
 class ChatEntry {
-  const ChatEntry({required this.message, this.proposal, this.at});
+  const ChatEntry({
+    required this.message,
+    this.proposal,
+    this.at,
+    this.lookedUp = const <CoachLookup>[],
+  });
 
   final ChatMessage message;
 
@@ -153,9 +159,16 @@ class ChatEntry {
   /// message: the runner asks in words, the coach answers with a proposal.
   final CoachProposal? proposal;
 
+  /// What the coach looked at to say this, for the line under it.
+  ///
+  /// **For as long as the conversation is on this screen and no longer.** The
+  /// stored transcript is the words, so a conversation read back later has
+  /// none.
+  final List<CoachLookup> lookedUp;
+
   bool get isUser => message.isUser;
   String get text => message.text;
 
   ChatEntry withProposal(CoachProposal? next) =>
-      ChatEntry(message: message, proposal: next, at: at);
+      ChatEntry(message: message, proposal: next, at: at, lookedUp: lookedUp);
 }

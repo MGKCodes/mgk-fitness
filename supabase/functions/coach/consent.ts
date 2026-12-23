@@ -47,15 +47,21 @@ export function consentChecked(app: App): boolean {
 }
 
 /**
- * Whether `user` (the body `/auth/v1/user` returned) has agreed to the
- * current version of `app`'s question.
+ * Whether `user` (the body `/auth/v1/user` returned) has agreed to `needed`,
+ * or a later version, of `app`'s question. A surface that sends more than the
+ * first question covered names its own (`SurfaceSpec.consentVersion`), so
+ * asking more for one refuses nobody on the others.
  *
  * Mirrors `AiConsent.fromJson` and `isCurrent`: the stored shape is
  * `{"version": 1, "at": "<ISO-8601 UTC>"}`. A version that is not a number, a
  * date that does not parse, an older version or a missing key all read as no.
  * A withdrawal is the key being removed, so it reads as no too.
  */
-export function hasAiConsent(app: App, user: unknown): boolean {
+export function hasAiConsent(
+  app: App,
+  user: unknown,
+  needed = AI_CONSENT_VERSION,
+): boolean {
   const key = CONSENT_KEYS[app];
   if (key === undefined) return false;
   if (typeof user !== "object" || user === null) return false;
@@ -68,5 +74,5 @@ export function hasAiConsent(app: App, user: unknown): boolean {
   const { version, at } = answer as Record<string, unknown>;
   if (typeof version !== "number" || !Number.isFinite(version)) return false;
   if (typeof at !== "string" || Number.isNaN(Date.parse(at))) return false;
-  return Math.trunc(version) >= AI_CONSENT_VERSION;
+  return Math.trunc(version) >= needed;
 }

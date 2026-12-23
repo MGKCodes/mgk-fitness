@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../copy/store_wording.dart';
+import '../motion/keyboard_press.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_radius.dart';
 import 'account_deletion.dart';
@@ -613,78 +614,82 @@ class _TierCard extends StatelessWidget {
       label:
           '${tier.name}, ${tier.price} a ${tier.period}'
           '${tier.recommended ? ', recommended' : ''}',
-      child: GestureDetector(
-        onTap: onTap,
-        behavior: HitTestBehavior.opaque,
-        child: DecoratedBox(
-          position: DecorationPosition.foreground,
-          decoration: BoxDecoration(
-            borderRadius: radius,
-            border: Border.all(
-              color: chosen ? AppColors.textPrimary : const Color(0x2EFFFFFF),
-              width: chosen ? 2 : 1,
+      child: KeyboardPress(
+        onPressed: onTap,
+        radius: radius,
+        child: GestureDetector(
+          onTap: onTap,
+          behavior: HitTestBehavior.opaque,
+          child: DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: BoxDecoration(
+              borderRadius: radius,
+              border: Border.all(
+                color: chosen ? AppColors.textPrimary : const Color(0x2EFFFFFF),
+                width: chosen ? 2 : 1,
+              ),
             ),
-          ),
-          child: GlassSurface(
-            borderRadius: radius,
-            padding: const EdgeInsets.all(AppSpacing.md),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Text(
-                        tier.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w600,
+            child: GlassSurface(
+              borderRadius: radius,
+              padding: const EdgeInsets.all(AppSpacing.md),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(
+                          tier.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
-                    ),
-                    Icon(
-                      chosen ? Icons.check_circle : Icons.circle_outlined,
-                      size: 18,
-                      color: chosen
-                          ? AppColors.textPrimary
-                          : AppColors.textTertiary,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                // The billed amount, and the largest price on the screen
-                // (Apple: "the most prominent pricing element").
-                Text.rich(
-                  TextSpan(
-                    children: <InlineSpan>[
-                      TextSpan(
-                        text: tier.price,
-                        style: theme.textTheme.headlineSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          fontFeatures: const <FontFeature>[
-                            FontFeature.tabularFigures(),
-                          ],
-                        ),
-                      ),
-                      TextSpan(
-                        text: ' /${tier.period}',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: AppColors.textSecondary,
-                        ),
+                      Icon(
+                        chosen ? Icons.check_circle : Icons.circle_outlined,
+                        size: 18,
+                        color: chosen
+                            ? AppColors.textPrimary
+                            : AppColors.textTertiary,
                       ),
                     ],
                   ),
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  tier.line,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: AppColors.textSecondary,
-                    height: 1.3,
+                  const SizedBox(height: AppSpacing.xs),
+                  // The billed amount, and the largest price on the screen
+                  // (Apple: "the most prominent pricing element").
+                  Text.rich(
+                    TextSpan(
+                      children: <InlineSpan>[
+                        TextSpan(
+                          text: tier.price,
+                          style: theme.textTheme.headlineSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            fontFeatures: const <FontFeature>[
+                              FontFeature.tabularFigures(),
+                            ],
+                          ),
+                        ),
+                        TextSpan(
+                          text: ' /${tier.period}',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    tier.line,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: AppColors.textSecondary,
+                      height: 1.3,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

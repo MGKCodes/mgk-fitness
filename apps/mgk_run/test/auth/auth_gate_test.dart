@@ -6,6 +6,7 @@ import 'package:mgk_run/src/core/config/app_config.dart';
 import 'package:mgk_run/src/features/auth/presentation/auth_gate.dart';
 import 'package:mgk_run/src/features/onboarding/domain/intro_permission.dart';
 import 'package:mgk_run/src/features/onboarding/domain/intro_store.dart';
+import 'package:mgk_ui/mgk_ui.dart';
 
 void main() {
   const devAccounts = <DevAccount>[
@@ -204,7 +205,7 @@ void main() {
     await tester.pump();
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Profile'));
+    await tester.tap(find.text('You'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
@@ -215,11 +216,11 @@ void main() {
     // 2026-09-11, then briefly a button on the index.
     await tester.tap(find.text('dev@mgkfitness.mgkcodes.com'));
     await tester.pumpAndSettle();
-    final signOutRow = find.widgetWithText(OutlinedButton, 'Sign out');
+    final signOutRow = find.widgetWithText(PillButton, 'Sign out');
     await tester.tap(signOutRow);
     await tester.pumpAndSettle();
 
-    await tester.tap(find.widgetWithText(FilledButton, 'Sign out'));
+    await tester.tap(find.widgetWithText(PillButton, 'Sign out').last);
     await tester.pumpAndSettle();
 
     expect(find.text('Get started'), findsOneWidget);

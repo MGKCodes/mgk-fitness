@@ -70,7 +70,8 @@ void main() {
     }
 
     final double position = tester
-        .widget<PaceBandMeter>(find.byType(PaceBandMeter))
+        // Under the figures, once the panel is opened.
+        .widget<PaceBandMeter>(find.byType(PaceBandMeter, skipOffstage: false))
         .position;
     await recorder.stop();
     return position;

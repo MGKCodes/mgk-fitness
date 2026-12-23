@@ -235,7 +235,8 @@ class WalkthroughFrame {
 /// **It takes every tap.** Nothing under the veil can be reached, except the
 /// lit control on an [WalkthroughFrame.interactive] step; and nothing under
 /// it can be reached by a screen reader either, which hears each step's line
-/// as it arrives and finds the card's two buttons. The hole is measured after
+/// as it arrives and finds the card's two buttons, and a keyboard's Tab walks
+/// those two and nothing else. The hole is measured after
 /// every frame the app draws (and only then: nothing here keeps the screen
 /// awake), so it follows its control wherever layout takes it.
 class WalkthroughOverlay extends StatefulWidget {
@@ -245,12 +246,20 @@ class WalkthroughOverlay extends StatefulWidget {
     required this.frame,
     required this.onNext,
     required this.onSkip,
+    this.card,
   });
 
   final WalkthroughTargets targets;
   final ValueListenable<WalkthroughFrame?> frame;
   final VoidCallback onNext;
   final VoidCallback onSkip;
+
+  /// Draws the card in an app's own look. Null draws the one here.
+  ///
+  /// Only what is on it: this still places it, sizes it across, tells a screen
+  /// reader about it, and keeps it within the screen, so what is given must
+  /// scroll when the line is taller than its room.
+  final Widget Function(BuildContext context, WalkthroughFrame frame)? card;
 
   @override
   State<WalkthroughOverlay> createState() => _WalkthroughOverlayState();
@@ -269,6 +278,12 @@ class _WalkthroughOverlayState extends State<WalkthroughOverlay>
   Rect? _hole;
 
   bool _measuring = false;
+
+  /// Holds the keyboard on the card. Left on the screen underneath, Tab would
+  /// reach the controls the veil keeps a finger from, and Enter press them.
+  final FocusScopeNode _focus = FocusScopeNode(
+    debugLabel: 'WalkthroughOverlay',
+  );
 
   /// The hole as drawn, on its way from where it was to [_hole]: it moves
   /// from one control to the next rather than jumping, opens from the
@@ -294,6 +309,7 @@ class _WalkthroughOverlayState extends State<WalkthroughOverlay>
     _shown = widget.frame.value;
     _following = _shown?.target;
     _measureAfterEveryFrame();
+    _holdFocus();
   }
 
   @override
@@ -310,6 +326,7 @@ class _WalkthroughOverlayState extends State<WalkthroughOverlay>
   void dispose() {
     widget.frame.removeListener(_onFrame);
     _move.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
@@ -319,8 +336,18 @@ class _WalkthroughOverlayState extends State<WalkthroughOverlay>
       _shown = frame;
       if (frame != null) _following = frame.target;
     });
-    if (frame != null) _announce(frame.line);
+    if (frame != null) {
+      _announce(frame.line);
+      // Each step again: a screen opened since the last one took it.
+      _holdFocus();
+    }
     _measure();
+  }
+
+  void _holdFocus() {
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focus.requestFocus();
+    });
   }
 
   /// Says the line where the platform takes an announcement (iOS). Android
@@ -396,51 +423,65 @@ class _WalkthroughOverlayState extends State<WalkthroughOverlay>
     // does under a dialog's barrier: what is behind the veil cannot be
     // reached by touch, so it must not be reachable by a double tap either.
     return BlockSemantics(
-      child: _Barrier(
-        letThrough: frame != null && frame.interactive ? hole : null,
-        child: TweenAnimationBuilder<double>(
-          tween: Tween<double>(begin: 0, end: 1),
-          duration: still ? Duration.zero : AppMotion.base,
-          curve: AppMotion.entrance,
-          builder: (context, shown, child) =>
-              Opacity(opacity: shown, child: child),
-          child: Stack(
-            fit: StackFit.expand,
-            children: <Widget>[
-              ExcludeSemantics(
-                child: AnimatedBuilder(
-                  animation: _moving,
-                  builder: (context, _) => CustomPaint(
-                    painter: _Veil(hole: _drawn.evaluate(_moving)),
+      child: FocusScope(
+        node: _focus,
+        child: _Barrier(
+          letThrough: frame != null && frame.interactive ? hole : null,
+          child: TweenAnimationBuilder<double>(
+            tween: Tween<double>(begin: 0, end: 1),
+            duration: still ? Duration.zero : AppMotion.base,
+            curve: AppMotion.entrance,
+            builder: (context, shown, child) =>
+                Opacity(opacity: shown, child: child),
+            child: Stack(
+              fit: StackFit.expand,
+              children: <Widget>[
+                ExcludeSemantics(
+                  child: AnimatedBuilder(
+                    animation: _moving,
+                    builder: (context, _) => CustomPaint(
+                      painter: _Veil(hole: _drawn.evaluate(_moving)),
+                    ),
                   ),
                 ),
-              ),
-              Positioned.fill(
-                child: AnimatedSwitcher(
-                  duration: still ? Duration.zero : AppMotion.fast,
-                  switchInCurve: AppMotion.entrance,
-                  switchOutCurve: AppMotion.exit,
-                  layoutBuilder: (current, previous) => Stack(
-                    fit: StackFit.expand,
-                    children: <Widget>[...previous, ?current],
+                Positioned.fill(
+                  child: AnimatedSwitcher(
+                    duration: still ? Duration.zero : AppMotion.fast,
+                    switchInCurve: AppMotion.entrance,
+                    switchOutCurve: AppMotion.exit,
+                    layoutBuilder: (current, previous) => Stack(
+                      fit: StackFit.expand,
+                      children: <Widget>[...previous, ?current],
+                    ),
+                    child: frame == null
+                        ? const SizedBox.shrink(
+                            key: ValueKey<String>('between'),
+                          )
+                        : CustomSingleChildLayout(
+                            key: ObjectKey(frame),
+                            delegate: _CardPlacement(
+                              hole: hole,
+                              padding: padding,
+                            ),
+                            // A live region, so TalkBack reads each step's
+                            // line as the card changes; a container, so the
+                            // line and its buttons are one place to land on.
+                            child: Semantics(
+                              container: true,
+                              liveRegion: true,
+                              child:
+                                  widget.card?.call(context, frame) ??
+                                  _Card(
+                                    frame: frame,
+                                    onNext: widget.onNext,
+                                    onSkip: widget.onSkip,
+                                  ),
+                            ),
+                          ),
                   ),
-                  child: frame == null
-                      ? const SizedBox.shrink(key: ValueKey<String>('between'))
-                      : CustomSingleChildLayout(
-                          key: ObjectKey(frame),
-                          delegate: _CardPlacement(
-                            hole: hole,
-                            padding: padding,
-                          ),
-                          child: _Card(
-                            frame: frame,
-                            onNext: widget.onNext,
-                            onSkip: widget.onSkip,
-                          ),
-                        ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -463,76 +504,70 @@ class _Card extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final String? skip = frame.skip;
-    // A live region, so TalkBack reads each step's line as the card changes;
-    // a container, so the line and its buttons are one place to land on.
-    return Semantics(
-      container: true,
-      liveRegion: true,
-      child: Material(
-        color: AppColors.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: AppRadius.cardAll,
-          side: const BorderSide(color: AppColors.elevated),
+    return Material(
+      color: AppColors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: AppRadius.cardAll,
+        side: const BorderSide(color: AppColors.elevated),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.lg,
+          AppSpacing.md,
+          AppSpacing.sm,
         ),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.lg,
-            AppSpacing.lg,
-            AppSpacing.md,
-            AppSpacing.sm,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              // Scrolls rather than overflows: at the largest text sizes a
-              // line can be taller than the room the step leaves it.
-              Flexible(
-                child: SingleChildScrollView(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      const Padding(
-                        padding: EdgeInsets.only(top: 1),
-                        child: CoachAvatar(),
-                      ),
-                      const SizedBox(width: AppSpacing.md),
-                      Expanded(
-                        child: Text(
-                          frame.line,
-                          style: const TextStyle(
-                            color: AppColors.textPrimary,
-                            fontSize: 15,
-                            height: 1.45,
-                          ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            // Scrolls rather than overflows: at the largest text sizes a
+            // line can be taller than the room the step leaves it.
+            Flexible(
+              child: SingleChildScrollView(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    const Padding(
+                      padding: EdgeInsets.only(top: 1),
+                      child: CoachAvatar(),
+                    ),
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(
+                      child: Text(
+                        frame.line,
+                        style: const TextStyle(
+                          color: AppColors.textPrimary,
+                          fontSize: 15,
+                          height: 1.45,
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: AppSpacing.sm),
-              // Side by side while they fit, stacked when a large text size
-              // makes them not.
-              OverflowBar(
-                alignment: skip == null
-                    ? MainAxisAlignment.end
-                    : MainAxisAlignment.spaceBetween,
-                overflowAlignment: OverflowBarAlignment.end,
-                children: <Widget>[
-                  if (skip != null)
-                    AppTextButton(
-                      label: skip,
-                      onPressed: onSkip,
-                      style: TextButton.styleFrom(
-                        foregroundColor: AppColors.textSecondary,
-                      ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            // Side by side while they fit, stacked when a large text size
+            // makes them not.
+            OverflowBar(
+              alignment: skip == null
+                  ? MainAxisAlignment.end
+                  : MainAxisAlignment.spaceBetween,
+              overflowAlignment: OverflowBarAlignment.end,
+              children: <Widget>[
+                if (skip != null)
+                  AppTextButton(
+                    label: skip,
+                    onPressed: onSkip,
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.textSecondary,
                     ),
-                  AppFilledButton(label: frame.next, onPressed: onNext),
-                ],
-              ),
-            ],
-          ),
+                  ),
+                AppFilledButton(label: frame.next, onPressed: onNext),
+              ],
+            ),
+          ],
         ),
       ),
     );

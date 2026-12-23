@@ -168,6 +168,16 @@ void main() {
         expect(draft.issues(tuesday), isNotEmpty);
       });
 
+      test('a race in the sixth week is refused', () {
+        // 5 Oct + 35 days = 9 Nov. The builder would make six weeks of it, but
+        // only five of them come before race week (ADR-0052).
+        final draft = GoalDraft(
+          goalDistanceMeters: 10000,
+          eventDate: DateTime(2026, 11, 9),
+        );
+        expect(draft.issues(tuesday).single.message, kRaceTooCloseMessage);
+      });
+
       test('one day short of six weeks from the coming Monday is refused', () {
         // 5 Oct + 41 days = 15 Nov.
         final draft = GoalDraft(

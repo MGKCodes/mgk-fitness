@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
 import '../../coaching/domain/training_history.dart';
+import 'home_section.dart';
 
 /// Weekly distance over the last two months, with the week in progress picked
 /// out.
@@ -33,73 +34,67 @@ class VolumeChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final peak = weeks.fold<double>(0, (m, w) => w.meters > m ? w.meters : m);
     final ran = Distance.meters(
       standing.ranMeters,
     ).format(unit, fractionDigits: 0);
 
-    return AppCard(
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          const SectionLabel('Weekly volume'),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            standing.hasPlan
-                ? '$ran of '
-                      '${Distance.meters(standing.plannedMeters).format(unit, fractionDigits: 0)} '
-                      'this week · ${standing.done} of ${standing.sessions} runs'
-                : '$ran this week',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: AppColors.textSecondary,
+    return HomeSection(
+      title: 'Weekly volume',
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.screen),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              standing.hasPlan
+                  ? '$ran of '
+                        '${Distance.meters(standing.plannedMeters).format(unit, fractionDigits: 0)} '
+                        'this week · ${standing.done} of ${standing.sessions} runs'
+                  : '$ran this week',
+              style: AppType.body,
             ),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          SizedBox(
-            height: _plotHeight,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: <Widget>[
-                for (final week in weeks)
-                  Expanded(
-                    child: Padding(
-                      // The 2px surface gap that separates touching marks —
-                      // never a stroke around them.
-                      padding: const EdgeInsets.symmetric(horizontal: 1),
-                      child: _Bar(
-                        fraction: peak <= 0 ? 0 : week.meters / peak,
-                        lit: week.isCurrent,
+            const SizedBox(height: AppSpacing.lg),
+            SizedBox(
+              height: _plotHeight,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: <Widget>[
+                  for (final week in weeks)
+                    Expanded(
+                      child: Padding(
+                        // The gap that separates touching marks, never a
+                        // stroke around them.
+                        padding: const EdgeInsets.symmetric(horizontal: 1),
+                        child: _Bar(
+                          fraction: peak <= 0 ? 0 : week.meters / peak,
+                          lit: week.isCurrent,
+                        ),
                       ),
                     ),
+                ],
+              ),
+            ),
+            // The baseline the bars grow from is the only chrome the chart
+            // needs at this size.
+            Container(height: 1, color: AppColors.hairline),
+            const SizedBox(height: AppSpacing.sm),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    '${weeks.length} weeks ago',
+                    style: AppType.text(13, color: AppColors.textLabel),
                   ),
+                ),
+                Text(
+                  'this week',
+                  style: AppType.text(13, weight: FontWeight.w600),
+                ),
               ],
             ),
-          ),
-          // A hairline, solid, one step off the surface. The baseline the bars
-          // grow from is the only chrome the chart needs at this size.
-          Container(height: 1, color: AppColors.elevated),
-          const SizedBox(height: AppSpacing.xs),
-          Row(
-            children: <Widget>[
-              Text(
-                '${weeks.length} weeks ago',
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: AppColors.textTertiary,
-                ),
-              ),
-              const Spacer(),
-              Text(
-                'this week',
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: AppColors.textSecondary,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -122,9 +117,7 @@ class _Bar extends StatelessWidget {
           widthFactor: 1,
           child: DecoratedBox(
             decoration: BoxDecoration(
-              color: lit
-                  ? AppColors.primary
-                  : AppColors.primary.withValues(alpha: 0.3),
+              color: lit ? AppColors.textPrimary : AppColors.choiceEdge,
               // Rounded at the data end, square at the baseline.
               borderRadius: const BorderRadius.vertical(
                 top: Radius.circular(4),

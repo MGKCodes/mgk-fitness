@@ -6,6 +6,7 @@ import 'package:mgk_run/src/features/coaching/domain/session_effort.dart';
 import 'package:mgk_run/src/features/coaching/domain/training_plan.dart';
 import 'package:mgk_run/src/features/recording/domain/run_point.dart';
 import 'package:mgk_run/src/features/recording/presentation/recording_screen.dart';
+import 'package:mgk_run/src/features/recording/presentation/running_pieces.dart';
 import 'package:mgk_units/mgk_units.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
@@ -68,7 +69,12 @@ void main() {
   /// the sentence is all the brief is. Read from [effortFor] rather than typed
   /// out, because the copy is the coaching domain's to change and this test is
   /// about where the block sits, not what it says.
-  final Finder brief = find.text(effortFor(SessionKind.easy).feel);
+  ///
+  /// By its first sentence, because above the fold it is only as many whole
+  /// sentences as two lines hold.
+  final Finder brief = find.textContaining(
+    effortFor(SessionKind.easy).feel.split('. ').first,
+  );
 
   group('the verdict waits until the run has earned one', () {
     testWidgets('before the warm-up it says it is still looking', (
@@ -81,13 +87,14 @@ void main() {
       await tester.pumpWidget(planned(recorder));
       await advance(tester, kBeforeWarmUp);
 
-      expect(find.text('FINDING YOUR PACE'), findsOneWidget);
+      // The instruction on its own, with no judgement in front of it.
+      expect(find.textContaining(RegExp('^No faster than ')), findsOneWidget);
       // The specific failure this gates: a standstill start makes the first
       // rolling window an acceleration, so an ungated screen opens every run
       // by telling the runner they are too slow.
-      expect(find.text('PICK IT UP'), findsNothing);
-      expect(find.text('ON TARGET'), findsNothing);
-      expect(find.text('EASE OFF'), findsNothing);
+      expect(find.textContaining('Pick it up'), findsNothing);
+      expect(find.textContaining('On pace'), findsNothing);
+      expect(find.textContaining('Ease off'), findsNothing);
 
       await recorder.stop();
     });
@@ -100,13 +107,13 @@ void main() {
       await tester.pumpWidget(planned(recorder));
       await advance(tester, kAfterWarmUp);
 
-      expect(find.text('FINDING YOUR PACE'), findsNothing);
+      expect(find.textContaining(RegExp('^No faster than ')), findsNothing);
       // Which verdict depends on the trace; that one arrives is the claim.
       final Iterable<String> verdicts = <String>[
-        'PICK IT UP',
-        'ON TARGET',
-        'EASE OFF',
-      ].where((String v) => find.text(v).evaluate().isNotEmpty);
+        'Pick it up',
+        'On pace',
+        'Ease off',
+      ].where((String v) => find.textContaining(v).evaluate().isNotEmpty);
       expect(verdicts, isNotEmpty);
 
       await recorder.stop();
@@ -117,7 +124,7 @@ void main() {
     // The brief buys its height from the map, so it only rides above the fold
     // where there is map to sell. On a phone with room that is a good trade; at
     // 320x568 the panel reached 0.79 and left a strip barely taller than the
-    // position marker. See [kBriefMaxCollapsedFraction].
+    // position marker. See [kLeastMapHeight].
     for (final (String name, Size size, bool expected)
         in <(String, Size, bool)>[
           ('iPhone 15', kPhone, true),
@@ -177,25 +184,18 @@ void main() {
     });
   });
 
-  group('the third column', () {
-    /// The column's label and value, whichever of the two labels it is wearing.
-    ///
-    /// Read off the widget rather than the rendered text on purpose: the label
-    /// is handed over as `TO GO km`, carrying the unit exactly as the units
-    /// layer spells it, and it is [SectionLabel] that uppercases for display.
-    /// Asserting against the rendered form would be asserting against the wrong
-    /// string.
+  group('what is left', () {
+    /// The row's label and value, whichever of the two labels it is wearing.
     (String, String) column(WidgetTester tester) {
-      final block = tester
-          .widgetList<StatBlock>(find.byType(StatBlock))
-          .firstWhere(
-            (StatBlock s) =>
-                s.label.startsWith('TO GO') || s.label.startsWith('PAST'),
-          );
-      return (block.label.toUpperCase(), block.value);
+      final RunRow row = tester
+          .widgetList<RunRows>(find.byType(RunRows))
+          .expand((RunRows table) => table.rows)
+          .firstWhere((RunRow r) => r.label == 'To go' || r.label == 'Past');
+      return (row.label, row.value);
     }
 
-    String toGo(WidgetTester tester) => column(tester).$2;
+    String toGo(WidgetTester tester) =>
+        column(tester).$2.replaceFirst(' km', '');
 
     testWidgets('counts down to the session target on a planned run', (
       WidgetTester tester,
@@ -209,8 +209,8 @@ void main() {
 
       // Present from the opening metres, which is the point of the swap: the
       // average it replaced reserved a third of the row for `--:--`.
-      expect(find.text('TO GO KM'), findsOneWidget);
-      expect(find.text('AVG /KM'), findsNothing);
+      expect(find.text('To go'), findsOneWidget);
+      expect(find.text('Average /km'), findsNothing);
 
       final double early = double.parse(toGo(tester));
       expect(early, lessThan(5.00));
@@ -236,8 +236,8 @@ void main() {
       );
       await advance(tester, kAfterWarmUp);
 
-      expect(find.text('AVG /KM'), findsOneWidget);
-      expect(find.text('TO GO KM'), findsNothing);
+      expect(find.text('Average /km'), findsOneWidget);
+      expect(find.text('To go'), findsNothing);
 
       await recorder.stop();
     });
@@ -271,7 +271,7 @@ void main() {
       );
       await tester.pump();
 
-      expect(column(tester), ('TO GO MI', '4.00'));
+      expect(column(tester), ('To go', '4.00 mi'));
 
       await recorder.stop();
     });
@@ -280,7 +280,7 @@ void main() {
       WidgetTester tester,
     ) async {
       // A prescription is a suggestion, never a floor and never a ceiling. The
-      // column used to clamp at zero under a label still reading TO GO, so
+      // column used to clamp at zero under a label still reading "To go", so
       // running further froze it at `0.00` — a suggestion rendered as a meter
       // that fills and then reads as done-or-failed either way.
       await tester.binding.setSurfaceSize(kPhone);
@@ -320,13 +320,13 @@ void main() {
       );
 
       await advance(tester, 5);
-      expect(column(tester).$1, 'TO GO KM');
+      expect(column(tester).$1, 'To go');
 
       await advance(tester, 12);
       final (String label, String value) = column(tester);
-      expect(label, 'PAST KM', reason: 'the label carries the change');
+      expect(label, 'Past', reason: 'the label carries the change');
       expect(
-        double.parse(value),
+        double.parse(value.replaceFirst(' km', '')),
         greaterThan(0),
         reason: 'and the figure counts up again rather than freezing at 0.00',
       );

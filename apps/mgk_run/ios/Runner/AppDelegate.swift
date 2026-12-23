@@ -17,5 +17,9 @@ import UIKit
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "LiveRunChannel") {
       LiveRunChannel.register(with: registrar.messenger())
     }
+    // Heart rate and calories beside a run. See WorkoutChannel.swift.
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WorkoutChannel") {
+      WorkoutChannel.register(with: registrar.messenger())
+    }
   }
 }

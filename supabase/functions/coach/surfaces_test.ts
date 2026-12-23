@@ -1642,6 +1642,28 @@ Deno.test("lift plan is told the weekdays it is writing for", () => {
   );
 });
 
+Deno.test("the arc is as long as the app says, when it says", () => {
+  // The app counts weeks from the Monday the plan starts on, race week
+  // included, and refuses an arc of any other length. An app before 2.0.0 sends
+  // neither field, so the event date still has to be enough on its own.
+  const system = systemOf(SURFACES.skeleton.messages({
+    profile: { plan_start_date: "2026-12-28", plan_weeks: 13 },
+  }));
+  assertStringIncludes(system, "until the event date in the profile");
+  assertStringIncludes(system, "profile gives plan_weeks and plan_start_date");
+  assertStringIncludes(system, "exactly plan_weeks entries");
+});
+
+Deno.test("a week with quality_sessions 0 is easy running only", () => {
+  const system = systemOf(SURFACES.week.messages({
+    slot: { index: 1, quality_sessions: 0 },
+  }));
+  const easyOnly = system.indexOf("gives quality_sessions as 0");
+  assert(easyOnly > 0);
+  // Ahead of the rule it is the exception to, which starts "Otherwise".
+  assert(easyOnly < system.indexOf("Otherwise include one quality session"));
+});
+
 Deno.test("lift plan starts from the workouts they have saved", () => {
   // Until December 2026 the builder was never shown them: it wrote an upper /
   // lower for a lifter who trained push, pull and legs from three workouts.

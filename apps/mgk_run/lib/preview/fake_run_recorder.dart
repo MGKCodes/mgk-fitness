@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:mgk_run/src/features/health/domain/run_heart.dart';
 import 'package:mgk_run/src/features/recording/domain/run_point.dart';
 import 'package:mgk_run/src/features/recording/domain/run_recorder.dart';
 
@@ -13,6 +14,7 @@ class FakeRunRecorder implements RunRecorder {
     this.interval = const Duration(milliseconds: 500),
     this.failsWith,
     this.acquireAfter = Duration.zero,
+    this.heart = const HeartOff(),
     DateTime Function()? now,
   }) : _trace = trace ?? demoRunTrace(),
        _now = now ?? DateTime.now;
@@ -34,6 +36,13 @@ class FakeRunRecorder implements RunRecorder {
   /// How long to sit fixless before the trace begins — the "acquiring GPS"
   /// state every real run opens with and no screenshot had ever shown.
   final Duration acquireAfter;
+
+  /// Held for the whole run: enough to draw each of the four states.
+  @override
+  final LiveHeart heart;
+
+  @override
+  Stream<LiveHeart> get heartChanges => const Stream<LiveHeart>.empty();
 
   final StreamController<RunPoint> _points =
       StreamController<RunPoint>.broadcast();

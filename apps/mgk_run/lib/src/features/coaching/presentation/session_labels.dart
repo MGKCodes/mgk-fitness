@@ -26,6 +26,12 @@ String weekdayLongName(int weekday) => _weekdayLongNames[weekday - 1];
 /// Short month name, `1`..`12`.
 String monthShortName(int month) => _monthNames[month - 1];
 
+/// "Thursday 14 January": today, at the head of a screen, where there is room
+/// for the whole month.
+String dayAndLongDate(DateTime date) =>
+    '${weekdayLongName(date.weekday)} ${date.day} '
+    '${_monthLongNames[date.month - 1]}';
+
 /// "Monday 5 Oct": a day named in full, for a date close enough that the
 /// weekday is how a runner thinks of it.
 String dayAndDate(DateTime date) =>
@@ -89,8 +95,9 @@ String sessionName(PlannedSession session) =>
 /// [sessionName], prefixed with the time of day — for the surfaces where the
 /// app really does know when the session happens.
 ///
-/// There are exactly two of those: **today**, where [at] comes off the clock,
-/// and a **run already recorded**, where it comes off the run's start. Anywhere
+/// That is a **run already recorded**, where [at] comes off the run's start.
+/// Not today's session: Today and Plan both call it [sessionName], since the
+/// clock says when the screen was opened and not when the run will be. Anywhere
 /// else — a week list of seven planned days, a calendar, the shape of a block —
 /// there is no occasion to name and [sessionName] is the honest answer. Passing
 /// `DateTime.now()` for a future day would invent the very thing this pair of
@@ -139,6 +146,21 @@ String phaseLabel(Phase phase) => switch (phase) {
   Phase.peak => 'Peak',
   Phase.taper => 'Taper',
 };
+
+const _monthLongNames = <String>[
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
 
 const _monthNames = <String>[
   'Jan',

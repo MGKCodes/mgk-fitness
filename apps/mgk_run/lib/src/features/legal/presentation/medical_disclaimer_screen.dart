@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import 'package:mgk_ui/mgk_ui.dart';
+import '../../auth/presentation/form_pieces.dart';
+import '../../settings/presentation/settings_pieces.dart';
 import '../domain/legal_copy.dart';
 import 'legal_document_view.dart';
 
@@ -28,91 +30,50 @@ class MedicalDisclaimerScreen extends StatelessWidget {
   bool get _isGate => onAcknowledge != null;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(_isGate ? 'Before we start' : medicalDisclaimer.title),
-        automaticallyImplyLeading: !_isGate,
-        leading: _isGate && onDecline != null
-            ? AppIconButton(
-                icon: Icons.close,
-                tooltip: 'Not now',
-                onPressed: onDecline,
-              )
-            : null,
+  Widget build(BuildContext context) => SettingsPage(
+    title: _isGate ? 'Before we start' : medicalDisclaimer.title,
+    // A gate is left by answering it, so it has no way back of its own.
+    canLeave: !_isGate,
+    leading: _isGate && onDecline != null
+        ? AppIconButton(
+            icon: Icons.close,
+            tooltip: 'Not now',
+            color: AppColors.textPrimary,
+            onPressed: onDecline,
+          )
+        : null,
+    foot: _isGate ? _answers() : null,
+    children: <Widget>[
+      if (_isGate) ...<Widget>[
+        // Not "builds a plan": the conversation shows this gate too now, and it
+        // builds nothing.
+        const Statement('Read this before you start with the coach.'),
+        const SizedBox(height: AppSpacing.lg),
+      ],
+      ...legalDocument(medicalDisclaimer),
+    ],
+  );
+
+  /// In view from the start, under a rule that says the words go on.
+  Widget _answers() => Padding(
+    padding: settingsSide,
+    child: DecoratedBox(
+      decoration: const BoxDecoration(
+        border: Border(top: BorderSide(color: AppColors.hairline)),
       ),
-      // The bottom inset is the panel's to take, not the page's: a SafeArea
-      // round the whole column stopped the panel's fill 34pt short of the
-      // bottom edge, a strip of page under a bar that looked cut off (board C9,
-      // G1). The reference view has no panel and keeps the plain inset.
-      body: SafeArea(
-        bottom: !_isGate,
+      child: Padding(
+        padding: const EdgeInsets.only(top: AppSpacing.lg),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            if (_isGate)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    const Icon(
-                      Icons.info_outline,
-                      size: 18,
-                      color: AppColors.textTertiary,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        // Not "builds a plan": the conversation shows this
-                        // gate too now, and it builds nothing.
-                        'Read this before you start with the coach.',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: AppColors.textTertiary,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            Expanded(
-              child: LegalDocumentView(
-                document: medicalDisclaimer,
-                padding: EdgeInsets.fromLTRB(20, _isGate ? 16 : 8, 20, 24),
-              ),
-            ),
-            if (_isGate)
-              Container(
-                width: double.infinity,
-                padding: EdgeInsets.fromLTRB(
-                  20,
-                  16,
-                  20,
-                  20 + MediaQuery.paddingOf(context).bottom,
-                ),
-                decoration: const BoxDecoration(
-                  color: AppColors.surface,
-                  border: Border(top: BorderSide(color: AppColors.elevated)),
-                ),
-                child: Column(
-                  children: <Widget>[
-                    // Full width, like every other step's main action. A bare
-                    // FilledButton sizes to its label, so this was a narrow
-                    // centred pill under a column of full-width ones.
-                    PrimaryButton(
-                      label: 'I understand',
-                      onPressed: onAcknowledge,
-                    ),
-                    if (onDecline != null) ...<Widget>[
-                      const SizedBox(height: 4),
-                      AppTextButton(label: 'Not now', onPressed: onDecline),
-                    ],
-                  ],
-                ),
-              ),
+            PillButton(label: 'I understand', onPressed: onAcknowledge),
+            if (onDecline != null) ...<Widget>[
+              const SizedBox(height: AppSpacing.xs),
+              QuietButton(label: 'Not now', onPressed: onDecline),
+            ],
           ],
         ),
       ),
-    );
-  }
+    ),
+  );
 }
