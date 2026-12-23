@@ -37,7 +37,7 @@ one that holds race day.** The owner's ruling.
 - **A plan the model lays out is held to the same count while the model can still
   correct it.** Before, a wrong length was only checked when the plan was
   stored, when there is no second try. The request now carries the start date
-  and the number of weeks.
+  and the number of weeks, and the server's instructions say to keep to them.
 - **The screens still ask for six full weeks before race week.** The race must be
   at least 42 days after the start Monday, as before. The confirmation screen and
   the coach's goal change refuse anything nearer.
@@ -62,5 +62,5 @@ A race on a Monday or Tuesday still leaves an empty last week (ADR-0044).
 ## Disconfirming condition
 
 Model plans falling back to the Dart builder far more often than before, for
-`plan_length`. Then the server's instructions need the length stated as a rule,
-not only shown in the profile.
+`plan_length`, although the instructions state the length. Then the arc should be
+laid out in Dart for every race, as it is for a far one.
