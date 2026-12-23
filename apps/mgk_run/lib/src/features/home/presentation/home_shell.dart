@@ -7,6 +7,7 @@ import 'package:mgk_units/mgk_units.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../auth/presentation/sign_in_screen.dart';
 import '../../coaching/data/adaptation_service.dart';
+import '../../coaching/data/brief_training.dart';
 import '../../coaching/data/coach_client.dart';
 import '../../coaching/data/coach_memory_repository.dart';
 import '../../coaching/data/coach_memory_store.dart';
