@@ -53,7 +53,7 @@ dependencies:
     path: ../../packages/mgk_auth
 
   cupertino_icons: ^1.0.8
-  drift: ^2.34.2
+  drift: ^2.36.0
   sqlite3_flutter_libs: ^0.6.0+eol
   path_provider: ^2.1.6
   path: ^1.9.1
@@ -85,7 +85,7 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
-  drift_dev: ^2.34.0
+  drift_dev: ^2.36.0
   build_runner: ^2.15.1
   # Already resolves transitively (drift depends on it); declared directly
   # because tests inspect a migration's raw file state with `sqlite3`,
