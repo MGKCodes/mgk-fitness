@@ -1,6 +1,6 @@
 part of '../home_shell.dart';
 
-/// The Home tab: what it shows, how that is loaded, and closing a race.
+/// The Today tab: what it shows, how that is loaded, and closing a race.
 mixin _ShellToday
     on _ShellBase, _ShellAccess, _ShellCoach, _ShellBackup, _ShellRuns {
   /// The session the most recent run answered, or null.
@@ -38,6 +38,9 @@ mixin _ShellToday
   /// Held here for the same reason [_thisWeek] is: the ribbon and today's card
   /// must be describing one load of the store.
   Map<int, DayOutcome> _outcomes = const <int, DayOutcome>{};
+
+  /// How far was run on each weekday of the calendar week, off the log.
+  Map<int, double> _ranMeters = const <int, double>{};
 
   /// What Home should raise about days that went by without a run, if anything.
   MissedPrompt? _missed;
@@ -271,6 +274,15 @@ mixin _ShellToday
         ? weeklyVolumes(runs: sorted, now: now)
         : const <WeekVolume>[];
     final consistency = consistencyGrid(runs: sorted, now: now);
+    final monday = mondayOf(now);
+    final ranMeters = <int, double>{};
+    for (final run in sorted) {
+      if (run.startedAt.isBefore(monday) || run.startedAt.isAfter(now)) {
+        continue;
+      }
+      final day = run.startedAt.weekday;
+      ranMeters[day] = (ranMeters[day] ?? 0) + run.distanceMeters;
+    }
     // With no plan there is nothing prescribed to measure against, but the
     // distance is still true.
     standing ??= weekStanding(
@@ -293,6 +305,7 @@ mixin _ShellToday
       _thisWeek = thisWeek;
       _planProfile = planProfile;
       _outcomes = outcomes;
+      _ranMeters = ranMeters;
       _missed = missed;
       _volumes = volumes;
       _consistency = consistency;
@@ -338,19 +351,21 @@ mixin _ShellToday
   // getter computing an argument nothing takes is how a screen ends up with
   // dead parameters. Home's chart still folds the same series.
 
-  /// The Home tab, with everything it draws handed to it.
+  /// Whole days to the race, for a plan aimed at one (ADR-0011: the shape is
+  /// asked here, and the tab is handed a number).
+  int? get _daysToRace {
+    final profile = _planProfile;
+    if (profile == null || shapeOf(profile) != PlanShape.block) return null;
+    return daysBetweenDates(DateTime.now(), profile.eventDate!);
+  }
+
+  /// The Today tab, with everything it draws handed to it.
   Widget _buildHomeTab(BuildContext context, RunnerStats stats) {
     return HomeTab(
       access: _access,
       onRecord: () => _startRun(context, withSession: false),
       onStartSession: () => _startRun(context),
-      // Two destinations, not one. These were a single
-      // `onOpenCoach` that switched to the tab — so the coach's own
-      // note opened a plan screen, and the button offering to talk
-      // to a coach did too. Only one of them was ever about the
-      // plan (ADR-0017).
       onOpenPlan: () => _selectTab(HomeTabs.plan),
-      onOpenCoach: _chat == null ? null : _openCoach,
       // The same door the coach mark opens (ADR-0030), reached from
       // the other end. The locked last-run tile tells a free runner
       // to upgrade, and `onUpgrade` is what turns that sentence into
@@ -360,8 +375,9 @@ mixin _ShellToday
       onUpgrade: _showCoachGate,
       today: _todayView,
       thisWeek: _thisWeek,
-      note: _note,
       outcomes: _outcomes,
+      ranMeters: _ranMeters,
+      daysToRace: _daysToRace,
       volumes: _volumes,
       consistency: _consistency,
       standing: _standing,
@@ -382,6 +398,7 @@ mixin _ShellToday
       missed: _missed,
       onOpenRun: _openRun,
       onAskCoach: _chat == null ? null : _askCoach,
+      onPutToCoach: _chat == null ? null : _putToCoach,
       // Only with somewhere to write it.
       onAddTreadmillRun: widget.runEditor == null
           ? null

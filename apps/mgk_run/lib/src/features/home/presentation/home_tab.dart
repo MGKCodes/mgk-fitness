@@ -1,10 +1,11 @@
-import '../../../core/brand.dart';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
 import '../../coaching/data/plan_repository.dart';
-import '../../coaching/domain/coach_note.dart';
+import '../../coaching/domain/stored_plan.dart' show daysBetweenDates, mondayOf;
 import '../../coaching/domain/training_history.dart';
 import '../../coaching/domain/week_progress.dart';
 import '../../coaching/domain/training_plan.dart';
@@ -12,57 +13,43 @@ import '../../coaching/presentation/session_labels.dart';
 import '../../profile/domain/runner_stats.dart';
 import '../../onboarding/domain/walkthrough_script.dart' show TourSpot;
 import '../../recording/domain/run_summary.dart';
+import '../../coaching/domain/race_day.dart';
+import 'home_section.dart';
 import 'home_today_tile.dart';
+import 'home_week_strip.dart';
 import 'home_week_tile.dart';
 import '../../coaching/domain/coach_access.dart';
 import 'home_last_run.dart';
+import 'today_coach_line.dart';
 import 'training_charts.dart';
 
-/// The app's front page, as **a grid of tiles each carrying one fact**: what is
-/// on today, where the week stands, what the runner's own log says about them,
-/// and what the coach has noticed.
+/// The Today tab: what is on today over a photograph, and under it where the
+/// week stands, the last run and the weeks behind it.
 ///
-/// ## Why it is a grid
+/// **The first screen answers one question.** The date, the day's session with
+/// its steps, the button that starts it, the coach's line and the week at a
+/// glance fill it. Everything else is a scroll away.
 ///
-/// It was a wordmark, one session card, and then two-thirds of a screen of
-/// nothing (IMG_4702). That is a thin front page for a runner in a block and an
-/// actively misleading one for a runner without a plan, who saw a card headed
-/// *No plan yet* and very little else — a paid screen with the contents taken
-/// out, which is the counter-signal
-/// [ADR-0019](../../../../docs/decisions/0019-onboarding-is-two-moments.md)
-/// names for its own reversal.
+/// ## What decides whether a section exists
 ///
-/// ## What decides whether a tile exists
-///
-/// **A tile earns its place by being true for every runner every day.** Today
-/// is always a day; the week is always a week; a runner always has a log, even
-/// an empty one, and a coach who has read it. Everything on the permanent part
-/// of this page answers one of those, and none of them needs a plan to have an
-/// answer. What a runner with a plan gets is *more in the same tiles* — the day
-/// named as a session rather than as a run, the week counted in prescriptions
-/// rather than in runs — not extra tiles a free runner sees the outline of.
-///
-/// Sections that are genuinely about something a runner may never have stay
-/// conditional: the missed-session card needs a plan to have missed anything,
-/// and the charts need a history to plot.
-///
-/// Deliberately **not** the record screen. Recording is one thing a runner does
-/// here, so it gets a prominent action rather than the whole surface — the home
-/// page has to be worth opening on a rest day too.
+/// **A section earns its place by being true for every runner every day.**
+/// Today is always a day, the week is always a week, and a runner always has a
+/// log, even an empty one. None of them needs a plan to have an answer
+/// ([ADR-0019](../../../../docs/decisions/0019-onboarding-is-two-moments.md)).
+/// What is about something a runner may never have stays conditional: a missed
+/// session needs a plan to have missed anything, and the chart needs a history
+/// to plot.
 ///
 /// Nothing administrative appears here. An email address and a sign-out button
-/// are settings, and settings belong where a runner goes looking for them, not
-/// on the first thing they see.
+/// are settings.
 class HomeTab extends StatelessWidget {
   const HomeTab({
     super.key,
     required this.onRecord,
     this.onStartSession,
     required this.onOpenPlan,
-    this.onOpenCoach,
     this.today,
     this.thisWeek,
-    this.note,
     this.outcomes = const <int, DayOutcome>{},
     this.volumes = const <WeekVolume>[],
     this.consistency = const <List<RunDay>>[],
@@ -72,9 +59,12 @@ class HomeTab extends StatelessWidget {
     this.standing,
     this.stats = RunnerStats.empty,
     this.lastRun,
+    this.ranMeters = const <int, double>{},
+    this.daysToRace,
     this.hasRuns = false,
     this.missed,
     this.onAskCoach,
+    this.onPutToCoach,
     this.onAddTreadmillRun,
     this.onCloseRace,
     this.onOpenRun,
@@ -89,22 +79,12 @@ class HomeTab extends StatelessWidget {
   /// Switches to the Plan tab.
   final VoidCallback onOpenPlan;
 
-  /// Opens the conversation. Null in a build with no coach behind it.
-  ///
-  /// Separate from [onOpenPlan]: these were one callback that switched tabs, so
-  /// the coach's own note opened a plan screen.
-  final VoidCallback? onOpenCoach;
-
   /// Today's prescribed session, when a plan exists.
   final TodayView? today;
 
   /// This week's sessions, drawn as a ribbon inside the week tile so the runner
   /// can see where in the week they are without leaving Home.
   final TrainingWeek? thisWeek;
-
-  /// The coach's current observation, if there is an honest one to make. Null
-  /// no longer hides the tile — see [_CoachTile].
-  final CoachNote? note;
 
   /// What became of each prescribed day this week, derived from the run log.
   final Map<int, DayOutcome> outcomes;
@@ -152,6 +132,13 @@ class HomeTab extends StatelessWidget {
   /// tile; null for a runner who has not recorded one.
   final RunSummary? lastRun;
 
+  /// What was run on each weekday of this week, for the days that have a run.
+  final Map<int, double> ranMeters;
+
+  /// Whole days until the race the plan is aimed at. Null for a plan with no
+  /// race, and for a runner with no plan.
+  final int? daysToRace;
+
   /// Whether the runner has ever recorded a run. Decides whether they are new
   /// enough to want the explainer, and whether the charts have anything to
   /// plot.
@@ -164,6 +151,10 @@ class HomeTab extends StatelessWidget {
   /// offers to a missed day goes through here rather than writing anything
   /// itself.
   final void Function(String opener)? onAskCoach;
+
+  /// Opens the coach with a question written and not sent: what the coach's
+  /// line does. Null draws no line.
+  final void Function(String question)? onPutToCoach;
 
   /// Opens the add-a-run form, already set to Treadmill. Null when there is
   /// nowhere to write a run.
@@ -197,232 +188,384 @@ class HomeTab extends StatelessWidget {
     return d.year == at.year && d.month == at.month && d.day == at.day;
   }
 
+  /// The race the headline is about, when its day is one of this week's.
+  RaceOutlook? _raceThisWeek(DateTime at) {
+    final race = today?.race;
+    if (race == null) return null;
+    final day = daysBetweenDates(mondayOf(at), race.date);
+    return day >= 0 && day < 7 ? race : null;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final at = now ?? DateTime.now();
     final thisWeeksDays = consistency.isEmpty
         ? const <RunDay>[]
         : consistency.last;
+    final ask = onAskCoach;
+    final put = onPutToCoach;
+    final session = today?.session;
+    // On the race itself and after it, the day is not a session.
+    final phase = today?.race?.phase;
+    final sessionDay =
+        session != null && (phase == null || phase == RacePhase.approaching);
 
-    return Scaffold(
-      body: PhotoBackdrop(
-        image: 'assets/images/backgrounds/in-run.jpg',
-        // `balanced` rather than `grounded`: the content here starts at the top
-        // and the list scrolls, so the photo needs to breathe through the middle
-        // instead of being pinned behind the base.
-        scrim: ScrimStrength.balanced,
-        opacity: 0.34,
-        alignment: Alignment.topCenter,
-        child: SafeArea(
-          bottom: false,
-          child: ListView(
-            padding: EdgeInsets.fromLTRB(
-              AppSpacing.xl,
-              AppSpacing.xl,
-              AppSpacing.xl,
-              // The nav pill and the coach mark both float over this tab, so
-              // the last card needs the room they take together.
-              kFloatingChromeClearance + MediaQuery.paddingOf(context).bottom,
+    return _TodayPage(
+      header: _Header(at: at, trailing: _besideTheDate(at)),
+      // The question a runner opens the app to answer, and the button with it.
+      day: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Entrance(
+            index: 1,
+            child: WalkthroughTarget(
+              id: TourSpot.today,
+              child: HomeTodayTile(
+                now: at,
+                unit: unit,
+                today: today,
+                lastRun: lastRun,
+                outcomes: outcomes,
+                onFreeRun: onRecord,
+                onStartSession: onStartSession ?? onRecord,
+                onCloseRace: onCloseRace,
+              ),
             ),
-            children: <Widget>[
-              Entrance(
-                child: _Header(theme: theme, at: at),
-              ),
-              const SizedBox(height: AppSpacing.xl),
-
-              // Today leads, because it is the question a runner opens the app
-              // to answer — and it carries the action as well as the answer,
-              // rather than describing the session and leaving a generic button
-              // underneath to ignore it.
-              Entrance(
-                index: 1,
-                child: WalkthroughTarget(
-                  id: TourSpot.today,
-                  child: HomeTodayTile(
-                    now: at,
-                    unit: unit,
-                    today: today,
-                    lastRun: lastRun,
-                    outcomes: outcomes,
-                    onFreeRun: onRecord,
-                    onStartSession: onStartSession ?? onRecord,
-                    onOpenPlan: onOpenPlan,
-                    onOpenCoach: onOpenCoach,
-                    onCloseRace: onCloseRace,
-                  ),
-                ),
-              ),
-
-              // Raised, never silently absorbed — and both answers are
-              // sentences handed to the coach rather than buttons that write
-              // training state (ADR-0017). Directly under today because it is
-              // about a day that has already gone by.
-              if (missed != null && onAskCoach != null) ...<Widget>[
-                const SizedBox(height: AppSpacing.md),
-                Entrance(
-                  index: 2,
-                  child: _MissedCard(prompt: missed!, onAsk: onAskCoach!),
-                ),
-              ],
-
-              const SizedBox(height: AppSpacing.md),
-              Entrance(
-                index: 3,
-                child: WalkthroughTarget(
-                  id: TourSpot.week,
-                  child: HomeWeekTile(
-                    now: at,
-                    unit: unit,
-                    week: thisWeek,
-                    outcomes: outcomes,
-                    standing: standing,
-                    runDays: thisWeeksDays,
-                    onOpenPlan: onOpenPlan,
-                    onAddTreadmillRun: onAddTreadmillRun,
-                  ),
-                ),
-              ),
-
-              // Skipped when the tile above is already showing this run.
-              //
-              // A runner with no plan whose last run was today gets it named,
-              // measured and paced on the Today tile — the log is what answers
-              // "today" when no session does. Drawing it again immediately
-              // underneath is the same run twice on one screen, which reads as
-              // a bug however correct both copies are. With a plan there is no
-              // clash: Today is the session and this is the run.
-              if (!_todayAlreadyShows(lastRun, at)) ...<Widget>[
-                const SizedBox(height: AppSpacing.xl),
-                Entrance(
-                  index: 4,
-                  child: LastRunCard(
-                    run: lastRun,
-                    unit: unit,
-                    against: lastRunAgainst,
-                    access: access,
-                    onOpenRun: onOpenRun,
-                    onUpgrade: onUpgrade,
-                  ),
-                ),
-              ],
-
-              // A runner with nothing yet used to get one text link out of here
-              // and then a photograph. That was defensible while every runner
-              // was on their way to a plan; it is not now that a plan is
-              // something you opt into and most of this screen's visitors will
-              // never have one (ADR-0019).
-              //
-              // It sits directly under the grid it explains: those four tiles
-              // are what "totals, records and your whole history" looks like,
-              // and the card names the one promise they cannot show — the route
-              // and the splits, which live inside a run.
-              //
-              // Not a third way in. There are exactly two ways into Runio —
-              // press start, or say something to the coach (ADR-0017) — and
-              // both are already above this.
-              if (today == null && !hasRuns) ...<Widget>[
-                const SizedBox(height: AppSpacing.md),
-                Entrance(index: 5, child: _FirstRun(onOpenPlan: onOpenPlan)),
-              ],
-
-              // No explainer here. "How this works" moved to the Plan tab,
-              // where the runner it is written for actually is: someone with no
-              // plan opens Plan to get one, and that screen had nothing on it
-              // but a photograph and a button.
-              // The coach's note is not a section any more. It reads the last
-              // run, so it lives inside that card, under the numbers it is
-              // about — see [LastRunCard]. A floating remark above a chart was
-              // the coach talking near the runner rather than to them.
-              //
-              // And a runner with no plan has no coach at all: the subscription
-              // buys one (ADR-0019), so an empty card headed FROM YOUR COACH is
-              // an advert for something they have not got, on a screen that is
-              // supposed to be a whole free product.
-
-              // The long view, under the day. These answer questions the tiles
-              // above do not — am I building, and have I been turning up.
-              //
-              // Both are absent until there is something to plot. A chart of
-              // one week is a bar, and a grid of nothing is a scorecard the
-              // runner has not had a chance to fill in yet. That is not the
-              // empty-state rule being broken: the tiles above state the page's
-              // structure, and these two are the depth behind it.
-              if (hasRuns) ...<Widget>[
-                if (volumes.isNotEmpty && standing != null) ...<Widget>[
-                  const SizedBox(height: AppSpacing.xl),
-                  Entrance(
-                    index: 7,
-                    child: VolumeChart(
-                      weeks: volumes,
-                      standing: standing!,
-                      unit: unit,
-                    ),
-                  ),
-                ],
-              ],
-            ],
           ),
+          // **One thing from the coach at a time.** A missed session is a
+          // question that wants an answer, so it takes the place of the line
+          // about today.
+          if (missed != null && ask != null) ...<Widget>[
+            const SizedBox(height: 18),
+            Entrance(
+              index: 2,
+              child: _Missed(prompt: missed!, onAsk: ask),
+            ),
+          ] else if (sessionDay && put != null) ...<Widget>[
+            const SizedBox(height: AppSpacing.md),
+            Entrance(
+              index: 2,
+              child: TodayCoachLine(session: session, onTap: put),
+            ),
+          ],
+          const SizedBox(height: 16),
+          Entrance(
+            index: 3,
+            child: WalkthroughTarget(
+              id: TourSpot.week,
+              child: HomeWeekStrip(
+                today: at.weekday,
+                unit: unit,
+                week: thisWeek,
+                race: _raceThisWeek(at),
+                outcomes: outcomes,
+                runDays: thisWeeksDays,
+                ranMeters: ranMeters,
+                onOpenPlan: onOpenPlan,
+              ),
+            ),
+          ),
+        ],
+      ),
+      below: <Widget>[
+        HomeWeekTile(
+          now: at,
+          unit: unit,
+          week: thisWeek,
+          standing: standing,
+          runDays: thisWeeksDays,
+          onOpenPlan: onOpenPlan,
+          onAddTreadmillRun: onAddTreadmillRun,
         ),
+        // Skipped when the day above is already showing this run: with no
+        // plan, a run recorded today *is* what today says, and drawing it
+        // again is the same run twice on one screen.
+        if (!_todayAlreadyShows(lastRun, at))
+          LastRunCard(
+            run: lastRun,
+            unit: unit,
+            against: lastRunAgainst,
+            access: access,
+            onOpenRun: onOpenRun,
+            onUpgrade: onUpgrade,
+          ),
+        // What the app does with a run, for a runner with neither a run nor a
+        // plan. The explainer itself lives on the Plan tab.
+        if (today == null && !hasRuns) _FirstRun(onOpenPlan: onOpenPlan),
+        // Absent until there is something to plot.
+        if (hasRuns && volumes.isNotEmpty && standing != null)
+          VolumeChart(weeks: volumes, standing: standing!, unit: unit),
+      ],
+    );
+  }
+
+  /// How long until the race, or the time of day when there is none to count
+  /// to.
+  ///
+  /// Inside the last ten days the race speaks for itself in the day below
+  /// ([RaceOutlook]), and saying it here as well would be saying it twice.
+  String _besideTheDate(DateTime at) {
+    final days = daysToRace;
+    if (days == null || days <= 1 || today?.race != null) {
+      return timeOfDayName(at);
+    }
+    return '$days days to go';
+  }
+}
+
+/// The tab's ground and its scroll: a photograph across the top, the day at
+/// the foot of the first screen, and the rest under it.
+class _TodayPage extends StatefulWidget {
+  const _TodayPage({
+    required this.header,
+    required this.day,
+    required this.below,
+  });
+
+  final Widget header;
+  final Widget day;
+  final List<Widget> below;
+
+  @override
+  State<_TodayPage> createState() => _TodayPageState();
+}
+
+class _TodayPageState extends State<_TodayPage> {
+  static const ImageProvider _photo = AssetImage(
+    'assets/images/backgrounds/summary.jpg',
+  );
+
+  /// The gap between the first screen's last line and the tabs. The shell
+  /// fades the page out over the same distance (`ShellTabs`).
+  static const double _aboveTabs = 18;
+
+  static const double _betweenSections = 28;
+
+  final ScrollController _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final Size screen = MediaQuery.sizeOf(context);
+    // Where the Coach tab's title row starts, so the top line does not move
+    // from one tab to the next.
+    final double top = math.max(MediaQuery.paddingOf(context).top - 10, 10);
+    final double foot = IconTabBar.heightOf(context) + _aboveTabs;
+    // The photograph at the screen's width, less the 246 in 390 of sky that
+    // the approved design lifts off the top.
+    final double photoHeight = screen.width * (1344 / 768 - 246 / 390);
+
+    // Larger text puts the date's second line lower, over brighter mist, so
+    // the dark behind it reaches further down.
+    final double taller =
+        ((MediaQuery.textScalerOf(context).scale(15) / 15 - 1) * 0.2).clamp(
+          0.0,
+          0.1,
+        );
+
+    return Material(
+      color: AppColors.groundPhoto,
+      child: Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          // It goes up with the page, so words never scroll over it, and stays
+          // put when the page is pulled down past its top.
+          AnimatedBuilder(
+            animation: _scroll,
+            builder: (context, child) => Transform.translate(
+              offset: Offset(
+                0,
+                _scroll.hasClients ? -math.max(0.0, _scroll.offset) : 0.0,
+              ),
+              child: child,
+            ),
+            child: PhotoGround(
+              image: _photo,
+              ground: AppColors.groundPhoto,
+              height: photoHeight,
+              alignment: Alignment.bottomCenter,
+              scrim: <ScrimStop>[
+                const (0, 0.6),
+                (0.2 + taller, 0.5),
+                (0.28 + taller, 0.08),
+                const (0.52, 0.12),
+                const (0.74, 0.86),
+                const (1, 1),
+              ],
+            ),
+          ),
+          Padding(
+            padding: EdgeInsets.only(top: top),
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final double first = math.max(0, box.maxHeight - foot);
+                return ListView(
+                  controller: _scroll,
+                  padding: EdgeInsets.only(bottom: foot),
+                  // One child, so every section is built whether or not it is
+                  // on the screen yet: there are five at most, and the tour
+                  // has to find them.
+                  children: <Widget>[
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        ConstrainedBox(
+                          constraints: BoxConstraints(minHeight: first),
+                          child: Column(
+                            // From the foot up, so the day's scrim is painted
+                            // before the date and not over it.
+                            verticalDirection: VerticalDirection.up,
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: <Widget>[
+                              CustomPaint(
+                                painter: _DayScrim(
+                                  room: first,
+                                  clearFrom: photoHeight * 0.6 - top,
+                                  fade: photoHeight * 0.16,
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    AppSpacing.screen,
+                                    AppSpacing.lg,
+                                    AppSpacing.screen,
+                                    0,
+                                  ),
+                                  child: widget.day,
+                                ),
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: AppSpacing.screen,
+                                ),
+                                child: widget.header,
+                              ),
+                            ],
+                          ),
+                        ),
+                        for (final (int i, Widget section)
+                            in widget.below.indexed) ...<Widget>[
+                          const SizedBox(height: _betweenSections),
+                          Entrance(index: 4 + i, child: section),
+                        ],
+                      ],
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }
 }
 
-/// No identity, still. An email address is an account fact and lives in
-/// Settings.
+/// Darkens the photograph behind a day that is too tall to sit under it.
 ///
-/// The greeting is kept for the one case where it is the most useful thing this
-/// space can hold — a runner with no plan, where there is genuinely nothing to
-/// count down to and a blank would be colder than a hello.
-class _Header extends StatelessWidget {
-  const _Header({required this.theme, required this.at});
+/// The photograph's own scrim is placed for the approved screen, where the
+/// words start below the bright part. A long session, a small phone or large
+/// text starts them higher, over the mist, where white text would not hold.
+/// The further up they start, the stronger this is, until they stand across
+/// the runner and little of the photograph is left behind them. At the
+/// approved height it draws nothing.
+class _DayScrim extends CustomPainter {
+  const _DayScrim({
+    required this.room,
+    required this.clearFrom,
+    required this.fade,
+  });
 
-  final ThemeData theme;
-  final DateTime at;
+  /// The height of the first screen the day stands at the foot of.
+  final double room;
+
+  /// How far down that screen the photograph is dark enough by itself.
+  final double clearFrom;
+
+  /// The distance above [clearFrom] at which this is [_overMist]. At twice it,
+  /// the words have reached the runner and this is [_overRunner].
+  final double fade;
+
+  static const double _overMist = 0.66;
+  static const double _overRunner = 0.9;
+  static const double _lead = 56;
 
   @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Text(
-          kAppName.toUpperCase(),
-          style: theme.textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.w900,
-            letterSpacing: 3,
-          ),
-        ),
-        // **The greeting, and nothing else.**
-        //
-        // Four versions of this line have now been wrong. It was the time of
-        // day, which a runner already knew. It became the goal at display size,
-        // which fixed that and made the largest thing on the front page a noun
-        // that does not change for sixteen weeks. It became goal, countdown and
-        // position on one quiet line — better, and still wrong for a reason
-        // none of the three noticed: **the Plan tab already says exactly that,
-        // word for word, one tap away.** Its version is load-bearing there, as
-        // the way into the block; this one was repetition.
-        //
-        // So the space goes back to the greeting. Home already carries the date
-        // on today's card and the week in the tile below it, so nothing about
-        // where the runner stands is lost by not restating the header of
-        // another screen.
-        const SizedBox(height: AppSpacing.sm),
-        Text(
-          // [timeOfDayName], not a private copy of it. This header had its own
-          // `_greeting()` with the same three words and the same two
-          // boundaries, kept in step by hand — two answers to "what time of day
-          // is it" in one app, waiting for somebody to move one boundary.
-          timeOfDayName(at),
-          style: theme.textTheme.displaySmall?.copyWith(
-            fontWeight: FontWeight.w700,
-            height: 1.05,
-          ),
-        ),
-      ],
+  void paint(Canvas canvas, Size size) {
+    final double start = room - size.height;
+    final double up = (clearFrom - start) / fade;
+    final double strength =
+        up.clamp(0.0, 1.0) * _overMist +
+        (up - 1).clamp(0.0, 1.0) * (_overRunner - _overMist);
+    if (strength == 0) return;
+    final Rect area = Rect.fromLTRB(0, -_lead, size.width, size.height);
+    canvas.drawRect(
+      area,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[
+            AppColors.groundPhoto.withValues(alpha: 0),
+            AppColors.groundPhoto.withValues(alpha: strength),
+            AppColors.groundPhoto.withValues(alpha: strength),
+          ],
+          stops: <double>[0, (_lead + AppSpacing.lg) / area.height, 1],
+        ).createShader(area),
     );
   }
+
+  @override
+  bool shouldRepaint(_DayScrim old) =>
+      old.room != room || old.clearFrom != clearFrom || old.fade != fade;
+}
+
+/// The date, and one thing beside it.
+///
+/// Two lines when they do not fit on one.
+class _Header extends StatelessWidget {
+  const _Header({required this.at, required this.trailing});
+
+  final DateTime at;
+  final String trailing;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: const BoxConstraints(minHeight: 48),
+    child: Center(
+      child: SizedBox(
+        width: double.infinity,
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          spacing: AppSpacing.md,
+          runSpacing: 2,
+          children: <Widget>[
+            Semantics(
+              header: true,
+              child: Text(
+                dayAndLongDate(at),
+                style: AppType.text(15, weight: FontWeight.w600),
+              ),
+            ),
+            Text(
+              trailing,
+              style: AppType.text(
+                15,
+                weight: FontWeight.w500,
+                color: AppColors.textSoft,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 class _FirstRun extends StatelessWidget {
@@ -431,146 +574,112 @@ class _FirstRun extends StatelessWidget {
   final VoidCallback onOpenPlan;
 
   @override
-  Widget build(BuildContext context) {
-    return AppCard(
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          const SectionLabel('Once you run'),
-          const SizedBox(height: AppSpacing.md),
-          const _FirstRunLine(
-            icon: Icons.route_outlined,
-            text: 'Your route, pace and splits, every time',
+  Widget build(BuildContext context) => HomeSection(
+    title: 'Once you run',
+    child: RuledTable(
+      inset: AppSpacing.screen,
+      rows: <RuledRow>[
+        _line(
+          'Your route, pace and splits, every time',
+          const Icon(Icons.route_outlined, size: 22, color: AppColors.textBody),
+        ),
+        _line(
+          'Totals, records and your whole history in one place',
+          const Icon(
+            Icons.insights_outlined,
+            size: 22,
+            color: AppColors.textBody,
           ),
-          const SizedBox(height: AppSpacing.md),
-          const _FirstRunLine(
-            icon: Icons.insights_outlined,
-            text: 'Totals, records and your whole history in one place',
-          ),
-          const SizedBox(height: AppSpacing.md),
-          // The coach's own mark rather than a speech bubble, so the thing the
-          // app is named for is recognisable before it has said anything.
-          const _FirstRunLine(
-            text: 'A coach that answers questions about any of it',
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: AppTextButton(
-              label: 'Training for something? See how plans work',
-              onPressed: onOpenPlan,
-              style: TextButton.styleFrom(
-                foregroundColor: AppColors.textSecondary,
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-                visualDensity: VisualDensity.compact,
+        ),
+        _line(
+          'A coach that answers questions about any of it',
+          const CoachBadge(),
+        ),
+        RuledRow(
+          height: 56,
+          onTap: onOpenPlan,
+          cells: <RuledCell>[
+            RuledCell(
+              Text(
+                'Training for something? See how plans work',
+                style: AppType.text(16, weight: FontWeight.w600, line: 22),
               ),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// One line of [_FirstRun]. A [CoachLetter] where no [icon] is given, so the
-/// coach's line carries the coach's mark.
-class _FirstRunLine extends StatelessWidget {
-  const _FirstRunLine({required this.text, this.icon});
-
-  final String text;
-  final IconData? icon;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        SizedBox(
-          width: 20,
-          height: 20,
-          child: Center(
-            child: icon == null
-                ? const CoachLetter(size: 16, color: AppColors.textSecondary)
-                : Icon(icon, size: 18, color: AppColors.textSecondary),
-          ),
-        ),
-        const SizedBox(width: AppSpacing.md),
-        Expanded(
-          child: Text(
-            text,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: AppColors.textSecondary,
-              height: 1.35,
+            const RuledCell.fit(
+              Icon(Icons.chevron_right, size: 22, color: AppColors.textLabel),
             ),
-          ),
+          ],
         ),
       ],
-    );
-  }
+    ),
+  );
+
+  static RuledRow _line(String text, Widget mark) => RuledRow(
+    height: 52,
+    cells: <RuledCell>[
+      RuledCell.fit(
+        Padding(
+          padding: const EdgeInsets.only(right: AppSpacing.md),
+          child: mark,
+        ),
+      ),
+      RuledCell(
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+          child: Text(
+            text,
+            style: AppType.text(15, color: AppColors.textBody, line: 21),
+          ),
+        ),
+      ),
+    ],
+  );
 }
 
 /// A day that went by without a run, and the two things the runner can say
 /// about it.
 ///
-/// **Both answers are sentences, not writes.** The card asks what a coach asks
+/// **Both answers are sentences, not writes.** It asks what a coach asks
 /// first — did you actually miss it? — and hands either answer to the
-/// conversation, where the `log_run` and adaptation surfaces already live. Home
-/// changes nothing itself (ADR-0017).
-class _MissedCard extends StatelessWidget {
-  const _MissedCard({required this.prompt, required this.onAsk});
+/// conversation. Today changes nothing itself (ADR-0017).
+class _Missed extends StatelessWidget {
+  const _Missed({required this.prompt, required this.onAsk});
 
   final MissedPrompt prompt;
   final void Function(String opener) onAsk;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return AppCard(
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: <Widget>[
+      Row(
         children: <Widget>[
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              const Icon(
-                Icons.history_toggle_off,
-                size: 20,
-                color: AppColors.textSecondary,
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Text(
-                  prompt.headline,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: () => onAsk(prompt.logOpener),
-                  child: const Text('I ran it'),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: FilledButton(
-                  onPressed: () => onAsk(prompt.adjustOpener),
-                  child: const Text('Adjust'),
-                ),
-              ),
-            ],
+          const CoachBadge(),
+          const SizedBox(width: 11),
+          Expanded(
+            child: Text(
+              prompt.headline,
+              style: AppType.text(16, weight: FontWeight.w500, line: 22),
+            ),
           ),
         ],
       ),
-    );
-  }
+      const SizedBox(height: AppSpacing.md),
+      Row(
+        children: <Widget>[
+          Expanded(child: _answer('I ran it', prompt.logOpener)),
+          const SizedBox(width: 10),
+          Expanded(child: _answer('Adjust', prompt.adjustOpener)),
+        ],
+      ),
+    ],
+  );
+
+  /// Neither is the filled one: that is the button that starts today.
+  Widget _answer(String label, String opener) => PillButton(
+    label: label,
+    kind: PillButtonKind.quietOnPhoto,
+    size: PillButtonSize.compact,
+    onPressed: () => onAsk(opener),
+  );
 }

@@ -12,6 +12,7 @@ import 'package:mgk_run/src/features/coaching/domain/runner_profile.dart';
 import 'package:mgk_run/src/features/coaching/domain/stored_plan.dart';
 import 'package:mgk_run/src/features/coaching/domain/training_plan.dart';
 import 'package:mgk_run/src/features/coaching/domain/coach_access.dart';
+import 'package:mgk_run/src/features/coaching/presentation/session_labels.dart';
 import 'package:mgk_run/src/features/home/presentation/home_shell.dart';
 import 'package:mgk_run/src/features/recording/domain/run_summary.dart';
 import 'package:mgk_run/src/features/coaching/domain/ai_consent.dart';
@@ -102,12 +103,13 @@ void main() {
     expect(find.textContaining('Marathon'), findsNothing);
     expect(find.textContaining('days · week'), findsNothing);
 
-    // What Home says instead. Nothing about where the runner stands is lost:
-    // today's card carries the date and the week tile carries the week.
-    expect(
-      greetings.where((g) => find.text(g).evaluate().isNotEmpty),
-      hasLength(1),
-    );
+    // What Today says instead: the date, and how long is left, beside each
+    // other on one line. Never the goal's name and never the week's number.
+    final now = DateTime.now();
+    expect(find.text(dayAndLongDate(now)), findsOneWidget);
+    expect(find.text('112 days to go'), findsOneWidget);
+    // The countdown takes the greeting's place, so there is one or the other.
+    expect(greetings.where((g) => find.text(g).evaluate().isNotEmpty), isEmpty);
   });
 
   testWidgets("and it does not repeat a rhythm's heading either", (
@@ -344,8 +346,7 @@ void main() {
     // while every runner was on their way to a plan. A plan is opted into now
     // (ADR-0019), so this screen is where most runners live and it says what
     // the app does with a run before there is one.
-    // `SectionLabel` upper-cases what it is given.
-    expect(find.text('ONCE YOU RUN'), findsOneWidget);
+    expect(find.text('Once you run'), findsOneWidget);
     expect(
       find.textContaining('route, pace and splits'),
       findsOneWidget,
@@ -375,7 +376,7 @@ void main() {
 
   testWidgets('and it goes once they have a plan', (tester) async {
     await pump(tester, profile: marathoner());
-    expect(find.text('ONCE YOU RUN'), findsNothing);
+    expect(find.text('Once you run'), findsNothing);
   });
 
   /// Through the shell, not through the domain function directly — the first

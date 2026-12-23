@@ -16,6 +16,7 @@ import 'package:mgk_run/src/features/coaching/domain/race_day.dart';
 import 'package:mgk_run/src/features/coaching/domain/training_plan.dart';
 import 'package:mgk_run/src/features/coaching/presentation/coach_tab.dart';
 import 'package:mgk_run/src/features/recording/domain/run_summary.dart';
+import 'package:mgk_run/src/features/coaching/presentation/session_labels.dart';
 import 'package:mgk_run/src/features/home/presentation/home_shell.dart';
 
 /// A store whose reads always fail, standing in for a corrupt row or a schema
@@ -169,7 +170,7 @@ void main() {
 
     expect(find.text('No plan yet'), findsNothing);
     // Today's card came back with the plan, carrying its own action.
-    expect(find.textContaining('TODAY'), findsWidgets);
+    expect(find.text(dayAndLongDate(DateTime.now())), findsOneWidget);
     expect(find.text('Start'), findsOneWidget);
   });
 
@@ -239,7 +240,7 @@ void main() {
     // The shell still opens on Home, with the plan quietly loaded behind it —
     // and Home shows today's session from that plan rather than a coach prompt.
     expect(find.text('Start'), findsOneWidget);
-    expect(find.textContaining('TODAY'), findsWidgets);
+    expect(find.text(dayAndLongDate(DateTime.now())), findsOneWidget);
   });
 
   testWidgets('with no store injected the tab still works, in memory', (

@@ -114,9 +114,22 @@ mixin _ShellCoach on _ShellBase, _ShellTour, _ShellAccess {
   /// training to the AI provider without a word about where it was going. It
   /// now goes through the same gate as every other way in: account,
   /// permission, price ([_ensureCoachAccess]).
-  void _askCoach(String opener) => unawaited(_askCoachWhenAllowed(opener));
+  ///
+  /// **While the coach is still answering, the question waits in the message
+  /// box** ([_offerToCoach]) and the conversation is left as it is.
+  void _askCoach(String opener) =>
+      unawaited(_openCoachWhenAllowed(opener, send: true));
 
-  Future<void> _askCoachWhenAllowed(String opener) async {
+  /// Opens the Coach tab with [question] in the message box for the runner to
+  /// send, or not. Behind the same gate as [_askCoach]. An open conversation
+  /// stays open.
+  void _putToCoach(String question) =>
+      unawaited(_openCoachWhenAllowed(question, send: false));
+
+  Future<void> _openCoachWhenAllowed(
+    String opener, {
+    required bool send,
+  }) async {
     if (!await _ensureCoachAccess()) return;
     final chat = _chat;
     if (chat == null || !mounted) return;
@@ -130,10 +143,38 @@ mixin _ShellCoach on _ShellBase, _ShellTour, _ShellAccess {
       _coachView = CoachTabView.conversation;
       _coachSeen = true;
     });
-    unawaited(chat.ask(opener));
+    if (send && !chat.isAnswering) {
+      unawaited(chat.ask(opener));
+      return;
+    }
+    _offerToCoach(opener);
+    // Nothing was asked, so this is an arrival like any other.
+    if (!chat.isAnswering) _openOnNote(chat);
   }
 
-  void _openCoach() => _selectTab(HomeTabs.coach);
+  /// The question the app last put in the message box.
+  String? _offered;
+
+  /// Puts [question] in the message box, unless the runner has something of
+  /// their own in it. An earlier question of ours that they never touched is
+  /// not theirs, and gives way.
+  void _offerToCoach(String question) {
+    final String written = _coachDraft.text;
+    if (written.trim().isNotEmpty && written != _offered) return;
+    _offered = question;
+    _coachDraft.value = TextEditingValue(
+      text: question,
+      selection: TextSelection.collapsed(offset: question.length),
+    );
+  }
+
+  /// The coach's latest observation becomes its first turn, so an empty
+  /// conversation starts on something rather than on nothing.
+  void _openOnNote(ChatController chat) {
+    final note = _note;
+    if (note == null) return;
+    unawaited(chat.openWithNote('${note.headline} ${note.detail}'));
+  }
 
   /// What the Coach tab shows. Kept while the runner is elsewhere, so coming
   /// back does not blink, and decided again each time they arrive.
@@ -192,12 +233,7 @@ mixin _ShellCoach on _ShellBase, _ShellTour, _ShellAccess {
       return;
     }
 
-    // The coach's latest observation becomes its first turn, so the
-    // conversation starts on something rather than on nothing.
-    final note = _note;
-    if (note != null) {
-      unawaited(chat.openWithNote('${note.headline} ${note.detail}'));
-    }
+    _openOnNote(chat);
     setState(() {
       _coachView = CoachTabView.conversation;
       _coachSeen = true;

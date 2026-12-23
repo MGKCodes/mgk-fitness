@@ -26,6 +26,12 @@ String weekdayLongName(int weekday) => _weekdayLongNames[weekday - 1];
 /// Short month name, `1`..`12`.
 String monthShortName(int month) => _monthNames[month - 1];
 
+/// "Thursday 14 January": today, at the head of a screen, where there is room
+/// for the whole month.
+String dayAndLongDate(DateTime date) =>
+    '${weekdayLongName(date.weekday)} ${date.day} '
+    '${_monthLongNames[date.month - 1]}';
+
 /// "Monday 5 Oct": a day named in full, for a date close enough that the
 /// weekday is how a runner thinks of it.
 String dayAndDate(DateTime date) =>
@@ -139,6 +145,21 @@ String phaseLabel(Phase phase) => switch (phase) {
   Phase.peak => 'Peak',
   Phase.taper => 'Taper',
 };
+
+const _monthLongNames = <String>[
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
 
 const _monthNames = <String>[
   'Jan',

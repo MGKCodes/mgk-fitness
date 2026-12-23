@@ -132,7 +132,6 @@ void main() {
                 today: today,
                 onFreeRun: () {},
                 onStartSession: () {},
-                onOpenPlan: () {},
               ),
             ),
           ),
@@ -314,9 +313,9 @@ void main() {
       expect(find.text('Your plan starts $label'), findsOneWidget);
       expect(find.text('Start'), findsNothing);
       // The week is counted off the log, not against sessions not yet due.
-      expect(find.text('SESSIONS'), findsNothing);
+      expect(find.text('Sessions'), findsNothing);
       expect(find.textContaining(' of '), findsNothing);
-      expect(find.text('RUNS'), findsOneWidget);
+      expect(find.text('Runs'), findsOneWidget);
 
       await tester.tap(find.text('Plan'));
       for (var i = 0; i < 12; i++) {

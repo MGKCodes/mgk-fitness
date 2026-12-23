@@ -25,6 +25,18 @@ This is 2.0.0: a redesign, which is what moves the first number
 
 ### Changed
 
+- **Home is now Today, and it opens on the session.** The date and the days
+  left to your race are at the top. Under them is what to run, as a runner
+  would say it (*4 × 1 km*), with every step: the warm-up, the reps and their
+  pace, the jog after each and the cool-down. *Start* is under that, then a
+  line from the coach about the session, and the week on one line, with a flag
+  on race day. Pressing the
+  coach's line opens the Coach tab with a question written for you, and nothing
+  is sent until you send it. The week's figures, the treadmill run,
+  your last run and the weekly chart are further down the same page.
+- **In miles, a session has one distance.** An easy run that says 4 mi says it
+  again in its steps, and reps are given closely enough to add up: *4 × 0.62 mi*
+  is 2.5 mi.
 - **The coach has its own tab.** The tabs are Today, Plan, Coach and You, and
   the C that floated over the other three is gone, with the line it said on
   Home. The conversation keeps its place and a half-written message while you
@@ -54,6 +66,12 @@ This is 2.0.0: a redesign, which is what moves the first number
   give it again before closing the app, the coach catches up.
 - **Opening the Coach tab and typing nothing no longer uses up the coach's
   allowance.**
+
+### Fixed
+
+- **Asking the coach something while it is still answering no longer loses the
+  question.** The conversation stays as it was and the new question waits in
+  the message box.
 
 ## [1.1.0] — released 2026-10-30, build 33
 

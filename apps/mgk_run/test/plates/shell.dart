@@ -351,7 +351,7 @@ void main() {
       drive: (tester) async {
         await rest(tester);
         await tester.scrollUntilVisible(
-          find.text('AGAINST THE PLAN'),
+          find.text('Against the plan'),
           220,
           scrollable: find.byType(Scrollable).first,
         );

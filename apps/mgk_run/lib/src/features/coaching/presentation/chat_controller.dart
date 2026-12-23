@@ -187,6 +187,9 @@ class ChatController extends ChangeNotifier {
   final List<ChatEntry> _entries = <ChatEntry>[];
   bool _busy = false;
   bool _proposing = false;
+
+  /// [ask] is closing the old conversation and has not sent its question yet.
+  bool _opening = false;
   String? _error;
 
   /// The transcript so far, oldest first — the wire view.
@@ -204,13 +207,18 @@ class ChatController extends ChangeNotifier {
   /// is still coming rather than a finished-looking answer.
   bool get isProposing => _proposing;
 
+  /// Something is still on its way into this conversation: a reply, a change
+  /// being worked out, or a question about to be sent. [ask] does nothing
+  /// then, so a caller with a question keeps it for later.
+  bool get isAnswering => _busy || _proposing || _opening;
+
   /// A user-presentable reason the last turn failed, if any. Already phrased for
   /// the runner — [CoachLimitException] carries its own wording so an allowance
   /// that has run out does not read as "something went wrong".
   String? get error => _error;
 
   /// Whether the composer should accept another message.
-  bool get canSend => !_busy;
+  bool get canSend => !_busy && !_opening;
 
   /// True before the first word is said either way.
   bool get isEmpty => _entries.isEmpty;
@@ -231,9 +239,19 @@ class ChatController extends ChangeNotifier {
   /// own subject rather than as the next line of whatever was being discussed.
   /// Continuing into it is how a half-finished conversation about a sore calf
   /// becomes the context for "how has my training been going".
+  ///
+  /// **Never over a reply that is still coming** ([isAnswering]). Clearing the
+  /// conversation then took the open question off the screen, dropped the new
+  /// one, and left the answer under nothing.
   Future<void> ask(String text) async {
     openRequests.value++;
-    await startNewSession();
+    if (isAnswering) return;
+    _opening = true;
+    try {
+      await startNewSession();
+    } finally {
+      _opening = false;
+    }
     await send(text);
   }
 
@@ -499,7 +517,7 @@ class ChatController extends ChangeNotifier {
   /// Sends [text] and appends the coach's reply.
   Future<void> send(String text) async {
     final trimmed = text.trim();
-    if (trimmed.isEmpty || _busy) return;
+    if (trimmed.isEmpty || !canSend) return;
 
     // The contract keeps "what they just said" out of the history, so the
     // transcript is captured before the new message joins it.

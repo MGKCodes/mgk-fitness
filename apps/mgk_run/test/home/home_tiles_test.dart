@@ -131,9 +131,9 @@ void main() {
       expect(find.text('Threshold'), findsNothing);
       expect(find.textContaining('Afternoon threshold'), findsNothing);
 
-      // And the eyebrow is a date, which cannot be mistaken for a second
-      // heading. `SectionLabel` upper-cases what it is given.
-      expect(find.text('TODAY · MONDAY 24 AUG'), findsOneWidget);
+      // And the line at the top is the date, which cannot be mistaken for a
+      // second heading.
+      expect(find.text('Monday 24 August'), findsOneWidget);
     });
 
     testWidgets(
@@ -163,7 +163,7 @@ void main() {
     ) async {
       await pump(tester, planned_());
 
-      expect(find.text('THIS WEEK'), findsOneWidget);
+      expect(find.text('This week'), findsOneWidget);
       expect(find.text('0 of 2'), findsOneWidget);
       expect(find.text('14.2 km'), findsOneWidget);
 
@@ -183,16 +183,16 @@ void main() {
       // logged were facts about a career on the screen a runner opens to find
       // out about a day; they live on Profile now, and Home keeps the plan and
       // what just happened.
-      expect(find.text('LAST RUN'), findsOneWidget);
-      // DISTANCE twice: the week tile carries one too, which is a different
+      expect(find.text('Last run'), findsOneWidget);
+      // Distance twice: the week tile carries one too, which is a different
       // distance about a different span and is meant to.
-      expect(find.text('DISTANCE'), findsNWidgets(2));
-      expect(find.text('PACE'), findsOneWidget);
-      expect(find.text('TIME'), findsOneWidget);
+      expect(find.text('Distance'), findsNWidgets(2));
+      expect(find.text('Pace'), findsOneWidget);
+      expect(find.text('Time'), findsOneWidget);
 
-      expect(find.text('LONGEST RUN'), findsNothing);
-      expect(find.text('FASTEST PACE'), findsNothing);
-      expect(find.text('RUNS LOGGED'), findsNothing);
+      expect(find.text('Longest run'), findsNothing);
+      expect(find.text('Fastest pace'), findsNothing);
+      expect(find.text('Runs logged'), findsNothing);
     });
   });
 
@@ -268,16 +268,16 @@ void main() {
       // three in the afternoon: the occasion comes off the run rather than off
       // the hour the runner happens to be reading this at.
       expect(find.text('Morning run'), findsOneWidget);
-      expect(find.text('THIS WEEK'), findsOneWidget);
+      expect(find.text('This week'), findsOneWidget);
       // And exactly once. With no plan, today is answered off the log, so the
       // Today tile is already showing this run — drawing the Last run card
       // under it would be the same run twice on one screen.
-      expect(find.text('LAST RUN'), findsNothing);
-      expect(find.text('FROM YOUR COACH'), findsNothing);
+      expect(find.text('Last run'), findsNothing);
+      expect(find.text('From your coach'), findsNothing);
 
       // The week tile counts *runs*, because there are no sessions to count.
-      expect(find.text('RUNS'), findsOneWidget);
-      expect(find.text('SESSIONS'), findsNothing);
+      expect(find.text('Runs'), findsOneWidget);
+      expect(find.text('Sessions'), findsNothing);
       expect(find.text('1'), findsOneWidget); // one run this week
       expect(find.text('8.4 km'), findsWidgets);
     });
@@ -325,9 +325,9 @@ void main() {
       // Every tile is here, held open. A screen with no data states its
       // structure — the general rule ADR-0019 leaves behind, arrived at on the
       // Profile tab and applied here.
-      expect(find.text('THIS WEEK'), findsOneWidget);
-      expect(find.text('LAST RUN'), findsOneWidget);
-      expect(find.text('FROM YOUR COACH'), findsNothing);
+      expect(find.text('This week'), findsOneWidget);
+      expect(find.text('Last run'), findsOneWidget);
+      expect(find.text('From your coach'), findsNothing);
 
       // A dash is an absence where a zero would be a claim.
       expect(find.textContaining('0.0 km'), findsNothing);
@@ -343,10 +343,10 @@ void main() {
 
       // The coach has no section here any more. It reads the last run and
       // lives inside that card, and a runner with no plan has not bought one
-      // at all — so an empty card headed FROM YOUR COACH would be an advert
+      // at all — so an empty card headed From your coach would be an advert
       // for something they have not got, on a screen that is supposed to be a
       // whole free product (ADR-0019).
-      expect(find.text('FROM YOUR COACH'), findsNothing);
+      expect(find.text('From your coach'), findsNothing);
       expect(find.text('Nothing to go on yet.'), findsNothing);
       expect(
         // The invitation the empty last-run tile carries instead.
@@ -357,7 +357,7 @@ void main() {
 
     testWidgets('and the free product is still described', (tester) async {
       await pump(tester, blank());
-      expect(find.text('ONCE YOU RUN'), findsOneWidget);
+      expect(find.text('Once you run'), findsOneWidget);
       expect(find.textContaining('route, pace and splits'), findsOneWidget);
     });
 

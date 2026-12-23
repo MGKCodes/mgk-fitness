@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_run/preview/fake_auth_repository.dart';
 import 'package:mgk_ui/mgk_ui.dart';
+import 'package:mgk_run/src/features/coaching/presentation/session_labels.dart';
 import 'package:mgk_run/src/features/home/presentation/home_shell.dart';
 
 void main() {
@@ -29,7 +30,7 @@ void main() {
 
     // Home leads with today and the way into a run.
     expect(find.text('Record a run'), findsOneWidget);
-    expect(find.textContaining('TODAY'), findsWidgets);
+    expect(find.text(dayAndLongDate(DateTime.now())), findsOneWidget);
 
     // Home is not an account screen: identity and sign-out belong on Profile
     // and in the settings behind it. `hitTestable` because the tabs live in an
