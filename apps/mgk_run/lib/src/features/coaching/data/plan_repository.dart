@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:mgk_units/mgk_units.dart';
 
 import '../../recording/domain/run_summary.dart';
@@ -15,12 +16,19 @@ import '../domain/training_plan.dart';
 import 'plan_service.dart';
 import 'plan_store.dart';
 
+/// How long one upload to the backup gets before it is given up on.
+///
+/// The same as a finished run's (`RecordingRunRecorder`), and for the same
+/// reason: a bound, not a target.
+const Duration planPushTimeout = Duration(seconds: 30);
+
 /// The plan's persistence logic, sitting on a [PlanStore].
 ///
 /// **Offline-first (CLAUDE.md rule 1):** every read and every write goes to the
 /// local store first and completes there. [PlanBackup] is then poked
-/// best-effort; a failed or absent backup can never fail a write or block a
-/// read, so the runner's plan does not depend on the network.
+/// best-effort, **behind** whoever asked: a failed, silent or absent backup can
+/// never fail a write or hold up a read, so the runner's plan does not depend on
+/// the network.
 ///
 /// **The validator disposes (rule 2):** a skeleton is validated *before* it is
 /// persisted. Nothing the validator would reject is allowed onto disk, so a plan
@@ -134,10 +142,10 @@ class PlanRepository {
         : null;
 
     await _store.savePlan(plan);
-    await _pushPlan(plan);
+    _pushPlan(plan);
     if (opening != null) {
       await _store.saveWeek(plan, opening);
-      await _pushWeek(plan, opening);
+      _pushWeek(plan, opening);
     }
 
     // Materialise this week and the next, under the same spinner. One week
@@ -200,7 +208,7 @@ class PlanRepository {
       // on every read until Sunday.
       if (_sameSessions(stored, repaired)) return stored;
       await _store.saveWeek(plan, repaired);
-      await _pushWeek(plan, repaired);
+      _pushWeek(plan, repaired);
       return repaired;
     }
 
@@ -222,7 +230,7 @@ class PlanRepository {
           )).plan
         : buildFallbackWeek(slot, plan.profile);
     await _store.saveWeek(plan, week);
-    await _pushWeek(plan, week);
+    _pushWeek(plan, week);
     return week;
   }
 
@@ -332,7 +340,7 @@ class PlanRepository {
       );
       if (result.isFallback) return false;
       await _store.saveWeek(plan, result.plan);
-      await _pushWeek(plan, result.plan);
+      _pushWeek(plan, result.plan);
       return true;
     } catch (_) {
       return false;
@@ -348,7 +356,7 @@ class PlanRepository {
   /// survive — the store updates sessions in place rather than replacing them.
   Future<void> saveRevisedWeek(StoredPlan plan, TrainingWeek week) async {
     await _store.saveWeek(plan, week);
-    await _pushWeek(plan, week);
+    _pushWeek(plan, week);
   }
 
   /// Everything the Today card needs, resolved against **one** reading of the
@@ -473,41 +481,59 @@ class PlanRepository {
     final now = _now();
     final marked = await _store.setStatusOn(plan, now, status);
     if (!marked) return false;
-    await _pushStatus(plan, now, status);
+    _pushStatus(plan, now, status);
     return true;
   }
 
   // --- backup: best effort, never load-bearing --------------------------------
 
-  Future<void> _pushPlan(StoredPlan plan) =>
-      _bestEffort(() => _backup?.pushPlan(plan));
+  void _pushPlan(StoredPlan plan) => _bestEffort(() => _backup?.pushPlan(plan));
 
-  Future<void> _pushWeek(StoredPlan plan, TrainingWeek week) =>
+  void _pushWeek(StoredPlan plan, TrainingWeek week) =>
       _bestEffort(() => _backup?.pushWeek(plan, week));
 
-  Future<void> _pushStatus(
-    StoredPlan plan,
-    DateTime date,
-    SessionStatus status,
-  ) => _bestEffort(
-    () => _backup?.pushStatus(
-      plan: plan,
-      weekIndex: plan.weekIndexOn(date),
-      weekday: date.weekday,
-      date: date,
-      status: status,
-    ),
-  );
+  void _pushStatus(StoredPlan plan, DateTime date, SessionStatus status) =>
+      _bestEffort(
+        () => _backup?.pushStatus(
+          plan: plan,
+          weekIndex: plan.weekIndexOn(date),
+          weekday: date.weekday,
+          date: date,
+          status: status,
+        ),
+      );
 
-  /// Runs a backup push, swallowing anything it throws. The local write has
-  /// already committed, so a dead network is not an error the runner needs to
-  /// see. Deliberately silent: a plan is derived from health data, and CLAUDE.md
-  /// rule 6 forbids logging those values.
-  Future<void> _bestEffort(Future<void>? Function() push) async {
+  /// The last upload asked for, which the next one waits its turn behind: a
+  /// week refers to its plan, so the plan has to be there first.
+  Future<void>? _pushes;
+
+  /// Completes when every upload asked for so far has finished or been given up
+  /// on. For a test that reads the server. Nothing in the app waits for it.
+  @visibleForTesting
+  Future<void> get pushesSettled async => _pushes;
+
+  /// Runs a backup push once the ones before it are done, swallowing anything
+  /// it throws. The local write has already committed, so a dead network is not
+  /// an error the runner needs to see. Deliberately silent: a plan is derived
+  /// from health data, and CLAUDE.md rule 6 forbids logging those values.
+  ///
+  /// **Not waited for, and not for ever.** Opening a week used to wait for its
+  /// upload, so a server that took the call and never answered kept Today and
+  /// the Plan tab loading over a week already on the phone.
+  void _bestEffort(Future<void>? Function() push) {
+    if (_backup == null) return;
+    _pushes = _pushAfter(_pushes, push);
+  }
+
+  static Future<void> _pushAfter(
+    Future<void>? before,
+    Future<void>? Function() push,
+  ) async {
+    await before;
     try {
-      await push();
+      await push()?.timeout(planPushTimeout);
     } catch (_) {
-      // Ignored on purpose — see above.
+      // Ignored on purpose — see [_bestEffort].
     }
   }
 }

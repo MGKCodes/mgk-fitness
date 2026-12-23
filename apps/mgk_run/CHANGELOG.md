@@ -85,6 +85,10 @@ This is 2.0.0: a redesign, which is what moves the first number
 
 ### Fixed
 
+- **Opening a week of your plan no longer waits for its backup.** With backup
+  on and a poor connection, Today and Plan could sit loading over a week that
+  was already on the phone. The upload now finishes behind the screen, or is
+  given up on after 30 seconds.
 - **A conversation with the coach stays with the account it was had on.** When
   one account signed out and another signed in, what had been said could still
   be in the app, and a reply or a summary still on its way was saved to the

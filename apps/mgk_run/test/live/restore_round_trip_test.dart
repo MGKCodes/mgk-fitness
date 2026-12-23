@@ -113,6 +113,7 @@ void main() {
       newId: () => planId,
     );
     final plan = await plans.create(aProfile());
+    await plans.pushesSettled;
 
     final memory = CoachMemoryRepository(
       store: DriftCoachMemoryStore(oldPhone),
