@@ -140,7 +140,8 @@ This is 2.0.0: a redesign, which is what moves the first number
   reply that was still loading when it signed out.
 - **Signing out with no signal removes your data when you asked it to.** With
   *Also remove my data from this phone* on and no connection, it signed you out,
-  removed nothing and did not say so. It no longer waits for our server either.
+  removed nothing and did not say so. It no longer waits for our server either,
+  or for Google's sign-out.
 - **A name saved as you sign out does not come back.** On a slow connection it
   could be put back on a phone whose data had just been removed, and the coach
   would use it for the next runner.

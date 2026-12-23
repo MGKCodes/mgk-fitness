@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:mgk_auth/mgk_auth.dart';
 import 'package:mgk_run/src/features/auth/data/auth_repository.dart';
 import 'package:mgk_run/src/features/settings/domain/unit_settings.dart';
 import 'package:mgk_run/src/features/settings/presentation/avatar.dart';
@@ -29,8 +32,9 @@ void main() {
   /// Settings over a root page, as in the app, on the account page.
   Future<void> open(
     WidgetTester tester,
-    Future<http.Response> Function(http.Request) server,
-  ) async {
+    Future<http.Response> Function(http.Request) server, {
+    ProviderPlatform? providers,
+  }) async {
     session = GoTrueClient(
       url: 'http://localhost',
       httpClient: MockClient(server),
@@ -39,7 +43,7 @@ void main() {
     );
     await FakePostgrest.signInTo(session, 'sam');
     erasedWhileSignedIn = <bool>[];
-    final auth = AuthRepository(auth: () => session);
+    final auth = AuthRepository(auth: () => session, providers: providers);
 
     await tester.binding.setSurfaceSize(const Size(420, 1400));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -114,6 +118,17 @@ void main() {
     expect(find.byType(SettingsScreen), findsNothing);
   });
 
+  testWidgets("Google's own sign-out is not waited for either", (tester) async {
+    await open(tester, noSignal, providers: _HungGoogle());
+    await confirm(tester, erase: true);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(erasedWhileSignedIn, <bool>[false]);
+    expect(find.byType(SettingsScreen), findsNothing);
+  });
+
   for (final (String how, Future<http.Response> Function() answer)
       in <(String, Future<http.Response> Function())>[
         ('answers', () async => http.Response('', 204)),
@@ -139,4 +154,10 @@ void main() {
       expect(erasedWhileSignedIn, hasLength(1));
     });
   }
+}
+
+/// Google with no signal: asked to forget, it never comes back.
+class _HungGoogle extends Fake implements ProviderPlatform {
+  @override
+  Future<void> forgetGoogle() => Completer<void>().future;
 }

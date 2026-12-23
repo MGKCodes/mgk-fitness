@@ -42,8 +42,10 @@ class AuthRepository {
     this.timeout = const Duration(seconds: 20),
     GoTrueClient Function()? auth,
     FunctionsClient Function()? functions,
+    ProviderPlatform? providers,
   }) : _authOverride = auth,
-       _functionsOverride = functions;
+       _functionsOverride = functions,
+       _providersOverride = providers;
 
   /// How long one call on the auth path may take before it counts as failed.
   ///
@@ -70,6 +72,7 @@ class AuthRepository {
   /// initialised.
   final GoTrueClient Function()? _authOverride;
   final FunctionsClient Function()? _functionsOverride;
+  final ProviderPlatform? _providersOverride;
 
   SupabaseClient get _client => Supabase.instance.client;
   GoTrueClient get _auth => _authOverride?.call() ?? _client.auth;
@@ -145,8 +148,11 @@ class AuthRepository {
   }
 
   /// Made per call: this class is `const`, and holds nothing between calls.
-  ProviderSignIn _providers() =>
-      ProviderSignIn(ids: runProviderIds, timeout: timeout);
+  ProviderSignIn _providers() => ProviderSignIn(
+    ids: runProviderIds,
+    platform: _providersOverride,
+    timeout: timeout,
+  );
 
   /// The email path: the address first, then the step it leads to (ADR-0047).
   ///
@@ -353,8 +359,11 @@ class AuthRepository {
     }
     // After, not before: leaving is what matters, and a Google account left
     // remembered only means the next "Continue with Google" skips the chooser.
-    await _providers().forget();
+    // And not for long: with no signal Google's own sign-out may not come back.
+    await _providers().forget().timeout(_forgetTimeout, onTimeout: () {});
   }
+
+  static const Duration _forgetTimeout = Duration(seconds: 2);
 
   /// This app's own keys on the shared profile.
   ///
