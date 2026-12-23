@@ -82,6 +82,15 @@ This is 2.0.0: a redesign, which is what moves the first number
 - **The calendar, a week and the whole block are in the new design too.** The
   block lists each week's distance and its long run. A plan for a far-off race
   names its base weeks and folds them, so the build is not eighty rows down.
+- **Arriving and signing in have the new look.** The welcome leads with a
+  photograph and says one thing, the coach's introduction looks like the Coach
+  tab it leads to, and every step of signing in keeps its button and any error
+  above the keyboard. On a small phone or with large text, the way back stays
+  on screen. What is asked, and when, has not changed.
+- **The plans and your account have the new look.** The page that sells the
+  coach stands on the same ground as the Coach tab's door, and its two tiers are
+  two lines of one table with the price as the largest figure in each. Account
+  leads with your name, then your details and your subscription as plain tables.
 
 ### Fixed
 

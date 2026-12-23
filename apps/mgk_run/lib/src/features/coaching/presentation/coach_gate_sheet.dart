@@ -5,6 +5,7 @@ import '../data/entitlement_repository.dart';
 import '../data/purchase_client.dart';
 import '../domain/plan_gate_copy.dart';
 import 'purchase_screen.dart';
+import 'run_paywall.dart';
 
 /// What a runner without a subscription gets when they reach for the coach.
 ///
@@ -87,87 +88,26 @@ class CoachGateSheet extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    // **A surface of its own.** `showModalBottomSheet` is given a transparent
-    // background above so the sheet can draw its own corners — which means a
-    // child that draws nothing gets no panel at all, only the barrier's dim.
-    // This shipped that way: the copy rendered straight over Home, the last
-    // run's figures reading through the middle of the price. The board caught
-    // it the first time the screen was ever plated. Same solid fill and top
-    // radius as the conversation sheet — glass wants something behind it to
-    // distort, and behind a sheet is a scrim.
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(AppRadius.sheet),
+  Widget build(BuildContext context) => StatementSheet(
+    title: title,
+    detail: planGateCostsCopy,
+    aside: _canSell ? null : cannotBuy,
+    actions: <Widget>[
+      if (_canSell) ...<Widget>[
+        PillButton(
+          label: seePlansLabel,
+          onPressed: () => _openPaywall(context),
         ),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.only(
-            left: AppSpacing.lg,
-            right: AppSpacing.lg,
-            bottom: AppSpacing.lg,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              const Padding(
-                padding: EdgeInsets.only(top: AppSpacing.md),
-                child: SheetHandle(),
-              ),
-              Text(
-                title,
-                style: theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              Text(
-                planGateCostsCopy,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: AppColors.textSecondary,
-                ),
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              if (!_canSell) ...<Widget>[
-                Text(
-                  cannotBuy,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: AppColors.textTertiary,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-              ],
-              SizedBox(
-                width: double.infinity,
-                child: _canSell
-                    ? PrimaryButton(
-                        label: seePlansLabel,
-                        onPressed: () => _openPaywall(context),
-                      )
-                    : PrimaryButton(
-                        label: 'Close',
-                        onPressed: () => Navigator.of(context).pop(),
-                      ),
-              ),
-              if (_canSell) ...<Widget>[
-                const SizedBox(height: AppSpacing.xs),
-                Center(
-                  child: AppTextButton(
-                    label: 'Not now',
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                ),
-              ],
-            ],
-          ),
+        PillButton(
+          label: 'Not now',
+          kind: PillButtonKind.quietOnPhoto,
+          onPressed: () => Navigator.of(context).pop(),
         ),
-      ),
-    );
-  }
+      ] else
+        PillButton(
+          label: 'Close',
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+    ],
+  );
 }

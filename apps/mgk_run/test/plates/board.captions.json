@@ -1965,7 +1965,7 @@
       "how": "driven",
       "reach": "Y1 › Subscribe, offline",
       "job": "A purchase attempted with no connection.",
-      "done": "'No connection — try again when you're online.' and no claim about money.",
+      "done": "'No connection. Try again when you're online.' and no claim about money.",
       "files": [
         "lib/src/features/coaching/presentation/purchase_screen.dart",
         "lib/src/features/coaching/domain/plan_gate_copy.dart"

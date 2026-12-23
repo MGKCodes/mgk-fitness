@@ -342,7 +342,7 @@ void main() {
     expect(find.text('Not available to buy yet'), findsOneWidget);
     // The button is there, and buys nothing.
     expect(
-      tester.widget<PrimaryButton>(find.byType(PrimaryButton)).onPressed,
+      tester.widget<PillButton>(find.byType(PillButton)).onPressed,
       isNull,
     );
     // Still reachable, because somebody who paid on another device needs it.

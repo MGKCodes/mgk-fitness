@@ -116,7 +116,7 @@ void main() {
       await subscribe(tester);
 
       expect(
-        find.text("No connection — try again when you're online."),
+        find.text("No connection. Try again when you're online."),
         findsOneWidget,
       );
       expect(find.textContaining('Nothing has been charged'), findsNothing);
@@ -133,8 +133,7 @@ void main() {
 
       expect(
         find.text(
-          'This Google Play account already has a subscription. Tap Restore '
-          'purchases.',
+          'This Google Play account already has a subscription. Tap Restore.',
         ),
         findsOneWidget,
       );
@@ -187,7 +186,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.text("No connection — try again when you're online."),
+        find.text("No connection. Try again when you're online."),
         findsOneWidget,
       );
     });

@@ -271,7 +271,7 @@ void main() {
       // The card leads to the profile; the invitation lives there, where it
       // can be explained rather than asserted in a row.
       await openAccount(tester);
-      await tester.tap(find.widgetWithText(FilledButton, 'Create an account'));
+      await tester.tap(find.widgetWithText(PillButton, 'Create an account'));
       await tester.pumpAndSettle();
 
       expect(raised, 1);

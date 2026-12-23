@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/brand.dart';
 import '../../auth/data/auth_repository.dart';
+import '../../auth/presentation/form_pieces.dart';
 import '../../auth/presentation/sign_in_screen.dart';
 import '../../legal/domain/legal_urls.dart';
 import '../../legal/presentation/privacy_policy_screen.dart';
@@ -14,6 +15,7 @@ import '../data/entitlement_repository.dart';
 import '../data/purchase_client.dart';
 import '../domain/coach_access.dart';
 import '../domain/coach_offer.dart';
+import 'run_paywall.dart';
 
 /// Re-exported so that importing this screen still yields [kTermsOfUseUrl].
 /// The constant moved to `legal/domain/legal_urls.dart` when Settings gained
@@ -195,9 +197,7 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
       case PurchaseOutcome.alreadyOwned:
         setState(() {
           _busyId = null;
-          _note =
-              'This $_account already has a subscription. Tap Restore '
-              'purchases.';
+          _note = 'This $_account already has a subscription. Tap Restore.';
         });
       case PurchaseOutcome.nothingToRestore:
       case PurchaseOutcome.failed:
@@ -208,8 +208,7 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
     }
   }
 
-  static const String _offline =
-      "No connection — try again when you're online.";
+  static const String _offline = "No connection. Try again when you're online.";
 
   Future<void> _restore() async {
     setState(() {
@@ -373,14 +372,8 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
       return null;
     }
 
-    return CoachPaywall(
-      appIcon: const AssetImage('assets/images/brand/app_icon.png'),
+    return RunPaywall(
       appName: kProductName,
-      // The night road, as the coach sheet and the sign-in show it. The
-      // paywall shows only the top third of its photograph, and this one has
-      // lamps and trees there where the two fog photographs have grey
-      // (5 October 2026).
-      photo: 'assets/images/backgrounds/summary.jpg',
       headline: 'A plan that adjusts, and a coach to ask',
       benefits: _benefits,
       tiers: <PaywallTier>[
@@ -405,7 +398,12 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
       note: _note,
       // A refusal for want of an account, answered on the same screen.
       noteAction: _needsAccount
-          ? AppTextButton(label: 'Sign in', onPressed: busy ? null : _signIn)
+          ? QuietButton(
+              label: 'Sign in',
+              onPressed: busy ? null : _signIn,
+              // Starts on the margin, under the note it answers.
+              padding: const EdgeInsets.only(right: AppSpacing.md),
+            )
           : null,
       platform: defaultTargetPlatform,
       nothingToSell:
