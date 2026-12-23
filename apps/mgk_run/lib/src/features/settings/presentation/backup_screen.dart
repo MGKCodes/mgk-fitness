@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
+import '../../auth/presentation/form_pieces.dart';
 import '../domain/backup_consent.dart';
 import '../domain/backup_health.dart';
+import 'settings_pieces.dart';
 
 /// The backup decision, on a screen of its own.
 ///
@@ -43,29 +45,18 @@ class BackupScreen extends StatelessWidget {
   final ValueChanged<BackupConsent> onChanged;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final bodyDim = theme.textTheme.bodySmall?.copyWith(
-      color: AppColors.textTertiary,
-      height: 1.5,
-    );
-
-    return Scaffold(
-      appBar: AppBar(title: const Text('Back up my data')),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.xl,
-            AppSpacing.lg,
-            AppSpacing.xl,
-            AppSpacing.xxl,
-          ),
-          children: <Widget>[
-            AppCard(
-              padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-              child: SettingsRow(
-                title: 'Back up my data',
-                trailing: Switch(
+  Widget build(BuildContext context) => SettingsPage(
+    title: 'Back up my data',
+    children: <Widget>[
+      RuledTable(
+        inset: AppSpacing.screen,
+        rows: <RuledRow>[
+          RuledRow(
+            height: 60,
+            cells: <RuledCell>[
+              RuledCell.drawing(
+                SwitchLine(
+                  label: 'Back up my data',
                   value: consent.allowsBackup,
                   onChanged: busy
                       ? null
@@ -74,58 +65,51 @@ class BackupScreen extends StatelessWidget {
                         ),
                 ),
               ),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-
-            // Named plainly. A runner deciding whether to upload their injury
-            // notes and their conversations with the coach is entitled to know
-            // that is what the switch covers, rather than "your activity".
-            // Not "heart rate", which the app does not record (ADR-0024); one
-            // typed into a run by hand goes with the run.
-            Text(
-              'Runs, routes, your plan and what the coach remembers about you. '
-              'This is health information, so it is only sent if you say so, '
-              'and turning it off deletes what has already been stored.',
-              style: bodyDim,
-            ),
-            const SizedBox(height: AppSpacing.md),
-            // "Off, everything stays on this phone" was false twice over:
-            // the coach sends training to the AI provider whatever this
-            // switch says, and the phone's own backup can hold a copy. What
-            // the switch decides is our servers.
-            Text(
-              'Off, none of it is kept on our servers, so a lost phone loses '
-              "it unless the phone's own backup has it. On, you can pick up on "
-              'a new one.',
-              style: bodyDim,
-            ),
-            const SizedBox(height: AppSpacing.md),
-            Text(
-              'Using the coach is separate: it sends what it needs to answer '
-              'when you use it, whether this is on or off, and it asks first.',
-              style: bodyDim,
-            ),
-
-            if (consent.allowsBackup && _lastAttempt != null) ...<Widget>[
-              const SizedBox(height: AppSpacing.lg),
-              Text(
-                _lastAttempt!,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  // Tinted only when something is wrong, which is the
-                  // sanctioned use of colour (ADR-0009). A successful backup
-                  // is a fact, not an event.
-                  color: health.isFailing
-                      ? AppColors.danger
-                      : AppColors.textTertiary,
-                  height: 1.4,
-                ),
-              ),
             ],
-          ],
-        ),
+          ),
+        ],
       ),
-    );
-  }
+      if (consent.allowsBackup && _lastAttempt != null) ...<Widget>[
+        const SizedBox(height: AppSpacing.md),
+        // Marked only when something is wrong. A successful backup is a fact,
+        // not an event.
+        if (health.isFailing)
+          Padding(
+            padding: settingsSide,
+            child: ProblemLine(_lastAttempt!, news: false),
+          )
+        else
+          Aside(_lastAttempt!),
+      ],
+      const SizedBox(height: AppSpacing.xl),
+
+      // Named plainly. A runner deciding whether to upload their injury notes
+      // and their conversations with the coach is entitled to know that is what
+      // the switch covers, rather than "your activity". Not "heart rate", which
+      // the app does not record (ADR-0024); one typed into a run by hand goes
+      // with the run.
+      const Statement(
+        'Runs, routes, your plan and what the coach remembers about you. '
+        'This is health information, so it is only sent if you say so, '
+        'and turning it off deletes what has already been stored.',
+      ),
+      const SizedBox(height: AppSpacing.md),
+      // "Off, everything stays on this phone" was false twice over: the coach
+      // sends training to the AI provider whatever this switch says, and the
+      // phone's own backup can hold a copy. What the switch decides is our
+      // servers.
+      const Statement(
+        'Off, none of it is kept on our servers, so a lost phone loses '
+        "it unless the phone's own backup has it. On, you can pick up on "
+        'a new one.',
+      ),
+      const SizedBox(height: AppSpacing.md),
+      const Statement(
+        'Using the coach is separate: it sends what it needs to answer '
+        'when you use it, whether this is on or off, and it asks first.',
+      ),
+    ],
+  );
 
   /// What the last push did, shown only while backup is on: a runner who
   /// declined has no backup to report on, and telling them one failed would be

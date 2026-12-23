@@ -250,9 +250,13 @@ class PillField extends StatelessWidget {
     this.fieldKey,
     required this.controller,
     this.label,
+    this.hint,
     this.semanticsLabel,
+    this.autofocus = true,
+    this.capitals = TextCapitalization.none,
     this.enabled = true,
     this.obscure = false,
+    this.suggestions = true,
     this.keyboardType,
     this.action = TextInputAction.go,
     this.autofill,
@@ -272,11 +276,25 @@ class PillField extends StatelessWidget {
   /// Over the field, and what a screen reader calls it.
   final String? label;
 
+  /// In the field while it is empty.
+  final String? hint;
+
+  /// Whether the keyboard comes up with the page, for a page that is this
+  /// question and nothing else.
+  final bool autofocus;
+
+  final TextCapitalization capitals;
+
   /// What a screen reader calls a field with no [label] over it.
   final String? semanticsLabel;
 
   final bool enabled;
   final bool obscure;
+
+  /// Whether the keyboard offers words, which a word that has to be typed out
+  /// must not be given.
+  final bool suggestions;
+
   final TextInputType? keyboardType;
   final TextInputAction action;
   final String? autofill;
@@ -319,9 +337,11 @@ class PillField extends StatelessWidget {
                 key: fieldKey,
                 controller: controller,
                 enabled: enabled,
-                autofocus: true,
+                autofocus: autofocus,
+                textCapitalization: capitals,
                 obscureText: obscure,
                 autocorrect: false,
+                enableSuggestions: suggestions,
                 keyboardType: keyboardType,
                 textInputAction: action,
                 autofillHints: autofill == null ? null : <String>[autofill!],
@@ -341,7 +361,10 @@ class PillField extends StatelessWidget {
                           ? AppColors.textPrimary
                           : AppColors.textLabel,
                     ),
-                decoration: pillDecoration(trailing: trailing == null ? 0 : 36),
+                decoration: pillDecoration(
+                  hint: hint,
+                  trailing: trailing == null ? 0 : 36,
+                ),
                 onChanged: onChanged,
                 onSubmitted: (_) => onSubmitted(),
               ),
@@ -367,9 +390,13 @@ class PillField extends StatelessWidget {
 /// Something wrong, in words that can be read. The red is on the mark, for the
 /// reason [MarkPill.destructive] gives.
 class ProblemLine extends StatefulWidget {
-  const ProblemLine(this.message, {super.key});
+  const ProblemLine(this.message, {super.key, this.news = true});
 
   final String message;
+
+  /// Whether it has just happened, so it is scrolled to and said aloud. False
+  /// for something that was already so when the page opened.
+  final bool news;
 
   @override
   State<ProblemLine> createState() => _ProblemLineState();
@@ -379,13 +406,13 @@ class _ProblemLineState extends State<ProblemLine> {
   @override
   void initState() {
     super.initState();
-    _show();
+    if (widget.news) _show();
   }
 
   @override
   void didUpdateWidget(ProblemLine old) {
     super.didUpdateWidget(old);
-    if (old.message != widget.message) _show();
+    if (widget.news && old.message != widget.message) _show();
   }
 
   /// Brings the whole of it above the keyboard, which is up when a password is
@@ -404,7 +431,7 @@ class _ProblemLineState extends State<ProblemLine> {
 
   @override
   Widget build(BuildContext context) => Semantics(
-    liveRegion: true,
+    liveRegion: widget.news,
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[

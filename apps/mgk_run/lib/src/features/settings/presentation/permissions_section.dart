@@ -4,11 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
+import '../../auth/presentation/form_pieces.dart';
 import '../../health/data/health_kit_workouts.dart';
 import '../../health/domain/workout_source.dart';
 import '../../onboarding/data/intro_permission_requester.dart';
 import '../../onboarding/presentation/intro_screen.dart';
-import 'settings_tile.dart';
+import 'settings_pieces.dart';
 
 /// Location and Health: what they are set to, and how to change them.
 ///
@@ -40,13 +41,10 @@ String locationRowValue(LocationPermission? p) => switch (p) {
 };
 
 class PermissionsSection extends StatefulWidget {
-  const PermissionsSection({super.key, this.health, this.startIndex = 4});
+  const PermissionsSection({super.key, this.health});
 
   /// Injected for tests; the real reader otherwise.
   final WorkoutSource? health;
-
-  /// Where this section sits in the settings entrance animation.
-  final int startIndex;
 
   @override
   State<PermissionsSection> createState() => _PermissionsSectionState();
@@ -82,9 +80,10 @@ class _PermissionsSectionState extends State<PermissionsSection> {
   String get _locationLabel => switch (_location) {
     LocationPermission.always => 'On, including in the background',
     LocationPermission.whileInUse => 'On while the app is open',
-    LocationPermission.denied => 'Off — runs will not record a route',
+    LocationPermission.denied => 'Off. Runs will not record a route.',
     LocationPermission.deniedForever =>
-      'Off — runs will not record a route. Change it in iOS Settings.',
+      'Off. Runs will not record a route. Change it in your phone\'s '
+          'settings.',
     LocationPermission.unableToDetermine || null => 'Not set yet',
   };
 
@@ -134,117 +133,80 @@ class _PermissionsSectionState extends State<PermissionsSection> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Entrance(
-          index: widget.startIndex,
-          child: const Padding(
-            padding: EdgeInsets.fromLTRB(
-              AppSpacing.xl,
-              AppSpacing.sm,
-              AppSpacing.xl,
-              AppSpacing.xs,
-            ),
-            child: SectionLabel('Permissions'),
-          ),
-        ),
-
-        Entrance(
-          index: widget.startIndex,
-          child: SettingsTile(
-            icon: Icons.location_on_outlined,
-            title: 'Location',
-            subtitle: _locationLabel,
-            showChevron: false,
-            // Opens this app's own page in iOS Settings, which is where the
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: <Widget>[
+      RuledTable(
+        inset: AppSpacing.screen,
+        rows: <RuledRow>[
+          settingsRow(
+            'Location',
+            note: _locationLabel,
+            icon: settingsIcon(Icons.location_on_outlined),
+            // This app's own page in the phone's settings, which is where the
             // location switch lives. There is no such page for Health.
+            leaves: true,
             onTap: () => Geolocator.openAppSettings(),
           ),
-        ),
-
-        // **Apple Health does not exist on Android, and this row said it did.**
-        //
-        // Found 2026-09-11 by opening Settings on an Android emulator. The
-        // intro had the same defect and was fixed in fe14c82
-        // (`introPermissionsFor`); this screen keeps its own copy of the list
-        // and was never touched, so the fix reached the first run and not the
-        // place somebody goes to check afterwards. Run requests no health
-        // permission on Android at all, so the row offered something the
-        // platform cannot grant.
-        if (defaultTargetPlatform != TargetPlatform.android)
-          Entrance(
-            index: widget.startIndex,
-            child: SettingsTile(
-              icon: Icons.favorite_border,
-              title: 'Apple Health',
-              subtitle: _healthBusy
+          // **Apple Health does not exist on Android, and this row said it
+          // did.** Run requests no health permission there at all, so the row
+          // offered something the platform cannot grant.
+          if (defaultTargetPlatform != TargetPlatform.android)
+            settingsRow(
+              'Apple Health',
+              note: _healthBusy
                   ? 'Reading…'
-                  : _healthResult ??
-                        'Steps and cadence for the runs you record here',
-              showChevron: false,
+                  : 'Steps and cadence for the runs you record here',
+              icon: settingsIcon(Icons.favorite_border),
+              mark: false,
               onTap: _healthBusy ? null : _readHealth,
             ),
-          ),
+        ],
+      ),
+      if (_healthResult case final String result) ...<Widget>[
+        const SizedBox(height: AppSpacing.md),
+        Padding(padding: settingsSide, child: NoticeLine(result)),
+      ],
+      const SizedBox(height: AppSpacing.xl),
 
-        Entrance(
-          index: widget.startIndex + 1,
-          child: SettingsTile(
-            icon: Icons.replay,
-            title: 'Run setup again',
-            subtitle: 'Walk through the coach\'s first conversation',
-            showChevron: false,
+      // The part the app genuinely cannot do for you. Written out rather than
+      // linked because the Health path is four levels deep and nobody finds it
+      // by guessing, and because iOS offers no App-Store-safe deep link to it
+      // at all.
+      //
+      // Two texts, because the platforms differ in the way that matters here:
+      // iOS asks once and never again, Android lets a permission be changed
+      // back and forth from its own settings.
+      Statement(
+        defaultTargetPlatform == TargetPlatform.android
+            ? 'To change location access: Settings › Apps › $kAppName › '
+                  'Permissions › Location.\n\n'
+                  'Choose "Allow all the time" if runs stop recording '
+                  'when the screen locks. Some phones also hold a '
+                  'separate battery setting that suspends background '
+                  'apps.'
+            : 'iOS only asks once. To be asked again, or to turn either '
+                  'off:\n\n'
+                  'Location: Settings › $kAppName › Location\n\n'
+                  'Health: Settings › Privacy & Security › Health › '
+                  '$kAppName, or the Health app › Sharing › Apps › '
+                  '$kAppName\n\n'
+                  'Deleting and reinstalling the app resets both '
+                  'prompts, and takes any runs that have not been backed '
+                  'up with it.',
+      ),
+      const SizedBox(height: AppSpacing.xxl),
+      RuledTable(
+        inset: AppSpacing.screen,
+        rows: <RuledRow>[
+          settingsRow(
+            'Run setup again',
+            note: "Walk through the coach's first conversation",
+            icon: settingsIcon(Icons.replay),
             onTap: _replayIntro,
           ),
-        ),
-
-        Entrance(
-          index: widget.startIndex + 1,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.xl,
-              AppSpacing.sm,
-              AppSpacing.xl,
-              AppSpacing.md,
-            ),
-            // The part the app genuinely cannot do for you. Written out rather
-            // than linked because the Health path is four levels deep and
-            // nobody finds it by guessing, and because iOS offers no
-            // App-Store-safe deep link to it at all.
-            //
-            // Two texts, because the platforms differ in the way that matters
-            // here: iOS asks once and never again, Android lets a permission
-            // be changed back and forth from its own settings. The iOS version
-            // was shown on both until 2026-09-11, telling Android runners about
-            // a Health permission this app never requests there and a
-            // "Privacy & Security" path their phone does not have.
-            child: Text(
-              defaultTargetPlatform == TargetPlatform.android
-                  ? 'To change location access: Settings › Apps › $kAppName › '
-                        'Permissions › Location.\n\n'
-                        'Choose "Allow all the time" if runs stop recording '
-                        'when the screen locks — some phones also hold a '
-                        'separate battery setting that suspends background '
-                        'apps.'
-                  : 'iOS only asks once. To be asked again, or to turn either '
-                        'off:\n\n'
-                        '• Location — Settings › $kAppName › Location\n'
-                        '• Health — Settings › Privacy & Security › Health › '
-                        '$kAppName, or the Health app › Sharing › Apps › '
-                        '$kAppName\n\n'
-                        'Deleting and reinstalling the app resets both '
-                        'prompts, and takes any runs that have not been backed '
-                        'up with it.',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: AppColors.textTertiary,
-                height: 1.5,
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
+        ],
+      ),
+    ],
+  );
 }

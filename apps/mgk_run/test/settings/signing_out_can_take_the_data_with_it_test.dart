@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_run/preview/fake_auth_repository.dart';
 import 'package:mgk_run/src/features/settings/domain/unit_settings.dart';
 import 'package:mgk_run/src/features/settings/presentation/avatar.dart';
+import 'package:mgk_run/src/features/settings/presentation/settings_pieces.dart';
 import 'package:mgk_run/src/features/settings/presentation/settings_screen.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
@@ -48,7 +49,12 @@ void main() {
   }
 
   Future<void> confirm(WidgetTester tester) async {
-    await tester.tap(find.widgetWithText(FilledButton, 'Sign out'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(StatementDialog),
+        matching: find.widgetWithText(PillButton, 'Sign out'),
+      ),
+    );
     await tester.pumpAndSettle();
   }
 
@@ -60,7 +66,7 @@ void main() {
     expect(toggle.value, isFalse, reason: 'off unless the runner turns it on');
     expect(
       find.descendant(
-        of: find.byType(AlertDialog),
+        of: find.byType(StatementDialog),
         matching: find.textContaining('Your runs stay on this device'),
       ),
       findsOneWidget,

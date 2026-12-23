@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 import '../../../core/brand.dart';
 import '../../auth/data/auth_repository.dart';
+import '../../auth/presentation/form_pieces.dart';
 import '../../coaching/data/entitlement_repository.dart';
 import '../../coaching/data/purchase_client.dart';
 import '../../coaching/domain/coach_subscription.dart';
@@ -14,6 +15,7 @@ import '../../coaching/presentation/manage_subscription_link.dart';
 import '../../settings/domain/backup_consent.dart';
 import 'package:mgk_auth/mgk_auth.dart';
 import '../../settings/presentation/phone_scope.dart';
+import '../../settings/presentation/settings_pieces.dart';
 import '../data/account_deletion_service.dart';
 import '../domain/account_deleter.dart';
 
@@ -37,9 +39,10 @@ const String _support = 'run@mgkfitness.mgkcodes.com';
 /// One login serves the suite (ADR-0008), so "delete my account" names two
 /// requests: this app's data, or the whole MGKFitness account and everything
 /// in both apps. Until 1.0.1 this screen offered only the first and told the
-/// runner to email us for the second. It now asks, in the suite's own widgets
-/// ([DeletionChoice], [NoticePanel], [PhoneCopySwitch]), so the two apps ask
-/// in the same words, and it opens on the narrower choice.
+/// runner to email us for the second. It asks in the suite's own words, those
+/// of [DeletionChoice], [StillBillingNotice] and [PhoneCopySwitch], and opens on
+/// the narrower choice. The words are repeated here because those widgets are
+/// still in the older look, which Lift has; a test holds the two the same.
 ///
 /// Afterwards the outcome is stated plainly, including the case the shared
 /// login survives because Lift is using it, and what became of this phone's
@@ -277,206 +280,199 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final result = _result;
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Delete account'),
-        automaticallyImplyLeading: result == null && !_busy,
-      ),
-      body: SafeArea(
-        child: result == null ? _buildConfirm(context) : _buildDone(result),
-      ),
+    final AccountDeletionResult? result = _result;
+    return SettingsPage(
+      title: 'Delete account',
+      canLeave: result == null && !_busy,
+      // A key each, so the outcome is read from its top and not from however
+      // far down the button was.
+      key: ValueKey<bool>(result == null),
+      children: result == null ? _confirmation() : _outcome(result),
     );
   }
 
-  Widget _buildConfirm(BuildContext context) {
-    final theme = Theme.of(context);
-    final email = widget.auth.currentEmail;
-    final localData = _localData;
+  List<Widget> _confirmation() {
+    final String? email = widget.auth.currentEmail;
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.xl,
-        AppSpacing.sm,
-        AppSpacing.xl,
-        AppSpacing.xxl,
-      ),
-      children: <Widget>[
-        // Which app is asking, as the paywall says it: the two apps look alike
-        // on purpose, and this screen can take the other one's data too.
-        const AppIdentityRow(
-          icon: AssetImage('assets/images/brand/app_icon.png'),
-          name: kProductName,
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        // Arrives, but only just. This screen asks somebody to confirm
-        // something irreversible, and a flourish would be the wrong register —
-        // the warning should be there when they look, not perform its way in.
-        Entrance(
+    return <Widget>[
+      // Which app is asking, as the paywall says it: the two apps look alike
+      // on purpose, and this screen can take the other one's data too.
+      const _ThisApp(),
+      const SizedBox(height: AppSpacing.lg),
+      // Arrives, but only just. This screen asks somebody to confirm something
+      // irreversible, and a flourish would be the wrong register.
+      Entrance(
+        child: Padding(
+          padding: settingsSide,
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              const Icon(
-                Icons.warning_amber_rounded,
-                color: AppColors.danger,
-                size: 22,
+              const Padding(
+                padding: EdgeInsets.only(top: 3),
+                child: Icon(
+                  Icons.warning_amber_rounded,
+                  color: AppColors.danger,
+                  size: 26,
+                ),
               ),
               const SizedBox(width: AppSpacing.md),
               Expanded(
-                child: Text(
-                  'This cannot be undone.',
-                  style: theme.textTheme.titleMedium,
+                child: Semantics(
+                  container: true,
+                  header: true,
+                  child: Text('This cannot be undone.', style: statementTitle),
                 ),
               ),
             ],
           ),
         ),
-        if (_stillBilling) ...<Widget>[
-          const SizedBox(height: AppSpacing.xl),
-          _StillBilling(
-            subscription: _subscription!,
-            onManage: _manageSubscription,
-          ),
-        ],
+      ),
+      if (_stillBilling) ...<Widget>[
         const SizedBox(height: AppSpacing.xl),
-
-        // The suite's two choices, the same words in Lift's screen.
-        DeletionChoice(
-          wide: _wide,
-          enabled: !_busy,
-          onChanged: (wide) => setState(
-            () => _scope = wide
-                ? DeletionScope.everything
-                : DeletionScope.runOnly,
-          ),
-          otherApp: _lift,
-          // What is actually erased and actually sensitive. It once promised
-          // "the date of birth and weight you gave the app", which this app
-          // has never asked for -- on the one page where a runner is asked to
-          // trust a claim about deletion. The coach's conversations carry
-          // injury notes and how somebody said they were feeling, which is
-          // the most personal thing this app holds.
-          holds:
-              'Your runs, routes and splits, your runner profile and plans, '
-              'and your coach conversations, with what the coach remembered '
-              'about you.',
+        _StillBilling(
+          subscription: _subscription!,
+          onManage: _manageSubscription,
         ),
+      ],
+      const SizedBox(height: AppSpacing.xl),
 
-        const SizedBox(height: AppSpacing.md),
-        // Said before the deletion, not discovered after it.
-        NoticePanel(
-          label: 'About your login',
-          text: deletionLoginNote(wide: _wide, otherApp: _lift),
-        ),
+      _HowMuch(
+        wide: _wide,
+        onChanged: _busy
+            ? null
+            : (wide) => setState(
+                () => _scope = wide
+                    ? DeletionScope.everything
+                    : DeletionScope.runOnly,
+              ),
+      ),
+      const SizedBox(height: AppSpacing.xl),
 
-        if (localData != null) ...<Widget>[
-          const SizedBox(height: AppSpacing.lg),
-          PhoneCopySwitch(
+      // Said before the deletion, not discovered after it.
+      const SectionTitle('About your login'),
+      const SizedBox(height: AppSpacing.sm),
+      Statement(deletionLoginNote(wide: _wide, otherApp: _lift)),
+
+      if (_localData != null) ...<Widget>[
+        const SizedBox(height: AppSpacing.xl),
+        Padding(
+          padding: settingsSide,
+          child: SwitchLine(
+            label: "Also erase this phone's copy",
             value: _erasePhone,
             onChanged: _busy ? null : (on) => setState(() => _erasePhone = on),
-            erasing:
-                'Your runs, plan, coach conversations, name and photo are '
-                'removed from this phone as well.',
-            keeping:
-                'Your runs stay on this phone, and nothing on it is backed '
-                'up any more.',
           ),
-        ],
-        const SizedBox(height: AppSpacing.xl),
-        if (email != null) ...<Widget>[
-          Text(
-            'Signed in as $email',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: AppColors.textTertiary,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-        ],
-        Text('Type $_phrase to confirm', style: theme.textTheme.bodyMedium),
-        const SizedBox(height: AppSpacing.sm),
-        TextField(
-          controller: _confirm,
-          enabled: !_busy,
-          autocorrect: false,
-          enableSuggestions: false,
-          textCapitalization: TextCapitalization.characters,
-          decoration: const InputDecoration(hintText: _phrase),
         ),
-        if (_error != null) ...<Widget>[
-          const SizedBox(height: AppSpacing.lg),
-          Text(
-            _error!,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: AppColors.danger,
-              height: 1.4,
-            ),
-          ),
-        ],
-        const SizedBox(height: AppSpacing.xl),
-        DestructiveButton(
+        const SizedBox(height: AppSpacing.xs),
+        Statement(
+          _erasePhone
+              ? 'Your runs, plan, coach conversations, name and photo are '
+                    'removed from this phone as well.'
+              : 'Your runs stay on this phone, and nothing on it is backed '
+                    'up any more.',
+        ),
+      ],
+      const SizedBox(height: AppSpacing.xxl),
+      if (email != null) ...<Widget>[
+        Aside('Signed in as $email'),
+        const SizedBox(height: AppSpacing.md),
+      ],
+      Padding(
+        padding: settingsSide,
+        child: PillField(
+          controller: _confirm,
+          label: 'Type $_phrase to confirm',
+          hint: _phrase,
+          enabled: !_busy,
+          autofocus: false,
+          capitals: TextCapitalization.characters,
+          suggestions: false,
+          action: TextInputAction.done,
+          // The keyboard's own key puts it away. Only the button deletes.
+          onSubmitted: () {},
+        ),
+      ),
+      if (_error case final String error) ...<Widget>[
+        const SizedBox(height: AppSpacing.lg),
+        Padding(padding: settingsSide, child: ProblemLine(error)),
+      ],
+      const SizedBox(height: AppSpacing.xl),
+      Padding(
+        padding: settingsSide,
+        child: MarkPill.destructive(
           // Names what is about to happen rather than saying "Delete", so the
           // last thing read before the tap is the scope that was chosen.
           label: _wide ? 'Delete my whole account' : "Delete this app's data",
           busy: _busy,
           onPressed: _armed ? _delete : null,
         ),
-        const SizedBox(height: AppSpacing.sm),
-        AppTextButton(
+      ),
+      const SizedBox(height: AppSpacing.sm),
+      Padding(
+        padding: settingsSide,
+        child: QuietButton(
           label: 'Keep my account',
           onPressed: _busy ? null : () => Navigator.of(context).pop(),
         ),
-      ],
-    );
+      ),
+    ];
   }
 
-  Widget _buildDone(AccountDeletionResult result) {
-    final theme = Theme.of(context);
-    final body = theme.textTheme.bodyMedium?.copyWith(
-      color: AppColors.textSecondary,
-      height: 1.5,
-    );
-    final phone = _phoneSentence;
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.xl,
-        AppSpacing.xl,
-        AppSpacing.xl,
-        AppSpacing.xxl,
-      ),
-      children: <Widget>[
-        Icon(
-          result.loginNotRemoved
-              ? Icons.error_outline
-              : Icons.check_circle_outline,
-          size: 40,
-          color: result.loginNotRemoved ? AppColors.danger : AppColors.success,
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        Text(
-          // "Your data is deleted" over a phone still holding every run was
-          // true of the server and false of the thing in the runner's hand.
-          _phoneCopy == _PhoneCopy.kept || _phoneCopy == _PhoneCopy.eraseFailed
-              ? 'Deleted from our servers'
-              : 'Your data is deleted',
-          style: theme.textTheme.titleLarge,
-        ),
-        const SizedBox(height: AppSpacing.md),
-        Text(_serverSentence(result), style: body),
-        if (phone != null) ...<Widget>[
-          const SizedBox(height: AppSpacing.md),
-          Text(phone, style: body),
-        ],
-        if (_stillBilling) ...<Widget>[
-          const SizedBox(height: AppSpacing.xl),
-          _StillBilling(
-            subscription: _subscription!,
-            onManage: _manageSubscription,
+  List<Widget> _outcome(AccountDeletionResult result) {
+    final String? phone = _phoneSentence;
+    return <Widget>[
+      Padding(
+        padding: settingsSide,
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: Icon(
+            result.loginNotRemoved
+                ? Icons.error_outline
+                : Icons.check_circle_outline,
+            size: 40,
+            color: result.loginNotRemoved
+                ? AppColors.danger
+                : AppColors.success,
           ),
-        ],
-        const SizedBox(height: AppSpacing.xxl),
-        PrimaryButton(label: 'Done', onPressed: _finish),
+        ),
+      ),
+      const SizedBox(height: AppSpacing.lg),
+      Padding(
+        padding: settingsSide,
+        child: Semantics(
+          container: true,
+          header: true,
+          liveRegion: true,
+          child: Text(
+            // "Your data is deleted" over a phone still holding every run was
+            // true of the server and false of the thing in the runner's hand.
+            _phoneCopy == _PhoneCopy.kept ||
+                    _phoneCopy == _PhoneCopy.eraseFailed
+                ? 'Deleted from our servers'
+                : 'Your data is deleted',
+            style: statementTitle,
+          ),
+        ),
+      ),
+      const SizedBox(height: AppSpacing.md),
+      Statement(_serverSentence(result)),
+      if (phone != null) ...<Widget>[
+        const SizedBox(height: AppSpacing.md),
+        Statement(phone),
       ],
-    );
+      if (_stillBilling) ...<Widget>[
+        const SizedBox(height: AppSpacing.xl),
+        _StillBilling(
+          subscription: _subscription!,
+          onManage: _manageSubscription,
+        ),
+      ],
+      const SizedBox(height: AppSpacing.xxl),
+      Padding(
+        padding: settingsSide,
+        child: PillButton(label: 'Done', onPressed: _finish),
+      ),
+    ];
   }
 
   /// What the server did, including the login -- which was said wrongly for
@@ -521,11 +517,193 @@ class _StillBilling extends StatelessWidget {
 
   /// The store that bills it, which is not always this phone's: a runner
   /// who subscribed on an iPhone and deletes from an Android phone is told
-  /// the App Store. The words are the suite's, shared with Lift's screen.
+  /// the App Store.
   @override
-  Widget build(BuildContext context) => StillBillingNotice(
-    store: billingStoreFor(subscription, defaultTargetPlatform).label,
-    onManage: onManage,
+  Widget build(BuildContext context) {
+    final String store = billingStoreFor(
+      subscription,
+      defaultTargetPlatform,
+    ).label;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        const SectionTitle('About your subscription'),
+        const SizedBox(height: AppSpacing.sm),
+        Statement(
+          'Deleting your account does not cancel your subscription. Cancel it '
+          'in $store, or it will keep renewing.',
+        ),
+        const SizedBox(height: AppSpacing.md),
+        RuledTable(
+          inset: AppSpacing.screen,
+          rows: <RuledRow>[
+            settingsRow('Manage subscription', leaves: true, onTap: onManage),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// Run's icon and its full name.
+class _ThisApp extends StatelessWidget {
+  const _ThisApp();
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: settingsSide,
+    child: Row(
+      children: <Widget>[
+        Container(
+          foregroundDecoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: AppColors.veilEdge),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: Image.asset(
+              'assets/images/brand/app_icon.png',
+              width: 34,
+              height: 34,
+              excludeFromSemantics: true,
+              errorBuilder: (_, _, _) => const SizedBox.square(dimension: 34),
+            ),
+          ),
+        ),
+        const SizedBox(width: AppSpacing.md),
+        Expanded(
+          child: Text(
+            kProductName,
+            style: AppType.text(17, weight: FontWeight.w600, line: 22),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// The suite's two choices, the same words as Lift's screen: this app's data,
+/// or the whole account and everything in both.
+///
+/// A choice and then one confirmed action, not two buttons: both are
+/// destructive, so there must not be two ways to fire.
+class _HowMuch extends StatelessWidget {
+  const _HowMuch({required this.wide, required this.onChanged});
+
+  /// Whether the whole account is chosen.
+  final bool wide;
+
+  /// Null while the deletion is running.
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) => SettingsSection(
+    title: 'How much',
+    rows: <RuledRow>[
+      _choice(
+        key: DeletionChoice.narrowKey,
+        chosen: !wide,
+        onTap: onChanged == null ? null : () => onChanged!(false),
+        title: "Delete this app's data",
+        // What is actually erased and actually sensitive. It once promised
+        // "the date of birth and weight you gave the app", which this app has
+        // never asked for -- on the one page where a runner is asked to trust a
+        // claim about deletion. The coach's conversations carry injury notes
+        // and how somebody said they were feeling, which is the most personal
+        // thing this app holds.
+        body:
+            'Your runs, routes and splits, your runner profile and plans, '
+            'and your coach conversations, with what the coach remembered '
+            'about you. Anything $_lift holds is left alone.',
+      ),
+      _choice(
+        key: DeletionChoice.wideKey,
+        chosen: wide,
+        takesEverything: true,
+        onTap: onChanged == null ? null : () => onChanged!(true),
+        title: 'Delete my whole $kPlatformName account',
+        body:
+            'Everything above, everything $_lift holds, and the login '
+            'itself. You will not be able to sign in to either app.',
+      ),
+    ],
+  );
+
+  static RuledRow _choice({
+    required Key key,
+    required bool chosen,
+    bool takesEverything = false,
+    required VoidCallback? onTap,
+    required String title,
+    required String body,
+  }) => RuledRow(
+    highlighted: chosen,
+    onTap: onTap,
+    cells: <RuledCell>[
+      RuledCell.drawing(
+        // The row's sentence, and that it is one of two of which one is chosen,
+        // which the table says of the chosen one alone.
+        Semantics(
+          key: key,
+          label: '$title. $body',
+          button: true,
+          enabled: onTap != null,
+          selected: chosen,
+          inMutuallyExclusiveGroup: true,
+          excludeSemantics: true,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Icon(
+                  chosen
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_unchecked,
+                  size: 22,
+                  color: chosen ? AppColors.textPrimary : AppColors.textLabel,
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        title,
+                        style: AppType.text(
+                          16,
+                          weight: FontWeight.w600,
+                          line: 22,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        body,
+                        style: AppType.text(
+                          14,
+                          color: AppColors.textBody,
+                          line: 20,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                // Taking everything is status, which is what the red is for.
+                // Only once it is chosen, as its edge was.
+                if (takesEverything && chosen) ...<Widget>[
+                  const SizedBox(width: AppSpacing.sm),
+                  const Icon(
+                    Icons.warning_amber_rounded,
+                    size: 22,
+                    color: AppColors.danger,
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    ],
   );
 }
 

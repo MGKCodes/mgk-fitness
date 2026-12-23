@@ -220,7 +220,7 @@ void main() {
     await tester.tap(signOutRow);
     await tester.pumpAndSettle();
 
-    await tester.tap(find.widgetWithText(FilledButton, 'Sign out'));
+    await tester.tap(find.widgetWithText(PillButton, 'Sign out').last);
     await tester.pumpAndSettle();
 
     expect(find.text('Get started'), findsOneWidget);

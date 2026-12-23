@@ -91,9 +91,21 @@ This is 2.0.0: a redesign, which is what moves the first number
   coach stands on the same ground as the Coach tab's door, and its two tiers are
   two lines of one table with the price as the largest figure in each. Account
   leads with your name, then your details and your subscription as plain tables.
+- **Settings, the legal pages and deleting your account have the new look.**
+  Each is one column of plain tables, readable with large text and with the
+  phone on its side. If a backup or a payment has failed, that is marked beside
+  the line it is about. The privacy policy is set larger, and its parts are
+  headings to a screen reader. What each page does has not changed.
+- **The tour points at the four tabs**, and says plainly that a day's run comes
+  with a plan and that asking the coach needs the subscription.
 
 ### Fixed
 
+- **The tour lights your week on a small phone.** With a plan it lit the tab bar
+  in front of the week instead. On a day with no start button, its last line no
+  longer says to press one.
+- **A long price stays in one piece on the Subscribe button,** with its
+  "/month", in place of breaking between them.
 - **The calendar opens on this week,** whatever the length of the plan or the
   size of your text. Later in a long plan it could open several weeks away.
 - **Plan keeps up with your log.** A run you had just recorded, added, corrected

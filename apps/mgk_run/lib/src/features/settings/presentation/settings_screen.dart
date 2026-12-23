@@ -7,6 +7,9 @@ import 'package:flutter/material.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
 import '../../auth/data/auth_repository.dart';
+import '../../auth/presentation/form_pieces.dart';
+import '../../auth/presentation/photo_page.dart';
+import '../../coaching/presentation/run_paywall.dart' show StatementSheet;
 import '../../legal/data/account_deletion_service.dart';
 import '../../legal/domain/account_deleter.dart';
 import '../../legal/presentation/legal_screen.dart';
@@ -32,8 +35,10 @@ import '../../legal/domain/legal_urls.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'dart:io';
+import 'dart:math' as math;
 import 'package:geolocator/geolocator.dart';
 import 'permissions_section.dart';
+import 'settings_pieces.dart';
 import '../domain/unit_settings.dart';
 
 /// The shipped version, shown at the foot of Settings.
@@ -471,17 +476,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// every time somebody opens Settings, so they say it here, where the choice
   /// is made.
   Future<void> _pickUnit() async {
-    final picked = await showChoiceSheet<UnitSystem>(
-      context,
-      title: 'Distance',
-      options: const <(UnitSystem, String)>[
-        (UnitSystem.metric, 'Kilometres'),
-        (UnitSystem.imperial, 'Miles'),
-      ],
-      selected: _unit,
-      note:
-          'Shared with Lift — changing it here changes it there too. '
-          'Your runs are always stored in metric.',
+    final picked = await showModalBottomSheet<UnitSystem>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      constraints: const BoxConstraints(
+        maxWidth: PageColumn.width + 2 * AppSpacing.screen,
+      ),
+      builder: (_) => _UnitSheet(selected: _unit),
     );
     if (picked != null && picked != _unit) await _select(picked);
   }
@@ -618,33 +620,37 @@ class _SettingsScreenState extends State<SettingsScreen> {
     var draft = _name ?? '';
     final given = await showDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        title: const Text('What should the coach call you?'),
-        content: TextFormField(
-          initialValue: draft,
-          autofocus: true,
-          textCapitalization: TextCapitalization.words,
-          textInputAction: TextInputAction.done,
-          decoration: const InputDecoration(
-            hintText: 'Your name',
-            helperText: 'Leave it empty and the coach will not use a name.',
-            // A dialog is narrower than the field this was written for, and
-            // helper text is one line unless told otherwise — so the sentence
-            // explaining the escape hatch was itself cut off at "will not u...".
-            helperMaxLines: 2,
+      builder: (dialogContext) => StatementDialog(
+        title: 'What should the coach call you?',
+        body: <Widget>[
+          Semantics(
+            label: 'What the coach calls you',
+            child: TextFormField(
+              initialValue: draft,
+              autofocus: true,
+              textCapitalization: TextCapitalization.words,
+              textInputAction: TextInputAction.done,
+              cursorColor: AppColors.textPrimary,
+              style: AppType.text(17, line: 22),
+              decoration: pillDecoration(hint: 'Your name'),
+              onChanged: (v) => draft = v,
+              onFieldSubmitted: (v) => Navigator.of(dialogContext).pop(v),
+            ),
           ),
-          onChanged: (v) => draft = v,
-          onFieldSubmitted: (v) => Navigator.of(dialogContext).pop(v),
-        ),
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            'Leave it empty and the coach will not use a name.',
+            style: AppType.text(14, color: AppColors.textLabel, line: 20),
+          ),
+        ],
         actions: <Widget>[
-          AppTextButton(
+          PillButton(
+            label: 'Save',
+            onPressed: () => Navigator.of(dialogContext).pop(draft),
+          ),
+          QuietButton(
             label: 'Cancel',
             onPressed: () => Navigator.of(dialogContext).pop(),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(draft),
-            child: const Text('Save'),
           ),
         ],
       ),
@@ -695,54 +701,42 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
-        builder: (dialogContext, setDialogState) {
-          final theme = Theme.of(dialogContext);
-          return AlertDialog(
-            backgroundColor: AppColors.surface,
-            title: const Text('Sign out?'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  alsoErase
-                      ? 'Your runs, plan, coach conversations, name and photo '
-                            'are removed from this phone. Anything you have '
-                            'not backed up is gone for good.'
-                      : 'Your runs stay on this device. Sign back in to sync '
-                            'them.',
-                ),
-                if (canErase) ...<Widget>[
-                  const SizedBox(height: AppSpacing.md),
-                  Row(
-                    children: <Widget>[
-                      Expanded(
-                        child: Text(
-                          'Also remove my data from this phone',
-                          style: theme.textTheme.bodyMedium,
-                        ),
-                      ),
-                      Switch(
-                        value: alsoErase,
-                        onChanged: (on) => setDialogState(() => alsoErase = on),
-                      ),
-                    ],
-                  ),
-                ],
-              ],
-            ),
-            actions: <Widget>[
-              AppTextButton(
-                label: 'Stay signed in',
-                onPressed: () => Navigator.of(dialogContext).pop(false),
+        builder: (dialogContext, setDialogState) => StatementDialog(
+          title: 'Sign out?',
+          body: <Widget>[
+            // Said again as the switch changes what it is true of.
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                alsoErase
+                    ? 'Your runs, plan, coach conversations, name and photo '
+                          'are removed from this phone. Anything you have '
+                          'not backed up is gone for good.'
+                    : 'Your runs stay on this device. Sign back in to sync '
+                          'them.',
+                style: StatementDialog.words,
               ),
-              FilledButton(
-                onPressed: () => Navigator.of(dialogContext).pop(true),
-                child: const Text('Sign out'),
+            ),
+            if (canErase) ...<Widget>[
+              const SizedBox(height: AppSpacing.lg),
+              SwitchLine(
+                label: 'Also remove my data from this phone',
+                value: alsoErase,
+                onChanged: (on) => setDialogState(() => alsoErase = on),
               ),
             ],
-          );
-        },
+          ],
+          actions: <Widget>[
+            PillButton(
+              label: 'Sign out',
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+            ),
+            QuietButton(
+              label: 'Stay signed in',
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+            ),
+          ],
+        ),
       ),
     );
     if (confirmed != true || !mounted) return;
@@ -780,7 +774,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final email = widget.auth.currentEmail;
     final signedIn = widget.auth.isSignedIn;
 
@@ -816,188 +809,197 @@ class _SettingsScreenState extends State<SettingsScreen> {
     // support page has been live and CI-pinned the whole time with nothing in
     // the app pointing at it. And the footer is pinned to the bottom instead of
     // floating under the last button with a third of a screen below it.
-    return Scaffold(
-      appBar: AppBar(title: const Text('Settings')),
-      body: SafeArea(
-        // A column of a scroll view and a footer, rather than a list with the
-        // footer as its last child: the version belongs at the bottom of the
-        // SCREEN, and as a list item it sat wherever the content happened to
-        // end.
-        child: Column(
-          children: <Widget>[
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
-                  AppSpacing.sm,
-                  AppSpacing.lg,
-                  AppSpacing.lg,
-                ),
-                children: <Widget>[
-                  // Who this is — a face, a name, and what they are paying,
-                  // where there was a heading and a bare address.
-                  Entrance(
-                    child: _ProfileCard(
-                      email: signedIn ? email : null,
-                      name: _name,
-                      photo: _photo,
-                      subscription: _subscription,
-                      onCreateAccount: signedIn ? null : _createAccount,
-                      // Always, not only when signed in: the name and the
-                      // photo live behind this card and both exist before an
-                      // account does.
-                      onOpen: _openAccount,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-
-                  // **One row, and that is honest.** `Coach calls you` sat
-                  // here too until the header became a profile, and then the
-                  // name was on the screen twice -- once as the card's
-                  // headline and once as this group's value. A header states
-                  // identity and a detail screen edits it; repeating it is the
-                  // kind of thing that reads as an oversight because it is
-                  // one. It lives under Account > Details now, a tap away
-                  // behind the face it belongs to.
-                  Entrance(
-                    index: 1,
-                    child: SettingsGroup(
-                      label: 'Preferences',
-                      children: <Widget>[
-                        SettingsRow(
-                          title: 'Distance',
-                          value: _unit == UnitSystem.metric
-                              ? 'Kilometres'
-                              : 'Miles',
-                          onTap: _saving ? null : _pickUnit,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.xl),
-
-                  Entrance(
-                    index: 2,
-                    child: SettingsGroup(
-                      label: 'Your data',
-                      children: <Widget>[
-                        SettingsRow(
-                          title: 'Back up my data',
-                          value: backupRowValue(_consent),
-                          onTap: _openBackup,
-                        ),
-                        SettingsRow(
-                          title: 'Permissions',
-                          value: locationRowValue(_location),
-                          onTap: _openPermissions,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.xl),
-
-                  // **About was a single button and is now the group it should
-                  // have been.** Adding it surfaced a real omission rather than
-                  // filling space: mgkfitness.mgkcodes.com/run/support has been
-                  // live and pinned by a CI check the whole time, both store
-                  // listings point at it, and nothing inside the app did — so a
-                  // runner whose backup was failing had no route to a person.
-                  Entrance(
-                    index: 3,
-                    child: SettingsGroup(
-                      label: 'About',
-                      children: <Widget>[
-                        // First under About: the app explaining itself, for
-                        // anybody who skipped it or wants it again.
-                        if (widget.onShowAround case final showAround?)
-                          SettingsRow(title: kShowMeAround, onTap: showAround),
-                        SettingsRow(title: 'Support', onTap: _openSupport),
-                        SettingsRow(
-                          title: 'Report a problem',
-                          onTap: _reportProblem,
-                        ),
-                        // Open source: the row says the licence, and opens the
-                        // app's code for anybody who wants to read it.
-                        SettingsRow(
-                          title: 'Source code',
-                          value: kSourceLicence,
-                          onTap: _openSource,
-                        ),
-                        SettingsRow(
-                          title: 'Privacy & legal',
-                          onTap: () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => LegalScreen(
-                                auth: widget.auth,
-                                deleter: widget.deleter,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  // Debug builds only: enter the app as a seeded runner. Last,
-                  // under a divider, because it is a tool rather than a setting
-                  // — and absent entirely from a release bundle.
-                  if (kDebugMode) ...<Widget>[
-                    const Divider(
-                      height: AppSpacing.xxl,
-                      color: AppColors.elevated,
-                    ),
-                    DevPersonaSection(
-                      // The shell this screen was pushed over is rebuilt when
-                      // the persona changes, so going back to a stale route
-                      // would show the previous runner's app. Return to the
-                      // new one.
-                      onSwitched: () => Navigator.of(
-                        context,
-                      ).popUntil((route) => route.isFirst),
-                    ),
-                    // Which model answers. Under the persona because the two
-                    // compose: pick a runner worth talking about, then ask
-                    // several models about them and compare.
-                    const DevCoachModelSection(),
-                  ],
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.md),
-              child: Text(
-                '$kProductName ${widget.appVersion} · MGKCodes',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: AppColors.textTertiary,
-                ),
-              ),
-            ),
-          ],
+    return SettingsPage(
+      title: 'Settings',
+      // At the bottom of the SCREEN where there is room: as the last thing in
+      // the list it sat wherever the content happened to end.
+      last: Padding(
+        padding: settingsSide,
+        child: Text(
+          '$kProductName ${widget.appVersion} · MGKCodes',
+          textAlign: TextAlign.center,
+          style: smallPrint,
         ),
       ),
+      children: <Widget>[
+        // Who this is, and what they are paying.
+        Entrance(
+          child: _Who(
+            email: signedIn ? email : null,
+            name: _name,
+            photo: _photo,
+            subscription: _subscription,
+            // Always, not only when signed in: the name and the photo live
+            // behind this and both exist before an account does.
+            onOpen: _openAccount,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xxl),
+
+        // **One row, and that is honest.** `Coach calls you` sat here too, and
+        // then the name was on the screen twice. A header states identity and
+        // the account screen edits it.
+        Entrance(
+          index: 1,
+          child: SettingsSection(
+            title: 'Preferences',
+            rows: <RuledRow>[
+              settingsRow(
+                'Distance',
+                value: _unit == UnitSystem.metric ? 'Kilometres' : 'Miles',
+                onTap: _saving ? null : _pickUnit,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xxl),
+
+        Entrance(
+          index: 2,
+          child: SettingsSection(
+            title: 'Your data',
+            rows: <RuledRow>[
+              settingsRow(
+                'Back up my data',
+                value: backupRowValue(_consent),
+                onTap: _openBackup,
+              ),
+              settingsRow(
+                'Permissions',
+                value: locationRowValue(_location),
+                onTap: _openPermissions,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xxl),
+
+        Entrance(
+          index: 3,
+          child: SettingsSection(
+            title: 'About',
+            rows: <RuledRow>[
+              // First under About: the app explaining itself, for anybody who
+              // skipped it or wants it again.
+              if (widget.onShowAround case final showAround?)
+                settingsRow(kShowMeAround, onTap: showAround),
+              settingsRow('Support', leaves: true, onTap: _openSupport),
+              settingsRow(
+                'Report a problem',
+                leaves: true,
+                onTap: _reportProblem,
+              ),
+              // Open source: the row says the licence, and opens the app's
+              // code for anybody who wants to read it.
+              settingsRow(
+                'Source code',
+                value: kSourceLicence,
+                leaves: true,
+                onTap: _openSource,
+              ),
+              settingsRow(
+                'Privacy & legal',
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) =>
+                        LegalScreen(auth: widget.auth, deleter: widget.deleter),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+
+        // Debug builds only: enter the app as a seeded runner. Last, under a
+        // divider, because it is a tool rather than a setting — and absent
+        // entirely from a release bundle.
+        if (kDebugMode) ...<Widget>[
+          const Divider(height: AppSpacing.xxl, color: AppColors.elevated),
+          DevPersonaSection(
+            // The shell this screen was pushed over is rebuilt when the
+            // persona changes, so going back to a stale route would show the
+            // previous runner's app. Return to the new one.
+            onSwitched: () =>
+                Navigator.of(context).popUntil((route) => route.isFirst),
+          ),
+          // Which model answers. Under the persona because the two compose:
+          // pick a runner worth talking about, then ask several models about
+          // them and compare.
+          const DevCoachModelSection(),
+        ],
+      ],
     );
   }
 }
 
-/// Who this is, in one card: a face, a name, and what they are paying for.
-///
-/// It was a `SectionLabel`, a bare bold address and two rows — four elements
-/// for two facts, and the address was the only thing on the screen not sitting
-/// in a row. Then it was a card with three grey lines, one of which repeated an
-/// instruction the account screen already gives.
+/// Kilometres or miles, and what else the answer changes.
+class _UnitSheet extends StatelessWidget {
+  const _UnitSheet({required this.selected});
+
+  final UnitSystem selected;
+
+  static const List<(UnitSystem, String)> _options = <(UnitSystem, String)>[
+    (UnitSystem.metric, 'Kilometres'),
+    (UnitSystem.imperial, 'Miles'),
+  ];
+
+  @override
+  Widget build(BuildContext context) => StatementSheet(
+    title: 'Distance',
+    detail:
+        'Shared with Lift: changing it here changes it there too. Your runs '
+        'are always stored in metric.',
+    child: RuledTable(
+      rows: <RuledRow>[
+        for (final (UnitSystem unit, String label) in _options)
+          RuledRow(
+            height: 56,
+            onTap: () => Navigator.of(context).pop(unit),
+            cells: <RuledCell>[
+              RuledCell.drawing(
+                // One of two, and which of them it is now. The table says that
+                // only of a row it lifts out.
+                Semantics(
+                  label: label,
+                  selected: unit == selected,
+                  inMutuallyExclusiveGroup: true,
+                  excludeSemantics: true,
+                  child: Text(
+                    label,
+                    style: AppType.text(
+                      17,
+                      weight: unit == selected
+                          ? FontWeight.w600
+                          : FontWeight.w400,
+                      line: 24,
+                    ),
+                  ),
+                ),
+              ),
+              if (unit == selected)
+                const RuledCell.fit(
+                  Icon(Icons.check, size: 22, color: AppColors.textPrimary),
+                ),
+            ],
+          ),
+      ],
+    ),
+  );
+}
+
+/// Who this is: a face, a name, and what they are paying for.
 ///
 /// **The hierarchy is the fix.** A settings header answers "is this me?" and
 /// the thing that answers it fastest is a face, then a name. The address is
 /// confirmation rather than identity, and the plan is a fact — `Coach · Active`
 /// — not the instruction `manage it in Google Play`, which belongs one level
 /// down where somebody has gone looking for it.
-class _ProfileCard extends StatelessWidget {
-  const _ProfileCard({
+class _Who extends StatelessWidget {
+  const _Who({
     required this.email,
     required this.name,
     required this.photo,
     required this.subscription,
-    required this.onCreateAccount,
     required this.onOpen,
   });
 
@@ -1014,70 +1016,178 @@ class _ProfileCard extends StatelessWidget {
   /// paying subscriber for half a second is worse than one that fills in.
   final CoachSubscription? subscription;
 
-  final VoidCallback? onCreateAccount;
-  final VoidCallback? onOpen;
+  final VoidCallback onOpen;
 
   @override
   Widget build(BuildContext context) {
-    // The same avatar signed out: a runner who gave the coach a name in the
-    // intro has one before they have an account.
-    final avatar = Avatar(photo: photo, name: name, size: 64);
-
-    if (email == null) {
-      // The profile, not the sign-up. The name and the photo are behind this
-      // card whether or not there is an account, and the invitation to make
-      // one is on that screen where it can be explained.
-      return ProfileCard.withoutAccount(
-        avatar: avatar,
-        title: name ?? 'Create an account',
-        // States the position rather than selling the fix.
-        note:
-            'Everything is on this phone only. An account backs up '
-            'your training and lets you ask for a plan.',
-        onTap: onOpen,
-      );
-    }
-
-    final (String, Color)? plan = subscription == null
+    final String? email = this.email;
+    // The name leads where there is one. Somebody who gave none gets the
+    // address promoted rather than a placeholder: an empty line reserved for a
+    // name they declined to give is a reproach.
+    //
+    // Signed out it is the profile, not the sign-up. The name and the photo are
+    // behind this whether or not there is an account, and the invitation to
+    // make one is on that screen, where it can be explained.
+    final String title = name ?? email ?? 'Create an account';
+    final (String, bool)? plan = email == null || subscription == null
         ? null
         : _planLine(subscription!);
-    return ProfileCard(
-      avatar: avatar,
-      // The name leads where there is one. Somebody who gave none gets the
-      // address promoted rather than a placeholder: an empty line reserved
-      // for a name they declined to give is a reproach.
-      title: name ?? email!,
-      email: name == null ? null : email,
-      plan: plan?.$1,
-      planColor: plan?.$2 ?? AppColors.textSecondary,
-      onTap: onOpen,
+    final TextStyle line = AppType.text(
+      15,
+      color: AppColors.textBody,
+      line: 21,
+    );
+
+    final Widget avatar = Avatar(photo: photo, name: name, size: 64);
+    // Beside the photo a long name has under half of a small phone at large
+    // text, and breaks in the middle of its words, so there it goes under.
+    final bool stacked =
+        MediaQuery.sizeOf(context).width /
+            MediaQuery.textScalerOf(context).scale(1) <
+        260;
+    final Widget words = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        if (stacked) ...<Widget>[avatar, const SizedBox(height: AppSpacing.md)],
+        _WholeWords(
+          title,
+          style: AppType.text(
+            22,
+            weight: FontWeight.w600,
+            tracking: -0.3,
+            line: 28,
+          ),
+        ),
+        if (email == null)
+          // States the position rather than selling the fix.
+          Text(
+            'Everything is on this phone only. An account '
+            'backs up your training and lets you ask for a '
+            'plan.',
+            style: line,
+          )
+        else if (name != null)
+          Text(
+            // May turn over after its "@" and its dots, before it has to
+            // anywhere else.
+            stacked
+                ? email.replaceAllMapped(
+                    RegExp('[@.]'),
+                    (mark) => '${mark[0]}\u200B',
+                  )
+                : email,
+            semanticsLabel: stacked ? email : null,
+            style: line,
+          ),
+        if (plan case (final String words, final bool bad))
+          Row(
+            children: <Widget>[
+              if (bad) ...<Widget>[
+                const Icon(
+                  Icons.error_outline,
+                  size: 18,
+                  color: AppColors.danger,
+                ),
+                const SizedBox(width: 6),
+              ],
+              Flexible(child: Text(words, style: line)),
+            ],
+          ),
+      ],
+    );
+
+    return MergeSemantics(
+      child: Semantics(
+        button: true,
+        child: PressScale(
+          haptic: false,
+          scale: 0.99,
+          onTap: onOpen,
+          child: ColoredBox(
+            color: Colors.transparent,
+            child: Padding(
+              padding: settingsSide,
+              child: Row(
+                children: <Widget>[
+                  if (!stacked) ...<Widget>[
+                    avatar,
+                    const SizedBox(width: AppSpacing.lg),
+                  ],
+                  Expanded(child: words),
+                  const SizedBox(width: AppSpacing.xs),
+                  const Icon(
+                    Icons.chevron_right,
+                    size: 22,
+                    color: AppColors.textLabel,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
+}
+
+/// A name, drawn smaller where one of its words is wider than the room, so it
+/// turns over between words and never inside one. Never under 13 points.
+///
+/// What `ShrinkToFit` does in `mgk_ui`, which does not export it.
+class _WholeWords extends StatelessWidget {
+  const _WholeWords(this.words, {required this.style});
+
+  final String words;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final TextScaler scaler = MediaQuery.textScalerOf(context);
+      final TextPainter painter = TextPainter(
+        text: TextSpan(
+          text: words,
+          style: DefaultTextStyle.of(context).style.merge(style),
+        ),
+        textDirection: Directionality.of(context),
+        textScaler: scaler,
+      )..layout();
+      final double widest = painter.minIntrinsicWidth.ceilToDouble();
+      painter.dispose();
+
+      final double asked = scaler.scale(style.fontSize!);
+      final double drawn = widest <= box.maxWidth
+          ? asked
+          : math.min(asked, math.max(13, asked * box.maxWidth / widest));
+      return Text(
+        words,
+        textScaler: TextScaler.linear(drawn / style.fontSize!),
+        style: style,
+      );
+    },
+  );
 }
 
 /// The plan as a fact, short enough to sit under a name.
 ///
 /// **Three states, not one with adjectives.** Free, paid up, and "the store is
-/// chasing a payment" want different sentences and one of them wants a colour.
+/// chasing a payment" want different sentences, and the last is marked: true.
 /// The third is why this is worth drawing: it is the only case where somebody
 /// believes they are paying, the coach is locked, and the app would otherwise
 /// say nothing. The full explanation is on the account screen; this is the
 /// headline.
-(String, Color) _planLine(CoachSubscription subscription) =>
+(String, bool) _planLine(CoachSubscription subscription) =>
     switch (subscription.standing) {
       // Says what the free app *is* rather than what it lacks: recording is
       // the product, not a trial of one (ADR-0030).
-      SubscriptionStanding.none => ('Free', AppColors.textTertiary),
-      SubscriptionStanding.active => (
-        subscription.tier.label,
-        AppColors.textSecondary,
-      ),
+      SubscriptionStanding.none => ('Free', false),
+      SubscriptionStanding.active => (subscription.tier.label, false),
       SubscriptionStanding.billingRetry => (
         '${subscription.tier.label} · payment failed',
-        AppColors.danger,
+        true,
       ),
       SubscriptionStanding.ended => (
         '${subscription.tier.label} · ended',
-        AppColors.textTertiary,
+        false,
       ),
     };

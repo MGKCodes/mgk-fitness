@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -123,58 +124,137 @@ class RunTour {
     if (place != null) goTo(place);
 
     final last = step == TourStep.values.last;
-    final found = await _lookForSpot(step.spot, run);
+    TourSpot spot = step.spot;
+    final String lit = step.lineFor(signedIn: isSignedIn());
+    bool found = await _lookForSpot(spot);
     if (!_live(run)) return;
+    if (found && spot == TourSpot.today && !_fits(spot, lit)) {
+      spot = TourSpot.todayLead;
+      found = targets.rectOf(spot) != null;
+    }
     // The way out is said even with nothing to light; any other step that
     // has nothing to point at is passed over.
     if (!found && !last) return _show(index + 1);
+    if (found) {
+      await _reveal(spot, lit);
+      if (!_live(run)) return;
+      found = targets.rectOf(spot) != null;
+    }
 
     _frame.value = WalkthroughFrame(
-      line: step.lineFor(signedIn: isSignedIn()),
-      target: found ? step.spot : null,
+      line: step.lineFor(signedIn: isSignedIn(), lit: found),
+      target: found ? spot : null,
       next: last ? kTourDone : kTourNext,
       skip: last ? null : kTourSkip,
     );
   }
 
-  /// Looks for [spot] on screen, a frame at a time, and scrolls it into view
-  /// when it is found under the floating bar or off the edge.
-  Future<bool> _lookForSpot(Object spot, int run) async {
+  /// Looks for [spot] on screen, a frame at a time.
+  Future<bool> _lookForSpot(Object spot) async {
+    final int run = _run;
     for (var frame = 0; frame < _lookFor; frame++) {
       await WidgetsBinding.instance.endOfFrame;
       if (!_live(run)) return false;
-      if (targets.rectOf(spot) != null) {
-        await _reveal(spot);
-        return _live(run) && targets.rectOf(spot) != null;
-      }
+      if (targets.rectOf(spot) != null) return true;
     }
     return false;
   }
 
-  /// Scrolls [spot] into the part of the screen nothing floats over, when it
-  /// is not already there. A control in no scroll view is left as it is.
-  Future<void> _reveal(Object spot) async {
+  /// Between a control and the card beside it: the hole's padding and the gap,
+  /// as `WalkthroughOverlay` draws them.
+  static const double _between = 6 + AppSpacing.md;
+
+  /// How much of the screen the card saying [line] takes, with its gap.
+  ///
+  /// Worked out the way `mgk_ui` lays the card out, since the card does not
+  /// say. Being a few points out costs a scroll, not an overlap: the plates and
+  /// `walkthrough_test.dart` hold the result.
+  double _cardRoom(BuildContext context, String line) {
+    final double width = math.min(
+      MediaQuery.sizeOf(context).width - 2 * AppSpacing.lg,
+      420,
+    );
+    final TextScaler scaler = MediaQuery.textScalerOf(context);
+    final TextPainter words = TextPainter(
+      text: TextSpan(
+        text: line,
+        style: DefaultTextStyle.of(
+          context,
+        ).style.merge(const TextStyle(fontSize: 15, height: 1.45)),
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: scaler,
+    )..layout(maxWidth: width - AppSpacing.lg - 2 * AppSpacing.md - 24);
+    final double height = words.height;
+    words.dispose();
+    const double around = AppSpacing.lg + 2 * AppSpacing.sm;
+    return _between + around + height + math.max(56, scaler.scale(16) * 2.5);
+  }
+
+  /// Where the card may stand, as the overlay keeps it to.
+  static (double top, double bottom) _cardBounds(BuildContext context) {
+    final EdgeInsets safe = MediaQuery.paddingOf(
+      Navigator.of(context, rootNavigator: true).context,
+    );
+    return (
+      safe.top + AppSpacing.lg,
+      MediaQuery.sizeOf(context).height - safe.bottom - AppSpacing.lg,
+    );
+  }
+
+  /// Whether [spot] and the card can be on screen together, wherever the page
+  /// is scrolled to.
+  bool _fits(Object spot, String line) {
+    final BuildContext? context = targets.contextOf(spot);
+    final Rect? rect = targets.rectOf(spot);
+    if (context == null || rect == null) return false;
+    final (double top, double bottom) = _cardBounds(context);
+    return rect.height + _cardRoom(context, line) <= bottom - top;
+  }
+
+  /// Scrolls [spot] into the part of the screen nothing floats over, with room
+  /// beside it for the card saying [line], when it is not already so. A control
+  /// in no scroll view is left as it is.
+  Future<void> _reveal(Object spot, String line) async {
     final context = targets.contextOf(spot);
     final rect = targets.rectOf(spot);
     if (context == null || rect == null || !context.mounted) return;
-    final size = MediaQuery.sizeOf(context);
-    final inset = MediaQuery.paddingOf(context);
-    final clear = Rect.fromLTRB(
-      0,
-      inset.top,
-      size.width,
-      size.height - inset.bottom - MediaQuery.viewPaddingOf(context).bottom,
+    final ScrollPosition? page = Scrollable.maybeOf(context)?.position;
+    if (page == null) return;
+    // The tab bar floats over the end of every page, and says nothing of
+    // itself to the page's padding, so its own top is where the clear part
+    // stops. Without this the week was lit behind the bar on a small phone.
+    final double bar =
+        targets.rectOf(TourSpot.planTab)?.top ??
+        MediaQuery.sizeOf(context).height;
+    final double card = _cardRoom(context, line);
+    final (double top, double bottom) = _cardBounds(context);
+    // Up and down only: a tab still sliding in is off to one side for a few
+    // frames, and scrolling its page would not bring it in any sooner.
+    final bool clear = rect.top >= top - AppSpacing.lg && rect.bottom <= bar;
+    final bool room = rect.top - card >= top || rect.bottom + card <= bottom;
+    if (clear && room) return;
+
+    // Under the control, with the control near the top third if there is room
+    // for that and higher if there is not.
+    final double third = top + (bar - top - rect.height) * 0.3;
+    final double to = math.max(
+      top,
+      math.min(third, bottom - card - rect.height),
     );
-    if (clear.contains(rect.topLeft) && clear.contains(rect.bottomRight)) {
-      return;
+    final double offset = (page.pixels + rect.top - to).clamp(
+      page.minScrollExtent,
+      page.maxScrollExtent,
+    );
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+      page.jumpTo(offset);
+    } else {
+      await page.animateTo(
+        offset,
+        duration: AppMotion.base,
+        curve: AppMotion.standard,
+      );
     }
-    final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    await Scrollable.ensureVisible(
-      context,
-      alignment: 0.3,
-      duration: still ? Duration.zero : AppMotion.base,
-      curve: AppMotion.standard,
-    );
   }
 
   void _end() {

@@ -6,9 +6,10 @@ import 'package:flutter/material.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../auth/data/auth_repository.dart';
+import '../../auth/presentation/form_pieces.dart';
 import '../../coaching/data/ai_consent_factory.dart';
 import '../../coaching/domain/ai_consent.dart';
-import '../../settings/presentation/settings_tile.dart';
+import '../../settings/presentation/settings_pieces.dart';
 import '../data/account_deletion_service.dart';
 import '../domain/account_deleter.dart';
 import '../domain/legal_urls.dart';
@@ -62,73 +63,53 @@ class LegalScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final email = auth.currentEmail;
+    final String? email = auth.currentEmail;
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Privacy & legal')),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          children: <Widget>[
-            if (email != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-                child: Text(
-                  email,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: AppColors.textTertiary,
-                  ),
-                ),
-              ),
-            SettingsTile(
-              icon: Icons.medical_information_outlined,
-              title: 'Medical disclaimer',
-              subtitle: '$kProductName is not medical advice',
+    return SettingsPage(
+      title: 'Privacy & legal',
+      children: <Widget>[
+        if (email != null) ...<Widget>[
+          Aside(email),
+          const SizedBox(height: AppSpacing.lg),
+        ],
+        RuledTable(
+          inset: AppSpacing.screen,
+          rows: <RuledRow>[
+            settingsRow(
+              'Medical disclaimer',
+              note: '$kProductName is not medical advice',
+              icon: settingsIcon(Icons.medical_information_outlined),
               onTap: () => _push(context, const MedicalDisclaimerScreen()),
             ),
-            SettingsTile(
-              icon: Icons.shield_outlined,
-              title: 'Privacy policy',
-              subtitle: 'What we collect, and who we share it with',
+            settingsRow(
+              'Privacy policy',
+              note: 'What we collect, and who we share it with',
+              icon: settingsIcon(Icons.shield_outlined),
               onTap: () => _push(context, const PrivacyPolicyScreen()),
             ),
-            SettingsTile(
-              icon: Icons.description_outlined,
-              title: 'Terms of use',
-              subtitle: 'How the subscription works, and what it is not',
+            settingsRow(
+              'Terms of use',
+              note: 'How the subscription works, and what it is not',
+              icon: settingsIcon(Icons.description_outlined),
+              leaves: true,
               onTap: () => _openTerms(context),
-            ),
-            const Divider(color: AppColors.elevated, height: 32),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-              child: const SectionLabel(
-                'Your data',
-                color: AppColors.textTertiary,
-              ),
-            ),
-            // Signed in only: the answer is kept on an account, and with nobody
-            // signed in there is nothing to take back.
-            if (auth.isSignedIn)
-              _CoachPermissionTile(store: aiConsent ?? createAiConsentStore()),
-            SettingsTile(
-              icon: Icons.delete_outline,
-              title: 'Delete account',
-              subtitle: 'Permanently remove your runs, profile, and plans',
-              tint: AppColors.danger,
-              onTap: () => _push(
-                context,
-                DeleteAccountScreen(auth: auth, deleter: deleter),
-              ),
             ),
           ],
         ),
-      ),
+        const SizedBox(height: AppSpacing.xxl),
+        _YourData(
+          // Signed in only: the answer is kept on an account, and with nobody
+          // signed in there is nothing to take back.
+          consent: auth.isSignedIn ? aiConsent ?? createAiConsentStore() : null,
+          onDelete: () =>
+              _push(context, DeleteAccountScreen(auth: auth, deleter: deleter)),
+        ),
+      ],
     );
   }
 }
 
-/// Where the coach's permission is taken back.
+/// Where the coach's permission is taken back, and the account deleted.
 ///
 /// **As easy to withdraw as it was to give**, which is what makes it consent
 /// rather than a formality (UK GDPR Art. 7(3)). One row, one confirmation,
@@ -137,16 +118,19 @@ class LegalScreen extends StatelessWidget {
 ///
 /// The row says what the answer is now, read from the store, rather than
 /// offering a withdrawal to somebody who never agreed.
-class _CoachPermissionTile extends StatefulWidget {
-  const _CoachPermissionTile({required this.store});
+class _YourData extends StatefulWidget {
+  const _YourData({required this.consent, required this.onDelete});
 
-  final AiConsentStore store;
+  /// Null when there is nobody to have given one.
+  final AiConsentStore? consent;
+
+  final VoidCallback onDelete;
 
   @override
-  State<_CoachPermissionTile> createState() => _CoachPermissionTileState();
+  State<_YourData> createState() => _YourDataState();
 }
 
-class _CoachPermissionTileState extends State<_CoachPermissionTile> {
+class _YourDataState extends State<_YourData> {
   /// Null while it is being read.
   bool? _granted;
   bool _busy = false;
@@ -158,29 +142,31 @@ class _CoachPermissionTileState extends State<_CoachPermissionTile> {
   }
 
   Future<void> _read() async {
-    final granted = await widget.store.isGranted();
+    final granted = await widget.consent?.isGranted();
     if (mounted) setState(() => _granted = granted);
   }
 
-  Future<void> _withdraw() async {
+  Future<void> _withdraw(AiConsentStore store) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        title: const Text('Stop the coach sending your training?'),
-        content: const Text(
-          'Nothing more goes to the AI provider, and your coach asks again '
-          'before it next does. Your plan, runs and conversations stay on this '
-          'phone.',
-        ),
+      builder: (dialogContext) => StatementDialog(
+        title: 'Stop the coach sending your training?',
+        body: <Widget>[
+          Text(
+            'Nothing more goes to the AI provider, and your coach asks again '
+            'before it next does. Your plan, runs and conversations stay on '
+            'this phone.',
+            style: StatementDialog.words,
+          ),
+        ],
         actions: <Widget>[
-          AppTextButton(
+          PillButton(
+            label: 'Withdraw',
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+          ),
+          QuietButton(
             label: 'Keep it',
             onPressed: () => Navigator.of(dialogContext).pop(false),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Withdraw'),
           ),
         ],
       ),
@@ -189,11 +175,11 @@ class _CoachPermissionTileState extends State<_CoachPermissionTile> {
 
     setState(() => _busy = true);
     try {
-      await widget.store.withdraw();
+      await store.withdraw();
     } catch (_) {
       // Read back below, which is what decides what is said.
     }
-    final stillGranted = await widget.store.isGranted();
+    final stillGranted = await store.isGranted();
     if (!mounted) return;
     setState(() {
       _busy = false;
@@ -211,20 +197,32 @@ class _CoachPermissionTileState extends State<_CoachPermissionTile> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final granted = _granted;
-    return SettingsTile(
-      icon: Icons.forum_outlined,
-      title: 'Coach and AI',
-      subtitle: switch (granted) {
-        null => 'Checking…',
-        true =>
-          'You agreed to your training going to the AI provider. Tap to '
-              'withdraw.',
-        false => 'Not agreed. Your coach asks before it sends anything.',
-      },
-      showChevron: false,
-      onTap: granted == true && !_busy ? _withdraw : null,
-    );
-  }
+  Widget build(BuildContext context) => SettingsSection(
+    title: 'Your data',
+    rows: <RuledRow>[
+      if (widget.consent case final AiConsentStore store)
+        settingsRow(
+          'Coach and AI',
+          note: switch (_granted) {
+            null => 'Checking…',
+            true =>
+              'You agreed to your training going to the AI provider. Tap to '
+                  'withdraw.',
+            false => 'Not agreed. Your coach asks before it sends anything.',
+          },
+          icon: settingsIcon(Icons.forum_outlined),
+          mark: false,
+          onTap: _granted == true && !_busy
+              ? () => unawaited(_withdraw(store))
+              : null,
+        ),
+      settingsRow(
+        'Delete account',
+        note: 'Permanently remove your runs, profile, and plans',
+        // The red is on the mark, and the mark is a bin.
+        icon: settingsIcon(Icons.delete_outline, color: AppColors.danger),
+        onTap: widget.onDelete,
+      ),
+    ],
+  );
 }

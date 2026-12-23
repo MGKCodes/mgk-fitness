@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../settings/presentation/settings_pieces.dart';
 import '../domain/legal_copy.dart';
 import 'legal_document_view.dart';
 
@@ -12,10 +13,8 @@ class PrivacyPolicyScreen extends StatelessWidget {
   const PrivacyPolicyScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text(privacyPolicy.title)),
-      body: SafeArea(child: LegalDocumentView(document: privacyPolicy)),
-    );
-  }
+  Widget build(BuildContext context) => SettingsPage(
+    title: privacyPolicy.title,
+    children: legalDocument(privacyPolicy),
+  );
 }

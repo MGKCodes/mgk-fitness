@@ -125,7 +125,7 @@ void main() {
       await tester.tap(find.text('Coach calls you'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'Sam');
-      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.tap(find.widgetWithText(PillButton, 'Save'));
       await tester.pumpAndSettle();
 
       expect(auth.currentName, 'Sam');
@@ -146,7 +146,7 @@ void main() {
       await tester.tap(find.text('Coach calls you'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), '   ');
-      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.tap(find.widgetWithText(PillButton, 'Save'));
       await tester.pumpAndSettle();
 
       expect(auth.currentName, isNull);
@@ -289,12 +289,12 @@ void main() {
       // existing at all asserts that every row drew.
       final order = <String>[
         'dev@mgkfitness.mgkcodes.com',
-        'PREFERENCES',
+        'Preferences',
         'Distance',
-        'YOUR DATA',
+        'Your data',
         'Back up my data',
         'Permissions',
-        'ABOUT',
+        'About',
         'Support',
         'Privacy & legal',
       ];
@@ -404,7 +404,7 @@ void main() {
 
     // Whole row, not just its top edge: a row half off the bottom of the
     // screen is a row somebody has to go looking for.
-    final row = find.widgetWithText(SettingsRow, 'Back up my data');
+    final row = find.widgetWithText(PressScale, 'Back up my data');
     expect(row, findsOneWidget);
     expect(tester.getBottomLeft(row).dy, lessThan(fold));
 
@@ -449,7 +449,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(SettingsRow, 'Back up my data'));
+      await tester.tap(find.widgetWithText(PressScale, 'Back up my data'));
       await tester.pumpAndSettle();
     }
 

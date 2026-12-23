@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:mgk_ui/mgk_ui.dart';
 import '../domain/backup_consent.dart';
+import 'settings_pieces.dart';
 
 /// Asks, once, whether the runner's data may leave the phone.
 ///
@@ -22,57 +23,58 @@ Future<BackupConsent?> askBackupConsent(BuildContext context) =>
     showDialog<BackupConsent>(
       context: context,
       barrierDismissible: false,
-      builder: (context) {
-        final theme = Theme.of(context);
-        return AlertDialog(
-          backgroundColor: AppColors.surface,
-          title: const Text('Keep a copy of your training?'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
-                // Names what it covers rather than saying "your data". Someone
-                // deciding whether to upload their injury notes and their
-                // conversations with the coach is entitled to know that is the
-                // decision they are making.
-                //
-                // No "heart rate": the app records none (ADR-0024). One typed
-                // into a run by hand is part of that run, so "your runs"
-                // already covers it without implying a sensor.
-                'Your runs, routes, your plan and what the coach remembers '
-                'about you would be stored to your account, so you can pick '
-                'up on a new phone.',
-                style: theme.textTheme.bodyMedium?.copyWith(height: 1.45),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                'This is health information, so we only keep it if you say so. '
-                'You can change your mind in Settings at any time, and turning '
-                'it off deletes what has been stored.',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: AppColors.textTertiary,
-                  height: 1.45,
-                ),
-              ),
-            ],
+      builder: (context) => StatementDialog(
+        title: 'Keep a copy of your training?',
+        body: <Widget>[
+          Text(
+            // Names what it covers rather than saying "your data". Someone
+            // deciding whether to upload their injury notes and their
+            // conversations with the coach is entitled to know that is the
+            // decision they are making.
+            //
+            // No "heart rate": the app records none (ADR-0024). One typed
+            // into a run by hand is part of that run, so "your runs"
+            // already covers it without implying a sensor.
+            'Your runs, routes, your plan and what the coach remembers '
+            'about you would be stored to your account, so you can pick '
+            'up on a new phone.',
+            style: StatementDialog.words,
           ),
-          actions: <Widget>[
-            // Says what it costs, so declining is a decision rather than a
-            // dismissal. "Not now" would imply the question comes back.
-            AppTextButton(
-              label: 'Keep it on this phone only',
-              onPressed: () =>
-                  Navigator.of(context).pop(BackupConsent.declined),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(BackupConsent.granted),
-              child: const Text('Back it up'),
-            ),
-          ],
-        );
-      },
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            'This is health information, so we only keep it if you say so. '
+            'You can change your mind in Settings at any time, and turning '
+            'it off deletes what has been stored.',
+            style: AppType.body,
+          ),
+        ],
+        actions: _answers(
+          context,
+          yes: 'Back it up',
+          // Says what it costs, so declining is a decision rather than a
+          // dismissal. "Not now" would imply the question comes back.
+          no: 'Keep it on this phone only',
+        ),
+      ),
     );
+
+/// The two answers, the same size and shape: neither is the small print of the
+/// other.
+List<Widget> _answers(
+  BuildContext context, {
+  required String yes,
+  required String no,
+}) => <Widget>[
+  PillButton(
+    label: yes,
+    onPressed: () => Navigator.of(context).pop(BackupConsent.granted),
+  ),
+  PillButton(
+    label: no,
+    kind: PillButtonKind.quietOnPhoto,
+    onPressed: () => Navigator.of(context).pop(BackupConsent.declined),
+  ),
+];
 
 /// The same question, asked of somebody who has no account yet — once they have
 /// something worth keeping.
@@ -105,61 +107,42 @@ Future<BackupConsent?> askKeepRunsSafe(
 }) => showDialog<BackupConsent>(
   context: context,
   barrierDismissible: false,
-  builder: (context) {
-    final theme = Theme.of(context);
-    return AlertDialog(
-      backgroundColor: AppColors.surface,
-      title: const Text('Keep these safe?'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text(
-            // Their own number, not "some runs". The whole reason to ask now
-            // rather than at launch is that there is something real on the
-            // phone, and saying how much is what makes that concrete.
-            "You've recorded $runs runs, and they are on this phone only. "
-            'Lose the phone and they go with it.',
-            style: theme.textTheme.bodyMedium?.copyWith(height: 1.45),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            // The same enumeration the switch in Settings gives, deliberately
-            // word for word: a runner deciding this is entitled to know it
-            // covers their injury notes and what they told the coach, not just
-            // "their activity".
-            'Backing up stores your runs, routes, your plan and what the coach '
-            'remembers about you to an account, so you can pick up on a new '
-            'phone. This is health information, so we only keep it if you say '
-            'so, and turning it off deletes what has been stored.',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: AppColors.textTertiary,
-              height: 1.45,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            // Said plainly and up front. Finding out only after tapping that
-            // the answer costs an email address is how a reasonable ask starts
-            // to feel like a trick.
-            'You will need an account, which takes a moment.',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: AppColors.textTertiary,
-              height: 1.45,
-            ),
-          ),
-        ],
+  builder: (context) => StatementDialog(
+    title: 'Keep these safe?',
+    body: <Widget>[
+      Text(
+        // Their own number, not "some runs". The whole reason to ask now
+        // rather than at launch is that there is something real on the
+        // phone, and saying how much is what makes that concrete.
+        "You've recorded $runs runs, and they are on this phone only. "
+        'Lose the phone and they go with it.',
+        style: StatementDialog.words,
       ),
-      actions: <Widget>[
-        AppTextButton(
-          label: 'Keep them on this phone only',
-          onPressed: () => Navigator.of(context).pop(BackupConsent.declined),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.of(context).pop(BackupConsent.granted),
-          child: const Text('Back them up'),
-        ),
-      ],
-    );
-  },
+      const SizedBox(height: AppSpacing.md),
+      Text(
+        // The same enumeration the switch in Settings gives, deliberately
+        // word for word: a runner deciding this is entitled to know it
+        // covers their injury notes and what they told the coach, not just
+        // "their activity".
+        'Backing up stores your runs, routes, your plan and what the coach '
+        'remembers about you to an account, so you can pick up on a new '
+        'phone. This is health information, so we only keep it if you say '
+        'so, and turning it off deletes what has been stored.',
+        style: AppType.body,
+      ),
+      const SizedBox(height: AppSpacing.md),
+      Text(
+        // Said plainly and up front. Finding out only after tapping that
+        // the answer costs an email address is how a reasonable ask starts
+        // to feel like a trick.
+        'You will need an account, which takes a moment.',
+        style: AppType.body,
+      ),
+    ],
+    actions: _answers(
+      context,
+      yes: 'Back them up',
+      no: 'Keep them on this phone only',
+    ),
+  ),
 );
