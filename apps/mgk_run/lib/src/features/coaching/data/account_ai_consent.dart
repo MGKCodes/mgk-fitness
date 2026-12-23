@@ -158,20 +158,24 @@ class AccountAiConsent implements AiConsentStore {
   final DateTime Function() _now;
 
   @override
-  Future<bool> isGranted() async {
+  Future<bool> isGranted() async => (await agreement())?.isCurrent ?? false;
+
+  @override
+  Future<AiConsent?> agreement() async {
     try {
       final id = _account.userId;
-      if (id == null) return false;
+      if (id == null) return null;
       final pending = AiConsent.fromJson(await _readCache(id));
       if (pending != null) {
         // Not awaited: the answer is already known, and a coach request should
         // not wait on a metadata write to find it out.
         unawaited(_sync(id, pending));
-        return pending.isCurrent;
+        return pending.isWithdrawal ? null : pending;
       }
-      return AiConsent.fromJson(_account.stored)?.isCurrent ?? false;
+      final stored = AiConsent.fromJson(_account.stored);
+      return stored == null || stored.isWithdrawal ? null : stored;
     } catch (_) {
-      return false;
+      return null;
     }
   }
 

@@ -25,6 +25,18 @@ library;
 /// somewhere new, and every runner is asked again before their next request.
 const int kAiConsentVersion = 1;
 
+/// The first version of the question that covers the words on Run's screens:
+/// the review of a run, the lines on Today and Plan, and the week's check-in.
+///
+/// They send splits and effort, and the app sends them by itself rather than
+/// because somebody asked, and version 1 said neither. The server holds the
+/// same line (`403 consent_required`).
+///
+/// **[kAiConsentVersion] is still below it, so nobody has them yet.** The
+/// question that says so ships with R1, and raising that constant is what opens
+/// them to each runner as they answer.
+const int kScreenWordsConsentVersion = 2;
+
 /// Where the answer is kept on the account, in auth user metadata.
 ///
 /// **Namespaced by app, like `run_intro_seen`.** One profile spans the suite,
@@ -65,6 +77,9 @@ class AiConsent {
 
   bool get isWithdrawal => version == withdrawnVersion;
 
+  /// Whether this covers the words on Run's screens.
+  bool get coversScreenWords => version >= kScreenWordsConsentVersion;
+
   Map<String, Object> toJson() => <String, Object>{
     'version': version,
     'at': at.toUtc().toIso8601String(),
@@ -104,6 +119,12 @@ abstract interface class AiConsentStore {
   /// Must not throw. Anything that cannot be read is a no, which is the only
   /// safe direction for a question whose yes sends health data.
   Future<bool> isGranted();
+
+  /// What the signed-in runner agreed to and when, or null for no agreement,
+  /// a withdrawal, or anything that cannot be read.
+  ///
+  /// For what needs a later version than [isGranted] does. Must not throw.
+  Future<AiConsent?> agreement();
 
   /// Records agreement to the current version.
   Future<void> grant();
@@ -162,6 +183,12 @@ class InMemoryAiConsentStore implements AiConsentStore {
     final id = _userId();
     if (id == null) return false;
     return _answers[id]?.isCurrent ?? false;
+  }
+
+  @override
+  Future<AiConsent?> agreement() async {
+    final answer = _answers[_userId()];
+    return answer == null || answer.isWithdrawal ? null : answer;
   }
 
   @override
