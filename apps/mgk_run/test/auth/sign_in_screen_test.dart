@@ -640,7 +640,7 @@ void main() {
         await submitPassword(tester, goodNewPassword, label: 'Create account');
 
         expect(find.text('Send a new code in 1:00'), findsOneWidget);
-        await tester.tap(find.text('Send a new code in 1:00'));
+        await tapVisible(tester, find.text('Send a new code in 1:00'));
         await tester.pump();
         expect(auth.codesSent, hasLength(1), reason: 'not yet');
 
