@@ -33,6 +33,16 @@ export type ModelAnswer =
     outcome: string;
   };
 
+/**
+ * The least time worth starting a second model call with.
+ *
+ * The two calls of a refused round share the request's one deadline. A reply is
+ * a few seconds' work for the models this runs on, and ten leaves room for a
+ * slow one. With less, the call would most likely be cut off, and the runner
+ * would pay rate allowance for the same error they get without it.
+ */
+export const MIN_SECOND_CALL_MS = 10_000;
+
 /** The app is being asked for data. There is nothing to show the runner yet. */
 interface AskBody {
   reply: null;
@@ -49,6 +59,8 @@ export async function lookupTurn<Refusal>(opts: {
   charge: (usage: RecordedUsage, outcome: string) => Promise<StoreStatus>;
   /** The gate, for a second call in this request. `null` lets it through. */
   refusal: () => Promise<Refusal | null>;
+  /** What is left of the request's deadline for calling the model. */
+  timeLeftMs: () => number;
 }): Promise<{ status: number; body: unknown } | { refused: Refusal }> {
   const { state, ask, charge } = opts;
 
@@ -89,5 +101,9 @@ export async function lookupTurn<Refusal>(opts: {
   }
   const refused = await opts.refusal();
   if (refused) return { refused };
+  // What a call cut off by the deadline comes back as, without its ledger row.
+  if (opts.timeLeftMs() < MIN_SECOND_CALL_MS) {
+    return { status: 502, body: { error: "coach_upstream" } };
+  }
   return reply(await ask(chatLookupSurface(state, true)));
 }

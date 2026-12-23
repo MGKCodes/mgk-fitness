@@ -77,7 +77,7 @@ and slots into the same `SURFACES` table.
 
 The prompts live in `surfaces.ts` rather than in `index.ts` because `index.ts`
 calls `Deno.serve` at load: anything defined there could only be tested through
-a socket.
+a socket. `index_test.ts` stubs `Deno.serve` to test the wiring, and only that.
 
 ## Who may spend
 
@@ -231,8 +231,8 @@ turn is not finished. There is nothing to show the runner yet:
 }
 ```
 
-**3. The next call** is the same body again (same `brief`, `history`, `message`
-and `can_look_up`) with `looked_up` added: **a list of rounds, each a list of
+**3. The next call** is the same body again (same `brief`, `history`, `message`,
+`local_date` and `can_look_up`) with `looked_up` added: **a list of rounds, each a list of
 answers**. Each answer is the `name` and `arguments` exactly as they were asked,
 and `text`. Send every round so far, oldest first:
 
@@ -288,17 +288,83 @@ What the app has to do:
 - **Name the dates in the text.** The model sees the arguments beside it.
 - **Never send a GPS route, or a value the runner has not agreed to send.** What
   goes into `text` goes to the AI provider.
-- **Keep `looked_up` out of `history`** on the next turn. Only the message and
-  the reply are the conversation.
-- **A failure ends the turn.** Any call can be a 429, 402, 403, 502 or 503 like
-  any chat call, including one that carries answers.
+- **Always send `local_date`, and freeze it for the turn.** Work it out once,
+  when the runner sends the message, and send that same value on every call of
+  the turn, past midnight if need be. It is the "today" every lookup is checked
+  against: an answer dated after it is a `400`. Without it, or with one more
+  than a day from the server's own date, the UTC day is used, and a runner ahead
+  of UTC can have this morning's run refused as being in the future.
+- **Trim your own `text`.** Each answer is clipped at 4000 characters, but the
+  whole body is capped at 256 KiB before anything is read, so a huge answer is a
+  `413`, not a clip. Clipping also cuts the end off without knowing what was
+  there. A run a day over the longest range leaves about 43 characters a run, so
+  **summarise a long `list_runs` by week** (runs, distance, longest, how it felt)
+  and list runs one by one only when the range is a few weeks.
+- **Keep the working out of `history`.** `history` is what was said before this
+  message. During the turn it does not change: the current message goes in
+  `message` on every call and never in `history` as well, or the model reads it
+  twice. Afterwards, add the message and the final reply. Never add `looked_up`,
+  or a round whose `reply` was `null`.
 
 What this function does so the app does not have to: every `look_up` it returns
 has passed `checkRound`, so the name was in `can_look_up`, the dates are real
-and not in the future, and the round is within the bounds. An end date after
-today comes back as today. `looked_up` is checked the same way on the way in,
-and a history no app could honestly have (a third round, an unknown name, a
-missing `text`) is a `400 bad_request` before anything is spent.
+and not in the future, nothing already answered this turn is in it, and the
+round is within the bounds. An end date after today comes back as today.
+
+`looked_up` is checked the same way coming in. Each answer has to be one this
+function could have asked for: a name in `can_look_up`, exactly the `arguments`
+handed out (`{}` for `get_records`, nothing added or changed), a string `text`,
+nothing twice in the turn, and no third round. Anything else is a
+`400 bad_request` before anything is spent. An app that echoes what it was sent
+never meets it.
+
+#### How long to wait
+
+A turn can be three requests in a row. Give each the 90 seconds a coach call has
+always had, and **the whole turn 120 seconds** from the runner's message; a call
+starts with whichever is less. An ordinary call takes seconds, so three fit
+easily, and three slow ones in a row are a bad evening at the provider that
+another two minutes would not mend. Say that the coach is looking something up
+while a round is being answered. Giving up does not cancel the call: it finishes
+here and is counted.
+
+Inside one request, a refused round's second call shares the first one's 75
+seconds. With under 10 left (`MIN_SECOND_CALL_MS`) it is not made, and the answer
+is the `502 coach_upstream` it would have ended in, with no second ledger row.
+
+#### When a call fails in the middle of a turn
+
+Any call can fail, including one that carries answers. The turn has no reply
+then: show the failure as any chat failure is shown, keep the runner's message so
+they can send it again, and put nothing in `history`.
+
+| Status | `error`                                              | What the app does                                                                                        |
+| ------ | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| 400    | `bad_request`, `unsupported_surface`                 | A fault in the app. Never resend it unchanged. End the turn.                                             |
+| 401    | `unauthorized`                                       | Refresh the sign-in and resend once, else end the turn.                                                  |
+| 402    | `not_entitled`                                       | The subscription ended. End the turn and show the door, not an error.                                    |
+| 403    | `consent_required`                                   | Consent was withdrawn. End the turn, send nothing more, and ask the question again.                      |
+| 413    | `request_too_large`                                  | The answers are too long. Never resend unchanged. Trim and resend, or end the turn.                      |
+| 422    | `refused`                                            | The provider's filter stopped it, and would again. End the turn.                                         |
+| 429    | `rate_limited`, `spend_cap_reached`                  | End the turn and say how long, from `retry_after_seconds`. Never retry by itself. Earlier rounds stay counted. |
+| 502    | `coach_upstream`, `coach_empty`, `coach_malformed`   | May resend once by itself. Then end the turn.                                                            |
+| 503    | `coach_unavailable`                                  | May resend once, after a pause. Then end the turn.                                                       |
+| 503    | `coach_not_configured`                               | Resending will not help. End the turn.                                                                   |
+
+A timeout, or a 5xx whose body is not this JSON (the platform's own), is treated
+as the `502`.
+
+**Resending is allowed.** The server keeps nothing between calls, so the same
+body with the same `looked_up` is simply answered again, and rounds already
+answered need not be repeated. Each attempt that reaches the model is one more
+`chat` call against the allowance, failed ones included, at whatever it cost (a
+provider that could not be reached costs no credits but still counts). A 400,
+401, 402, 403, 413, 429 or 503 is refused before the model and counts for
+nothing, with one exception: the 503 or 429 that ends a refused round comes after
+that round's own call. A resent call may be answered differently, and may ask for
+a different lookup.
+
+#### The bounds
 
 | Bound (`lookups.ts`)      | Value      | Why                                                                                   |
 | ------------------------- | ---------- | ------------------------------------------------------------------------------------- |
@@ -314,9 +380,17 @@ refused, never trimmed: half a comparison is an answer the coach does not know
 is half. The turn then ends in a reply. The function makes one more call, on the
 ordinary chat schema, told to answer with what it has. That call is charged and
 passes the limiter with the refused one already counted; if the limiter says no,
-the runner gets its 429. A fixed sentence would have been free, and would have
+the runner gets its 429, and if the refused one could not be written to the ledger
+the call is not made at all (below). A fixed sentence would have been free, and would have
 been our words as the coach's to a question nobody read. The refusal is logged
 as one fixed word (`bad_date`, `too_many`), never with the arguments.
+
+**When the ledger cannot be written** the two cases differ. After an *accepted*
+round the `look_up` is still returned and that call goes uncounted, as a chat
+reply always has: the model has answered, and throwing the answer away does not
+unspend it. After a *refused* round the answer is `503 coach_unavailable` and
+there is no second call, because that would be new spending, judged by a limiter
+that cannot see the last of it.
 
 **With both rounds used** the model is sent the ordinary chat schema, which has
 nowhere to put a third request.
@@ -332,7 +406,7 @@ instruction. The system prompt is the same to the byte whatever they say.
 
 **What the server knows about the rounds is what the app tells it.** It keeps
 nothing between calls. A client that lies can leave `looked_up` empty and be
-offered lookups again, or make up the answers. The first is a new chat call,
+offered lookups again, or make up answers to lookups nobody asked for. The first is a new chat call,
 charged and limited as one, so it buys nothing a second message would not. The
 second only misleads the coach about the caller's own training, which the brief
 has always allowed. Nothing it sends reaches anybody else's account, and it can
@@ -537,7 +611,8 @@ Everything is `{ "error": "<code>", ... }` with a matching status.
 | 403    | `consent_required`                                   | The account has no current yes to its training going to the AI provider: `run_ai_consent` for a Run surface, `lift_ai_consent` for a Lift one (ADR-0036, issue #10). Checked before the entitlement read. |
 | 402    | `not_entitled`                                       | The caller has not bought coaching on the app this surface belongs to. Either app, since ADR-0030.                                                                                                              |
 | 401    | `unauthorized`                                       | No or bad JWT.                                                                                                                                                                                                  |
-| 400    | `bad_request` / `unsupported_surface`                | Malformed body, a request a surface cannot answer (a `chat` with no `message`, a `summarise` with no `transcript`), or a `surface` this function does not serve.                                                |
+| 400    | `bad_request` / `unsupported_surface`                | Malformed body, a request a surface cannot answer (a `chat` with no `message`, a `summarise` with no `transcript`, a `looked_up` that was never asked for), or a `surface` this function does not serve.                                                |
+| 413    | `request_too_large`                                  | The body is over 256 KiB (`MAX_BODY_BYTES` in `request.ts`).                                                                                                                                                    |
 | 422    | `refused`                                            | The model's content filter tripped.                                                                                                                                                                             |
 | 502    | `coach_upstream` / `coach_empty` / `coach_malformed` | The provider failed, returned nothing, or returned something that is not the schema.                                                                                                                            |
 

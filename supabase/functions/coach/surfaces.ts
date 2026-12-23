@@ -18,7 +18,7 @@
 import type { Surface } from "./limits.ts";
 import { MAX_CHAT_GUIDANCE_CHARS, MAX_GUIDANCE_CHARS } from "./knowledge.ts";
 import {
-  ANSWER_NOW_INSTRUCTIONS,
+  answerNowInstructions,
   askingInstructions,
   asksToLookUp,
   lookedUpMessage,
@@ -464,7 +464,7 @@ export function chatMessages(
   const lookingUp = !lookups
     ? ""
     : (lookups.answerNow
-      ? ANSWER_NOW_INSTRUCTIONS
+      ? answerNowInstructions(today(body))
       : askingInstructions(lookups.state.offered, today(body))) + "\n\n";
   const found = lookups ? lookedUpMessage(lookups.state, clamp) : null;
 

@@ -21,7 +21,6 @@ import {
   type Body,
   CHAT_SCHEMA,
   chatLookupSurface,
-  chatMessages,
   PROVIDER_ROUTING,
   providerRequest,
   SURFACES,
@@ -236,6 +235,43 @@ Deno.test("a history no app of ours could have is refused before it costs", () =
     const body = { message: "hi", can_look_up: ALL, looked_up };
     assertEquals(lookupState(body, TODAY), "bad", JSON.stringify(looked_up));
   }
+  // Not exactly what this function asked for.
+  const records = { name: "get_records", arguments: {}, text: "x" };
+  const list = (args: unknown) => ({
+    name: "list_runs",
+    arguments: args,
+    text: "x",
+  });
+  const altered: unknown[] = [
+    [[...one, ...one]], // the same thing twice in a round
+    [one, one], // and across rounds
+    [[{ ...records, arguments: undefined }]],
+    [[{ ...records, arguments: "none" }]],
+    [[{ ...records, arguments: [] }]],
+    [[{ ...records, arguments: { week: 4 } }]], // an argument it does not take
+    [[list({ from: "2026-12-01", to: "2026-12-24" })]], // ends after local_date
+    [[answered("2026-12-24")]], // dated after local_date
+  ];
+  for (const looked_up of altered) {
+    assertEquals(
+      lookupState({ can_look_up: ALL, looked_up }, TODAY),
+      "bad",
+      JSON.stringify(looked_up),
+    );
+  }
+  // One this app did not say it can answer.
+  assertEquals(
+    lookupState({ can_look_up: ["get_run"], looked_up: [[records]] }, TODAY),
+    "bad",
+  );
+  // What was asked, sent back as it was asked, is always taken.
+  assertEquals(
+    stateOf({
+      can_look_up: ALL,
+      looked_up: [one, [records, list({ to: TODAY, from: "2026-12-01" })]],
+    }).rounds.length,
+    2,
+  );
   // Answers from an app that never said it could give them.
   assertEquals(lookupState({ looked_up: [one] }, TODAY), "bad");
   // And the surface turns that into a 400 before the limiter.
@@ -250,6 +286,7 @@ Deno.test("what was used is told back without the answers", () => {
     can_look_up: ALL,
     looked_up: [[answered("2026-12-21", "private")], [{
       name: "get_records",
+      arguments: {},
       text: "private",
     }]],
   });
@@ -277,12 +314,16 @@ function requestFor(body: Body, answerNow = false) {
 
 Deno.test("lookups are offered while rounds are left, and then not", () => {
   const recent = today();
-  const round = [answered(recent)];
+  const history = [[answered(recent)], [{
+    name: "get_records",
+    arguments: {},
+    text: "5 km in 24:10.",
+  }]];
   for (let rounds = 0; rounds <= MAX_LOOKUP_ROUNDS; rounds++) {
     const body = {
       ...TURN,
       can_look_up: ALL,
-      looked_up: Array(rounds).fill(round),
+      looked_up: history.slice(0, rounds),
     };
     const { messages, response_format, provider } = requestFor(body);
     const offered = rounds < MAX_LOOKUP_ROUNDS;
@@ -301,6 +342,29 @@ Deno.test("lookups are offered while rounds are left, and then not", () => {
     // The no-training rule is on every round.
     assertEquals(provider, PROVIDER_ROUTING);
     assertEquals(PROVIDER_ROUTING.data_collection, "deny");
+  }
+});
+
+Deno.test("every call of a lookup turn is told today's date", () => {
+  // Lookup text carries absolute dates. Without today's beside them, all the
+  // model has to place them by is a weekday.
+  const recent = today();
+  const history = [[answered(recent)], [{
+    name: "get_records",
+    arguments: {},
+    text: "5 km in 24:10.",
+  }]];
+  for (const rounds of [0, 1, 2]) {
+    for (const answerNow of [false, true]) {
+      const system = requestFor({
+        ...TURN,
+        can_look_up: ALL,
+        looked_up: history.slice(0, rounds),
+      }, answerNow).messages[0].content;
+      const label = `${rounds} rounds, answerNow ${answerNow}`;
+      assertStringIncludes(system, `Today's date is ${recent}`, label);
+      assertStringIncludes(system, "Talk to the runner in days", label);
+    }
   }
 });
 
@@ -397,7 +461,7 @@ Deno.test("the lookup prompts contain no em dashes and send no route", () => {
 
 // ---- everybody else ---------------------------------------------------------
 
-Deno.test("an old app's chat is sent exactly the prompt and schema it was", () => {
+Deno.test("an old app's chat is sent exactly the prompt and schema it was", async () => {
   const old = {
     surface: "chat",
     ...TURN,
@@ -409,9 +473,22 @@ Deno.test("an old app's chat is sent exactly the prompt and schema it was", () =
     surface: SURFACES.chat,
     body: old,
   });
-  assertEquals(request.messages, chatMessages(old));
-  assertEquals(SURFACES.chat.schema, CHAT_SCHEMA);
   const sent = JSON.stringify(request);
+  // The whole request, weekday aside, hashed from the code as it stood before
+  // lookups (2c59e7f). A deliberate change to the chat prompt changes it: check
+  // that builds already in the stores are meant to get that change, then
+  // replace it with the hash the failure prints.
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(
+      sent.replace(/Today is \w+day\./, "Today is DAY."),
+    ),
+  );
+  assertEquals(
+    [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0"))
+      .join(""),
+    "657b13eca98c55214054591fb45dd582d553463fe5e3614e16089fecc2f9b229",
+  );
   assert(!/look/i.test(sent.replace(/looked at/g, "")), "no word of lookups");
   assertEquals((request.messages as unknown[]).length, 4);
   // And it is answered in the shape it knows.

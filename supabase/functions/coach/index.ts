@@ -162,7 +162,7 @@ async function callProvider(opts: {
   body: Body;
   attribution: { referer: string; title: string };
   fallbackCreditsPerMillionTokens: number;
-  /** Less than the usual ceiling, for a second call inside one request. */
+  /** Less than the usual ceiling for a second call inside one request. */
   timeoutMs?: number;
 }): Promise<ProviderOutcome> {
   const { surface, fallbackCreditsPerMillionTokens: rate } = opts;
@@ -542,7 +542,10 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   const attribution = ATTRIBUTION[surface.app];
 
+  // One deadline for the request, not one per call: the app stops waiting at 90
+  // seconds however many calls are behind the answer.
   const callStarted = Date.now();
+  const timeLeftMs = () => UPSTREAM_TIMEOUT_MS - (Date.now() - callStarted);
   const ask = (spec: SurfaceSpec) =>
     callProvider({
       apiKey,
@@ -551,9 +554,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
       body,
       attribution,
       fallbackCreditsPerMillionTokens: limits.fallbackCreditsPerMillionTokens,
-      // One ceiling for the request, not one per call: the app stops waiting
-      // at 90 seconds however many calls are behind the answer.
-      timeoutMs: Math.max(1, UPSTREAM_TIMEOUT_MS - (Date.now() - callStarted)),
+      // Never zero: a second call is only made with time to finish in.
+      timeoutMs: timeLeftMs(),
     });
 
   // Counts one model call: its row in the ledger and its line in the log, which
@@ -588,6 +590,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
       ask,
       charge,
       refusal,
+      timeLeftMs,
     });
     if ("refused" in turn) return turn.refused;
     return json(turn.body, turn.status);

@@ -10,7 +10,11 @@ import {
   type RecordedUsage,
 } from "./limits.ts";
 import { LOOKUP_NAMES, lookupState } from "./lookups.ts";
-import { lookupTurn, type ModelAnswer } from "./lookup_turn.ts";
+import {
+  lookupTurn,
+  MIN_SECOND_CALL_MS,
+  type ModelAnswer,
+} from "./lookup_turn.ts";
 import {
   type Body,
   PROVIDER_ROUTING,
@@ -77,6 +81,7 @@ async function send(
   body: Body,
   model: ModelAnswer[],
   limits: LimitConfig = DEFAULT_LIMITS,
+  timeLeftMs = 60_000,
 ) {
   const store = new UsageStore("http://db", "key", ledger.fetch);
   const sent: SurfaceSpec[] = [];
@@ -96,6 +101,7 @@ async function send(
     },
     charge: (usage, outcome) => store.record(USER, "chat", usage, outcome),
     refusal,
+    timeLeftMs: () => timeLeftMs,
   });
   return { ...turn, sent };
 }
@@ -309,9 +315,45 @@ Deno.test("a limiter that fails between the two calls stops the second", async (
     },
     charge: (usage, outcome) => store.record(USER, "chat", usage, outcome),
     refusal: () => gate(store, USER, "chat", DEFAULT_LIMITS),
+    timeLeftMs: () => 60_000,
   });
   assertEquals(stopped, { refused: { body: { error: "coach_unavailable" } } });
   assertEquals(calls, 1);
+});
+
+Deno.test("a second call with no time to finish is not made, or counted", async () => {
+  const ledger = new Ledger();
+  const late = await send(
+    ledger,
+    BODY,
+    [asks(BAD)],
+    DEFAULT_LIMITS,
+    MIN_SECOND_CALL_MS - 1,
+  );
+  assertEquals((late as { status: number }).status, 502);
+  assertEquals(bodyOf(late), { error: "coach_upstream" });
+  assertEquals(late.sent.length, 1);
+  assertEquals(ledger.outcomes, ["lookup_refused"]);
+
+  const inTime = await send(
+    new Ledger(),
+    BODY,
+    [asks(BAD), REPLY],
+    DEFAULT_LIMITS,
+    MIN_SECOND_CALL_MS,
+  );
+  assertEquals((inTime as { status: number }).status, 200);
+});
+
+Deno.test("an accepted round is returned even when it could not be counted", async () => {
+  // As chat's reply always has been: the model has answered. Only a further
+  // call, which would be judged without it, is stopped (the 503 above).
+  const ledger = new Ledger();
+  ledger.writeStatus = 500;
+  const turn = await send(ledger, BODY, [asks(RUN)]);
+  assertEquals((turn as { status: number }).status, 200);
+  assertEquals((bodyOf(turn) as { look_up: unknown[] }).look_up.length, 1);
+  assertEquals(ledger.outcomes, []);
 });
 
 Deno.test("a failed call is charged and comes back as its error", async () => {
