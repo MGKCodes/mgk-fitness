@@ -122,7 +122,8 @@ uses one set or the other, not a mix.
   coach that opens the conversation.
 - **`IconTabBar`** is the tabs. It takes the same `NavPillDestination`s as
   `FloatingNavBar`. Leave `IconTabBar.heightOf(context)` at the foot of a screen
-  that scrolls behind it.
+  that scrolls behind it. Name a tab's index in `unread` and it carries a dot
+  and is announced as new.
 - **`PhotoGround`** is a placed photograph: which part shows, how strongly, and
   where the scrim falls. The photographs stay with the app.
 - **`ChoicePills`** is a few short answers side by side.

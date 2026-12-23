@@ -555,7 +555,7 @@ theme value changed, so Lift looks and behaves as it did until it takes a piece.
 | `PillButton`, `PillButtonKind`, `PillButtonSize` | `PrimaryButton`, and `ActionPill` for the main action | Swap the name. `label`, `onPressed` and `busy` are the same. The fill goes from silver to white, and the height from 52 to 56. `DestructiveButton` and `SmallPill` have no new form yet | U3 |
 | `CoachBadge` | `CoachAvatar`, and `CoachLetter` beside text | Swap it in beside anything the coach says | U3 |
 | `CoachBar` | `CoachButton`, the floating mark | Give each screen one sentence from the coach. It has no unread dot | U3 |
-| `IconTabBar`, `screenFoot` | `FloatingNavBar` | Pass the same destinations. Replace `kNavPillHeight` and `kFloatingChromeClearance` with `IconTabBar.heightOf(context)`, which already includes the safe area | U3 |
+| `IconTabBar`, `screenFoot` | `FloatingNavBar` | Pass the same destinations. Replace `kNavPillHeight` and `kFloatingChromeClearance` with `IconTabBar.heightOf(context)`, which already includes the safe area | U3 `unread` (added 23 December) marks a tab with a dot and has it announced as new; Lift passes nothing and sees no change |
 | `PhotoGround`, `ScrimStop` | `PhotoBackdrop`, `PhotoBackdrop.hero` and `ScrimStrength` | Pass an image provider, not a path, and choose the crop and the scrim for each screen. A scrim is a list of `ScrimStop`s, not a named strength | U3 |
 | `ChoicePills` | `OptionStack`, only for short fixed answers | Nothing until a screen asks such a question. The coach's own options stay in `OptionStack` | U3 |
 | `SegmentProgress` | Nothing. `StepProgress` stays for questions | Nothing. It would suit sets in a session | U3 |

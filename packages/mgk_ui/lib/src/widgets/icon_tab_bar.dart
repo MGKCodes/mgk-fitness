@@ -23,17 +23,29 @@ double screenFoot(BuildContext context, {double least = 20}) =>
 ///
 /// It pads its own foot for the home indicator. Content that scrolls behind it
 /// leaves [heightOf] at its end.
+///
+/// A tab named in [unread] carries a dot beside its icon and is announced with
+/// [unreadLabel], so something new behind a tab is told to a screen reader and
+/// not only shown.
 class IconTabBar extends StatelessWidget {
   const IconTabBar({
     super.key,
     required this.selectedIndex,
     required this.onSelected,
     required this.destinations,
+    this.unread = const <int>{},
+    this.unreadLabel = 'New',
   });
 
   final int selectedIndex;
   final ValueChanged<int> onSelected;
   final List<NavPillDestination> destinations;
+
+  /// The indexes of the tabs with something new behind them.
+  final Set<int> unread;
+
+  /// What a screen reader says after the name of a tab in [unread].
+  final String unreadLabel;
 
   /// One tab, icon and name together.
   static const double tabHeight = 52;
@@ -65,6 +77,7 @@ class IconTabBar extends StatelessWidget {
                   child: _IconTab(
                     destination: destinations[i],
                     selected: i == selectedIndex,
+                    unreadLabel: unread.contains(i) ? unreadLabel : null,
                     onTap: () => onSelected(i),
                   ),
                 ),
@@ -80,12 +93,18 @@ class _IconTab extends StatelessWidget {
   const _IconTab({
     required this.destination,
     required this.selected,
+    required this.unreadLabel,
     required this.onTap,
   });
 
   final NavPillDestination destination;
   final bool selected;
+
+  /// Null when there is nothing new behind this tab.
+  final String? unreadLabel;
   final VoidCallback onTap;
+
+  static const double _dot = 7;
 
   @override
   Widget build(BuildContext context) {
@@ -94,6 +113,7 @@ class _IconTab extends StatelessWidget {
       button: true,
       selected: selected,
       label: destination.label,
+      value: unreadLabel,
       onTap: onTap,
       excludeSemantics: true,
       child: PressScale(
@@ -106,10 +126,29 @@ class _IconTab extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: <Widget>[
-                Icon(
-                  selected ? destination.selectedIcon : destination.icon,
-                  size: 22,
-                  color: color,
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: <Widget>[
+                    Icon(
+                      selected ? destination.selectedIcon : destination.icon,
+                      size: 22,
+                      color: color,
+                    ),
+                    if (unreadLabel != null)
+                      const Positioned(
+                        top: -2,
+                        right: -5,
+                        child: SizedBox.square(
+                          dimension: _dot,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: AppColors.textPrimary,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
                 const SizedBox(height: AppSpacing.xs),
                 Text(
