@@ -191,13 +191,13 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text("TODAY'S SESSION"), findsOneWidget);
     expect(find.text('6 km'), findsOneWidget);
     expect(find.text('Easy run'), findsOneWidget);
-    expect(find.text('PACE /KM'), findsOneWidget);
-    expect(find.text('ABOUT'), findsOneWidget);
-    expect(find.textContaining(' min'), findsWidgets);
-    expect(find.text('3–4/10'), findsOneWidget);
+    expect(find.text('Pace /km'), findsOneWidget);
+    expect(
+      find.textContaining(RegExp(r'^About \d+ min\. Effort 3–4/10\.$')),
+      findsOneWidget,
+    );
     expect(find.textContaining('Conversational the whole way'), findsOneWidget);
   });
 
@@ -216,9 +216,9 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('PACE /KM'), findsNothing);
-      expect(find.text('ABOUT'), findsNothing);
-      expect(find.text('3–4/10'), findsOneWidget);
+      expect(find.text('Pace /km'), findsNothing);
+      expect(find.textContaining('About'), findsNothing);
+      expect(find.text('Effort 3–4/10.'), findsOneWidget);
       expect(
         find.textContaining('Conversational the whole way'),
         findsOneWidget,
@@ -232,9 +232,9 @@ void main() {
     await tester.pumpWidget(host(onStart: () {}));
     await tester.pump();
 
-    expect(find.text('FREE RUN'), findsOneWidget);
+    expect(find.text('Free run'), findsOneWidget);
     expect(find.text('Run as you like'), findsOneWidget);
-    expect(find.text("TODAY'S SESSION"), findsNothing);
+    expect(find.textContaining('Effort'), findsNothing);
   });
 
   // ---- the map -------------------------------------------------------------

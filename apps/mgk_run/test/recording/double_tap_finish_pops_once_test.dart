@@ -141,6 +141,11 @@ Future<void> _openARun(
   expect(find.byType(RecordingScreen), findsOneWidget);
 }
 
+/// The button itself: its label gives way to the spinner while it works.
+final Finder _finish = find.byWidgetPredicate(
+  (w) => w is PillButton && w.label == 'Finish',
+);
+
 void main() {
   testWidgets('a slow double-tap on Finish stops once and pops exactly once', (
     tester,
@@ -159,18 +164,18 @@ void main() {
     await tester.tap(find.text('Finish'));
     await tester.pump(const Duration(milliseconds: 1500));
     // Nothing has visibly finished yet, but Finish is no longer live: the
-    // busy guard has already disabled it and put a spinner where its icon
+    // busy guard has already disabled it and put a spinner where its label
     // was, in place of the old dead window where a second tap looked free.
-    expect(find.text('Finish'), findsOneWidget);
+    expect(_finish, findsOneWidget);
     expect(
       find.descendant(
-        of: find.widgetWithText(OutlinedButton, 'Finish'),
+        of: _finish,
         matching: find.byType(CircularProgressIndicator),
       ),
       findsOneWidget,
     );
 
-    await tester.tap(find.text('Finish')); // the second tap: hits nothing
+    await tester.tap(_finish); // the second tap: hits nothing
     await tester.pump(const Duration(milliseconds: 1600)); // stop() returns
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pump(const Duration(seconds: 1));
@@ -197,7 +202,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.text('Finish'));
     await tester.pump(const Duration(milliseconds: 50));
-    await tester.tap(find.text('Finish')); // arrives while still busy
+    await tester.tap(_finish); // arrives while still busy
     await tester.pump(const Duration(seconds: 1));
     await tester.pump(const Duration(seconds: 1));
 

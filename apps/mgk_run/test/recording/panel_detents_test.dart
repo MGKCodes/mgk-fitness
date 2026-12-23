@@ -17,32 +17,31 @@ const Size kMaxPhone = Size(430, 932);
 /// is unambiguous. The build 13 field test asked for it directly: the map full
 /// screen, with time and distance only.
 void main() {
-  group('the fractions are ordered on every phone', () {
+  group('the stops are in order on every phone', () {
     // A pure-function test, and the one that earns itself:
-    // `DraggableScrollableSheet` asserts its snap sizes are strictly
-    // increasing, so a screen where peek meets collapsed is a crash rather
-    // than a layout quirk. The collapsed detent is a *summed content height*,
-    // so it grows with the band, the brief and a problem line — and at 320x568
-    // with all three it is already 0.85.
+    // `DraggableScrollableSheet` asserts its stops strictly increase, so a
+    // screen where two meet is a crash rather than a layout quirk. The figures
+    // are measured, so they grow with a problem, the brief, a row for the heart
+    // and the text size, and on a small phone they can want more than there is.
     for (final size in <Size>[kSmallPhone, kPhone, kMaxPhone]) {
-      for (final hasProblem in <bool>[false, true]) {
-        for (final hasBrief in <bool>[false, true]) {
-          test(
-            '${size.width.toInt()}pt problem=$hasProblem brief=$hasBrief',
-            () {
-              final double peek = peekFractionFor(size.height);
-              final double collapsed = collapsedFractionFor(
-                size.height,
-                hasProblem: hasProblem,
-                hasBrief: hasBrief,
-              );
-              expect(
-                peek,
-                lessThan(collapsed),
-                reason: 'the sheet asserts strictly increasing snap sizes',
-              );
-            },
-          );
+      for (final double figures in <double>[200, 330, 420, 560, 900]) {
+        for (final double peek in <double>[92, 140, 190]) {
+          test('${size.width.toInt()}pt, $figures of figures, $peek down', () {
+            // What is left between the top bar and the buttons.
+            final double room = size.height - 210;
+            final PanelStops stops = PanelStops.of(
+              room,
+              figures: figures,
+              peek: peek,
+            );
+            final List<double> all = stops.all;
+            for (int i = 1; i < all.length; i++) {
+              expect(all[i], greaterThan(all[i - 1]));
+            }
+            expect(all.first, greaterThan(0));
+            expect(all.last, PanelStops.open);
+            expect(all, contains(stops.rest));
+          });
         }
       }
     }
@@ -66,16 +65,16 @@ void main() {
 
     // It opens on the numbers, not on the peek. The peek is somewhere you can
     // go, not where you start.
-    expect(find.text('PACE /KM'), findsOneWidget);
+    expect(find.text('Pace /km'), findsOneWidget);
 
-    await tester.drag(find.text('DISTANCE'), const Offset(0, 300));
+    await tester.drag(find.text('Distance'), const Offset(0, 300));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
-    expect(find.text('DISTANCE'), findsOneWidget);
-    expect(find.text('TIME'), findsOneWidget);
+    expect(find.text('Distance'), findsOneWidget);
+    expect(find.text('Time'), findsOneWidget);
     expect(
-      find.text('PACE /KM'),
+      find.text('Pace /km'),
       findsNothing,
       reason: 'the peek is a different readout, not a clipped one',
     );
@@ -97,16 +96,16 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 2));
 
-    await tester.drag(find.text('DISTANCE'), const Offset(0, 300));
+    await tester.drag(find.text('Distance'), const Offset(0, 300));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('PACE /KM'), findsNothing);
+    expect(find.text('Pace /km'), findsNothing);
 
-    await tester.drag(find.text('DISTANCE'), const Offset(0, -300));
+    await tester.drag(find.text('Distance'), const Offset(0, -300));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
-    expect(find.text('PACE /KM'), findsOneWidget);
+    expect(find.text('Pace /km'), findsOneWidget);
 
     await recorder.stop();
   });

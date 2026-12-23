@@ -15,7 +15,7 @@ const Size kPhone = Size(393, 852);
 /// of them is real.
 ///
 /// On an easy, recovery or long day the band is a **ceiling**: running under it
-/// is the session working. PICK IT UP there is a quality-session rule applied to
+/// is the session working. "Pick it up" there is a quality-session rule applied to
 /// a day that is not about pace, and it fires hardest on a tired runner at the
 /// end of a long one. On threshold, marathon pace and a time trial the pace *is*
 /// the session, so both directions are real.
@@ -85,9 +85,9 @@ void main() {
         pace: slowerThan(band),
       );
 
-      expect(find.text('ON TARGET'), findsOneWidget);
+      expect(find.textContaining('On pace. No faster than '), findsOneWidget);
       expect(
-        find.text('PICK IT UP'),
+        find.textContaining('Pick it up'),
         findsNothing,
         reason: 'nobody needs chasing for running an easy day easily',
       );
@@ -105,7 +105,7 @@ void main() {
         pace: fasterThan(band),
       );
 
-      expect(find.text('EASE OFF'), findsOneWidget);
+      expect(find.textContaining('Ease off. No faster than '), findsOneWidget);
 
       await rec.stop();
     });
@@ -121,10 +121,11 @@ void main() {
       );
 
       final PaceBandMeter meter = tester.widget<PaceBandMeter>(
-        find.byType(PaceBandMeter),
+        find.byType(PaceBandMeter, skipOffstage: false),
       );
-      expect(meter.slowLabel, isNull);
-      expect(meter.fastLabel, isNotNull);
+      final String fast = band.fast.format(UnitSystem.metric).split(' ').first;
+      expect(find.textContaining('No faster than $fast.'), findsOneWidget);
+      expect(find.textContaining('Hold '), findsNothing);
       // The lit region means "acceptable", so on a ceiling it starts at the
       // rail's beginning rather than at a lower bound the session lacks.
       expect(meter.bandStart, 0);
@@ -146,7 +147,7 @@ void main() {
           pace: slowerThan(band),
         );
 
-        expect(find.text('PICK IT UP'), findsOneWidget);
+        expect(find.textContaining('Pick it up. Hold '), findsOneWidget);
 
         await rec.stop();
       });
@@ -162,9 +163,13 @@ void main() {
         );
 
         final PaceBandMeter meter = tester.widget<PaceBandMeter>(
-          find.byType(PaceBandMeter),
+          find.byType(PaceBandMeter, skipOffstage: false),
         );
-        expect(meter.slowLabel, isNotNull);
+        final String slow = band.slow
+            .format(UnitSystem.metric)
+            .split(' ')
+            .first;
+        expect(find.textContaining(' to $slow.'), findsOneWidget);
         expect(meter.bandStart, PaceBandMeter.defaultBandStart);
 
         await rec.stop();

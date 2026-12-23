@@ -13,41 +13,29 @@ import '../../../core/config/app_config.dart';
 import '../../coaching/domain/pace_model.dart';
 import '../../coaching/domain/prescribed_distance.dart';
 import '../../coaching/domain/session_effort.dart';
+import '../../coaching/domain/session_steps.dart' show RunStep;
 import '../../coaching/domain/training_plan.dart';
 import '../../coaching/presentation/session_labels.dart';
+import '../../coaching/presentation/session_steps_table.dart';
+import '../../health/domain/run_heart.dart';
+import '../../settings/presentation/settings_pieces.dart' show StatementDialog;
 import '../domain/live_metrics.dart';
 import '../domain/route_metrics.dart';
 import '../domain/run_point.dart';
 import '../domain/run_recorder.dart';
 import '../domain/run_split.dart';
 import 'recording_readout.dart';
+import 'report_height.dart';
 import 'route_map.dart';
-
-/// The hero numeral's point size on this screen.
-const double _heroSize = 96;
-
-/// How tall the collapsed panel needs to be, in logical pixels.
-///
-/// **Derived from the content, not picked as a fraction of the screen.** It was
-/// a fraction — 0.42 — and that is only ever correct on the one phone it was
-/// tuned against: the panel's contents have a fixed intrinsic height, so a
-/// fraction of a *shorter* screen is a smaller box holding the same thing. At
-/// 375x667 that put the controls below the fold, and at 320x568 the pace meter
-/// went with them. A runner who cannot reach Pause without scrolling has a
-/// broken screen, not a cramped one.
-///
-/// Summed from the parts rather than written as one number so that changing
-/// [_heroSize] moves it, instead of silently invalidating it.
-/// The pace band and its verdict, which are only present on a planned day with
-/// a time trial behind it.
-const double _bandBlockHeight = AppSpacing.lg + 34 + 6 + 18;
+import 'running_pieces.dart';
+import 'step_follower.dart';
 
 /// How far, or how long, before the coach will hand a verdict down.
 ///
 /// `rollingPace` is honest from 25 m — enough to *report a number*. It is
 /// nowhere near enough to *issue an instruction*. Every run starts from a
 /// standstill, so the first thirty-second window is an acceleration, and the
-/// verdict derived from it is `PICK IT UP` on every run ever recorded —
+/// verdict derived from it is "pick it up" on every run ever recorded —
 /// including the ones that go on to be far too fast. Firing the most negative
 /// reading at the moment it is least earned is how a runner learns to stop
 /// believing the band.
@@ -57,147 +45,68 @@ const double _bandBlockHeight = AppSpacing.lg + 34 + 6 + 18;
 const double kVerdictWarmUpMeters = 400;
 const Duration kVerdictWarmUpTime = Duration(minutes: 3);
 
-/// The effort brief, while it sits above the fold — see [_EffortBrief].
+/// The least map worth showing. Under this the route is a scribble, so the
+/// room is left empty: the figures are what the screen is for.
+const double kLeastMapHeight = 150;
+
+/// The panel's handle, with the space over and under it.
+const double _handleHeight = AppSpacing.md + 4 + AppSpacing.md;
+
+/// Where the panel rests, as fractions of the room between the top bar and the
+/// buttons.
 ///
-/// Its prose is capped at two lines up here for the same reason this whole sum
-/// exists: the detent is computed, not measured, and a third line would push
-/// the controls off the bottom of a small phone.
-///
-/// Two lines of prose and the gap above them, and nothing else. It used to
-/// carry an `RPE n` label as well, which is where the missing 14 + 6 went — the
-/// sum shrank with the thing it was measuring.
-const double _briefBlockHeight = AppSpacing.lg + 41;
+/// **Three resting places, and the lowest is a different screen rather than a
+/// smaller one** (ADR-0031): the map with time and distance only, asked for by
+/// the build 13 field test. [rest] is where it opens, as tall as the figures
+/// read mid-stride. [open] shows the session, the laps and the splits.
+@immutable
+class PanelStops {
+  const PanelStops._(this.peek, this.rest);
 
-/// A problem message and, where one helps, the Settings button under it. Only
-/// present when recording has actually failed — but when it is, it pushes the
-/// controls down, and a detent that does not know about it strands them off
-/// the bottom exactly as a fixed fraction used to.
-const double _problemBlockHeight = 96 + AppSpacing.lg;
+  /// [figures] and [peek] are how tall each of the two is drawn, in points.
+  factory PanelStops.of(
+    double height, {
+    required double figures,
+    required double peek,
+  }) {
+    if (height <= 0) return const PanelStops._(null, open);
+    double rest = (figures / height).clamp(0.05, open);
+    // As good as open already. Two stops a hair apart are one stop.
+    if (rest > 0.96) rest = open;
+    final double low = peek / height;
+    // `DraggableScrollableSheet` asserts that its stops strictly increase. On a
+    // very short screen the lowest one goes.
+    return PanelStops._(low < rest - 0.05 ? low : null, rest);
+  }
 
-double _panelContentHeight({
-  required bool hasBand,
-  required bool hasProblem,
-  required bool hasBrief,
-}) =>
-    AppSpacing.md + // top padding
-    16 + // sheet handle and its gap
-    12 + // DISTANCE eyebrow
-    10 + // eyebrow gap
-    _heroSize + // the numeral
-    AppSpacing.lg + // gap
-    52 + // TIME / PACE / AVG label and value
-    (hasBand ? _bandBlockHeight : 0) +
-    (hasBrief ? _briefBlockHeight : 0) +
-    (hasProblem ? _problemBlockHeight : 0) +
-    AppSpacing.xl + // gap
-    // **52, not 48.** `_ControlButton` sets only `padding`, so `minimumSize`
-    // falls through to `mgk_ui`'s `filledButtonTheme` / `outlinedButtonTheme`,
-    // both `Size(0, 52)`. The sum under-reserved by four points for as long as
-    // it has existed — invisible on a tall phone and exactly the kind of margin
-    // that strands a control at 320pt. Corrected here rather than by shrinking
-    // the button, which is a real 52 and a deliberate touch target.
-    52 + // the control row — two buttons, whichever pair is showing
-    AppSpacing.lg; // bottom padding
+  /// The top bar is above the panel's room, so open can be all of it.
+  static const double open = 1;
 
-/// The most of the screen the collapsed panel may take *because of the brief*.
-///
-/// The brief buys its height from the map, and on a short screen there is not
-/// enough map to sell. At 320x568 the panel went to 0.79 with the brief up,
-/// leaving a strip barely taller than the position marker — the trade is worth
-/// making on a phone with room and not on one without. Nothing breaks below
-/// this; the controls stay reachable either way. It simply stops being a good
-/// deal.
-const double kBriefMaxCollapsedFraction = 0.70;
+  /// Null where there is no room for it under [rest].
+  final double? peek;
+  final double rest;
 
-/// Whether the effort brief can afford to sit above the fold on this screen.
-bool briefFitsOn(
-  double height, {
-  double bottomInset = 0,
-  required bool hasBand,
-  required bool hasProblem,
-}) {
-  if (height <= 0) return false;
-  final withBrief =
-      _panelContentHeight(
-        hasBand: hasBand,
-        hasProblem: hasProblem,
-        hasBrief: true,
-      ) +
-      bottomInset;
-  return withBrief / height <= kBriefMaxCollapsedFraction;
+  List<double> get all => <double>[?peek, rest, if (rest < open) open];
 }
 
-/// The panel's full extent, as a fraction of the screen.
-const double _fullFraction = 0.92;
-
-/// The peek detent's content: a handle and one row of two figures.
+/// The in-run screen: one large figure, a short table, and the map above them.
 ///
-/// Summed the way [_panelContentHeight] is, and for the reason its doc gives —
-/// this box holds a fixed thing, so a *fraction* of a shorter screen would be a
-/// smaller box holding the same content. 84 is Material's `NavigationBar`
-/// height plus the handle, which is what "nav-bar height" means on this screen.
-const double _peekContentHeight =
-    AppSpacing.md + // top padding
-    16 + // sheet handle and its gap
-    40 + // one row: label over value, twice
-    AppSpacing.lg; // bottom padding
-
-/// The peek detent for a screen of [height].
+/// From the top: what is being run and for how long, the map, the panel of
+/// figures, and the two buttons.
 ///
-/// **Three resting places, and the third earns its keep by being a different
-/// screen rather than a different size.** Two used to be the decision, on the
-/// grounds that "with three stops a drag lands somewhere the runner did not
-/// choose, and they have to look to find out where" — a toggle you can work
-/// without reading. That holds for two stops of the *same* content and fails
-/// here: the build 13 field test asked for the map full-screen with time and
-/// distance only, which is not a smaller version of the collapsed panel but a
-/// different one. You cannot land on it by accident, because it shows something
-/// else. See ADR-0031.
-double peekFractionFor(double height, {double bottomInset = 0}) {
-  if (height <= 0) return 0.10;
-  return ((_peekContentHeight + bottomInset) / height).clamp(0.08, 0.30);
-}
-
-/// The collapsed detent for a screen of [height], as the fraction
-/// [DraggableScrollableSheet] wants.
+/// **The figure that leads is the one the runner has to act on.** Where the
+/// session gives a range to hold, that is the pace, with a sentence saying
+/// whether it is right. Everywhere else it is the distance. It is settled when
+/// the run opens and does not change part way.
 ///
-/// Clamped at the top so a very short screen does not hand the whole display to
-/// the panel and leave no map at all, and at the bottom so a very tall one does
-/// not strand the controls in a field of empty glass.
-double collapsedFractionFor(
-  double height, {
-  double bottomInset = 0,
-  bool hasBand = true,
-  bool hasProblem = false,
-  bool hasBrief = false,
-}) {
-  if (height <= 0) return 0.42;
-  final content = _panelContentHeight(
-    hasBand: hasBand,
-    hasProblem: hasProblem,
-    hasBrief: hasBrief,
-  );
-  return ((content + bottomInset) / height).clamp(0.32, 0.88);
-}
-
-/// The in-run screen: a glass panel over a live map.
+/// **The buttons are not on the panel.** They stand at the foot of the screen
+/// whatever the panel is doing, so Pause is never below the fold on a small
+/// phone or with large text.
 ///
-/// **Numbers first, map second — by hierarchy rather than by area.** An earlier
-/// version of this screen filled the display with the map and floated the
-/// readout on it, and was reverted because the hero numeral shrank to 44pt to
-/// stay out of the map's way: the one figure a runner glances down for was set
-/// at the size this language uses for a summary tile. The replacement demoted
-/// the map to a 132pt strip, which fixed the hierarchy by giving up the map.
-///
-/// This does neither. The numbers own a *surface* — the panel has a ground of
-/// its own, so the hero can be larger here than it was on the strip layout, and
-/// the map is free to fill the screen behind it. What made the first attempt
-/// fail was that the readout had nowhere to live, not that the map was big.
-///
-/// The panel rests in two places: collapsed it is the figures read mid-stride,
-/// opened it is the session brief, the laps and the splits, none of which
-/// anybody reads while moving. Its collapsed height is derived from its own
-/// content, not from a fraction of the screen — see [collapsedFractionFor].
+/// The panel drags between the stops in [PanelStops]. How tall it rests is
+/// measured from what is in it, so larger text and an extra row both raise it.
+/// On a phone on its side there is no map and no panel: the figure is on the
+/// left and everything else on the right.
 ///
 /// **The map pans, and following is a mode** ([ADR-0031]). It took no gestures
 /// at all until 2026-09-08, on the reasoning that panning mid-run loses your
@@ -210,8 +119,8 @@ double collapsedFractionFor(
 /// **The gesture-arena fight it was refused to avoid is real, and does not
 /// apply to this layout.** A pannable map under a draggable sheet lost that
 /// fight on the strip layout so completely that taps on the map did nothing.
-/// Here the map is Stack child 0 and the panel is an opaque [GlassSurface]
-/// above it, so a pointer that goes down on the sheet belongs to the sheet for
+/// Here the map is behind and the panel is an opaque surface above it, so a
+/// pointer that goes down on the sheet belongs to the sheet for
 /// the whole gesture; the two never contend for the same pixel. `pinchMove` is
 /// excluded with rotation for the same reason — it is the one flag that takes
 /// slow vertical drags at a low threshold.
@@ -323,6 +232,26 @@ class _RecordingScreenState extends State<RecordingScreen> {
   /// of that for a change only the `Positioned` around it cares about.
   final ValueNotifier<double> _sheetExtent = ValueNotifier<double>(0);
 
+  /// Where the runner is in the session's steps, or null when it has none.
+  late final StepFollower? _follower =
+      (widget.plannedSession?.steps.isEmpty ?? true)
+      ? null
+      : StepFollower(widget.plannedSession!.steps);
+
+  /// Whether a heart rate has been shown on this run.
+  ///
+  /// **Nothing about the heart is drawn until there is a reading.** Most runs
+  /// have no sensor, and a row of dashes for an hour would be a fault to look
+  /// at. Once it has been shown it keeps its place to the end, dashes and all,
+  /// so a sensor that drops out, or Finish, moves nothing.
+  bool _heartSeen = false;
+
+  /// How tall the figures were last drawn, or null before the first frame.
+  double? _figuresHeight;
+
+  /// The panel is at its lowest stop.
+  bool _peeking = false;
+
   /// Held across frames so the verdict can be sticky. See [_standingFor].
   PaceStanding _standing = PaceStanding.unknown;
 
@@ -359,6 +288,7 @@ class _RecordingScreenState extends State<RecordingScreen> {
   StreamSubscription<RunPoint>? _pointSub;
   StreamSubscription<RecorderStatus>? _statusSub;
   StreamSubscription<RecorderProblem?>? _problemSub;
+  StreamSubscription<LiveHeart>? _heartSub;
   Timer? _ticker;
 
   /// Whole display units already felt, so a kilometre ticks once and not on
@@ -378,6 +308,7 @@ class _RecordingScreenState extends State<RecordingScreen> {
       setState(() {
         _distanceM = processedDistanceMeters(_points);
         _splits = splitsFor(_points);
+        _followSteps();
       });
       _feelMilestone();
     });
@@ -388,6 +319,9 @@ class _RecordingScreenState extends State<RecordingScreen> {
     _problemSub = widget.recorder.problems.listen(
       (problem) => setState(() => _problem = problem),
     );
+    // Read off the recorder as the screen is drawn, never kept here: only it
+    // knows how old a reading is.
+    _heartSub = widget.recorder.heartChanges.listen((_) => setState(() {}));
     widget.recorder.start();
     _status = widget.recorder.status;
     _problem = widget.recorder.problem;
@@ -400,7 +334,7 @@ class _RecordingScreenState extends State<RecordingScreen> {
     if (_status == RecorderStatus.recording) {
       _ticker ??= Timer.periodic(const Duration(seconds: 1), (_) {
         if (!mounted) return;
-        setState(() {});
+        setState(_followSteps);
         _feelSignal();
       });
     } else {
@@ -429,6 +363,7 @@ class _RecordingScreenState extends State<RecordingScreen> {
     _pointSub?.cancel();
     _statusSub?.cancel();
     _problemSub?.cancel();
+    _heartSub?.cancel();
     _ticker?.cancel();
     super.dispose();
   }
@@ -444,6 +379,12 @@ class _RecordingScreenState extends State<RecordingScreen> {
   }
 
   Duration get _elapsed => widget.recorder.elapsed;
+
+  void _followSteps() {
+    final bool moved = _follower?.update(_distanceM, _elapsed) ?? false;
+    // A new step is judged on its own running.
+    if (moved) _standing = PaceStanding.unknown;
+  }
 
   /// The finish time the race is on for, at the average pace so far.
   ///
@@ -489,6 +430,7 @@ class _RecordingScreenState extends State<RecordingScreen> {
   }
 
   String get _statusLabel {
+    if (_finishing) return 'Saving your run';
     if (_problem != null) return 'Not recording';
     if (_acquiring) return 'Acquiring GPS';
     if (!_recording) return 'Paused';
@@ -498,13 +440,10 @@ class _RecordingScreenState extends State<RecordingScreen> {
 
   static const double _paceFloorMeters = 100;
 
-  /// `--:--`, with no unit — the suffix lives in the label on this layout.
+  /// `--:--`, with no unit: the label carries that.
   static const String _dashes = '--:--';
 
-  /// Minutes and seconds only. The `/km` is in the column label, which is what
-  /// buys the width three values need: with the suffix inside each value the
-  /// row needs ~394dp and an iPhone 15 has 353dp, so it overflows and the
-  /// figures collide. The label was doing nothing; now it carries the unit.
+  /// Minutes and seconds only. The label says `/km`.
   String _bare(Pace pace) {
     final text = pace.format(widget.unit);
     final suffix = ' ${widget.unit.paceSuffix}';
@@ -542,30 +481,67 @@ class _RecordingScreenState extends State<RecordingScreen> {
   /// the figure keeps updating from the first honest window, because reporting
   /// what somebody is doing and telling them to do something else are
   /// different claims with different burdens of proof.
-  bool get _warmedUp =>
-      _distanceM >= kVerdictWarmUpMeters || _elapsed >= kVerdictWarmUpTime;
+  bool get _warmedUp {
+    // The pace is taken over the last half minute, so for the first half minute
+    // of a rep it is still mostly the jog before it.
+    final StepFollower? steps = _follower;
+    if (steps != null && !steps.onFirst && steps.inStep < kLivePaceWindow) {
+      return false;
+    }
+    return _distanceM >= kVerdictWarmUpMeters || _elapsed >= kVerdictWarmUpTime;
+  }
 
   String get _currentPace {
     final pace = _current;
     return pace == null ? _dashes : _bare(pace);
   }
 
-  /// The band today's session asks for, or null when there is no session, no
-  /// time trial to derive zones from, or the session has no pace at all.
+  /// The range to hold now, or null when there is none: no session, no time
+  /// trial to work it out from, or a stretch with nothing to judge.
+  ///
+  /// **The step's own range where the session has steps**, and never the wider
+  /// zone as well (docs/run-2.0.0.md, 5.3). The jog between reps has none on
+  /// purpose: it is shorter than it takes to measure a pace.
   PaceBand? get _band {
+    final StepFollower? steps = _follower;
+    if (steps != null) {
+      final SingleStep? step = steps.current?.step ?? _wholeSession;
+      return step == null || step.role == StepRole.recovery ? null : step.pace;
+    }
     final session = widget.plannedSession;
     final paces = widget.paces;
     if (session == null || paces == null) return null;
-    // **No band on an interval session.**
-    //
-    // `bandFor` returns the interval band for the whole session, but an
-    // interval session is not run at one pace — it alternates work and
-    // recovery, and `PlannedSession` carries no rep structure to say which the
-    // runner is in. Showing one band would tell somebody jogging their recovery
-    // that they are failing, which is worse than showing nothing. Absent until
-    // the plan knows about reps (principle 7).
+    // An interval session with no steps, stored before 2.0.0. One range over
+    // work and recovery alike would tell somebody jogging that they are
+    // failing, so there is none.
     if (session.kind == SessionKind.interval) return null;
     return bandFor(session.kind, paces);
+  }
+
+  /// The one step of a session that is a single run, which still holds after
+  /// the distance has gone by.
+  SingleStep? get _wholeSession {
+    final List<SessionStep> steps =
+        widget.plannedSession?.steps ?? const <SessionStep>[];
+    return steps.length == 1 && steps.single is SingleStep
+        ? steps.single as SingleStep
+        : null;
+  }
+
+  /// More than one step, so the screen names the one being run.
+  bool get _stepped => _follower != null && _wholeSession == null;
+
+  /// Whether the pace leads. See the class doc.
+  bool get _paceLeads {
+    if (_neverStarted) return false;
+    final StepFollower? steps = _follower;
+    if (steps == null) return _band != null;
+    return widget.plannedSession!.steps.any(
+      (step) => switch (step) {
+        SingleStep(:final pace) => pace != null,
+        RepeatStep(:final work) => work.pace != null,
+      },
+    );
   }
 
   /// Whether today's band is a **ceiling** rather than a corridor.
@@ -574,14 +550,14 @@ class _RecordingScreenState extends State<RecordingScreen> {
   /// session, running slower than the band is the session working, not failing:
   /// nobody's aerobic base suffers from twenty seconds a kilometre, and the
   /// point of the day is time on the feet. Running *faster* defeats it
-  /// entirely, so EASE OFF earns its place and PICK IT UP does not — it is a
+  /// entirely, so "ease off" earns its place and "pick it up" does not — it is a
   /// quality-session rule applied to a day that is not about pace, and it fires
   /// hardest on a tired runner at the end of a long one, which is the worst
   /// possible moment to nag somebody for being tired.
   ///
   /// On threshold, marathon pace and a time trial the pace *is* the session, so
   /// both directions are real. Intervals never get a band at all — see [_band].
-  bool get _effortCapped => switch (widget.plannedSession?.kind) {
+  bool get _effortCapped => switch (_effortNow) {
     SessionKind.easy || SessionKind.recovery || SessionKind.long => true,
     SessionKind.threshold ||
     SessionKind.marathonPace ||
@@ -593,6 +569,11 @@ class _RecordingScreenState extends State<RecordingScreen> {
     SessionKind.strength ||
     null => false,
   };
+
+  /// How hard the runner is meant to be going: the step's effort where there
+  /// are steps, so a warm-up is judged as easy running.
+  SessionKind? get _effortNow =>
+      _follower?.current?.step.effort ?? widget.plannedSession?.kind;
 
   /// Where the current effort sits, with hysteresis.
   ///
@@ -673,12 +654,32 @@ class _RecordingScreenState extends State<RecordingScreen> {
     return now > slow ? inside - compressed : inside + span + compressed;
   }
 
-  String? _verdict(PaceStanding standing) => switch (standing) {
-    PaceStanding.under => 'PICK IT UP',
-    PaceStanding.inBand => 'ON TARGET',
-    PaceStanding.over => 'EASE OFF',
-    PaceStanding.unknown => null,
-  };
+  /// The sentence under the pace: how it is going, and what to hold.
+  ///
+  /// Before there is a verdict it is the instruction on its own, and with no
+  /// pace to judge it says that it is looking. While the run is paused it does
+  /// not judge anybody for standing still.
+  String? _paceLine(PaceBand? band, Pace? current) {
+    if (_problem != null) return null;
+    if (band == null) {
+      return _follower?.current?.step.role == StepRole.recovery
+          ? 'Jog. Very easy.'
+          : null;
+    }
+    final String ask = _effortCapped
+        // Naming a slow edge implies that falling below it means something,
+        // and on these days it does not.
+        ? 'No faster than ${_bare(band.fast)}.'
+        : 'Hold ${formatPaceRange(band, widget.unit)}.';
+    if (!_recording) return ask;
+    if (current == null) return 'Finding your pace.';
+    return switch (_standing) {
+      PaceStanding.under => 'Pick it up. $ask',
+      PaceStanding.inBand => 'On pace. $ask',
+      PaceStanding.over => 'Ease off. $ask',
+      PaceStanding.unknown => ask,
+    };
+  }
 
   /// Asks again, for the one refusal that can be asked again.
   ///
@@ -727,12 +728,11 @@ class _RecordingScreenState extends State<RecordingScreen> {
     unawaited(lost ? AppHaptics.problem() : AppHaptics.selection());
   }
 
-  Future<void> _togglePause() {
-    // A state the runner chose, and one they often choose without looking —
-    // at a crossing, mid-sentence. The tick is how they know it took.
-    unawaited(AppHaptics.selection());
-    return _recording ? widget.recorder.pause() : widget.recorder.resume();
-  }
+  /// A state the runner chose, and one they often choose without looking: at a
+  /// crossing, mid-sentence. The tick is how they know it took, and the button
+  /// gives it.
+  Future<void> _togglePause() =>
+      _recording ? widget.recorder.pause() : widget.recorder.resume();
 
   Future<void> _finish() async {
     if (_finishing) return; // already settling this run — see [_finishing]
@@ -748,19 +748,21 @@ class _RecordingScreenState extends State<RecordingScreen> {
     if (_neverStarted) return _leaveUnstarted();
     final discard = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        title: const Text('Discard this run?'),
-        content: const Text("Your progress won't be saved."),
+      builder: (dialogContext) => StatementDialog(
+        title: 'Discard this run?',
+        body: <Widget>[
+          Text("Your progress won't be saved.", style: StatementDialog.words),
+        ],
         actions: <Widget>[
-          AppTextButton(
+          PillButton(
             label: 'Keep running',
             onPressed: () => Navigator.of(dialogContext).pop(false),
           ),
-          AppTextButton(
-            label: 'Discard',
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+          Center(
+            child: AppTextButton(
+              label: 'Discard',
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+            ),
           ),
         ],
       ),
@@ -778,18 +780,281 @@ class _RecordingScreenState extends State<RecordingScreen> {
     if (mounted) widget.onCancel?.call();
   }
 
+  /// What the screen calls the run: the step under way, or the session.
+  String get _title {
+    if (_neverStarted) return 'Not recording';
+    if (widget.raceMeters case final double race) {
+      return raceName(race) ?? 'Race';
+    }
+    final PlannedSession? session = widget.plannedSession;
+    if (session == null) return 'Free run';
+    final RunStep? now = _stepped ? _follower!.current : null;
+    if (now == null) return sessionName(session);
+    return switch (now.step.role) {
+      StepRole.warmUp => 'Warm up',
+      StepRole.coolDown => 'Cool down',
+      StepRole.recovery => 'Jog after rep ${now.rep}',
+      StepRole.work when now.rep != null => 'Rep ${now.rep} of ${now.of}',
+      StepRole.work => 'Main block',
+      StepRole.steady => sessionName(session),
+    };
+  }
+
+  /// How far through what was asked for, or null on a run with nothing to be
+  /// part way through.
+  ({int total, int completed, double current})? get _progress {
+    if (_neverStarted) return null;
+    if (_stepped) return _follower!.progress;
+    final PlannedSession? session = widget.plannedSession;
+    final double target =
+        widget.raceMeters ??
+        (session == null
+            ? 0
+            : prescribedMeters(session.distanceMeters, widget.unit));
+    if (target <= 0) return null;
+    return (total: 1, completed: 0, current: _distanceM / target);
+  }
+
+  /// The rows about the step under way: what is left of it, and what follows.
+  List<RunRow> _stepRows(RunStep now) {
+    final String of = switch (now.step.role) {
+      StepRole.warmUp => 'the warm-up',
+      StepRole.coolDown => 'the cool-down',
+      StepRole.recovery => 'this jog',
+      StepRole.work when now.rep != null => 'this rep',
+      StepRole.work || StepRole.steady => 'this block',
+    };
+    final StepFollower steps = _follower!;
+    final Duration? time = steps.leftTime;
+    final (String left, String said) = time != null
+        ? (time.hoursMinutesSeconds, sayTime(time))
+        : _leftOf(steps.leftMeters!);
+    final String? then = switch (steps.next) {
+      null => null,
+      final RunStep next => switch (next.step.role) {
+        StepRole.recovery => switch (next.step.duration) {
+          final Duration jog when jog.inSeconds < 120 =>
+            '${jog.inSeconds} s jog',
+          final Duration jog => '${jog.inMinutes} min jog',
+          null => 'Jog',
+        },
+        StepRole.work when next.rep != null => 'Rep ${next.rep} of ${next.of}',
+        StepRole.work || StepRole.steady => 'Main block',
+        StepRole.warmUp => 'Warm up',
+        StepRole.coolDown => 'Cool down',
+      },
+    };
+    return <RunRow>[
+      RunRow('Left in $of', left, said: 'Left in $of, $said'),
+      if (then != null)
+        RunRow(
+          'Then',
+          then,
+          said: 'Then, ${then.replaceFirst(' s jog', ' second jog')}',
+        ),
+    ];
+  }
+
+  /// `380 m`, to the nearest ten, or `1.20 km`.
+  (String, String) _leftOf(double meters) {
+    if (widget.unit.isMetric && meters < 1000) {
+      final int m = (meters / 10).ceil() * 10;
+      return ('$m m', '$m metres');
+    }
+    final String figure = Distance.meters(
+      meters,
+    ).inDisplayUnit(widget.unit).toStringAsFixed(2);
+    return (
+      '$figure ${widget.unit.distanceSuffix}',
+      sayDistance(figure, widget.unit),
+    );
+  }
+
+  /// The table under the figure. Never more than four rows.
+  List<RunRow> _rows() {
+    if (_neverStarted) return const <RunRow>[];
+    final UnitSystem unit = widget.unit;
+    final PlannedSession? session = widget.plannedSession;
+    final double? race = widget.raceMeters;
+    final RunStep? now = _stepped ? _follower!.current : null;
+
+    RunRow paceRow(String label, String value, {bool stale = false}) => RunRow(
+      '$label ${unit.paceSuffix}',
+      value,
+      said: '$label, ${sayPace(value, unit) ?? 'not known yet'}',
+      quiet: stale || value == _dashes,
+    );
+
+    final LiveHeart heart = widget.recorder.heart;
+    if (heart is HeartReading || heart is HeartLost) _heartSeen = true;
+
+    return <RunRow>[
+      if (now != null)
+        ..._stepRows(now)
+      else if (race != null || (session?.distanceMeters ?? 0) > 0)
+        () {
+          final left = race != null
+              ? _remainingTo(race, _distanceM, unit)
+              : _remaining(session!, _distanceM, unit);
+          return RunRow(
+            left.label,
+            '${left.value} ${unit.distanceSuffix}',
+            said: '${left.label}, ${sayDistance(left.value, unit)}',
+          );
+        }(),
+      if (!_paceLeads) paceRow('Pace', _currentPace),
+      // While the signal is gone the average is a growing time over a distance
+      // that has stopped, so it stands back: it is not being measured.
+      if (session == null && race == null)
+        paceRow('Average', _averagePace, stale: _signalLost),
+      if (_heartSeen)
+        switch (heart) {
+          HeartReading(:final int bpm) => RunRow(
+            'Heart rate',
+            '$bpm',
+            said: 'Heart rate, $bpm beats per minute',
+          ),
+          HeartOff() || HeartWaiting() || HeartLost() => const RunRow(
+            'Heart rate',
+            '--',
+            said: 'Heart rate, no reading',
+            quiet: true,
+          ),
+        },
+    ];
+  }
+
+  Widget _figure(PaceBand? band, Pace? current) {
+    final UnitSystem unit = widget.unit;
+    if (_paceLeads) {
+      return LeadingFigure(
+        label: 'Pace ${unit.paceSuffix}',
+        value: _currentPace,
+        said: 'Pace, ${sayPace(_currentPace, unit) ?? 'not known yet'}',
+        absent: _currentPace == _dashes,
+        line: _paceLine(band, current),
+      );
+    }
+    final String far = Distance.meters(
+      _distanceM,
+    ).inDisplayUnit(unit).toStringAsFixed(2);
+    final double? race = _problem == null ? widget.raceMeters : null;
+    final String finish = race == null ? _dashes : _projectedFinish(race);
+    return LeadingFigure(
+      label: 'Distance',
+      value: far,
+      unit: unit.distanceSuffix,
+      said: 'Distance, ${sayDistance(far, unit)}',
+      line: race != null
+          ? 'Finish at this pace: $finish'
+          : _paceLine(band, current),
+      lineSaid: race != null && finish == _dashes
+          ? 'Finish at this pace, not known yet'
+          : null,
+    );
+  }
+
+  /// What is under the figures once the panel is opened, none of which anybody
+  /// reads while moving.
+  List<Widget> _details(PaceBand? band, Pace? current, {required bool brief}) {
+    final UnitSystem unit = widget.unit;
+    // A run that never started has no session to describe: the panel has just
+    // said that nothing is being recorded.
+    final PlannedSession? session = _neverStarted
+        ? null
+        : widget.plannedSession;
+    final double? climb = climbMeters(_points);
+    return <Widget>[
+      if (band != null && _problem == null)
+        // Where in the range the pace is, for somebody who has stopped to look.
+        // The sentence under the figure is what is read while running.
+        MergeSemantics(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              PaceBandMeter(
+                standing: _standing,
+                position: current == null ? 0.5 : _railPosition(band, current),
+                // Lit from the start on a day with only a fast edge, so lit
+                // always means that the pace is fine.
+                bandStart: _effortCapped ? 0 : PaceBandMeter.defaultBandStart,
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: <Widget>[
+                  for (final String end in const <String>['Slower', 'Faster'])
+                    Text(
+                      end,
+                      style: AppType.text(13, color: AppColors.textLabel),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      if (session != null)
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            TargetBand(
+              name: _stepped ? sessionName(session) : null,
+              unit: unit,
+              doneMeters: _distanceM,
+              // As it was said to the runner, who was told 4 mi and not 4.35.
+              targetMeters: prescribedMeters(session.distanceMeters, unit),
+            ),
+            if (_stepped) ...<Widget>[
+              const SizedBox(height: AppSpacing.md),
+              SessionStepsTable(session: session, unit: unit),
+            ],
+            // Not twice on one panel.
+            if (!brief) ...<Widget>[
+              const SizedBox(height: AppSpacing.md),
+              _EffortBrief(effort: effortFor(session.kind)),
+            ],
+          ],
+        ),
+      if (climb != null)
+        RunRows(
+          rowHeight: 48,
+          rows: <RunRow>[
+            RunRow(
+              'Climb',
+              Elevation.metres(climb).label(unit),
+              said: 'Climb, ${Elevation.metres(climb).label(unit)}',
+            ),
+          ],
+        ),
+      if (_laps.isNotEmpty)
+        _table(
+          'Laps',
+          LiveSplits(name: 'Lap', splits: _laps, unit: unit, newestFirst: true),
+        ),
+      if (_splits.isNotEmpty)
+        _table(
+          'Splits',
+          LiveSplits(name: 'Split', splits: _splits, unit: unit),
+        ),
+    ];
+  }
+
+  static Widget _table(String name, Widget table) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: <Widget>[
+      RunHeading(name),
+      const SizedBox(height: AppSpacing.sm),
+      table,
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
-    final band = _band;
-    final current = _current;
-    // Unknown until warmed up, which reads as FINDING YOUR PACE rather than as
-    // an instruction — and takes the rail's marker with it, since
-    // [PaceBandMeter] draws no marker on an unknown standing. That is the
-    // right call here and not just an inherited one: during the warm-up the
-    // rolling pace is an acceleration off a standstill, so a marker pinned to
-    // the slow end would say "you are slow" exactly as loudly as the words
-    // did. The rail stays, showing the shape of what is being asked for
-    // without yet placing the runner inside it.
+    final PaceBand? band = _band;
+    final Pace? current = _current;
+    // Unknown until warmed up, which reads as the instruction on its own. The
+    // first pace of a run is an acceleration off a standstill, so judged any
+    // sooner it says "you are slow" to everybody.
     if (band != null) {
       _standing = _warmedUp
           ? _standingFor(band, current)
@@ -797,459 +1062,447 @@ class _RecordingScreenState extends State<RecordingScreen> {
     }
 
     return PopScope(
-      // A live run has no Back. `RecordingScreen` had none of Flutter's pop
-      // guards at all, so the Android back gesture / button (and the iOS
-      // edge swipe, which the same route-pop machinery drives) popped this
-      // screen outright: `HomeShell` reads the null result as "not
-      // finished" and the recorder it never touched keeps recording,
-      // unseen -- GPS and the "Recording your run" foreground service both
-      // stay on, and fixes go on piling into a run nobody can see or ever
-      // finishes. Back now routes to the same discard/finish choice the
-      // close button offers, same as every other way out of this screen.
+      // A live run has no Back. The Android back gesture and the iOS edge swipe
+      // used to pop this screen outright and leave the recorder going, unseen.
+      // Back asks the same question as the close button.
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
         if (!didPop) unawaited(_cancel());
       },
       child: Scaffold(
-        backgroundColor: AppColors.bg,
-        body: LayoutBuilder(
-          builder: (context, constraints) {
-            final height = constraints.maxHeight;
-            final String tiles =
-                widget.tileUrlTemplate ?? AppConfig.current.mapTileUrlTemplate;
-            final String credit =
-                widget.attribution ?? AppConfig.current.mapAttribution;
-            // The brief rides above the fold only while the verdict is held.
-            // It is the answer to "what am I doing", which is the question of
-            // the first few minutes — and once the band starts speaking, the
-            // panel gives the height back and the map takes it, by which time
-            // the route has a shape worth the space.
-            // **A run that never started has no session on its panel.** The
-            // problem line has said nothing is being recorded; the effort
-            // brief, "TO GO 5.00" and the session's band below the fold
-            // were all describing a run that does not exist (board R16 to
-            // R19, R28). The readouts stay, reading zero, because that is
-            // true; the prescription goes until there is a run to hold it.
-            final session = _neverStarted ? null : widget.plannedSession;
-            // The race goes with the session for the same reason: a run that
-            // never started has no finish to project.
-            final race = _neverStarted ? null : widget.raceMeters;
-            // The projection sits where the band does and is the same height,
-            // so the detent arithmetic counts either as the band block.
-            final hasBandSlot =
-                (band != null || race != null) && _problem == null;
-            final showBrief =
-                !_warmedUp &&
-                session != null &&
-                briefFitsOn(
-                  height,
-                  bottomInset: MediaQuery.paddingOf(context).bottom,
-                  hasBand: hasBandSlot,
-                  hasProblem: _problem != null,
-                );
-            final collapsed = collapsedFractionFor(
-              height,
-              bottomInset: MediaQuery.paddingOf(context).bottom,
-              // No band while recording has failed. The panel is already saying
-              // why there is nothing; a pace rail underneath is a second and
-              // contradictory answer to the same question — the reasoning the
-              // map already uses for its emptyLabel.
-              hasBand: hasBandSlot,
-              hasProblem: _problem != null,
-              hasBrief: showBrief,
-            );
-            // **The map is a full screen tall, hung above the fold.**
-            //
-            // The camera centres on the runner, so with the map filling the
-            // Scaffold the position dot lands at the middle of the *screen* —
-            // which is behind the panel. Shifting the whole map up by the panel's
-            // half-height puts the dot in the middle of the part you can actually
-            // see, without lying to the map about where its centre is.
-            //
-            // **Driven by the live extent, not by the collapsed fraction.** It
-            // was computed once from `collapsed` and never moved, so the dot was
-            // correctly placed at exactly one of the panel's resting places and
-            // wrong at the others — visibly so with the sheet open at 0.92, where
-            // the visible strip is a fifth of the screen and the dot sat off it.
-            // A third detent would have made that worse in the other direction.
-
-            return Stack(
-              fit: StackFit.expand,
-              children: <Widget>[
-                ValueListenableBuilder<double>(
-                  valueListenable: _sheetExtent,
-                  // Built once and passed through: the map must not be rebuilt on
-                  // every frame of a drag.
-                  child: RouteMap(
-                    points: _points,
-                    focus: _focus,
-                    // Pannable, and the recentre control below is the other half
-                    // of that — see the class doc and ADR-0031.
-                    interactive: true,
-                    follow: _following,
-                    onUserPan: _stopFollowing,
-                    showPosition: true,
-                    followZoom: 16,
-                    // Silent when recording has failed. The panel has just said
-                    // why there is nothing to draw; a map claiming to be
-                    // looking for you underneath it is a second, contradictory
-                    // answer to the same question.
-                    emptyLabel: _problem == null ? 'Finding you' : null,
-                    tileUrlTemplate: tiles,
-                    attribution: credit,
-                    // Drawn below instead, above the panel: this map's own
-                    // bottom edge is behind it.
-                    showCredit: false,
-                  ),
-                  builder: (context, extent, child) {
-                    final double at = extent == 0 ? collapsed : extent;
-                    return Positioned(
-                      top: ((1 - at) / 2 - 0.5) * height,
-                      left: 0,
-                      right: 0,
-                      height: height,
-                      child: child!,
-                    );
-                  },
-                ),
-
-                // Positioned, not a bare Stack child: `StackFit.expand` stretches
-                // an unpositioned child to fill, and a Row inside one centres its
-                // contents vertically — which put the status pill in the middle
-                // of the map instead of at the top of it.
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  child: SafeArea(
-                    bottom: false,
-                    child: _TopStrip(
-                      label: _statusLabel,
-                      // The pulse is the screen's claim that something is
-                      // arriving. It has to stop when nothing is, or it becomes
-                      // the loudest part of the lie.
-                      pulsing: _recording && !_signalLost,
-                      signal: gpsSignalFor(
-                        widget.recorder.lastFix,
-                        sinceFix: widget.recorder.sinceLastFix,
-                      ),
-                      onCancel: widget.onCancel == null ? null : _cancel,
-                    ),
-                  ),
-                ),
-
-                // The provider's credit, riding on the panel's top edge so it
-                // is on the part of the map that can be seen. Before the first
-                // fix there are no tiles, and nothing to credit.
-                if (tiles.isNotEmpty &&
-                    credit.isNotEmpty &&
-                    (_points.isNotEmpty || _focus != null))
-                  ValueListenableBuilder<double>(
-                    valueListenable: _sheetExtent,
-                    builder: (context, extent, child) => Positioned(
-                      // Beside the recentre control while it is showing,
-                      // rather than under it.
-                      right: _following
-                          ? 6
-                          : AppSpacing.lg + 56 + AppSpacing.sm,
-                      // Never up into the status strip: with the panel fully
-                      // raised there is no map left below the strip to credit,
-                      // and the panel covers this instead.
-                      bottom: math.min(
-                        (extent == 0 ? collapsed : extent) * height + 4,
-                        height - MediaQuery.paddingOf(context).top - 84,
-                      ),
-                      child: child!,
-                    ),
-                    child: MapCredit(text: credit),
-                  ),
-
-                // **Only while the map is parked.** A recentre button on a map
-                // that is already centred is furniture, and on this screen every
-                // pixel not showing the route or the numbers is in the way. Its
-                // absence is also the only indication the map *is* following,
-                // which is the honest way round: the state worth announcing is
-                // the unusual one.
-                if (!_following)
-                  ValueListenableBuilder<double>(
-                    valueListenable: _sheetExtent,
-                    builder: (context, extent, child) => Positioned(
-                      right: AppSpacing.lg,
-                      bottom:
-                          (extent == 0 ? collapsed : extent) * height +
-                          AppSpacing.md,
-                      child: child!,
-                    ),
-                    child: _Scrim(
-                      circular: true,
-                      child: IconButton(
-                        onPressed: _recentre,
-                        tooltip: 'Recentre',
-                        icon: const Icon(Icons.my_location),
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                  ),
-
-                _Panel(
-                  collapsedFraction: collapsed,
-                  peekFraction: peekFractionFor(
-                    height,
-                    bottomInset: MediaQuery.paddingOf(context).bottom,
-                  ),
-                  onExtent: (double extent) => _sheetExtent.value = extent,
-                  distanceM: _distanceM,
-                  elapsed: _elapsed,
-                  unit: widget.unit,
-                  currentPace: _currentPace,
-                  averagePace: _averagePace,
-                  // While the signal is gone the average is elapsed time divided
-                  // by a distance that has stopped growing, so it drifts slower
-                  // every second and keeps looking like a measurement. Greyed to
-                  // say it is no longer being computed from anything.
-                  averageStale: _signalLost,
-                  dashes: _dashes,
-                  band: band,
-                  standing: _standing,
-                  railPosition: band == null || current == null
-                      ? 0.5
-                      : _railPosition(band, current),
-                  // No slow label when the band is a ceiling: naming a lower
-                  // edge implies falling below it means something, and on these
-                  // sessions it does not. The fast edge is the whole instruction.
-                  bandSlowLabel: band == null || _effortCapped
-                      ? null
-                      : _bare(band.slow),
-                  bandFastLabel: band == null ? null : _bare(band.fast),
-                  verdict: _verdict(_standing),
-                  effortCapped: _effortCapped,
-                  showBrief: showBrief,
-                  splits: _splits,
-                  session: session,
-                  raceMeters: race,
-                  projectedFinish: race == null
-                      ? _dashes
-                      : _projectedFinish(race),
-                  climbMeters: climbMeters(_points),
-                  laps: _laps,
-                  problem: _problem,
-                  onAskAgain: _askAgain,
-                  onLeave: _neverStarted && widget.onCancel != null
-                      ? _leaveUnstarted
-                      : null,
-                  recording: _recording,
-                  onLap: _markLap,
-                  onTogglePause: _togglePause,
-                  onFinish: _finish,
-                  finishing: _finishing,
-                ),
-              ],
-            );
-          },
+        backgroundColor: AppColors.groundLive,
+        body: RunUnit(
+          unit: widget.unit,
+          child: SafeArea(
+            bottom: false,
+            child: LayoutBuilder(
+              builder: (context, box) => box.maxWidth > box.maxHeight * 1.2
+                  ? _sideways(band, current)
+                  : _upright(band, current),
+            ),
+          ),
         ),
       ),
     );
   }
-}
 
-/// Status, signal and the way out, floating over the map.
-class _TopStrip extends StatelessWidget {
-  const _TopStrip({
-    required this.label,
-    required this.pulsing,
-    required this.signal,
-    this.onCancel,
-  });
+  Widget _header() => RunningHeader(
+    title: _title,
+    elapsed: _elapsed,
+    status: _neverStarted ? null : _statusLabel,
+    statusLoud:
+        _finishing ||
+        !_recording ||
+        _signalLost ||
+        _acquiring ||
+        _problem != null,
+    // The pulse is the screen's claim that something is arriving. It stops when
+    // nothing is.
+    pulsing: _recording && !_signalLost && _problem == null,
+    signal: gpsSignalFor(
+      widget.recorder.lastFix,
+      sinceFix: widget.recorder.sinceLastFix,
+    ),
+    progress: _progress,
+    distance: _paceLeads ? _distanceM : null,
+    showFigures: !_peeking,
+    onCancel: widget.onCancel == null ? null : _cancel,
+  );
 
-  final String label;
-  final bool pulsing;
-  final GpsSignal signal;
-  final VoidCallback? onCancel;
+  Widget _controls() => Padding(
+    padding: EdgeInsets.fromLTRB(
+      AppSpacing.screen,
+      AppSpacing.md,
+      AppSpacing.screen,
+      math.max(MediaQuery.paddingOf(context).bottom + 6, AppSpacing.xl),
+    ),
+    child: RunningControls(
+      recording: _recording,
+      finishing: _finishing,
+      onLap: _markLap,
+      onTogglePause: _togglePause,
+      onFinish: _finish,
+      onLeave: _neverStarted && widget.onCancel != null
+          ? _leaveUnstarted
+          : null,
+      leaveIsMain: _problem == null || !_ProblemLine.hasRemedy(_problem!),
+    ),
+  );
 
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(AppSpacing.sm, AppSpacing.xs, 20, 0),
-      child: Row(
-        children: <Widget>[
-          // Everything on this strip sits on a scrim, not just the status pill.
-          // The pill had one and the close button and signal bars did not,
-          // which is only invisible while the basemap happens to be dark: over
-          // a pale stretch — or the flat white tiles a failed provider returns
-          // — the way out of the screen disappears and the status stays.
-          SizedBox(
-            width: 44,
-            child: onCancel == null
-                ? null
-                : _Scrim(
-                    circular: true,
-                    child: AppIconButton(
-                      icon: Icons.close,
-                      tooltip: 'Cancel run',
-                      onPressed: onCancel,
-                      color: AppColors.textPrimary,
-                    ),
+  Widget _problemLine() =>
+      _ProblemLine(problem: _problem!, onAskAgain: _askAgain);
+
+  /// The figure on the left, the rest on the right. No map: there is no height
+  /// for one, and the figures are what the screen is for.
+  Widget _sideways(PaceBand? band, Pace? current) {
+    // The panel is not here, so it is not down.
+    _peeking = false;
+    final List<RunRow> rows = _rows();
+    return Column(
+      children: <Widget>[
+        _header(),
+        Expanded(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.screen,
+                    AppSpacing.sm,
+                    AppSpacing.lg,
+                    AppSpacing.xl,
                   ),
-          ),
-          Expanded(
-            child: Center(
-              // A pill, not bare text: over a live basemap there is no
-              // guaranteed contrast behind it, and the status is the one thing
-              // that has to stay readable whatever the map is doing.
-              child: _Scrim(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.md,
-                  vertical: 6,
-                ),
-                // Scaled down rather than clipped or truncated. The strip
-                // reserves 44pt each side for the close button and the signal
-                // bars, so on a 320pt screen the pill gets about 204pt — and
-                // "Acquiring GPS", the longest status and the one shown in the
-                // first seconds of every run, needs about 214pt. A status that
-                // reads "Acquiring…" is worse than one set a point smaller.
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
-                      Pulse(
-                        active: pulsing,
-                        child: Container(
-                          width: 8,
-                          height: 8,
-                          decoration: const BoxDecoration(
-                            color: AppColors.textPrimary,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        label,
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          letterSpacing: 1.4,
-                        ),
-                      ),
+                      if (_problem != null) ...<Widget>[
+                        _problemLine(),
+                        const SizedBox(height: AppSpacing.lg),
+                      ],
+                      _figure(band, current),
                     ],
                   ),
                 ),
               ),
-            ),
+              Expanded(
+                child: Column(
+                  children: <Widget>[
+                    Expanded(
+                      child: ListView(
+                        padding: const EdgeInsets.fromLTRB(
+                          AppSpacing.screen,
+                          AppSpacing.sm,
+                          AppSpacing.screen,
+                          AppSpacing.lg,
+                        ),
+                        children: <Widget>[
+                          if (rows.isNotEmpty)
+                            RunRows(rows: rows, rowHeight: 48),
+                          for (final Widget part in _details(
+                            band,
+                            current,
+                            brief: false,
+                          )) ...<Widget>[
+                            const SizedBox(height: AppSpacing.xl),
+                            part,
+                          ],
+                        ],
+                      ),
+                    ),
+                    _controls(),
+                  ],
+                ),
+              ),
+            ],
           ),
-          SizedBox(
-            width: 44,
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: _Scrim(child: GpsSignalBars(signal: signal)),
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
+
+  Widget _upright(PaceBand? band, Pace? current) => Column(
+    children: <Widget>[
+      _header(),
+      Expanded(
+        child: LayoutBuilder(
+          builder: (context, box) =>
+              _mapAndPanel(context, box.maxHeight, band, current),
+        ),
+      ),
+      _controls(),
+    ],
+  );
+
+  Widget _mapAndPanel(
+    BuildContext context,
+    double height,
+    PaceBand? band,
+    Pace? current,
+  ) {
+    final String tiles =
+        widget.tileUrlTemplate ?? AppConfig.current.mapTileUrlTemplate;
+    final String credit =
+        widget.attribution ?? AppConfig.current.mapAttribution;
+    final double text = MediaQuery.textScalerOf(context).scale(16) / 16;
+
+    final List<RunRow> rows = _rows();
+    final Widget figure = _figure(band, current);
+    // A short phone keeps a fourth row on screen by closing the rows up.
+    final double rowHeight = MediaQuery.sizeOf(context).height < 700 ? 40 : 48;
+
+    // What the session should feel like, while the pace has nothing to say yet.
+    // It takes its room from the map, so it is there only where that leaves a
+    // map worth having. Two lines, whatever the text: the height is counted on.
+    final double briefHeight = AppSpacing.sm + 2 * _EffortBrief.line * text;
+    final double without =
+        _figuresHeight ??
+        _guess(rows: rows.length, rowHeight: rowHeight, text: text);
+    final bool brief =
+        !_neverStarted &&
+        widget.plannedSession != null &&
+        _problem == null &&
+        (_follower?.onFirst ?? true) &&
+        !_warmedUp &&
+        height - without - briefHeight >= kLeastMapHeight;
+
+    final PanelStops stops = PanelStops.of(
+      height,
+      figures: without + (brief ? briefHeight : 0),
+      peek: _handleHeight + PeekFigures.heightAt(text) + AppSpacing.sm,
+    );
+
+    /// How much of the map the panel leaves showing.
+    double mapLeft(double extent) =>
+        (1 - (extent == 0 ? stops.rest : extent)) * height;
+
+    return Stack(
+      fit: StackFit.expand,
+      children: <Widget>[
+        ValueListenableBuilder<double>(
+          valueListenable: _sheetExtent,
+          // Built once and passed through: the map must not be rebuilt on every
+          // frame of a drag.
+          child: RouteMap(
+            points: _points,
+            focus: _focus,
+            interactive: true,
+            follow: _following,
+            onUserPan: _stopFollowing,
+            showPosition: true,
+            followZoom: 16,
+            // Silent when recording has failed: the panel has just said why
+            // there is nothing to draw.
+            emptyLabel: _problem == null ? 'Finding you' : null,
+            tileUrlTemplate: tiles,
+            attribution: credit,
+            // Drawn below instead, above the panel: this map's own bottom edge
+            // is behind it.
+            showCredit: false,
+          ),
+          builder: (context, extent, child) {
+            final double left = mapLeft(extent);
+            final bool worth = left >= kLeastMapHeight;
+            return Positioned(
+              // The camera centres on the runner, so the map is moved up until
+              // its centre is the middle of the part that can be seen.
+              top: left / 2 - height / 2,
+              left: 0,
+              right: 0,
+              height: height,
+              child: IgnorePointer(
+                ignoring: !worth,
+                child: AnimatedOpacity(
+                  opacity: worth ? 1 : 0,
+                  duration: AppMotion.base,
+                  child: child,
+                ),
+              ),
+            );
+          },
+        ),
+
+        // The map comes out of the ground at the top and goes back into it
+        // where the panel starts, so nothing has an edge.
+        const Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          height: 56,
+          child: _Fade(down: true),
+        ),
+        ValueListenableBuilder<double>(
+          valueListenable: _sheetExtent,
+          builder: (context, extent, child) => Positioned(
+            left: 0,
+            right: 0,
+            bottom: height - mapLeft(extent) - 1,
+            height: 72,
+            child: child!,
+          ),
+          child: const _Fade(down: false),
+        ),
+
+        // The provider's credit, on the part of the map that can be seen.
+        // Before the first fix there are no tiles, and nothing to credit.
+        if (tiles.isNotEmpty &&
+            credit.isNotEmpty &&
+            (_points.isNotEmpty || _focus != null))
+          ValueListenableBuilder<double>(
+            valueListenable: _sheetExtent,
+            builder: (context, extent, child) =>
+                mapLeft(extent) < kLeastMapHeight
+                ? const SizedBox.shrink()
+                : Positioned(
+                    // Beside the recentre control while it is showing.
+                    right: _following
+                        ? AppSpacing.md
+                        : AppSpacing.screen + 44 + AppSpacing.sm,
+                    bottom: height - mapLeft(extent) + 4,
+                    child: child!,
+                  ),
+            child: MapCredit(text: credit),
+          ),
+
+        // **Only while the map is parked.** A recentre button on a map that is
+        // already centred is furniture.
+        if (!_following)
+          ValueListenableBuilder<double>(
+            valueListenable: _sheetExtent,
+            builder: (context, extent, child) =>
+                mapLeft(extent) < kLeastMapHeight
+                ? const SizedBox.shrink()
+                : Positioned(
+                    right: AppSpacing.screen,
+                    bottom: height - mapLeft(extent) + AppSpacing.sm,
+                    child: child!,
+                  ),
+            child: DecoratedBox(
+              decoration: const BoxDecoration(
+                color: AppColors.surface,
+                shape: BoxShape.circle,
+              ),
+              child: SizedBox.square(
+                dimension: 44,
+                child: AppIconButton(
+                  onPressed: _recentre,
+                  tooltip: 'Recentre',
+                  icon: Icons.my_location,
+                  size: 20,
+                  padding: EdgeInsets.zero,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+            ),
+          ),
+
+        _Panel(
+          stops: stops,
+          onExtent: (double extent) => _sheetExtent.value = extent,
+          onPeek: (bool peeking) => setState(() => _peeking = peeking),
+          peek: PeekFigures(
+            distanceM: _distanceM,
+            elapsed: _elapsed,
+            unit: widget.unit,
+          ),
+          figures: ReportHeight(
+            onHeight: (double drawn) {
+              final double now = drawn - (brief ? briefHeight : 0);
+              if (!mounted || now == _figuresHeight) return;
+              setState(() => _figuresHeight = now);
+            },
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                const _Handle(),
+                if (_problem != null) ...<Widget>[
+                  _problemLine(),
+                  const SizedBox(height: AppSpacing.lg),
+                ],
+                figure,
+                if (brief)
+                  SizedBox(
+                    height: briefHeight,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: AppSpacing.sm),
+                      child: _EffortBrief(
+                        effort: effortFor(
+                          _effortNow ?? widget.plannedSession!.kind,
+                        ),
+                        maxLines: 2,
+                      ),
+                    ),
+                  ),
+                if (rows.isNotEmpty) ...<Widget>[
+                  const SizedBox(height: AppSpacing.lg),
+                  RunRows(rows: rows, rowHeight: rowHeight),
+                ],
+                const SizedBox(height: AppSpacing.sm),
+              ],
+            ),
+          ),
+          details: _details(band, current, brief: brief),
+        ),
+      ],
+    );
+  }
+
+  /// How tall the figures will be, for the first frame only. After that they
+  /// have been measured.
+  double _guess({
+    required int rows,
+    required double rowHeight,
+    required double text,
+  }) =>
+      _handleHeight +
+      20 * text +
+      NumeralScale.live.line +
+      24 * text +
+      (rows == 0 ? 0 : AppSpacing.lg + rows * (rowHeight + 1) + 1) +
+      (_problem == null ? 0 : 150 * text) +
+      AppSpacing.sm;
 }
 
-/// The readout, as a glass sheet that drags up.
+/// The bar that says the panel can be dragged.
+class _Handle extends StatelessWidget {
+  const _Handle();
+
+  @override
+  Widget build(BuildContext context) => const Padding(
+    padding: EdgeInsets.only(top: AppSpacing.md),
+    child: SheetHandle(),
+  );
+}
+
+/// The ground of the screen, coming or going.
+class _Fade extends StatelessWidget {
+  const _Fade({required this.down});
+
+  /// Solid at the top, or at the bottom.
+  final bool down;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: PhotoGround.gradient(
+          AppColors.groundLive,
+          down
+              ? const <ScrimStop>[(0, 1), (1, 0)]
+              : const <ScrimStop>[(0, 0), (1, 1)],
+        ),
+      ),
+    ),
+  );
+}
+
+/// The figures, on a panel that drags over the map.
 class _Panel extends StatefulWidget {
   const _Panel({
-    required this.collapsedFraction,
-    required this.peekFraction,
+    required this.stops,
     required this.onExtent,
-    required this.distanceM,
-    required this.elapsed,
-    required this.unit,
-    required this.currentPace,
-    required this.averagePace,
-    required this.averageStale,
-    required this.dashes,
-    required this.band,
-    required this.standing,
-    required this.railPosition,
-    required this.bandSlowLabel,
-    required this.bandFastLabel,
-    required this.verdict,
-    required this.effortCapped,
-    required this.showBrief,
-    required this.splits,
-    required this.session,
-    required this.climbMeters,
-    this.raceMeters,
-    this.projectedFinish = '',
-    required this.laps,
-    required this.problem,
-    required this.onAskAgain,
-    required this.recording,
-    required this.onLap,
-    required this.onTogglePause,
-    required this.onFinish,
-    this.onLeave,
-    this.finishing = false,
+    required this.onPeek,
+    required this.peek,
+    required this.figures,
+    required this.details,
   });
 
-  final double collapsedFraction;
+  final PanelStops stops;
 
-  /// The lowest resting place: a handle and two figures, map full screen.
-  final double peekFraction;
-
-  /// Reports the sheet's live extent, so the map's offset and the recentre
-  /// control can follow it rather than a static fraction.
+  /// Reports how far up the panel is, so the map can follow it.
   final ValueChanged<double> onExtent;
 
-  final double distanceM;
-  final Duration elapsed;
-  final UnitSystem unit;
-  final String currentPace;
-  final String averagePace;
-  final bool averageStale;
-  final String dashes;
-  final PaceBand? band;
-  final PaceStanding standing;
-  final double railPosition;
-  final String? bandSlowLabel;
-  final String? bandFastLabel;
-  final String? verdict;
+  /// Told when the panel reaches its lowest stop, and when it leaves it.
+  final ValueChanged<bool> onPeek;
 
-  /// Whether the band is a ceiling rather than a corridor, which changes what
-  /// the meter lights: everything up to the fast edge, rather than a segment
-  /// with a lower bound the session does not have.
-  final bool effortCapped;
+  final Widget peek;
 
-  /// Whether the effort brief sits in the collapsed panel rather than below
-  /// the fold. Must agree with the `hasBrief` the detent was computed with, or
-  /// the panel is taller than the height reserved for it.
-  final bool showBrief;
-  final List<RunSplit> splits;
-  final PlannedSession? session;
+  /// What is read mid-stride, with the handle at its top.
+  final Widget figures;
 
-  /// The race being run, when it is one — see [RecordingScreen.raceMeters].
-  final double? raceMeters;
-
-  /// The finish at this pace, or the dashes before there is one.
-  final String projectedFinish;
-  final double? climbMeters;
-  final List<RunSplit> laps;
-  final RecorderProblem? problem;
-
-  /// Re-requests location. Only reachable from the refusal that can be
-  /// re-requested; see [_ProblemLine].
-  final Future<void> Function() onAskAgain;
-  final bool recording;
-  final VoidCallback onLap;
-  final Future<void> Function() onTogglePause;
-  final Future<void> Function() onFinish;
-
-  /// Set only for a run a problem stopped before it began. The row then
-  /// offers leaving and nothing else: Resume and Finish over a run that never
-  /// started (board R16 to R19, R28) resumed nothing and finished an empty
-  /// run. The problem's own remedy, Continue or Open Settings, is on the
-  /// problem line above.
-  final Future<void> Function()? onLeave;
-
-  /// True from the first tap on Finish until the run is settled. Disables
-  /// Resume and Finish and shows progress on Finish instead of its icon —
-  /// see `_RecordingScreenState._finishing`.
-  final bool finishing;
+  /// What comes after it, once the panel is opened.
+  final List<Widget> details;
 
   @override
   State<_Panel> createState() => _PanelState();
@@ -1258,13 +1511,20 @@ class _Panel extends StatefulWidget {
 class _PanelState extends State<_Panel> {
   final DraggableScrollableController _sheet = DraggableScrollableController();
 
-  /// Whether the panel is showing the peek row rather than the full readout.
+  /// Whether the panel is showing the two figures and not the full readout.
   bool _peeking = false;
 
   @override
   void initState() {
     super.initState();
     _sheet.addListener(_onExtentChanged);
+  }
+
+  @override
+  void didUpdateWidget(_Panel old) {
+    super.didUpdateWidget(old);
+    // The panel moves by itself when what is in it grows, and says nothing.
+    if (old.stops.rest != widget.stops.rest) _onExtentChanged();
   }
 
   @override
@@ -1275,13 +1535,10 @@ class _PanelState extends State<_Panel> {
   }
 
   /// **Deferred to after the frame, and it has to be.**
-  /// `DraggableScrollableController` notifies during layout, so both things
-  /// this does — writing the extent notifier the map's `Positioned` listens to,
-  /// and swapping the panel's content — would mark widgets dirty mid-build.
-  /// That is an assertion failure, not a subtle bug, and it took out six tests
-  /// the moment the notifier was wired.
+  /// `DraggableScrollableController` notifies during layout, and both things
+  /// this does would mark widgets dirty in the middle of it.
   void _onExtentChanged() {
-    if (!_sheet.isAttached || _pending) return;
+    if (_pending) return;
     _pending = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _pending = false;
@@ -1290,436 +1547,52 @@ class _PanelState extends State<_Panel> {
       widget.onExtent(extent);
 
       // **Hysteresis, not a midpoint.** A single threshold swaps the content
-      // back and forth while a finger rests on the boundary, which is a
-      // flicker in the one place a runner is trying to read a number.
-      final double span = widget.collapsedFraction - widget.peekFraction;
-      if (span <= 0) return;
-      final bool peek = _peeking
-          ? extent < widget.peekFraction + span * 0.65
-          : extent < widget.peekFraction + span * 0.35;
-      if (peek != _peeking) setState(() => _peeking = peek);
+      // back and forth while a finger rests on the boundary, which is a flicker
+      // in the one place a runner is trying to read a number.
+      final double? low = widget.stops.peek;
+      final double span = low == null ? 0 : widget.stops.rest - low;
+      final bool peek =
+          low != null && extent < low + span * (_peeking ? 0.65 : 0.35);
+      if (peek == _peeking) return;
+      setState(() => _peeking = peek);
+      widget.onPeek(peek);
     });
   }
 
-  /// One callback in flight at a time. A drag notifies every frame, and
-  /// queueing a post-frame callback per notification would pile them up.
+  /// One callback in flight at a time. A drag notifies every frame.
   bool _pending = false;
 
   @override
   Widget build(BuildContext context) {
-    // A pathologically short screen can compute a peek at or above the
-    // collapsed detent, and `DraggableScrollableSheet` asserts its snap sizes
-    // are strictly increasing. Fall back to the two it has always had.
-    final bool hasPeek = widget.peekFraction < widget.collapsedFraction;
-
+    final PanelStops stops = widget.stops;
     return DraggableScrollableSheet(
       controller: _sheet,
-      // **Unchanged, deliberately.** The peek is somewhere you can go, not
-      // where you start: a runner opening a run wants the numbers. It also
-      // means every existing test and every plate starts where it always did.
-      initialChildSize: widget.collapsedFraction,
-      minChildSize: hasPeek ? widget.peekFraction : widget.collapsedFraction,
-      maxChildSize: _fullFraction,
+      // It opens on the figures. The lowest stop is somewhere you can go, not
+      // where you start.
+      initialChildSize: stops.rest,
+      minChildSize: stops.all.first,
+      maxChildSize: PanelStops.open,
       snap: true,
-      snapSizes: <double>[
-        if (hasPeek) widget.peekFraction,
-        widget.collapsedFraction,
-        _fullFraction,
-      ],
-      builder: (context, controller) => GlassSurface(
-        borderRadius: const BorderRadius.vertical(
-          top: Radius.circular(AppRadius.sheet),
-        ),
-        padding: EdgeInsets.zero,
-        // The panel sits flush against the bottom of the screen, so a sheen
-        // across its top edge is the only thing giving it a lit direction.
+      snapSizes: stops.all,
+      builder: (context, controller) => ColoredBox(
+        color: AppColors.groundLive,
         child: ListView(
           controller: controller,
-          // At the peek detent the content no longer overflows its viewport, so
-          // without this the list has nothing to scroll and the drag that
-          // expands the sheet stops being offered.
+          // At the lowest stop nothing overflows, and without this there would
+          // be nothing to scroll and no way to drag the panel back up.
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.xl,
-            AppSpacing.md,
-            AppSpacing.xl,
-            AppSpacing.lg,
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.screen),
+          // **One `ListView` throughout.** Swapping the list itself would detach
+          // the `ScrollController` in the middle of a drag.
           children: _peeking
-              // **A different screen, not a smaller one.** DISTANCE is a 96pt
-              // numeral and TIME is one of three columns beneath it; neither
-              // truncates into a nav-bar strip, so the peek is its own ordering
-              // rather than the collapsed panel scaled down. One `ListView`
-              // throughout, though — swapping the list itself would detach the
-              // `ScrollController` mid-drag.
-              ? <Widget>[
-                  const SheetHandle(),
-                  const SizedBox(height: AppSpacing.sm),
-                  _PeekRow(
-                    distanceM: widget.distanceM,
-                    elapsed: widget.elapsed,
-                    unit: widget.unit,
-                  ),
-                ]
+              ? <Widget>[const _Handle(), widget.peek]
               : <Widget>[
-                  const SheetHandle(),
-
-                  if (widget.problem != null) ...<Widget>[
-                    _ProblemLine(
-                      problem: widget.problem!,
-                      onAskAgain: widget.onAskAgain,
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
+                  widget.figures,
+                  for (final Widget part in widget.details) ...<Widget>[
+                    const SizedBox(height: AppSpacing.xl),
+                    part,
                   ],
-
-                  // The one number the screen is for, unchallenged.
-                  //
-                  // `animate: false` because this figure is *live*. CountUp tweens
-                  // over 420ms, which is right for a summary appearing and wrong for
-                  // a distance ticking up: the number on screen is never the number,
-                  // and at the start of a run it disagrees visibly with the readouts
-                  // beside it — a 0.01 km hero next to a rolling pace that cannot
-                  // exist under 25 m of movement.
-                  //
-                  // `w300` rather than the default hairline, and tracking eased from
-                  // -2 to -1. Picked off a side-by-side plate (`?screen=hero-weights`,
-                  // w100 to w400) as the lightest cut that still holds when the screen
-                  // is read at arm's length while moving: below w300 the figure washes
-                  // out, above it the numeral stops looking designed and starts
-                  // looking like a default. The supporting row below — bold at w600 —
-                  // had also out-shouted a figure three times its size, so weight was
-                  // what inverted the hierarchy, not scale.
-                  //
-                  // The decimal point is a separate fix and not a matter of weight at
-                  // all: see HeroNumeral._spans, which spares separators the tabular
-                  // digit cell that made `0.45` read as two numbers.
-                  HeroNumeral(
-                    label: 'DISTANCE',
-                    value: Distance.meters(
-                      widget.distanceM,
-                    ).inDisplayUnit(widget.unit),
-                    unit: widget.unit.distanceSuffix,
-                    size: _heroSize,
-                    weight: FontWeight.w300,
-                    letterSpacing: -1,
-                    animate: false,
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-
-                  // Three values, and the widget.unit lives in the label so they fit.
-                  //
-                  // `w400` rather than the scale's `w600`: these support the hero,
-                  // and a bold supporting row is what made a 96pt figure read as the
-                  // quieter thing. `shrinkToFit` because widget.elapsed time is the one
-                  // value here with no upper bound — crossing an hour adds two
-                  // characters, and a `Text` in a tight `Expanded` clips silently.
-                  Row(
-                    children: <Widget>[
-                      Expanded(
-                        child: StatBlock(
-                          label: 'TIME',
-                          value: widget.elapsed.hoursMinutesSeconds,
-                          size: StatSize.hero,
-                          align: CrossAxisAlignment.center,
-                          valueWeight: FontWeight.w400,
-                          shrinkToFit: true,
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.sm),
-                      Expanded(
-                        child: _PaceStat(
-                          label: 'PACE ${widget.unit.paceSuffix}',
-                          value: widget.currentPace,
-                          absent: widget.currentPace == widget.dashes,
-                        ),
-                      ),
-                      // On a planned widget.session the third column is what is *left*,
-                      // not what has averaged.
-                      //
-                      // Average pace is the only figure on this row a runner cannot
-                      // act on: it reports how the run has gone, which is the
-                      // summary screen's job and told better there, and for the
-                      // opening minutes it reserves a third of the row for `--:--`.
-                      // What is left answers the question the pace widget.band provokes —
-                      // hold this, and for how much longer — and it has a value from
-                      // the first metre. Without a plan there is no distance to
-                      // count down to, so the average keeps the slot.
-                      const SizedBox(width: AppSpacing.sm),
-                      // Without a plan there is nothing to count down to, so the
-                      // average keeps the slot.
-                      //
-                      // Dropping to two columns was tried and reverted. The empty
-                      // `--:--` that prompted it lasts under a minute — the average
-                      // appears at [_paceFloorMeters], 100 m — and it is already the
-                      // quietest thing on the row. Removing a runner's only summary
-                      // figure for the whole of every unplanned run, to save forty
-                      // seconds of a dash that is deliberately faint, is a worse
-                      // screen than the one it fixes.
-                      Expanded(
-                        child:
-                            widget.session == null && widget.raceMeters == null
-                            ? _PaceStat(
-                                label: 'AVG ${widget.unit.paceSuffix}',
-                                value: widget.averagePace,
-                                absent:
-                                    widget.averagePace == widget.dashes ||
-                                    widget.averageStale,
-                              )
-                            : Builder(
-                                builder: (context) {
-                                  // Label and figure from one call, so they cannot
-                                  // disagree about which side of the prescription the
-                                  // runner is on — a `TO GO` heading over a count
-                                  // going back up is the exact failure this column
-                                  // already had once.
-                                  final race = widget.raceMeters;
-                                  final left = race != null
-                                      ? _remainingTo(
-                                          race,
-                                          widget.distanceM,
-                                          widget.unit,
-                                        )
-                                      : _remaining(
-                                          widget.session!,
-                                          widget.distanceM,
-                                          widget.unit,
-                                        );
-                                  return StatBlock(
-                                    label: left.label,
-                                    value: left.value,
-                                    size: StatSize.hero,
-                                    align: CrossAxisAlignment.center,
-                                    valueWeight: FontWeight.w400,
-                                    shrinkToFit: true,
-                                  );
-                                },
-                              ),
-                      ),
-                    ],
-                  ),
-
-                  // The coach's verdict: the widget.band the plan asked for, and where the
-                  // runner is inside it. Deterministic — derived from the profile's
-                  // time trial in Dart, never from a model, and absent entirely when
-                  // there is no plan or no time trial to derive it from.
-                  // Suppressed while widget.recording has failed, and the two flags have
-                  // to agree: `collapsedFractionFor` is told the same thing, or the
-                  // detent reserves height for a block that is not drawn.
-                  //
-                  // The screen has just said in plain English that nothing is being
-                  // tracked. Rendering FINDING YOUR PACE under that claims to be
-                  // looking for a pace on a run that never started — the same lie as
-                  // a confident figure over fixes that stopped arriving, except this
-                  // one contradicts a sentence two lines above it.
-                  if (widget.band != null &&
-                      widget.problem == null) ...<Widget>[
-                    const SizedBox(height: AppSpacing.lg),
-                    // The widget.band's edges are written under the ends of the rail rather
-                    // than as a range beside the widget.verdict. As a range they said what
-                    // the target was; on the rail they say which way is which, which
-                    // is the only thing that makes the marker's position mean
-                    // anything. It also stops an instruction and a reference figure
-                    // sharing one line at equal weight.
-                    PaceBandMeter(
-                      standing: widget.standing,
-                      position: widget.railPosition,
-                      slowLabel: widget.bandSlowLabel,
-                      fastLabel: widget.bandFastLabel,
-                      // Uppercased to sit with the other labels on this panel; the
-                      // meter appends it to each pace and adds the direction words
-                      // itself, so the caller hands over bare figures.
-                      unitSuffix: widget.unit.paceSuffix.toUpperCase(),
-                      // Lit from the rail's start on a capped widget.session, so the lit
-                      // region means "acceptable" in both cases rather than meaning
-                      // "the widget.band" in one and something narrower in the other.
-                      bandStart: widget.effortCapped
-                          ? 0
-                          : PaceBandMeter.defaultBandStart,
-                    ),
-                    const SizedBox(height: 6),
-                    SectionLabel(
-                      widget.verdict ?? 'FINDING YOUR PACE',
-                      emphasis: LabelEmphasis.stat,
-                    ),
-                  ],
-
-                  // A race's band slot: the finish at this pace. Same height as the
-                  // band block, which is what the detent reserved (`hasBandSlot`).
-                  if (widget.band == null &&
-                      widget.raceMeters != null &&
-                      widget.problem == null) ...<Widget>[
-                    const SizedBox(height: AppSpacing.lg),
-                    _RaceProjection(
-                      value: widget.projectedFinish,
-                      absent: widget.projectedFinish == widget.dashes,
-                    ),
-                  ],
-
-                  // What the widget.session is for, while the widget.band is still holding its
-                  // tongue. The two are deliberately the same threshold: the screen
-                  // either tells you what to do, or tells you what you are here to
-                  // do, and never neither.
-                  if (widget.showBrief && widget.session != null) ...<Widget>[
-                    const SizedBox(height: AppSpacing.lg),
-                    _EffortBrief(
-                      effort: effortFor(widget.session!.kind),
-                      maxLines: 2,
-                    ),
-                  ],
-
                   const SizedBox(height: AppSpacing.xl),
-                  // **Finishing is two acts, and only the first is on this row while
-                  // the runner is running.**
-                  //
-                  // Lap, Pause and Finish used to sit side by side with Finish as the
-                  // filled one — the loudest control on the screen, the one a thumb
-                  // finds without looking, and the only one of the three that cannot
-                  // be undone. An hour of effort was one mistap from over, and the
-                  // mistap was the *easy* target. Nothing about that is fixable by
-                  // adding a confirmation dialog to it: the answer is that a run
-                  // cannot end from the running state at all.
-                  //
-                  // So: Pause and Lap while moving, Resume and Finish once stopped.
-                  // Two buttons either way, so the row keeps one height and the
-                  // collapsed detent's sum stays true — and the filled one is always
-                  // the reversible one, because that is the button being aimed at.
-                  Row(
-                    children: <Widget>[
-                      if (widget.onLeave != null)
-                        // One control, the row's full width, so the row keeps
-                        // the height the collapsed detent was computed with.
-                        Expanded(
-                          child: _ControlButton(
-                            label: 'Close',
-                            icon: Icons.close,
-                            onPressed: widget.onLeave,
-                          ),
-                        )
-                      else if (widget.recording) ...<Widget>[
-                        // Lap is on the row rather than below the fold: it is the one
-                        // control that is useless unless it is under the thumb at the
-                        // moment the runner crests the hill. It goes when paused,
-                        // where there is no lap being run to cut.
-                        Expanded(
-                          child: _ControlButton(
-                            label: 'Lap',
-                            icon: Icons.flag_outlined,
-                            onPressed: widget.onLap,
-                          ),
-                        ),
-                        const SizedBox(width: AppSpacing.sm),
-                        Expanded(
-                          child: _ControlButton(
-                            label: 'Pause',
-                            icon: Icons.pause,
-                            filled: true,
-                            onPressed: widget.onTogglePause,
-                          ),
-                        ),
-                      ] else ...<Widget>[
-                        // Resume is filled and Finish is not, which inverts the old
-                        // row on purpose: a runner who paused at a crossing is far
-                        // more likely to be carrying on than stopping, and the button
-                        // that ends the run should be the one they have to look for.
-                        Expanded(
-                          child: _ControlButton(
-                            label: 'Resume',
-                            icon: Icons.play_arrow,
-                            filled: true,
-                            busy: widget.finishing,
-                            onPressed: widget.onTogglePause,
-                          ),
-                        ),
-                        const SizedBox(width: AppSpacing.sm),
-                        Expanded(
-                          child: _ControlButton(
-                            label: 'Finish',
-                            icon: Icons.sports_score,
-                            busy: widget.finishing,
-                            onPressed: widget.onFinish,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-
-                  // --- below the fold ---------------------------------------------
-                  //
-                  // Enough to keep "TODAY" off the collapsed edge, and no more.
-                  //
-                  // It was 96, back when the collapsed height was a guessed fraction
-                  // and the gap had to absorb the error. Now that the detent is
-                  // derived from this content the edge lands just past the controls,
-                  // so the gap only has to be a section break — and a 96pt one read
-                  // as a hole once the sheet was open, which is the state it is
-                  // actually looked at in.
-                  const SizedBox(height: AppSpacing.xxl + AppSpacing.sm),
-
-                  if (widget.session != null) ...<Widget>[
-                    TargetBand(
-                      title: _sessionTitle(widget.session!),
-                      unit: widget.unit,
-                      doneMeters: widget.distanceM,
-                      targetMeters: widget.session!.distanceMeters,
-                    ),
-                    // What the widget.session is *for*, and how it should feel from the
-                    // inside. This is the half of the coach that survives having no
-                    // network: `effortFor` is a pure function over the widget.session kind,
-                    // so it is here on a run in a tunnel, and it answers the question
-                    // the widget.band above provokes — the meter says ease off, and this
-                    // says what easy is supposed to feel like.
-                    //
-                    // Uncapped down here, and absent entirely while it is above the
-                    // fold: the same paragraph twice on one sheet reads as a bug.
-                    if (!widget.showBrief) ...<Widget>[
-                      const SizedBox(height: AppSpacing.lg),
-                      _EffortBrief(effort: effortFor(widget.session!.kind)),
-                    ],
-                  ],
-
-                  if (widget.climbMeters != null) ...<Widget>[
-                    const SizedBox(height: AppSpacing.xxl),
-                    // One label, not two: a CLIMB heading over an ASCENT stat spends
-                    // a line of type saying the same word twice.
-                    StatBlock(
-                      label: 'CLIMB',
-                      // Feet for a runner working in miles. Metres everywhere used to
-                      // be the only option, because there was no Elevation type and a
-                      // local conversion here would have been the second number for
-                      // one thing that mgk_units exists to prevent.
-                      value: Elevation.metres(
-                        widget.climbMeters!,
-                      ).label(widget.unit),
-                      size: StatSize.standard,
-                    ),
-                  ],
-
-                  // No weekly load here any more.
-                  //
-                  // A THIS WEEK widget.band carried "including this run" against the week's
-                  // target, on the argument that a plan is about a block rather than
-                  // a run. True, and it is a dashboard's argument: nobody eight
-                  // kilometres into a Sunday long run needs to be told what Thursday
-                  // looks like, and it was drawn on the one screen where every pixel
-                  // is either the run in front of them or noise. Home is where the
-                  // week is answered.
-                  if (widget.laps.isNotEmpty) ...<Widget>[
-                    const SizedBox(height: AppSpacing.xxl),
-                    const SectionLabel('LAPS'),
-                    const SizedBox(height: AppSpacing.md),
-                    SplitList(
-                      splits: widget.laps,
-                      unit: widget.unit,
-                      newestFirst: true,
-                    ),
-                  ],
-
-                  if (widget.splits.isNotEmpty) ...<Widget>[
-                    const SizedBox(height: AppSpacing.xxl),
-                    const SectionLabel('SPLITS'),
-                    const SizedBox(height: AppSpacing.md),
-                    SplitList(splits: widget.splits, unit: widget.unit),
-                  ],
                 ],
         ),
       ),
@@ -1727,259 +1600,66 @@ class _PanelState extends State<_Panel> {
   }
 }
 
-/// One of the in-run controls.
+/// How the session should feel, in the runner's words and not a watch's.
 ///
-/// **The label never wraps**, and this survives the row going from three
-/// buttons to two. Three across a 320pt screen left about 88pt each once
-/// padding was taken out, and the default button padding pushed "Pause" and
-/// "Finish" onto two lines — a control that reads `Finis` over `h` looks broken
-/// in the exact moment a runner is reaching for it. Two buttons have room to
-/// spare, but the guard costs nothing and the row has been three before:
-/// tighter padding, a single line, and scale-down as the last resort.
-///
-/// **The icon is inside that guarantee, not beside it.** Asked for off the
-/// build 13 field test: text alone was hard to hit at a glance while moving.
-/// The glyph and the word are scaled together by the same [FittedBox], so an
-/// icon cannot push a label onto a second line — it can only make both slightly
-/// smaller, on the narrow screen where that trade is the right one.
-///
-/// **The label stays.** An icon-only control asks a runner to recognise a glyph
-/// at arm's length while out of breath, and `Finish` and `Pause` are not worth
-/// guessing at. Every existing test finds these buttons by their text, which is
-/// the behaviour those tests were protecting rather than an accident.
-class _ControlButton extends StatelessWidget {
-  const _ControlButton({
-    required this.label,
-    required this.onPressed,
-    required this.icon,
-    this.filled = false,
-    this.busy = false,
-  });
-
-  final String label;
-  final IconData icon;
-  final VoidCallback? onPressed;
-  final bool filled;
-
-  /// The same treatment `PrimaryButton`/`DestructiveButton` give a busy
-  /// action: the icon becomes a small spinner and the button stops
-  /// responding to taps. Used on Finish (and Resume beside it) while the
-  /// run is settling, so a second tap — the one this exists to stop — has
-  /// nothing to hit.
-  final bool busy;
-
-  @override
-  Widget build(BuildContext context) {
-    final child = FittedBox(
-      fit: BoxFit.scaleDown,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          if (busy)
-            // In the icon's 18pt box, drawn smaller: an icon glyph has air
-            // inside its box and a ring does not, so a ring filling the box
-            // sat against the label (board R29). And in the button's own
-            // foreground rather than a colour picked for the enabled fill: a
-            // busy button is a disabled one, so Resume's ring was dark
-            // `onPrimary` on the disabled grey.
-            SizedBox(
-              height: 18,
-              width: 18,
-              child: Center(
-                child: SizedBox(
-                  height: 14,
-                  width: 14,
-                  child: Builder(
-                    builder: (context) => CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: IconTheme.of(context).color,
-                    ),
-                  ),
-                ),
-              ),
-            )
-          else
-            Icon(icon, size: 18),
-          SizedBox(width: busy ? AppSpacing.sm : AppSpacing.xs),
-          Text(label, maxLines: 1, softWrap: false),
-        ],
-      ),
-    );
-    final padding = const EdgeInsets.symmetric(horizontal: AppSpacing.sm);
-    final pressed = busy ? null : onPressed;
-
-    return filled
-        ? FilledButton(
-            onPressed: pressed,
-            style: FilledButton.styleFrom(padding: padding),
-            child: child,
-          )
-        : OutlinedButton(
-            onPressed: pressed,
-            style: OutlinedButton.styleFrom(padding: padding),
-            child: child,
-          );
-  }
-}
-
-/// A dark wash behind anything that has to stay readable over a live map.
-///
-/// The map is somebody else's imagery and its brightness is not ours to
-/// predict, so every control floating on it carries its own ground.
-/// The peek detent's whole readout: how far, and how long.
-///
-/// **DISTANCE then TIME, left to right** — the order the collapsed panel reads
-/// them top to bottom. Reversing them here would invert a hierarchy the rest of
-/// the screen asserts, on the one surface where there is no room to explain it.
-///
-/// Built from the same `distanceM` and `elapsed` the full panel uses, so the
-/// two orderings cannot disagree about the run they are describing.
-class _PeekRow extends StatelessWidget {
-  const _PeekRow({
-    required this.distanceM,
-    required this.elapsed,
-    required this.unit,
-  });
-
-  final double distanceM;
-  final Duration elapsed;
-  final UnitSystem unit;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    children: <Widget>[
-      Expanded(
-        child: StatBlock(
-          // The suffix rides in the value here rather than in the label, unlike
-          // the collapsed panel's column headers: with two figures and no
-          // headroom, a unit hidden in a 12pt label is a unit nobody reads.
-          label: 'DISTANCE',
-          value: Distance.meters(distanceM).format(unit),
-          align: CrossAxisAlignment.start,
-          shrinkToFit: true,
-        ),
-      ),
-      const SizedBox(width: AppSpacing.lg),
-      Expanded(
-        child: StatBlock(
-          label: 'TIME',
-          value: elapsed.hoursMinutesSeconds,
-          align: CrossAxisAlignment.end,
-          shrinkToFit: true,
-        ),
-      ),
-    ],
-  );
-}
-
-class _Scrim extends StatelessWidget {
-  const _Scrim({
-    required this.child,
-    this.padding = const EdgeInsets.all(4),
-    this.circular = false,
-  });
-
-  final Widget child;
-  final EdgeInsetsGeometry padding;
-  final bool circular;
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: AppColors.bg.withValues(alpha: 0.72),
-        borderRadius: circular
-            ? BorderRadius.circular(999)
-            : BorderRadius.circular(AppRadius.chip),
-      ),
-      child: Padding(padding: padding, child: child),
-    );
-  }
-}
-
-/// A pace column, quieter still when there is no pace to show.
-///
-/// An absent value is drawn a step smaller as well as a step greyer. Muting
-/// only the colour left `--:--` occupying a full-size column at full weight —
-/// as much of the eye as a real figure, for information that does not exist.
-class _PaceStat extends StatelessWidget {
-  const _PaceStat({
-    required this.label,
-    required this.value,
-    required this.absent,
-  });
-
-  final String label;
-  final String value;
-  final bool absent;
-
-  @override
-  Widget build(BuildContext context) {
-    return StatBlock(
-      label: label,
-      value: value,
-      size: absent ? StatSize.large : StatSize.hero,
-      align: CrossAxisAlignment.center,
-      valueWeight: absent ? FontWeight.w300 : FontWeight.w400,
-      valueColor: absent ? AppColors.textTertiary : null,
-      shrinkToFit: true,
-    );
-  }
-}
-
-/// The session's effort, in the runner's terms rather than the watch's.
-///
-/// Deterministic and offline: [effortFor] is a switch over the session kind, so
-/// this is never a model call and never fails. The RPE is the scale runners are
-/// actually taught — a percentage of pace is not a unit of anything, since pace
-/// and effort are not proportional.
+/// [effortFor] is a table in the app, so this is here with no signal and is
+/// never written by a model. No effort out of ten: nobody eight kilometres in
+/// is converting a number into how hard to run.
 class _EffortBrief extends StatelessWidget {
   const _EffortBrief({required this.effort, this.maxLines});
 
   final SessionEffort effort;
 
-  /// Capped when the brief sits above the fold, where the collapsed detent is
-  /// a computed sum and an unexpected third line would push Finish off the
-  /// bottom of a small phone. Uncapped below it, where the sheet scrolls.
+  /// Capped above the fold, where its height is counted on. Then it is as many
+  /// whole sentences as fit, and not a sentence that stops half way.
   final int? maxLines;
+
+  static const double line = 22;
+
+  static final TextStyle _style = AppType.text(
+    15,
+    color: AppColors.textQuiet,
+    line: line,
+  );
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        // **No RPE here, and no effort label either.**
-        //
-        // The label went first: it sat under the session title and repeated it
-        // — "Easy run" followed by "EASY" — two lines one word apart saying the
-        // same thing. `RPE 3` replaced it and lasted until the first real run,
-        // where it turned out to be the same mistake one level down. A number
-        // on a ten-point scale is a thing to convert before it is a thing to
-        // act on, and nobody eight kilometres in is doing arithmetic about how
-        // hard this is meant to feel. The sentence below already says it in
-        // words, which is the form that survives being read at a glance while
-        // moving.
-        //
-        // It is not gone from the app — `SessionEffort.rpe` is the scale
-        // runners are taught, and it belongs on a session brief, read sitting
-        // down, before the run.
-        Text(
-          effort.feel,
-          maxLines: maxLines,
-          overflow: maxLines == null ? null : TextOverflow.ellipsis,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: AppColors.textSecondary,
-            height: 1.45,
-          ),
-        ),
-      ],
+    final int? most = maxLines;
+    if (most == null) return Text(effort.feel, style: _style);
+    return LayoutBuilder(
+      builder: (context, box) {
+        bool fits(String words) {
+          final TextPainter painter = TextPainter(
+            text: TextSpan(
+              text: words,
+              style: DefaultTextStyle.of(context).style.merge(_style),
+            ),
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+            maxLines: most,
+          )..layout(maxWidth: box.maxWidth);
+          final bool whole = !painter.didExceedMaxLines;
+          painter.dispose();
+          return whole;
+        }
+
+        final List<String> sentences = effort.feel.split(RegExp(r'(?<=\.) '));
+        int kept = sentences.length;
+        while (kept > 1 && !fits(sentences.take(kept).join(' '))) {
+          kept--;
+        }
+        return Text(
+          sentences.take(kept).join(' '),
+          maxLines: most,
+          overflow: TextOverflow.ellipsis,
+          style: _style,
+        );
+      },
     );
   }
 }
 
-/// The third column on a planned day: what is left of today's session, or how
+/// The first row on a planned day: what is left of today's session, or how
 /// far past it the runner has gone.
 ///
 /// **Counted against what the runner was told, not against what is stored.**
@@ -1990,8 +1670,8 @@ class _EffortBrief extends StatelessWidget {
 /// one. [prescribedMeters] is exactly this conversion and `fulfils` has always
 /// judged the session by it — see `prescribed_distance.dart`, ADR-0011.
 ///
-/// **And it goes past zero.** It used to clamp, which meant the column froze at
-/// `0.00` under a label still reading TO GO: a prescription rendered as a meter
+/// **And it goes past zero.** It used to clamp, which meant the figure froze at
+/// `0.00` under a label still reading "To go": a prescription rendered as a meter
 /// that fills and then stops, so running further read as either done or as
 /// nothing at all. A prescription is a suggestion, never a floor and never a
 /// ceiling (ADR-0011), and a runner who keeps going has made a decision rather
@@ -2005,13 +1685,13 @@ class _EffortBrief extends StatelessWidget {
   return _remainingTo(prescribed, doneM, unit);
 }
 
-/// What is left of [targetMeters], or how far past it, as the third column
+/// What is left of [targetMeters], or how far past it, as the row
 /// says it. A race's target is the course, exact: unlike a session it is not a
 /// prescription to round, and 21.0975 km is the distance to the line.
 ///
 /// It goes past zero for a race too, and more often than for a session: the
 /// phone reads long on a race course, so the countdown reaches zero a few
-/// hundred metres before the finish. PAST is the honest thing to say then.
+/// hundred metres before the finish. "Past" is the honest thing to say then.
 ({String label, String value}) _remainingTo(
   double targetMeters,
   double doneM,
@@ -2020,56 +1700,12 @@ class _EffortBrief extends StatelessWidget {
   final remaining = targetMeters - doneM;
   final past = remaining < 0;
   return (
-    label: '${past ? 'PAST' : 'TO GO'} ${unit.distanceSuffix}',
+    label: past ? 'Past' : 'To go',
     value: Distance.meters(
       remaining.abs(),
     ).inDisplayUnit(unit).toStringAsFixed(2),
   );
 }
-
-/// The finish a race is on for, in the slot the pace band has on a planned
-/// run, and at the band block's height so the panel's computed detent holds.
-class _RaceProjection extends StatelessWidget {
-  const _RaceProjection({required this.value, required this.absent});
-
-  final String value;
-  final bool absent;
-
-  /// `_bandBlockHeight` less its leading gap.
-  static const double _height = 34 + 6 + 18;
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-    height: _height,
-    child: Center(
-      child: StatBlock(
-        label: 'FINISH AT THIS PACE',
-        value: value,
-        align: CrossAxisAlignment.center,
-        valueWeight: FontWeight.w400,
-        valueColor: absent ? AppColors.textTertiary : null,
-        shrinkToFit: true,
-      ),
-    ),
-  );
-}
-
-/// What today's session is called — the runner's own word for it when they have
-/// one, the kind's name otherwise. Never the bare weekday: "Today" under a
-/// section label already reading TODAY says nothing twice.
-/// What the session running right now is called.
-///
-/// This was a private fourth copy of the naming table, and it had already
-/// drifted: it said "Marathon pace" and "Threshold" where every other surface
-/// now says "Marathon pace run" and "Threshold run", so the same session had
-/// two names depending on whether the runner was looking at the plan or doing
-/// it. That is the exact failure [sessionName] exists to prevent, reintroduced
-/// by a copy made before it did.
-///
-/// No time-of-day prefix, even though this is the one surface that certainly
-/// knows the hour. The runner is *in* the run; telling them it is the afternoon
-/// is a fact they are currently standing in.
-String _sessionTitle(PlannedSession session) => sessionName(session);
 
 /// A problem, stated on the panel rather than as a banner over the map.
 class _ProblemLine extends StatelessWidget {
@@ -2135,38 +1771,44 @@ class _ProblemLine extends StatelessWidget {
       problem == RecorderProblem.permissionDeniedForever ||
       problem == RecorderProblem.reducedAccuracy;
 
+  /// Whether there is anything here to press.
+  static bool hasRemedy(RecorderProblem problem) => switch (problem) {
+    RecorderProblem.permissionDenied ||
+    RecorderProblem.permissionDeniedForever ||
+    RecorderProblem.reducedAccuracy => true,
+    RecorderProblem.locationServicesOff ||
+    RecorderProblem.locationFailed => false,
+  };
+
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        Text(
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    mainAxisSize: MainAxisSize.min,
+    children: <Widget>[
+      Semantics(
+        liveRegion: true,
+        child: Text(
           _message,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: AppColors.textSecondary,
-            height: 1.4,
-          ),
+          style: AppType.text(17, weight: FontWeight.w500, line: 24),
         ),
-        if (_offersAskAgain)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: AppTextButton(
-              // Not "Allow": the system prompt it raises is where that is said.
-              label: 'Continue',
-              onPressed: onAskAgain,
-            ),
-          ),
-        if (_offersSettings)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: AppTextButton(
-              label: 'Open Settings',
-              onPressed: Geolocator.openAppSettings,
-            ),
-          ),
+      ),
+      if (_offersAskAgain) ...<Widget>[
+        const SizedBox(height: AppSpacing.md),
+        PillButton(
+          // Not "Allow": the system prompt it raises is where that is said.
+          label: 'Continue',
+          size: PillButtonSize.compact,
+          onPressed: onAskAgain,
+        ),
       ],
-    );
-  }
+      if (_offersSettings) ...<Widget>[
+        const SizedBox(height: AppSpacing.md),
+        PillButton(
+          label: 'Open Settings',
+          size: PillButtonSize.compact,
+          onPressed: Geolocator.openAppSettings,
+        ),
+      ],
+    ],
+  );
 }

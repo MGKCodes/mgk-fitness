@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_run/preview/fake_run_recorder.dart';
 import 'package:mgk_run/src/features/recording/presentation/recording_screen.dart';
 import 'package:mgk_run/src/features/recording/presentation/run_start_screen.dart';
+import 'package:mgk_run/src/features/recording/presentation/running_pieces.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
 /// **A race is started as one** (ADR-0049, phase 2): chosen on the start
@@ -57,10 +58,10 @@ void main() {
       await tester.pump();
 
       expect(find.text('Start the race'), findsOneWidget);
-      final chip = tester.widget<ChoiceChip>(
-        find.widgetWithText(ChoiceChip, 'Half marathon'),
+      final pills = tester.widget<ChoicePills>(
+        find.widgetWithText(ChoicePills, 'Half marathon'),
       );
-      expect(chip.selected, isTrue);
+      expect(pills.labels[pills.selectedIndex!], 'Half marathon');
     });
 
     testWidgets('has no choice where nothing could record a race', (
@@ -98,10 +99,20 @@ void main() {
       home: RecordingScreen(recorder: recorder, raceMeters: half),
     );
 
-    String column(WidgetTester tester, String prefix) => tester
-        .widgetList<StatBlock>(find.byType(StatBlock))
-        .firstWhere((s) => s.label.startsWith(prefix))
-        .value;
+    double toGo(WidgetTester tester) => double.parse(
+      tester
+          .widgetList<RunRows>(find.byType(RunRows))
+          .expand((table) => table.rows)
+          .firstWhere((row) => row.label == 'To go')
+          .value
+          .replaceFirst(' km', ''),
+    );
+
+    const line = 'Finish at this pace: ';
+    String finish(WidgetTester tester) => tester
+        .widget<Text>(find.textContaining(line))
+        .data!
+        .replaceFirst(line, '');
 
     testWidgets('counts down to the course and projects a finish', (
       tester,
@@ -114,12 +125,12 @@ void main() {
       // Before 400 m there is a countdown and no projection: the first
       // hundred metres are a start pen, not a pace.
       await advance(tester, 5);
-      expect(double.parse(column(tester, 'TO GO')), closeTo(21.07, 0.05));
-      expect(find.text('AVG /KM'), findsNothing);
-      expect(column(tester, 'FINISH AT THIS PACE'), '--:--');
+      expect(toGo(tester), closeTo(21.07, 0.05));
+      expect(find.text('Average /km'), findsNothing);
+      expect(finish(tester), '--:--');
 
       await advance(tester, 100);
-      final projected = column(tester, 'FINISH AT THIS PACE');
+      final projected = finish(tester);
       expect(projected, matches(RegExp(r'^\d+:\d{2}:\d{2}$')));
 
       await recorder.stop();
@@ -139,7 +150,7 @@ void main() {
       expect(pause, findsOneWidget);
       expect(tester.getRect(pause).bottom, lessThanOrEqualTo(small.height));
       expect(
-        tester.getRect(find.text('FINISH AT THIS PACE')).bottom,
+        tester.getRect(find.textContaining(line)).bottom,
         lessThan(tester.getRect(pause).top),
       );
 

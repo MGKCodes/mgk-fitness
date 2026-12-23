@@ -222,9 +222,9 @@ void main() {
       );
     }
     await settle(tester);
-    await tester.tap(find.widgetWithText(FilledButton, 'Pause'));
+    await tester.tap(find.widgetWithText(PillButton, 'Pause'));
     await settle(tester, 3);
-    await tester.tap(find.widgetWithText(OutlinedButton, 'Finish'));
+    await tester.tap(find.widgetWithText(PillButton, 'Finish'));
     await settle(tester, 10);
     await tester.tap(find.widgetWithText(PillButton, 'Done'));
     await settle(tester);

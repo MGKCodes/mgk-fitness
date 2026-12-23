@@ -175,10 +175,10 @@ void main() {
 
     // The panel has just said nothing is being tracked. A pace rail underneath
     // it is a second, contradictory answer to the same question — and
-    // FINDING YOUR PACE claims to be looking for a pace on a run that never
+    // "Finding your pace" claims to be looking for a pace on a run that never
     // started.
-    expect(find.text('FINDING YOUR PACE'), findsNothing);
-    expect(find.textContaining('NO FASTER THAN'), findsNothing);
+    expect(find.textContaining('Finding your pace'), findsNothing);
+    expect(find.textContaining('No faster than'), findsNothing);
     expect(find.byType(PaceBandMeter), findsNothing);
     // The message itself is still there, and so is the way out.
     expect(find.textContaining('Nothing is being tracked'), findsOneWidget);
@@ -232,7 +232,7 @@ void main() {
     for (final RecorderProblem problem in RecorderProblem.values) {
       final _CountingRecorder recorder = await pumpProblem(tester, problem);
 
-      expect(find.textContaining('TO GO'), findsNothing, reason: '$problem');
+      expect(find.textContaining('To go'), findsNothing, reason: '$problem');
       expect(
         find.byWidgetPredicate(
           (w) => w.runtimeType.toString() == '_EffortBrief',

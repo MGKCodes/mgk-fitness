@@ -206,7 +206,7 @@ void main() {
           await advance(125)(t);
           // Drag the sheet to its full detent — the state nobody reads while
           // moving, and therefore the one least often looked at.
-          await t.drag(find.text('DISTANCE'), const Offset(0, -420));
+          await t.drag(find.text('Pace /km'), const Offset(0, -420));
           // Settle through [advance] rather than one long pump. A 400 ms pump
           // fires twenty of the trace's 20 ms timers while the injected clock
           // stands still, so distance runs ahead of elapsed and the readout
@@ -252,7 +252,7 @@ void main() {
         screen(rec),
         drive: (WidgetTester t) async {
           await advance(125)(t);
-          await t.drag(find.text('DISTANCE'), const Offset(0, 300));
+          await t.drag(find.text('Pace /km'), const Offset(0, 300));
           await advance(20)(t);
         },
       );

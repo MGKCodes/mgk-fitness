@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_run/src/features/health/domain/run_heart.dart';
 import 'package:mgk_run/src/features/recording/domain/run_point.dart';
@@ -9,11 +8,11 @@ import 'package:mgk_run/src/features/recording/domain/run_recorder.dart';
 import 'package:mgk_run/src/features/recording/presentation/recording_screen.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
-/// Finishing (screen board R29): both controls show a spinner while the run
-/// is saved. The rings sat against their labels, and Resume's was dark
-/// `onPrimary` on the grey of a disabled button.
+/// Finishing (screen board R29): while the run is saved, Finish shows that it
+/// is working and neither button can be pressed. The ring used to be drawn in a
+/// colour picked for another fill, dark on grey.
 void main() {
-  testWidgets('each ring is in its label colour, clear of the label', (
+  testWidgets('Finish shows a ring that can be seen, and nothing presses', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(393, 852));
@@ -30,44 +29,34 @@ void main() {
     await recorder.pause();
     await tester.pump();
 
+    final Finder finish = find.byWidgetPredicate(
+      (w) => w is PillButton && w.label == 'Finish',
+    );
+    final Rect before = tester.getRect(finish);
     await tester.tap(find.text('Finish'));
-    // Two frames: the buttons take their disabled state on the frame after
-    // the one that disables them.
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pump(const Duration(milliseconds: 300));
 
-    for (final label in <String>['Resume', 'Finish']) {
-      final text = find.text(label);
-      final ring = find.descendant(
-        of: find.ancestor(of: text, matching: find.byType(Row)).first,
-        matching: find.byType(CircularProgressIndicator),
-      );
-      expect(ring, findsOneWidget, reason: label);
-
-      final inked = tester
-          .renderObject<RenderParagraph>(text)
-          .text
-          .style
-          ?.color;
-      expect(
-        tester.widget<CircularProgressIndicator>(ring).color,
-        inked,
-        reason: '$label: the ring is drawn in what the label is drawn in',
-      );
-      final gap = tester.getTopLeft(text).dx - tester.getTopRight(ring).dx;
-      expect(gap, greaterThanOrEqualTo(8), reason: '$label: $gap pt apart');
-    }
-    // The disabled fill is not what onPrimary was chosen for.
-    final resumeRing = find.descendant(
-      of: find
-          .ancestor(of: find.text('Resume'), matching: find.byType(Row))
-          .first,
+    final Finder ring = find.descendant(
+      of: finish,
       matching: find.byType(CircularProgressIndicator),
     );
+    expect(ring, findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
     expect(
-      tester.widget<CircularProgressIndicator>(resumeRing).color,
-      AppColors.textTertiary,
+      tester.widget<CircularProgressIndicator>(ring).color,
+      tester.widget<PillButton>(finish).kind.ink,
+      reason: 'drawn in what the label is drawn in',
     );
+    expect(tester.getRect(finish), before, reason: 'the button keeps its size');
+    expect(find.text('Saving your run'), findsOneWidget);
+    expect(
+      tester
+          .widget<PillButton>(find.widgetWithText(PillButton, 'Resume'))
+          .onPressed,
+      isNull,
+    );
+    expect(tester.widget<PillButton>(finish).busy, isTrue);
 
     recorder.saved.complete();
     await tester.pump();

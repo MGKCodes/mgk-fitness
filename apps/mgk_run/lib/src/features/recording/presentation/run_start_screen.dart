@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:geolocator/geolocator.dart'
     show Geolocator, LocationAccuracy, LocationPermission, LocationSettings;
 import 'package:latlong2/latlong.dart' show LatLng;
@@ -14,6 +13,7 @@ import '../../coaching/domain/race_day.dart' show aboutRaceTime;
 import '../../coaching/domain/session_effort.dart';
 import '../../coaching/domain/training_plan.dart';
 import '../../coaching/presentation/session_labels.dart';
+import '../../coaching/presentation/session_steps_table.dart';
 import '../domain/best_effort.dart' show kRecordDistancesMeters;
 import '../../health/domain/run_workout.dart' show kHealthAskLimit;
 import '../domain/route_metrics.dart';
@@ -228,9 +228,6 @@ class _RunStartScreenState extends State<RunStartScreen> {
   /// appears then puts it back.
   bool _following = true;
 
-  /// How tall the panel is, so the map can end where it begins.
-  double _panelHeight = 0;
-
   /// The race being started, in metres, or null for an ordinary run.
   late double? _race = widget.onRaceChanged == null
       ? null
@@ -357,126 +354,197 @@ class _RunStartScreenState extends State<RunStartScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final int? remaining = _remaining;
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: AppColors.groundLive,
+    body: Stack(
+      fit: StackFit.expand,
+      children: <Widget>[
+        LayoutBuilder(
+          builder: (context, box) => box.maxWidth > box.maxHeight * 1.2
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Expanded(child: _map(sideways: true)),
+                    Expanded(child: _panel(double.infinity, sideways: true)),
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Expanded(child: _map()),
+                    // Never so tall that there is no map to see yourself on.
+                    _panel(
+                      box.maxHeight -
+                          MediaQuery.paddingOf(context).top -
+                          _leastMap,
+                    ),
+                  ],
+                ),
+        ),
+        // Dimmed under the count, so the figure is legible over the streets,
+        // and the panel is out of reach.
+        if (_remaining case final int left)
+          _CountIn(left: left, onStop: _abandon),
+      ],
+    ),
+  );
+
+  /// The least map left above the panel, however much the panel has to say.
+  static const double _leastMap = 132;
+
+  /// The streets, with the runner on them. It ends where the panel starts, so
+  /// the runner's dot is in the middle of what can be seen.
+  Widget _map({bool sideways = false}) {
     // The injected one wins, so a test or the harness can pin where to look.
     final LatLng? focus = widget.focus ?? _focus;
-    final EdgeInsets safe = MediaQuery.paddingOf(context);
-
-    return Scaffold(
-      backgroundColor: AppColors.bg,
-      body: Stack(
-        fit: StackFit.expand,
-        children: <Widget>[
-          // The map stops where the panel starts (less the panel's rounded
-          // shoulders), so the runner's dot is in the middle of the map they
-          // can see rather than behind the panel.
-          Positioned(
-            left: 0,
-            right: 0,
-            top: 0,
-            bottom: (_panelHeight - 28).clamp(0.0, double.infinity),
-            child: RouteMap(
-              points: const <RunPoint>[],
-              focus: focus,
-              // The whole reason this screen is a good home for the request.
-              interactive: true,
-              showPosition: true,
-              follow: _following,
-              onUserPan: () {
-                if (_following) setState(() => _following = false);
-              },
-              followZoom: 16,
-              emptyLabel: 'Finding you',
-              tileUrlTemplate: AppConfig.current.mapTileUrlTemplate,
-              attribution: AppConfig.current.mapAttribution,
-              // Clear of the panel's shoulders.
-              creditInsets: const EdgeInsets.only(right: 6, bottom: 34),
-            ),
-          ),
-
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: _ReportHeight(
-              onHeight: (double height) {
-                if (mounted && height != _panelHeight) {
-                  setState(() => _panelHeight = height);
-                }
-              },
-              child: _StartPanel(
-                session: widget.plannedSession,
-                race: _race,
-                onRace: widget.onRaceChanged == null ? null : _chooseRace,
-                paces: widget.paces,
-                unit: widget.unit,
-                fix: _fix,
-                bottomInset: safe.bottom,
-                onStart: _begin,
-                starting: _startPressed,
-              ),
-            ),
-          ),
-
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  _OnMap(
-                    child: IconButton(
-                      icon: const Icon(Icons.close),
-                      onPressed: remaining == null ? widget.onCancel : null,
-                      tooltip: 'Not now',
-                    ),
-                  ),
-                  const Spacer(),
-                  // Only while the map is parked, as on the in-run map: a
-                  // recentre control on a map that is already centred is
-                  // furniture.
-                  if (!_following && focus != null)
-                    _OnMap(
-                      child: IconButton(
-                        icon: const Icon(Icons.my_location),
-                        onPressed: () => setState(() => _following = true),
-                        tooltip: 'Recentre',
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-
-          // Dimmed under the count, so the numeral is legible over whatever
-          // the basemap happens to be showing, and the panel is out of reach.
-          if (remaining != null)
-            ColoredBox(
-              color: const Color(0xE6000000),
-              child: SafeArea(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: <Widget>[
-                    Text(
-                      '$remaining',
-                      style: theme.textTheme.displayLarge?.copyWith(
-                        fontSize: 120,
-                        fontWeight: FontWeight.w600,
-                        height: 1,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                    AppTextButton(label: 'Stop', onPressed: _abandon),
+    return Stack(
+      fit: StackFit.expand,
+      children: <Widget>[
+        RouteMap(
+          points: const <RunPoint>[],
+          focus: focus,
+          // The whole reason this screen is a good home for the request.
+          interactive: true,
+          showPosition: true,
+          follow: _following,
+          onUserPan: () {
+            if (_following) setState(() => _following = false);
+          },
+          followZoom: 16,
+          // It cannot look for anybody until it is allowed to.
+          emptyLabel: (_fix?.allowed ?? true) ? 'Finding you' : null,
+          tileUrlTemplate: AppConfig.current.mapTileUrlTemplate,
+          attribution: AppConfig.current.mapAttribution,
+          // Clear of where the map fades into the panel.
+          creditInsets: const EdgeInsets.only(right: 6, bottom: 34),
+        ),
+        Positioned(
+          top: sideways ? 0 : null,
+          left: sideways ? null : 0,
+          right: 0,
+          bottom: 0,
+          width: sideways ? _fade : null,
+          height: sideways ? null : _fade,
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: sideways ? Alignment.centerLeft : Alignment.topCenter,
+                  end: sideways
+                      ? Alignment.centerRight
+                      : Alignment.bottomCenter,
+                  colors: <Color>[
+                    AppColors.groundLive.withValues(alpha: 0),
+                    AppColors.groundLive,
                   ],
                 ),
               ),
             ),
-        ],
-      ),
+          ),
+        ),
+        SafeArea(
+          right: !sideways,
+          minimum: const EdgeInsets.only(top: AppSpacing.sm),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                _OnMap(
+                  child: IconButton(
+                    icon: const Icon(Icons.close, size: 22),
+                    color: AppColors.textPrimary,
+                    onPressed: _remaining == null ? widget.onCancel : null,
+                    tooltip: 'Not now',
+                  ),
+                ),
+                const Spacer(),
+                // Only while the map is parked, as on the in-run map: a
+                // recentre control on a map that is already centred is
+                // furniture.
+                if (!_following && focus != null)
+                  _OnMap(
+                    child: IconButton(
+                      icon: const Icon(Icons.my_location, size: 20),
+                      color: AppColors.textPrimary,
+                      onPressed: () => setState(() => _following = true),
+                      tooltip: 'Recentre',
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
+
+  static const double _fade = 34;
+
+  Widget _panel(double most, {bool sideways = false}) => ConstrainedBox(
+    constraints: BoxConstraints(maxHeight: most),
+    child: _StartPanel(
+      session: widget.plannedSession,
+      race: _race,
+      onRace: widget.onRaceChanged == null ? null : _chooseRace,
+      paces: widget.paces,
+      unit: widget.unit,
+      fix: _fix,
+      sideways: sideways,
+      onStart: _begin,
+      starting: _startPressed,
+    ),
+  );
+}
+
+/// The count before the run, over everything else.
+class _CountIn extends StatelessWidget {
+  const _CountIn({required this.left, required this.onStop});
+
+  final int left;
+  final VoidCallback onStop;
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    // Solid. A thin numeral over a ghost of the page is hard to read.
+    color: AppColors.groundLive,
+    child: SafeArea(
+      minimum: const EdgeInsets.fromLTRB(
+        AppSpacing.screen,
+        AppSpacing.xl,
+        AppSpacing.screen,
+        AppSpacing.xl,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Expanded(
+            child: Center(
+              child: Semantics(
+                liveRegion: true,
+                label: 'Starting in $left',
+                excludeSemantics: true,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    '$left',
+                    textScaler: TextScaler.noScaling,
+                    style: NumeralScale.live.style.copyWith(letterSpacing: 0),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          PillButton(
+            label: 'Stop',
+            size: PillButtonSize.live,
+            kind: PillButtonKind.quiet,
+            onPressed: onStop,
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// A control over the map: a dark disc under it, so it reads on any street.
@@ -488,7 +556,7 @@ class _OnMap extends StatelessWidget {
   @override
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
-      color: AppColors.bg.withValues(alpha: 0.72),
+      color: AppColors.groundLive.withValues(alpha: 0.72),
       shape: BoxShape.circle,
     ),
     child: child,
@@ -497,19 +565,18 @@ class _OnMap extends StatelessWidget {
 
 /// Everything the runner is told before they press Start.
 ///
-/// **The screen said "6 km · easy run" and nothing else.** That is the name of
-/// the session, which the runner read on Home one tap ago. What they need
+/// The name of the session was read on Today one tap ago. What a runner needs
 /// standing at the kerb is what the name does not say: how fast, for about how
-/// long, how it should feel, and whether the phone knows where they are. All
-/// of it was in the app already, on the session brief and the in-run panel;
-/// none of it was here.
+/// long, how it should feel, and whether the phone knows where they are.
+///
+/// Only the words scroll. Start is always on screen.
 class _StartPanel extends StatelessWidget {
   const _StartPanel({
     required this.session,
     required this.paces,
     required this.unit,
     required this.fix,
-    required this.bottomInset,
+    required this.sideways,
     required this.onStart,
     this.starting = false,
     this.race,
@@ -526,256 +593,220 @@ class _StartPanel extends StatelessWidget {
   final TrainingPaces? paces;
   final UnitSystem unit;
   final StartFix? fix;
-  final double bottomInset;
+
+  /// Beside the map and not under it.
+  final bool sideways;
   final VoidCallback onStart;
 
   /// Start has been pressed and the count has not begun.
   final bool starting;
 
+  /// Race starts here when nothing has chosen a distance yet: the one most
+  /// people race with a phone.
+  static const double _firstRace = 21097.5;
+
   @override
   Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
     final PlannedSession? run = session;
+    final EdgeInsets safe = MediaQuery.paddingOf(context);
+    final double right = AppSpacing.screen + (sideways ? safe.right : 0);
 
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        color: AppColors.bg,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-        border: Border(top: BorderSide(color: AppColors.surface)),
-      ),
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          AppSpacing.lg,
-          AppSpacing.lg,
-          AppSpacing.lg,
-          AppSpacing.lg + bottomInset,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            _GpsLine(fix: fix),
-            if (onRace != null) ...<Widget>[
-              const SizedBox(height: AppSpacing.md),
-              _RunOrRace(race: race, onRace: onRace!),
-            ],
-            const SizedBox(height: AppSpacing.lg),
-            if (race != null)
-              ..._racing(theme, race!)
-            else if (run == null)
-              ..._freeRun(theme)
-            else
-              ..._prescribed(theme, run),
-            const SizedBox(height: AppSpacing.xl),
-            PrimaryButton(
-              label: race == null ? 'Start' : 'Start the race',
-              busy: starting,
-              onPressed: onStart,
+    return Column(
+      mainAxisSize: sideways ? MainAxisSize.max : MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Flexible(
+          fit: sideways ? FlexFit.tight : FlexFit.loose,
+          child: SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(
+              AppSpacing.screen,
+              sideways ? AppSpacing.xl + safe.top : AppSpacing.md,
+              right,
+              AppSpacing.sm,
             ),
-          ],
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                _GpsLine(fix: fix),
+                if (onRace != null) ...<Widget>[
+                  const SizedBox(height: AppSpacing.md),
+                  ChoicePills(
+                    labels: const <String>['Run', 'Race'],
+                    selectedIndex: race == null ? 0 : 1,
+                    onSelected: (int i) =>
+                        onRace!(i == 0 ? null : race ?? _firstRace),
+                  ),
+                ],
+                const SizedBox(height: AppSpacing.xl),
+                if (race != null)
+                  ..._racing(race!)
+                else if (run == null)
+                  ..._freeRun()
+                else
+                  ..._prescribed(run),
+              ],
+            ),
+          ),
         ),
-      ),
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.screen,
+            AppSpacing.md,
+            right,
+            safe.bottom + 6 > AppSpacing.xl ? safe.bottom + 6 : AppSpacing.xl,
+          ),
+          child: PillButton(
+            label: race == null ? 'Start' : 'Start the race',
+            size: PillButtonSize.live,
+            busy: starting,
+            onPressed: onStart,
+          ),
+        ),
+      ],
     );
   }
 
+  static final TextStyle _over = AppType.text(17, weight: FontWeight.w600);
+
   /// A race: which distance, and what the run will do differently.
   ///
-  /// **It says the phone reads long before the race, not during it.** The
-  /// countdown runs off the phone's distance, and a race course is measured
-  /// along the shortest line while the runner weaves round people, so zero
-  /// comes a few hundred metres before the finish. A runner told that at the
-  /// kerb reads PAST at 21.1 as expected; one who finds out at 21.1 thinks the
-  /// app is broken.
-  List<Widget> _racing(ThemeData theme, double meters) => <Widget>[
-    const SectionLabel('Race'),
-    const SizedBox(height: AppSpacing.sm),
-    Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: <Widget>[
-        for (final distance in kRecordDistancesMeters)
-          ChoiceChip(
-            label: Text(raceName(distance) ?? ''),
-            showCheckmark: false,
-            selected: meters == distance,
-            onSelected: (_) => onRace?.call(distance),
-          ),
-      ],
-    ),
-    const SizedBox(height: AppSpacing.md),
+  /// **It says the phone reads long before the race, not during it.** A course
+  /// is measured along the shortest line and the runner weaves round people, so
+  /// the countdown reaches zero a few hundred metres before the finish. Told
+  /// here, that is expected. Found out at 21.1, the app looks broken.
+  List<Widget> _racing(double meters) => <Widget>[
+    // Two to a row: "Half marathon" does not fit in a quarter of a phone.
+    for (int i = 0; i < kRecordDistancesMeters.length; i += 2) ...<Widget>[
+      if (i > 0) const SizedBox(height: AppSpacing.sm),
+      () {
+        final List<double> pair = kRecordDistancesMeters
+            .skip(i)
+            .take(2)
+            .toList();
+        final int chosen = pair.indexOf(meters);
+        return ChoicePills(
+          labels: <String>[for (final d in pair) raceName(d) ?? ''],
+          selectedIndex: chosen < 0 ? null : chosen,
+          onSelected: (int n) => onRace?.call(pair[n]),
+        );
+      }(),
+    ],
+    const SizedBox(height: AppSpacing.lg),
     Text(
       'The run counts down to the finish and says what you are on for. Your '
       'phone reads a little long in a race, so the line usually comes just '
       'after zero.',
-      style: theme.textTheme.bodyMedium?.copyWith(
-        color: AppColors.textSecondary,
-        height: 1.4,
-      ),
+      style: AppType.body,
     ),
   ];
 
-  List<Widget> _freeRun(ThemeData theme) => <Widget>[
-    const SectionLabel('Free run'),
-    const SizedBox(height: AppSpacing.sm),
-    Text(
-      'Run as you like',
-      style: theme.textTheme.headlineSmall?.copyWith(
-        fontWeight: FontWeight.w800,
-      ),
-    ),
+  List<Widget> _freeRun() => <Widget>[
+    Text('Free run', style: _over),
     const SizedBox(height: AppSpacing.xs),
+    Text('Run as you like', style: AppType.title),
+    const SizedBox(height: AppSpacing.sm),
     Text(
       'Nothing counts down and nothing is judged. The route, the splits and '
       'the pace are recorded.',
-      style: theme.textTheme.bodyMedium?.copyWith(
-        color: AppColors.textSecondary,
-        height: 1.4,
-      ),
+      style: AppType.body,
     ),
   ];
 
-  List<Widget> _prescribed(ThemeData theme, PlannedSession run) {
+  /// The session as Today says it, one tap later: its name, what to do in large
+  /// figures, and its steps.
+  List<Widget> _prescribed(PlannedSession run) {
     final SessionEffort effort = effortFor(run.kind);
     final TrainingPaces? zones = paces;
     final PaceBand? band = zones == null ? null : bandFor(run.kind, zones);
-    final bool hasDistance = run.distanceMeters > 0;
-    // A runner's own name for the session ("parkrun") is kept as they wrote it.
-    final String name = run.label ?? sessionName(run);
-    final Duration? about = band == null || !hasDistance
-        ? null
-        : Duration(
-            seconds:
-                (run.distanceMeters / 1000 * band.middle.secondsPerKilometer)
-                    .round(),
-          );
+    final RepeatStep? reps = repeatIn(run);
+    final String distance = formatPrescribed(run.distanceMeters, unit);
+    final Duration? about = _about(run, band);
 
     return <Widget>[
-      const SectionLabel("Today's session"),
-      const SizedBox(height: AppSpacing.sm),
-      Row(
-        crossAxisAlignment: CrossAxisAlignment.baseline,
-        textBaseline: TextBaseline.alphabetic,
-        children: <Widget>[
-          if (hasDistance) ...<Widget>[
-            Text(
-              // In Home's words, since Home is the tap before this: a
-              // prescription, in whole units, not a measurement.
-              formatPrescribed(run.distanceMeters, unit),
-              style: theme.textTheme.headlineMedium?.copyWith(
-                fontWeight: FontWeight.w800,
-                height: 1,
-              ),
-            ),
-            const SizedBox(width: AppSpacing.md),
-          ],
-          Flexible(
-            child: Text(
-              name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.titleMedium?.copyWith(
-                color: AppColors.textSecondary,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ],
-      ),
-      const SizedBox(height: AppSpacing.lg),
-      Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          if (band != null) ...<Widget>[
-            Expanded(
-              flex: 5,
-              child: StatBlock(
-                // The unit is in the label, so the figure is only the two
-                // paces: with "/km" after it the widest of the three ran
-                // into its neighbour on a phone.
-                label: 'Pace ${unit.paceSuffix}',
-                value: _withoutUnit(band.format(unit), unit),
-                shrinkToFit: true,
-              ),
-            ),
-            const SizedBox(width: AppSpacing.md),
-          ],
-          if (about != null) ...<Widget>[
-            Expanded(
-              flex: 4,
-              child: StatBlock(
-                label: 'About',
-                value: aboutRaceTime(about),
-                shrinkToFit: true,
-              ),
-            ),
-            const SizedBox(width: AppSpacing.md),
-          ],
-          Expanded(
-            flex: 3,
-            child: StatBlock(
-              label: 'Effort',
-              value: effort.rpe,
-              shrinkToFit: true,
-            ),
-          ),
-        ],
-      ),
-      const SizedBox(height: AppSpacing.lg),
       Text(
-        // How to tell, from the inside, that it is being run right. The line
-        // the brief leads with, and the one a pace cannot replace on a hill.
-        effort.feel,
-        maxLines: 3,
-        overflow: TextOverflow.ellipsis,
-        style: theme.textTheme.bodyMedium?.copyWith(
-          color: AppColors.textSecondary,
-          height: 1.4,
+        // A runner's own name for the session ("parkrun") is kept as they wrote
+        // it.
+        reps == null ? sessionName(run) : '${sessionName(run)}, $distance',
+        style: _over,
+      ),
+      if (reps != null)
+        ThinNumeral(repeatLabel(reps, unit))
+      else if (run.distanceMeters > 0)
+        ThinNumeral(distance),
+      const SizedBox(height: AppSpacing.sm),
+      if (run.steps.isNotEmpty)
+        SessionStepsTable(session: run, unit: unit)
+      else if (band != null)
+        // Stored before sessions had steps.
+        RuledTable(
+          rows: <RuledRow>[
+            RuledRow(
+              height: 40,
+              semanticsLabel:
+                  'Pace, ${formatPaceRange(band, unit)} a '
+                  '${unit.isMetric ? 'kilometre' : 'mile'}',
+              cells: <RuledCell>[
+                RuledCell(
+                  Text('Pace ${unit.paceSuffix}', style: AppType.text(16)),
+                ),
+                RuledCell.fit(
+                  Text(
+                    formatPaceRange(band, unit),
+                    style: AppType.text(
+                      17,
+                      weight: FontWeight.w300,
+                      tabular: true,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
+      const SizedBox(height: AppSpacing.md),
+      Text(
+        <String>[
+          if (about != null) 'About ${aboutRaceTime(about)}.',
+          'Effort ${effort.rpe}.',
+        ].join(' '),
+        style: AppType.text(15, weight: FontWeight.w600, line: 22),
+      ),
+      Text(
+        // How to tell, from the inside, that it is being run right. The one
+        // line a pace cannot replace on a hill.
+        effort.feel,
+        style: AppType.body,
       ),
     ];
   }
-}
 
-/// Run or Race, the first thing chosen after the phone has found you.
-///
-/// Two chips rather than a switch: both answers are a thing the runner is
-/// about to do, and a switch reads as a setting being turned on. Race starts on
-/// the half marathon when nothing has chosen a distance yet, the distance most
-/// people race on a phone.
-class _RunOrRace extends StatelessWidget {
-  const _RunOrRace({required this.race, required this.onRace});
-
-  final double? race;
-  final ValueChanged<double?> onRace;
-
-  static const double _firstRace = 21097.5;
-
-  @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: 8,
-    children: <Widget>[
-      ChoiceChip(
-        label: const Text('Run'),
-        showCheckmark: false,
-        selected: race == null,
-        onSelected: (_) => onRace(null),
-      ),
-      ChoiceChip(
-        label: const Text('Race'),
-        showCheckmark: false,
-        selected: race != null,
-        onSelected: (_) => onRace(race ?? _firstRace),
-      ),
-    ],
-  );
-}
-
-/// "5:47–6:15 /km" as "5:47–6:15".
-String _withoutUnit(String band, UnitSystem unit) {
-  final String suffix = ' ${unit.paceSuffix}';
-  return band.endsWith(suffix)
-      ? band.substring(0, band.length - suffix.length)
-      : band;
+  /// How long the session should take, or null without paces to work it out
+  /// from. From its steps where it has them: a session of reps is mostly not
+  /// run at the pace of its reps.
+  static Duration? _about(PlannedSession run, PaceBand? band) {
+    if (band == null || run.distanceMeters <= 0) return null;
+    double seconds = 0;
+    void add(SingleStep step, int times) => seconds +=
+        times *
+        (step.duration?.inSeconds ??
+            step.distanceMeters! /
+                1000 *
+                (step.pace ?? band).middle.secondsPerKilometer);
+    for (final SessionStep step in run.steps) {
+      switch (step) {
+        case SingleStep():
+          add(step, 1);
+        case RepeatStep():
+          add(step.work, step.count);
+          add(step.recovery, step.count);
+      }
+    }
+    if (run.steps.isEmpty) {
+      seconds = run.distanceMeters / 1000 * band.middle.secondsPerKilometer;
+    }
+    return Duration(seconds: seconds.round());
+  }
 }
 
 /// Whether the phone knows where the runner is, in one line.
@@ -801,83 +832,49 @@ class _GpsLine extends StatelessWidget {
     if (now != null && !now.allowed) {
       label = 'Location is not on for Run';
       detail = 'Start asks for it';
-      dot = AppColors.textTertiary;
+      dot = AppColors.textLabel;
     } else if (accuracy == null || accuracy > kMaxRecordableAccuracyMeters) {
       label = 'Finding GPS';
-      dot = AppColors.textTertiary;
+      dot = AppColors.textLabel;
     } else if (accuracy > kMaxHorizontalAccuracyMeters) {
       label = 'GPS is weak';
       detail = 'within ${accuracy.round()} m';
-      dot = AppColors.primary;
+      dot = AppColors.textPrimary;
     } else {
       label = 'GPS ready';
       detail = 'within ${accuracy.round()} m';
       dot = AppColors.success;
     }
 
-    return Row(
-      children: <Widget>[
-        Container(
-          width: 8,
-          height: 8,
-          decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
-        ),
-        const SizedBox(width: AppSpacing.sm),
-        Text(
-          label,
-          style: const TextStyle(
-            color: AppColors.textPrimary,
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
+    return MergeSemantics(
+      child: Row(
+        children: <Widget>[
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
           ),
-        ),
-        const Spacer(),
-        if (detail != null)
-          Text(
-            detail,
-            style: const TextStyle(
-              color: AppColors.textTertiary,
-              fontSize: 13,
-              fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: AppSpacing.md,
+              children: <Widget>[
+                Text(label, style: AppType.text(15, weight: FontWeight.w600)),
+                if (detail != null)
+                  Text(
+                    detail,
+                    style: AppType.text(
+                      15,
+                      color: AppColors.textLabel,
+                      tabular: true,
+                    ),
+                  ),
+              ],
             ),
           ),
-      ],
+        ],
+      ),
     );
-  }
-}
-
-/// Reports its child's height after layout, and again when it changes.
-class _ReportHeight extends SingleChildRenderObjectWidget {
-  const _ReportHeight({required this.onHeight, required super.child});
-
-  final ValueChanged<double> onHeight;
-
-  @override
-  RenderObject createRenderObject(BuildContext context) =>
-      _RenderReportHeight(onHeight);
-
-  @override
-  void updateRenderObject(
-    BuildContext context,
-    _RenderReportHeight renderObject,
-  ) {
-    renderObject.onHeight = onHeight;
-  }
-}
-
-class _RenderReportHeight extends RenderProxyBox {
-  _RenderReportHeight(this.onHeight);
-
-  ValueChanged<double> onHeight;
-  double? _reported;
-
-  @override
-  void performLayout() {
-    super.performLayout();
-    final double height = size.height;
-    if (height == _reported) return;
-    _reported = height;
-    // After the frame: telling the parent now would be a setState in layout.
-    WidgetsBinding.instance.addPostFrameCallback((_) => onHeight(height));
   }
 }
