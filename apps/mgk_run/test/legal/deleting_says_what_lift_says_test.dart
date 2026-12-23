@@ -49,7 +49,7 @@ void main() {
               erasing:
                   'Your runs, plan, coach conversations, name and photo are '
                   'removed from this phone as well.',
-              keeping: '',
+              keeping: _keeping,
             ),
           ],
         ),
@@ -81,8 +81,17 @@ void main() {
     };
     expect(shared, hasLength(greaterThanOrEqualTo(9)));
     expect(plain(shared).difference(plain(page)), isEmpty);
+
+    // With the switch off, the sentence that says what is lost by it.
+    expect(find.text(_keeping), findsNothing);
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(find.text(_keeping), findsOneWidget);
   });
 }
+
+const String _keeping =
+    'Your runs stay on this phone, and nothing on it is backed up any more.';
 
 class _Never implements AccountDeleter {
   @override

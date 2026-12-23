@@ -1,6 +1,8 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_run/preview/fake_auth_repository.dart';
 import 'package:mgk_run/preview/fake_purchases.dart';
@@ -219,47 +221,270 @@ void main() {
     expect(version.hitTestable(), findsNothing);
   });
 
-  for (final (String name, Future<void> Function(BuildContext) ask, String no)
-      in <(String, Future<void> Function(BuildContext), String)>[
+  // --- Questions -------------------------------------------------------------
+
+  Widget asking(Future<void> Function(BuildContext) ask) => Builder(
+    builder: (context) => Scaffold(
+      body: Center(
+        child: TextButton(
+          onPressed: () => ask(context),
+          child: const Text('ask'),
+        ),
+      ),
+    ),
+  );
+  Future<void> press(WidgetTester tester, String label) async {
+    final Finder row = find.text(label);
+    if (row.evaluate().isEmpty) {
+      await tester.scrollUntilVisible(
+        row,
+        120,
+        scrollable: find.byType(Scrollable).last,
+      );
+    }
+    await tester.ensureVisible(row.first);
+    await tester.pumpAndSettle();
+    await tester.tap(row.first);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> toAccount(WidgetTester tester) async {
+    await tester.tap(find.textContaining('Alexandria').first);
+    await tester.pumpAndSettle();
+  }
+
+  /// Each question: the page it is asked over, how to get it asked, its first
+  /// words (its field, where it is a field), and every answer.
+  final List<
+    (
+      String,
+      Widget Function(),
+      Future<void> Function(WidgetTester),
+      Finder,
+      List<String>,
+    )
+  >
+  questions =
+      <
+        (
+          String,
+          Widget Function(),
+          Future<void> Function(WidgetTester),
+          Finder,
+          List<String>,
+        )
+      >[
         (
           'a copy of the training',
-          askBackupConsent,
-          'Keep it on this phone only',
+          () => asking(askBackupConsent),
+          (tester) => press(tester, 'ask'),
+          find.textContaining('Your runs, routes, your plan and what'),
+          <String>['Back it up', 'Keep it on this phone only'],
         ),
         (
           'keeping runs safe',
-          (context) => askKeepRunsSafe(context, runs: 3),
-          'Keep them on this phone only',
+          () => asking((context) => askKeepRunsSafe(context, runs: 3)),
+          (tester) => press(tester, 'ask'),
+          find.textContaining("You've recorded 3 runs"),
+          <String>['Back them up', 'Keep them on this phone only'],
         ),
-      ]) {
-    testWidgets('$name: both answers can be reached on a small phone at large '
-        'text', (tester) async {
-      await open(
-        tester,
-        Builder(
-          builder: (context) => Scaffold(
-            body: Center(
-              child: TextButton(
-                onPressed: () => ask(context),
-                child: const Text('ask'),
+        (
+          'withdrawing from the coach',
+          pages['legal']!,
+          (tester) => press(tester, 'Coach and AI'),
+          find.textContaining('Nothing more goes to the AI provider'),
+          <String>['Withdraw', 'Keep it'],
+        ),
+        (
+          'the name',
+          settings,
+          (tester) async {
+            await toAccount(tester);
+            await press(tester, 'Coach calls you');
+          },
+          find.byType(TextField),
+          <String>['Save', 'Cancel'],
+        ),
+        (
+          'signing out',
+          settings,
+          (tester) async {
+            await toAccount(tester);
+            await press(tester, 'Sign out');
+          },
+          find.textContaining('Your runs stay on this device. Sign'),
+          <String>['Sign out', 'Stay signed in'],
+        ),
+        (
+          'signing out and erasing',
+          settings,
+          (tester) async {
+            await toAccount(tester);
+            await press(tester, 'Sign out');
+            await tester.ensureVisible(find.byType(Switch));
+            await tester.pumpAndSettle();
+            await tester.tap(find.byType(Switch));
+            await tester.pumpAndSettle();
+          },
+          find.textContaining('are removed from this phone. Anything'),
+          <String>['Sign out', 'Stay signed in'],
+        ),
+      ];
+
+  for (final (
+        String name,
+        Widget Function() page,
+        Future<void> Function(WidgetTester) ask,
+        Finder words,
+        List<String> answers,
+      )
+      in questions) {
+    for (final Size size in const <Size>[
+      Size(320, 568),
+      Size(375, 667),
+      Size(393, 852),
+      Size(852, 393),
+    ]) {
+      for (final double text in <double>[1, 1.5, 2]) {
+        testWidgets('$name, ${size.width.toInt()} by ${size.height.toInt()} at '
+            '$text: every answer is on screen, with words over them', (
+          tester,
+        ) async {
+          await open(tester, page(), size: size, text: text);
+          await ask(tester);
+
+          final Finder dialog = find.byType(StatementDialog);
+          expect(dialog, findsOneWidget);
+          final Rect screen = Offset.zero & size;
+          for (final String answer in answers) {
+            final Finder button = find.descendant(
+              of: dialog,
+              matching: find.ancestor(
+                of: find.text(answer),
+                matching: find.byType(PressScale),
               ),
-            ),
-          ),
-        ),
-        size: const Size(320, 568),
-        text: 1.5,
-      );
-      await tester.tap(find.text('ask'));
-      await tester.pumpAndSettle();
-      expect(find.byType(StatementDialog), findsOneWidget);
-      await tester.ensureVisible(find.text(no));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(no));
-      await tester.pumpAndSettle();
-      expect(find.byType(StatementDialog), findsNothing);
-      expect(tester.takeException(), isNull);
-    });
+            );
+            expect(button.hitTestable(), findsOneWidget, reason: answer);
+            final Rect box = tester.getRect(button);
+            expect(screen.expandToInclude(box), screen, reason: answer);
+            // Not cut by the view it is in, either.
+            for (final Element view
+                in find
+                    .ancestor(of: button, matching: find.byType(Scrollable))
+                    .evaluate()) {
+              final Rect room = tester.getRect(find.byWidget(view.widget));
+              expect(room.expandToInclude(box), room, reason: answer);
+            }
+          }
+
+          final Rect line = tester.getRect(words);
+          final Rect room = tester.getRect(
+            find.ancestor(of: words, matching: find.byType(Scrollable)).first,
+          );
+          final double seen = line.intersect(room).height;
+          expect(
+            seen,
+            greaterThanOrEqualTo(math.min(line.height, 2 * 24 * text) - 0.01),
+          );
+          expect(tester.takeException(), isNull);
+        });
+      }
+    }
   }
+
+  testWidgets('the name can be saved with the keyboard up, either way round', (
+    tester,
+  ) async {
+    for (final (Size size, double keys) in const <(Size, double)>[
+      (Size(320, 568), 253),
+      (Size(852, 393), 200),
+    ]) {
+      await open(tester, settings(), size: size);
+      await toAccount(tester);
+      await press(tester, 'Coach calls you');
+      tester.view.viewInsets = FakeViewPadding(bottom: keys);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(
+        tester.getRect(find.widgetWithText(PillButton, 'Save')).bottom,
+        lessThanOrEqualTo(size.height - keys),
+      );
+      tester.view.resetViewInsets();
+    }
+  });
+
+  testWidgets('a long name is never broken inside a word', (tester) async {
+    for (final double text in <double>[1, 1.5, 2]) {
+      await open(tester, settings(), size: const Size(320, 568), text: text);
+      const String name = 'Alexandria Featherstonehaugh';
+      final Finder title = find.text(name);
+      final RenderParagraph drawn = tester.renderObject<RenderParagraph>(
+        find.descendant(of: title, matching: find.byType(RichText)),
+      );
+      for (final (int from, int to) in const <(int, int)>[(0, 10), (11, 28)]) {
+        expect(
+          drawn.getBoxesForSelection(
+            TextSelection(baseOffset: from, extentOffset: to),
+          ),
+          hasLength(1),
+          reason: '${name.substring(from, to)} at $text',
+        );
+      }
+      expect(
+        drawn.textScaler.scale(drawn.text.style!.fontSize!),
+        greaterThanOrEqualTo(13),
+      );
+    }
+  });
+
+  testWidgets('a section title is a heading of its own', (tester) async {
+    final SemanticsHandle handle = tester.ensureSemantics();
+    await open(tester, deleting(), size: const Size(393, 1600));
+    for (final String title in <String>[
+      'About your subscription',
+      'How much',
+      'About your login',
+    ]) {
+      expect(
+        tester.getSemantics(find.text(title)),
+        isSemantics(label: title, isHeader: true),
+        reason: title,
+      );
+    }
+    expect(
+      tester.getSemantics(find.textContaining('does not cancel your')),
+      isSemantics(isHeader: false),
+    );
+    handle.dispose();
+  });
+
+  testWidgets('the DELETE field suggests nothing', (tester) async {
+    await open(tester, deleting(), size: const Size(393, 1600));
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).enableSuggestions,
+      isFalse,
+    );
+  });
+
+  testWidgets('managing the subscription is marked as leaving the app, on both '
+      'pages that offer it', (tester) async {
+    for (final Widget page in <Widget>[settings(), deleting()]) {
+      await open(tester, page, size: const Size(393, 1600));
+      if (page is SettingsScreen) await toAccount(tester);
+      final Finder row = find.ancestor(
+        of: find.text('Manage subscription'),
+        matching: find.byType(PressScale),
+      );
+      expect(
+        find.descendant(of: row, matching: find.byIcon(Icons.open_in_new)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: row, matching: find.byIcon(Icons.chevron_right)),
+        findsNothing,
+      );
+    }
+  });
 
   testWidgets('each part of the policy is a heading to a screen reader', (
     tester,

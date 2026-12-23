@@ -256,6 +256,7 @@ class PillField extends StatelessWidget {
     this.capitals = TextCapitalization.none,
     this.enabled = true,
     this.obscure = false,
+    this.suggestions = true,
     this.keyboardType,
     this.action = TextInputAction.go,
     this.autofill,
@@ -289,6 +290,11 @@ class PillField extends StatelessWidget {
 
   final bool enabled;
   final bool obscure;
+
+  /// Whether the keyboard offers words, which a word that has to be typed out
+  /// must not be given.
+  final bool suggestions;
+
   final TextInputType? keyboardType;
   final TextInputAction action;
   final String? autofill;
@@ -335,6 +341,7 @@ class PillField extends StatelessWidget {
                 textCapitalization: capitals,
                 obscureText: obscure,
                 autocorrect: false,
+                enableSuggestions: suggestions,
                 keyboardType: keyboardType,
                 textInputAction: action,
                 autofillHints: autofill == null ? null : <String>[autofill!],

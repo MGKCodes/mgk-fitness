@@ -318,6 +318,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
               const SizedBox(width: AppSpacing.md),
               Expanded(
                 child: Semantics(
+                  container: true,
                   header: true,
                   child: Text('This cannot be undone.', style: statementTitle),
                 ),
@@ -385,6 +386,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
           enabled: !_busy,
           autofocus: false,
           capitals: TextCapitalization.characters,
+          suggestions: false,
           action: TextInputAction.done,
           // The keyboard's own key puts it away. Only the button deletes.
           onSubmitted: () {},
@@ -438,6 +440,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
       Padding(
         padding: settingsSide,
         child: Semantics(
+          container: true,
           header: true,
           liveRegion: true,
           child: Text(

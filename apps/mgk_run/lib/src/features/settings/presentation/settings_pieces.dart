@@ -175,7 +175,10 @@ class SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: settingsSide,
+    // A node of its own, or the sentence after it is read as part of the
+    // heading.
     child: Semantics(
+      container: true,
       header: true,
       child: Text(
         words,
@@ -349,11 +352,16 @@ class SwitchLine extends StatelessWidget {
 }
 
 /// A question that has to be answered before anything else: its title, what it
-/// means, and the answers under each other. Stands in for `AlertDialog`.
+/// means, and the answers. Stands in for `AlertDialog`.
 ///
 /// A dialog and not a sheet, because two of these must not be waved away and a
 /// sheet's handle says that it can be.
-class StatementDialog extends StatelessWidget {
+///
+/// **Every answer is on screen as it opens, whatever the phone and the text.**
+/// Two of these ask for consent, and a yes with its no below the fold is not a
+/// fair question. So only the words scroll, and on a phone on its side, where
+/// the answers would leave the words no room, they stand beside them.
+class StatementDialog extends StatefulWidget {
   const StatementDialog({
     super.key,
     required this.title,
@@ -375,18 +383,37 @@ class StatementDialog extends StatelessWidget {
   );
 
   @override
-  Widget build(BuildContext context) => Dialog(
-    backgroundColor: AppColors.surface,
-    surfaceTintColor: Colors.transparent,
-    elevation: 0,
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-    insetPadding: const EdgeInsets.all(AppSpacing.xl),
-    constraints: const BoxConstraints(maxWidth: PageColumn.width),
-    child: Semantics(
-      scopesRoute: true,
-      explicitChildNodes: true,
+  State<StatementDialog> createState() => _StatementDialogState();
+}
+
+class _StatementDialogState extends State<StatementDialog> {
+  final ScrollController _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final Size screen = MediaQuery.sizeOf(context);
+    final double text = MediaQuery.textScalerOf(context).scale(16) / 16;
+    // Off the screen's own height and not what a keyboard leaves of it, so the
+    // answers do not move while a name is being typed.
+    final bool beside = screen.height < 480 && screen.width >= 560;
+    // Large text needs the room more than the margins do.
+    final bool tight = screen.width / text < 280 || beside;
+    final double pad = tight ? AppSpacing.lg : AppSpacing.xl;
+
+    final Widget words = Scrollbar(
+      controller: _scroll,
+      // Says there is more, which a line that happens to end at the edge does
+      // not. Draws nothing when everything fits.
+      thumbVisibility: true,
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(AppSpacing.xl),
+        controller: _scroll,
+        padding: EdgeInsets.fromLTRB(pad, 0, beside ? AppSpacing.md : pad, 0),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -396,7 +423,11 @@ class StatementDialog extends StatelessWidget {
               header: true,
               namesRoute: defaultTargetPlatform != TargetPlatform.iOS,
               child: Text(
-                title,
+                widget.title,
+                // Already the largest thing here, so it stops growing first.
+                textScaler: MediaQuery.textScalerOf(
+                  context,
+                ).clamp(maxScaleFactor: 1.5),
                 style: AppType.text(
                   22,
                   weight: FontWeight.w600,
@@ -406,15 +437,64 @@ class StatementDialog extends StatelessWidget {
               ),
             ),
             const SizedBox(height: AppSpacing.md),
-            ...body,
-            const SizedBox(height: AppSpacing.xl),
-            for (int i = 0; i < actions.length; i++) ...<Widget>[
-              if (i > 0) const SizedBox(height: 10),
-              actions[i],
-            ],
+            ...widget.body,
           ],
         ),
       ),
-    ),
-  );
+    );
+
+    final Widget answers = SingleChildScrollView(
+      padding: EdgeInsets.only(left: beside ? 0 : pad, right: pad),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          for (int i = 0; i < widget.actions.length; i++) ...<Widget>[
+            if (i > 0) const SizedBox(height: 10),
+            widget.actions[i],
+          ],
+        ],
+      ),
+    );
+
+    return Dialog(
+      backgroundColor: AppColors.surface,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      insetPadding: EdgeInsets.all(tight ? AppSpacing.md : AppSpacing.xl),
+      constraints: BoxConstraints(maxWidth: beside ? 640 : PageColumn.width),
+      child: Semantics(
+        scopesRoute: true,
+        explicitChildNodes: true,
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: pad),
+          child: LayoutBuilder(
+            builder: (context, box) => Flex(
+              direction: beside ? Axis.horizontal : Axis.vertical,
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: beside
+                  ? CrossAxisAlignment.center
+                  : CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Flexible(child: words),
+                SizedBox.square(dimension: tight ? AppSpacing.md : pad),
+                ConstrainedBox(
+                  constraints: beside
+                      ? BoxConstraints.tightFor(width: box.maxWidth * 0.44)
+                      // Only a keyboard over a small phone at the largest text
+                      // gets this far, and then the answers scroll too rather
+                      // than run off the dialog.
+                      : BoxConstraints(
+                          maxHeight: math.max(0, box.maxHeight * 0.75),
+                        ),
+                  child: answers,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

@@ -295,6 +295,7 @@ class _SubscriptionBlock extends StatelessWidget {
             if (hasSubscriptionToManage(subscription))
               settingsRow(
                 'Manage subscription',
+                leaves: true,
                 onTap: () => unawaited(
                   openManageSubscription(
                     context,

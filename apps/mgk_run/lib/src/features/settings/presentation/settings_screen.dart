@@ -35,6 +35,7 @@ import '../../legal/domain/legal_urls.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'dart:io';
+import 'dart:math' as math;
 import 'package:geolocator/geolocator.dart';
 import 'permissions_section.dart';
 import 'settings_pieces.dart';
@@ -1048,7 +1049,7 @@ class _Who extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         if (stacked) ...<Widget>[avatar, const SizedBox(height: AppSpacing.md)],
-        Text(
+        _WholeWords(
           title,
           style: AppType.text(
             22,
@@ -1066,7 +1067,18 @@ class _Who extends StatelessWidget {
             style: line,
           )
         else if (name != null)
-          Text(email, style: line),
+          Text(
+            // May turn over after its "@" and its dots, before it has to
+            // anywhere else.
+            stacked
+                ? email.replaceAllMapped(
+                    RegExp('[@.]'),
+                    (mark) => '${mark[0]}\u200B',
+                  )
+                : email,
+            semanticsLabel: stacked ? email : null,
+            style: line,
+          ),
         if (plan case (final String words, final bool bad))
           Row(
             children: <Widget>[
@@ -1116,6 +1128,44 @@ class _Who extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A name, drawn smaller where one of its words is wider than the room, so it
+/// turns over between words and never inside one. Never under 13 points.
+///
+/// What `ShrinkToFit` does in `mgk_ui`, which does not export it.
+class _WholeWords extends StatelessWidget {
+  const _WholeWords(this.words, {required this.style});
+
+  final String words;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final TextScaler scaler = MediaQuery.textScalerOf(context);
+      final TextPainter painter = TextPainter(
+        text: TextSpan(
+          text: words,
+          style: DefaultTextStyle.of(context).style.merge(style),
+        ),
+        textDirection: Directionality.of(context),
+        textScaler: scaler,
+      )..layout();
+      final double widest = painter.minIntrinsicWidth.ceilToDouble();
+      painter.dispose();
+
+      final double asked = scaler.scale(style.fontSize!);
+      final double drawn = widest <= box.maxWidth
+          ? asked
+          : math.min(asked, math.max(13, asked * box.maxWidth / widest));
+      return Text(
+        words,
+        textScaler: TextScaler.linear(drawn / style.fontSize!),
+        style: style,
+      );
+    },
+  );
 }
 
 /// The plan as a fact, short enough to sit under a name.
