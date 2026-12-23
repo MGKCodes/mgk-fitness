@@ -143,8 +143,14 @@ class SupabaseRunBackup implements RunBackup {
     await _pushTrace(upload, runId);
   }
 
-  Future<void> _pushTrace(Upload upload, String runId) async {
-    final points = await _db.pointsForRun(runId);
+  /// The points after [after], where the server already holds that far, then
+  /// the splits. **In that order, and the points in theirs**: how far a trace
+  /// got is read back from where it stops ([backfill]).
+  Future<void> _pushTrace(Upload upload, String runId, {int? after}) async {
+    final points = <RunPointRow>[
+      for (final p in await _db.pointsForRun(runId))
+        if (after == null || p.seq > after) p,
+    ];
     for (var i = 0; i < points.length; i += _pointBatch) {
       final slice = points.skip(i).take(_pointBatch);
       await upload.send(
@@ -189,9 +195,15 @@ class SupabaseRunBackup implements RunBackup {
   /// which no local flag could know about. Ids are cheap: one paged select of
   /// a single column, and the answer is exact rather than inferred.
   ///
-  /// A run the server already has is left alone, including its trace. Diffing
-  /// points per run would cost a request each to find a case that only arises
-  /// when a push failed halfway; those repair themselves on the next edit.
+  /// **A run the server has may still be missing its route.** The row goes
+  /// first, and the connection or the account can go before the rest, so the
+  /// same read asks where each run's points and splits stop. Points go up in
+  /// order and splits after them, so stopping short of the phone's copy on
+  /// either is a trace cut off, and what is missing is sent. A run with no
+  /// route, or too short for a split, stops where the phone's does and is left
+  /// alone, as is one the phone holds less of than the server.
+  ///
+  /// Sending a point again cannot make two: the key is `(run_id, seq)`.
   ///
   /// **Finished runs only.** [AppDatabase.allRuns] answers every row,
   /// including one `RecordingRunRecorder.start` began that nothing has
@@ -216,21 +228,52 @@ class SupabaseRunBackup implements RunBackup {
     if (local.isEmpty) return 0;
 
     final remote = await upload.send(
-      () => fetchAllPages((f, t) => _run.from('runs').select('id').range(f, t)),
+      () => fetchAllPages(
+        (f, t) => _run
+            .from('runs')
+            .select('id, run_points(seq), run_splits(seq)')
+            .order('id')
+            .order('seq', referencedTable: 'run_points', ascending: false)
+            .limit(1, referencedTable: 'run_points')
+            .order('seq', referencedTable: 'run_splits', ascending: false)
+            .limit(1, referencedTable: 'run_splits')
+            .range(f, t),
+      ),
     );
-    final held = remote.map((r) => r['id'] as String).toSet();
+    final held = <String, ({int? point, int? split})>{
+      for (final r in remote)
+        r['id'] as String: (
+          point: _lastSeq(r['run_points']),
+          split: _lastSeq(r['run_splits']),
+        ),
+    };
+    final ends = await _db.traceEnds();
 
     var sent = 0;
     for (final run in local) {
-      if (held.contains(run.id)) continue;
-      // The whole run: a row absent from the server has no trace there either.
-      if (await _pushRun(upload, run.id)) {
+      final there = held[run.id];
+      if (there == null) {
+        // The whole run: a row absent from the server has no trace there.
+        if (!await _pushRun(upload, run.id)) continue;
         await _pushTrace(upload, run.id);
+        sent++;
+        continue;
+      }
+      final here = ends[run.id];
+      if (here == null) continue;
+      if ((here.point ?? -1) > (there.point ?? -1) ||
+          (here.split ?? -1) > (there.split ?? -1)) {
+        await _pushTrace(upload, run.id, after: there.point);
         sent++;
       }
     }
     return sent;
   }
+
+  /// The `seq` of the one row an embedded read brought back, if it did.
+  static int? _lastSeq(Object? rows) => rows is List && rows.isNotEmpty
+      ? ((rows.first as Map<dynamic, dynamic>)['seq'] as num).toInt()
+      : null;
 
   /// Removes a run and its trace, for a run the runner deleted locally.
   ///

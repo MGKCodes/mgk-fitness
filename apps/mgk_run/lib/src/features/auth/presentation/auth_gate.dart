@@ -294,11 +294,14 @@ class _AuthGateState extends State<AuthGate> {
     });
     await _intro.markDone(name: name);
     if (!auth.isSignedIn) return;
+    final account = auth.currentUserId;
     // Not allowed to fail loudly: the conversation has happened either way, and
     // a dropped connection must not strand somebody on an intro they have just
     // finished. The cost of losing it is that it is asked once more.
     try {
       await auth.markCoachMet();
+      // The name is this account's, and another may be signed in by now.
+      if (auth.currentUserId != account) return;
       // **And the name goes to the profile too, when there is one.**
       //
       // Only somebody arriving already signed in reaches this - from Lift, or
@@ -322,8 +325,10 @@ class _AuthGateState extends State<AuthGate> {
   /// than one typed into this intro before there was an account. Fails
   /// quietly, as [_introFinished] does: losing it costs one more check.
   Future<void> _recordMet(AuthRepository auth) async {
+    final account = auth.currentUserId;
     try {
       await auth.markCoachMet();
+      if (auth.currentUserId != account) return;
       final local = _localName;
       if (auth.currentName == null &&
           local != null &&

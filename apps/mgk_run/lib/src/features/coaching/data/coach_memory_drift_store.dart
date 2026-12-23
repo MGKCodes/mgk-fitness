@@ -45,18 +45,22 @@ class DriftCoachMemoryStore implements CoachMemoryStore {
     // An upsert on a constant key: the previous summary is overwritten, and no
     // sequence of calls can leave two rows behind. Replacement is structural,
     // not a rule this method is trusted to follow.
-    await _db
-        .into(_db.coachSummaries)
-        .insertOnConflictUpdate(
-          CoachSummariesCompanion.insert(
-            id: const Value(coachSummarySingletonId),
-            summary: summary.text,
-            model: Value(summary.model),
-            turnsCovered: Value(summary.turnsCovered),
-            updatedAt: Value(summary.updatedAt),
-          ),
-        );
+    await _db.saveCoachSummary(
+      CoachSummariesCompanion.insert(
+        id: const Value(coachSummarySingletonId),
+        summary: summary.text,
+        model: Value(summary.model),
+        turnsCovered: Value(summary.turnsCovered),
+        updatedAt: Value(summary.updatedAt),
+      ),
+    );
   }
+
+  @override
+  Future<int?> unsentSummary() => _db.unsentSummaryChange();
+
+  @override
+  Future<void> summarySent(int change) => _db.settleUnsent(change);
 
   // --- the transcript ---------------------------------------------------------
 

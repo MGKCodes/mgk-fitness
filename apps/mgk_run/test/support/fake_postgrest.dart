@@ -32,6 +32,9 @@ class FakePostgrest {
   /// Called with each request before it is answered.
   Future<void> Function(PostgrestCall call)? onCall;
 
+  /// Answers every request with an error.
+  bool failing = false;
+
   static Future<FakePostgrest> start() async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final fake = FakePostgrest._(server);
@@ -55,15 +58,20 @@ class FakePostgrest {
 
   /// Signs [client] in as [userId], whoever it was signed in as before.
   static Future<void> signIn(SupabaseClient client, String userId) =>
+      signInTo(client.auth, userId);
+
+  /// The same for the auth client by itself.
+  static Future<void> signInTo(GoTrueClient auth, String userId) =>
       // An access token that is not a JWT has no expiry to check, so this
       // sets the session without a round trip. It names the account, so a
       // request can be asked who sent it.
-      client.auth.recoverSession(
+      auth.recoverSession(
         jsonEncode(<String, Object?>{
           'access_token': 'token of $userId',
           'token_type': 'bearer',
           'user': <String, Object?>{
             'id': userId,
+            'email': '$userId@example.com',
             'aud': 'authenticated',
             'created_at': '2026-09-01T00:00:00Z',
             'app_metadata': <String, Object?>{},
@@ -91,10 +99,20 @@ class FakePostgrest {
     await onCall?.call(call);
     answered.add('${call.method} ${call.table}');
     final response = request.response..headers.contentType = ContentType.json;
-    if (call.method == 'GET') {
+    if (failing) {
+      response
+        ..statusCode = 500
+        ..write('{"message":"down"}');
+    } else if (call.method == 'GET') {
       response
         ..statusCode = 200
         ..write(jsonEncode(rows[call.table] ?? const <Object?>[]));
+    } else if (request.headers.value('prefer')?.contains('representation') ??
+        false) {
+      // Asked what it changed: one row.
+      response
+        ..statusCode = 200
+        ..write('[{}]');
     } else {
       response.statusCode = 204;
     }

@@ -51,7 +51,11 @@ class _UnreadableStore implements PlanStore {
   Future<TrainingWeek?> loadWeek(StoredPlan plan, int weekNumber) async => null;
 
   @override
-  Future<void> saveWeek(StoredPlan plan, TrainingWeek week) async {}
+  Future<void> saveWeek(
+    StoredPlan plan,
+    TrainingWeek week, {
+    bool built = false,
+  }) async {}
 
   @override
   Future<SessionStatus?> statusOn(StoredPlan plan, DateTime date) async => null;
@@ -62,6 +66,15 @@ class _UnreadableStore implements PlanStore {
     DateTime date,
     SessionStatus status,
   ) async => false;
+
+  @override
+  Future<List<SessionMark>> marks(StoredPlan plan) async =>
+      const <SessionMark>[];
+  @override
+  Future<List<Unsent>> unsent(StoredPlan plan) async => const <Unsent>[];
+
+  @override
+  Future<void> sent(Unsent change) async {}
 }
 
 /// Three weeks ago, so the plan is under way on whatever day the suite runs.

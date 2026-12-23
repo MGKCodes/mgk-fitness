@@ -1,3 +1,4 @@
+import '../../../core/supabase/uploads.dart';
 import '../../settings/domain/backup_consent.dart';
 import '../domain/coach_memory.dart';
 import '../domain/session_status.dart';
@@ -19,7 +20,7 @@ import 'plan_store.dart';
 /// of the three backups were ever gated it should have been this one, and it
 /// was the last to be.
 
-/// A [PlanBackup] that does nothing until the runner has agreed.
+/// A [PlanBackup] that sends nothing until the runner has agreed.
 class ConsentedPlanBackup implements PlanBackup {
   ConsentedPlanBackup({
     required PlanBackup inner,
@@ -30,16 +31,26 @@ class ConsentedPlanBackup implements PlanBackup {
   final PlanBackup _inner;
   final BackupConsentStore _consent;
 
-  Future<bool> get _allowed async => (await _consent.read()).allowsBackup;
-
-  @override
-  Future<void> pushPlan(StoredPlan plan) async {
-    if (await _allowed) await _inner.pushPlan(plan);
+  /// Throws rather than passes over: a push that completes is taken to have
+  /// arrived.
+  Future<void> _mustBeAllowed() async {
+    if (!(await _consent.read()).allowsBackup) throw const UploadNotWanted();
   }
 
   @override
-  Future<void> pushWeek(StoredPlan plan, TrainingWeek week) async {
-    if (await _allowed) await _inner.pushWeek(plan, week);
+  Future<void> pushPlan(StoredPlan plan) async {
+    await _mustBeAllowed();
+    await _inner.pushPlan(plan);
+  }
+
+  @override
+  Future<void> pushWeek(
+    StoredPlan plan,
+    TrainingWeek week, {
+    bool onlyIfMissing = false,
+  }) async {
+    await _mustBeAllowed();
+    await _inner.pushWeek(plan, week, onlyIfMissing: onlyIfMissing);
   }
 
   @override
@@ -47,21 +58,31 @@ class ConsentedPlanBackup implements PlanBackup {
     required StoredPlan plan,
     required int weekIndex,
     required int weekday,
-    required DateTime date,
     required SessionStatus status,
+    required DateTime? at,
   }) async {
-    if (!await _allowed) return;
+    await _mustBeAllowed();
     await _inner.pushStatus(
       plan: plan,
       weekIndex: weekIndex,
       weekday: weekday,
-      date: date,
       status: status,
+      at: at,
     );
+  }
+
+  @override
+  Future<void> catchUp(
+    Future<PlanOnPhone?> Function() onPhone, {
+    required bool Function() wanted,
+    required Future<void> Function(Unsent change) sent,
+  }) async {
+    await _mustBeAllowed();
+    await _inner.catchUp(onPhone, wanted: wanted, sent: sent);
   }
 }
 
-/// A [CoachMemoryMirror] that does nothing until the runner has agreed.
+/// A [CoachMemoryMirror] that sends nothing until the runner has agreed.
 class ConsentedMemoryMirror implements CoachMemoryMirror {
   ConsentedMemoryMirror({
     required CoachMemoryMirror inner,
@@ -72,16 +93,30 @@ class ConsentedMemoryMirror implements CoachMemoryMirror {
   final CoachMemoryMirror _inner;
   final BackupConsentStore _consent;
 
-  Future<bool> get _allowed async => (await _consent.read()).allowsBackup;
+  /// As in [ConsentedPlanBackup].
+  Future<void> _mustBeAllowed() async {
+    if (!(await _consent.read()).allowsBackup) throw const UploadNotWanted();
+  }
 
   @override
   Future<void> pushSummary(CoachSummary summary) async {
-    if (await _allowed) await _inner.pushSummary(summary);
+    await _mustBeAllowed();
+    await _inner.pushSummary(summary);
   }
 
   @override
   Future<void> pushTurn(CoachTurn turn, {required String kind}) async {
-    if (await _allowed) await _inner.pushTurn(turn, kind: kind);
+    await _mustBeAllowed();
+    await _inner.pushTurn(turn, kind: kind);
+  }
+
+  @override
+  Future<void> catchUp(
+    Future<MemoryOnPhone?> Function() onPhone, {
+    required Future<void> Function(int change) summarySent,
+  }) async {
+    await _mustBeAllowed();
+    await _inner.catchUp(onPhone, summarySent: summarySent);
   }
 
   /// Pruning is **not** gated, for the same reason deleting a run is not.

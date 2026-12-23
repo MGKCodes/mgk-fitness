@@ -120,6 +120,10 @@ class Upload {
       final T answer = await sent;
       _mustBeWanted();
       return answer;
+    } catch (_) {
+      // Its account has gone, so the failure is nobody's here to be told of.
+      _mustBeWanted();
+      rethrow;
     } finally {
       _uploads._onTheWay.remove(settled);
     }

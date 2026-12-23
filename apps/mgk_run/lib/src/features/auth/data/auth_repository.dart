@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:mgk_auth/mgk_auth.dart';
 import 'package:mgk_auth/mgk_auth.dart' as account show accountIsNew;
@@ -40,8 +42,10 @@ class AuthRepository {
     this.timeout = const Duration(seconds: 20),
     GoTrueClient Function()? auth,
     FunctionsClient Function()? functions,
+    ProviderPlatform? providers,
   }) : _authOverride = auth,
-       _functionsOverride = functions;
+       _functionsOverride = functions,
+       _providersOverride = providers;
 
   /// How long one call on the auth path may take before it counts as failed.
   ///
@@ -68,6 +72,7 @@ class AuthRepository {
   /// initialised.
   final GoTrueClient Function()? _authOverride;
   final FunctionsClient Function()? _functionsOverride;
+  final ProviderPlatform? _providersOverride;
 
   SupabaseClient get _client => Supabase.instance.client;
   GoTrueClient get _auth => _authOverride?.call() ?? _client.auth;
@@ -143,8 +148,11 @@ class AuthRepository {
   }
 
   /// Made per call: this class is `const`, and holds nothing between calls.
-  ProviderSignIn _providers() =>
-      ProviderSignIn(ids: runProviderIds, timeout: timeout);
+  ProviderSignIn _providers() => ProviderSignIn(
+    ids: runProviderIds,
+    platform: _providersOverride,
+    timeout: timeout,
+  );
 
   /// The email path: the address first, then the step it leads to (ADR-0047).
   ///
@@ -324,12 +332,38 @@ class AuthRepository {
     );
   }
 
+  /// Ends the session on this phone. Done as soon as it is gone from here.
+  ///
+  /// **Neither held up nor failed by the server.** The library ends the
+  /// session, then tells the server, and throws when it cannot. By then the
+  /// account has left the phone, which is all a caller is asking for, and what
+  /// it does next, erasing the phone perhaps, must not wait for a signal.
   Future<void> signOut() async {
-    await _auth.signOut();
+    final auth = _auth;
+    final gone = Completer<void>();
+    final watch = auth.onAuthStateChange.listen((state) {
+      if (state.event == AuthChangeEvent.signedOut && !gone.isCompleted) {
+        gone.complete();
+      }
+    }, onError: (_) {});
+    try {
+      await Future.any(<Future<void>>[
+        gone.future,
+        auth.signOut().onError((Object error, StackTrace stack) {
+          if (auth.currentSession == null) return;
+          Error.throwWithStackTrace(error, stack);
+        }),
+      ]);
+    } finally {
+      unawaited(watch.cancel());
+    }
     // After, not before: leaving is what matters, and a Google account left
     // remembered only means the next "Continue with Google" skips the chooser.
-    await _providers().forget();
+    // And not for long: with no signal Google's own sign-out may not come back.
+    await _providers().forget().timeout(_forgetTimeout, onTimeout: () {});
   }
+
+  static const Duration _forgetTimeout = Duration(seconds: 2);
 
   /// This app's own keys on the shared profile.
   ///

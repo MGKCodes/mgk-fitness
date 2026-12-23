@@ -1088,7 +1088,11 @@ class _SlowStore extends InMemoryPlanStore {
       answer.future;
 
   @override
-  Future<void> saveWeek(StoredPlan plan, TrainingWeek week) async => saved++;
+  Future<void> saveWeek(
+    StoredPlan plan,
+    TrainingWeek week, {
+    bool built = false,
+  }) async => saved++;
 }
 
 class _BrokenStore extends InMemoryPlanStore {

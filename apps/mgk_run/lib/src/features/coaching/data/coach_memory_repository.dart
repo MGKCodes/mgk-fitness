@@ -77,7 +77,13 @@ class CoachMemoryRepository {
       turnsCovered: turnsCovered,
     );
     await _store.saveSummary(summary);
-    await _bestEffort(runner, () => _mirror?.pushSummary(summary));
+    await _uploadSummary(runner, (mirror, sent) async {
+      final change = await _store.unsentSummary();
+      final latest = await _store.loadSummary();
+      if (change == null || latest == null) return;
+      await mirror.pushSummary(latest);
+      await sent(change);
+    });
     return summary;
   }
 
@@ -165,6 +171,76 @@ class CoachMemoryRepository {
   /// nothing here and nothing in any caller.
   Future<List<CoachTurn>> recall(String query, {int limit = 8}) =>
       _recall.search(query, limit: limit);
+
+  /// Sends the mirror what it is missing: a push that failed or was closed
+  /// over, or everything, after a spell with backup turned off.
+  ///
+  /// For the runner here when it is called, and only once the memory on the
+  /// phone is known to be theirs (ADR-0035). Never throws.
+  Future<void> catchUp() {
+    final runner = _runner;
+    return _uploadSummary(
+      runner,
+      (mirror, sent) => mirror.catchUp(() async {
+        final change = await _store.unsentSummary();
+        final summary = await _store.loadSummary();
+        final turns = await _store.recentTurns(
+          limit: retention.maxTurns ?? 0x7fffffff,
+        );
+        // Pruning runs when something is said, so the phone can hold a turn
+        // the server was right to let go of.
+        final old = retention.victims(turns, _now()).toSet();
+        final kept = <CoachTurn>[
+          for (final turn in turns)
+            if (!old.contains(turn)) turn,
+        ];
+        final conversations = kept.isEmpty
+            ? const <CoachConversationSummary>[]
+            : await _store.recentConversations(limit: turns.length);
+        if (runner != _runner || (summary == null && kept.isEmpty)) return null;
+        return MemoryOnPhone(
+          summary: summary,
+          unsentSummary: change,
+          conversations: conversations,
+          turns: kept,
+        );
+      }, summarySent: sent),
+    );
+  }
+
+  /// How many uploads that may write the summary are on their way.
+  int _summaryUploads = 0;
+
+  /// Whether two of them have been at once since there were last none.
+  bool _summaryCrossed = false;
+
+  /// Runs an upload that may write the summary.
+  ///
+  /// **Two at once can land in either order**, and an older summary landing
+  /// last would replace a newer one. So one that set off beside another settles
+  /// nothing, and when the last of them is back the summary is looked at again.
+  Future<void> _uploadSummary(
+    int runner,
+    Future<void> Function(
+      CoachMemoryMirror mirror,
+      Future<void> Function(int change) sent,
+    )
+    upload,
+  ) async {
+    final mirror = _mirror;
+    if (mirror == null) return;
+    final alone = _summaryUploads++ == 0;
+    if (!alone) _summaryCrossed = true;
+    await _bestEffort(
+      runner,
+      () => upload(mirror, (change) async {
+        if (alone) await _store.summarySent(change);
+      }),
+    );
+    if (--_summaryUploads > 0 || !_summaryCrossed) return;
+    _summaryCrossed = false;
+    if (runner == _runner) await catchUp();
+  }
 
   // --- mirror: best effort, never load-bearing --------------------------------
 

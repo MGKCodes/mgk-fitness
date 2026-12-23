@@ -138,6 +138,27 @@ This is 2.0.0: a redesign, which is what moves the first number
   past conversation left open closes when the account goes. The
   same account signing back in finds its conversation where it was, except for a
   reply that was still loading when it signed out.
+- **Signing out with no signal removes your data when you asked it to.** With
+  *Also remove my data from this phone* on and no connection, it signed you out,
+  removed nothing and did not say so. It no longer waits for our server either,
+  or for Google's sign-out.
+- **A name saved as you sign out does not come back.** On a slow connection it
+  could be put back on a phone whose data had just been removed, and the coach
+  would use it for the next runner.
+- **Signing in while another account's backup is still being fetched brings back
+  yours.** On an empty phone it brought back nothing until the app was next
+  opened.
+- **A route cut off while it was being backed up is finished the next time the
+  app opens.** It was left as it was, so a new phone would have brought back part
+  of the route and no splits. Runs already like that are put right too.
+- **Your plan and what the coach remembers are caught up in the backup when the
+  app opens.** Only your runs were. If the signal went while a plan was being
+  saved, or you turned backup off and on again, a new phone could have come back
+  with your runs and no plan.
+- **Opening an old phone no longer changes a plan week you have changed on your
+  new one.** With both on the same account, the old phone could put its own
+  version of this week over the backup's. A session marked on the new phone also
+  keeps its time when it is brought back.
 - **A backup still going up when you sign out stops there.** If somebody else
   signed in on the same phone before it had finished, the rest of your runs,
   routes included, could be saved to their account.

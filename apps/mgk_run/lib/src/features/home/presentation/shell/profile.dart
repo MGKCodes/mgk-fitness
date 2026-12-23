@@ -46,6 +46,7 @@ mixin _ShellProfile
           // Never throws (`RunEditor.backfill` guarantees it), and every push
           // inside reports its own failure where Settings already shows it.
           onBackupGranted: () async {
+            unawaited(_catchUpCoaching());
             await widget.runEditor?.backfill();
           },
           onUnitChanged: (unit) {

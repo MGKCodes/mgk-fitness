@@ -76,15 +76,26 @@ class _CountingBackup implements PlanBackup {
   Future<void> pushPlan(StoredPlan plan) async {}
 
   @override
-  Future<void> pushWeek(StoredPlan plan, TrainingWeek week) async => weeks++;
+  Future<void> pushWeek(
+    StoredPlan plan,
+    TrainingWeek week, {
+    bool onlyIfMissing = false,
+  }) async => weeks++;
 
   @override
   Future<void> pushStatus({
     required StoredPlan plan,
     required int weekIndex,
     required int weekday,
-    required DateTime date,
     required SessionStatus status,
+    required DateTime? at,
+  }) async {}
+
+  @override
+  Future<void> catchUp(
+    Future<PlanOnPhone?> Function() onPhone, {
+    required bool Function() wanted,
+    required Future<void> Function(Unsent change) sent,
   }) async {}
 }
 
@@ -232,7 +243,8 @@ void main() {
       expect(raceWeekdayIn(plan, slot), DateTime.sunday);
       final old = buildFallbackWeek(slot, plan.profile);
       expect(old.runOn(DateTime.sunday), isNotNull, reason: 'the defect');
-      await store.saveWeek(plan, old);
+      await store.saveWeek(plan, old, built: true);
+      await pumpEventQueue();
       return (plan, slot);
     }
 
@@ -277,6 +289,7 @@ void main() {
       await repo().weekFor(plan, slot);
       await repo().weekFor(plan, slot);
       await repo().weekFor(plan, slot);
+      await pumpEventQueue();
 
       expect(backup.weeks, writes + 1);
     });

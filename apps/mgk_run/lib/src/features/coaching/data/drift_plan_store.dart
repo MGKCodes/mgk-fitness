@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart' show Value;
 
 import '../../../core/database/app_database.dart';
+import '../../../core/database/tables.dart';
 import '../domain/pace_model.dart';
 import '../domain/plan_builder.dart' show markBaseWeeks;
 import '../domain/plan_history.dart';
@@ -193,8 +194,9 @@ class DriftPlanStore implements PlanStore {
   @override
   Future<void> saveWeek(
     StoredPlan plan,
-    TrainingWeek week,
-  ) => _db.transaction(() async {
+    TrainingWeek week, {
+    bool built = false,
+  }) => _db.transaction(() async {
     // A phone erased while the week was being written has no plan to put it in.
     if (!await _db.hasPlan(plan.id)) {
       throw PlanStoreException('plan ${plan.id} is not on this device');
@@ -204,6 +206,7 @@ class DriftPlanStore implements PlanStore {
     await _db.replaceWeekSessions(
       planId: plan.id,
       weekNumber: week.skeletonIndex,
+      changed: !built,
       sessions: <PlanSessionsCompanion>[
         // Only days with something on them become rows — a rest day is the
         // absence of one. **Strength days included.** This wrote `week.runs`
@@ -297,6 +300,45 @@ class DriftPlanStore implements PlanStore {
     return changed > 0;
   }
 
+  @override
+  Future<List<SessionMark>> marks(StoredPlan plan) async => <SessionMark>[
+    for (final row in await _db.sessionsForPlan(plan.id))
+      if (row.kind != _strength)
+        (
+          week: row.weekNumber,
+          weekday: row.weekday,
+          status:
+              sessionStatusFromWire(row.status) ??
+              (throw PlanStoreException(
+                'plan ${plan.id} week ${row.weekNumber} day ${row.weekday} '
+                'has unknown status "${row.status}"',
+              )),
+          at: row.statusAt,
+        ),
+  ];
+
+  @override
+  Future<List<Unsent>> unsent(StoredPlan plan) async => <Unsent>[
+    for (final row in await _db.unsentForPlan(plan.id))
+      Unsent(
+        change: row.change,
+        what: switch (row.what) {
+          unsentPlan => UnsentKind.plan,
+          unsentWeek => UnsentKind.week,
+          unsentMark => UnsentKind.mark,
+          final String other => throw PlanStoreException(
+            'plan ${plan.id} has an unknown unsent change "$other"',
+          ),
+        },
+        week: row.weekNumber,
+        weekday: row.weekday,
+        at: row.changedAt,
+      ),
+  ];
+
+  @override
+  Future<void> sent(Unsent change) => _db.settleUnsent(change.change);
+
   // --- row → domain ----------------------------------------------------------
 
   RunnerProfile _profileFrom(PlanRow row) => RunnerProfile(
@@ -380,8 +422,9 @@ class DriftPlanStore implements PlanStore {
   ///
   /// A failure is ignored. The week has its steps in memory, the next load tries
   /// again, and a read must not fail over a write nobody asked for. Nothing is
-  /// pushed to the backup either: the plan has not changed, and the steps go up
-  /// the next time the week is saved.
+  /// pushed to the backup from here either: the plan has not changed, and the
+  /// steps go up the next time the week is saved. A phone it is restored to works
+  /// out the same ones.
   ///
   /// Right for a rhythm too. Its row stands for every time round, but steps
   /// follow from the kind, the distance and the plan's own paces, which are the

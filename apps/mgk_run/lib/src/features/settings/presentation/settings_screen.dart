@@ -496,7 +496,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           // reads them rather than owning them and needs telling when they
           // change. Rebuilding only the index would leave a screen still
           // showing the avatar somebody has just replaced.
-          builder: (_, setScreenState) => AccountScreen(
+          builder: (screen, setScreenState) => AccountScreen(
             auth: widget.auth,
             deleter: widget.deleter,
             subscription: _subscription,
@@ -506,7 +506,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onSignOut: _signOut,
             onEditName: () async {
               await _editName();
-              setScreenState(() {});
+              if (screen.mounted) setScreenState(() {});
             },
             onPickPhoto: () async {
               await _pickPhoto();
@@ -667,7 +667,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
     //
     // `updateName` on a signed-out repository would be a round trip with no
     // session behind it, so it is skipped rather than allowed to throw.
+    final account = widget.auth.currentUserId;
     if (widget.auth.isSignedIn) await widget.auth.updateName(given);
+    // Whoever gave it may have left while the server answered, and taken what
+    // was on the phone with them.
+    if (widget.auth.currentUserId != account) return;
     await _introStore.writeName(given);
     if (!mounted) return;
 
@@ -751,7 +755,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     // gone by then, and a navigator cannot be looked up from a dead one.
     final navigator = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
-    await widget.auth.signOut();
+    try {
+      await widget.auth.signOut();
+    } on Object {
+      // The session is gone from here even when the server could not be told.
+      if (widget.auth.isSignedIn) rethrow;
+    }
     // After the sign-out, never before: erased while still signed in, the
     // shell rebuilt for the empty phone would claim it for this account and
     // ask about backing it up, a second before the account left.

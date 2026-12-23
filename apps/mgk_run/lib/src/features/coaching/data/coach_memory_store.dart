@@ -22,6 +22,13 @@ abstract interface class CoachMemoryStore {
   /// there is deliberately no "append to summary".
   Future<void> saveSummary(CoachSummary summary);
 
+  /// The number of the summary's last change while that is not known to have
+  /// reached the server, or null. Recorded in the write that makes the change.
+  Future<int?> unsentSummary();
+
+  /// The server has [change]. A later one stays unsent.
+  Future<void> summarySent(int change);
+
   /// Appends a turn, creating the conversation if this is its first.
   ///
   /// [seq] is assigned by the store as the next position in the conversation,
@@ -82,6 +89,9 @@ abstract interface class CoachMemoryRecall {
 /// The mirror / cross-device half: a best-effort copy of what is already
 /// safely on disk. Never on a read path, and never allowed to fail a write —
 /// the coach's memory does not depend on the network.
+///
+/// Each push completes only when the server has what it was given, and throws
+/// otherwise, consent withheld included.
 abstract interface class CoachMemoryMirror {
   Future<void> pushSummary(CoachSummary summary);
 
@@ -95,6 +105,38 @@ abstract interface class CoachMemoryMirror {
   /// a prune that happened while the device was offline is simply re-applied by
   /// the next one, instead of leaving orphaned rows on the server forever.
   Future<void> pushPrune({required DateTime olderThan});
+
+  /// Sends the summary [onPhone] answers with if it is unsent, and whatever the
+  /// server has no row for at all. Null means there is nothing to send.
+  ///
+  /// [summarySent] is told when the server has the summary.
+  ///
+  /// [onPhone] is read once the upload has begun, so what it finds belongs to
+  /// the account the upload is for.
+  Future<void> catchUp(
+    Future<MemoryOnPhone?> Function() onPhone, {
+    required Future<void> Function(int change) summarySent,
+  });
+}
+
+/// What the coach remembers, as the phone holds it.
+class MemoryOnPhone {
+  const MemoryOnPhone({
+    required this.summary,
+    required this.unsentSummary,
+    required this.conversations,
+    required this.turns,
+  });
+
+  final CoachSummary? summary;
+
+  /// The number of the summary's change, while it is unsent.
+  final int? unsentSummary;
+
+  final List<CoachConversationSummary> conversations;
+
+  /// The turns that are kept, and none that are past their time.
+  final List<CoachTurn> turns;
 }
 
 /// The coach's memory could not be read or written. Raised rather than
@@ -162,7 +204,21 @@ class InMemoryCoachMemoryStore implements CoachMemoryStore {
   Future<CoachSummary?> loadSummary() async => _summary;
 
   @override
-  Future<void> saveSummary(CoachSummary summary) async => _summary = summary;
+  Future<void> saveSummary(CoachSummary summary) async {
+    _summary = summary;
+    _unsentSummary = ++_changes;
+  }
+
+  int _changes = 0;
+  int? _unsentSummary;
+
+  @override
+  Future<int?> unsentSummary() async => _unsentSummary;
+
+  @override
+  Future<void> summarySent(int change) async {
+    if (_unsentSummary == change) _unsentSummary = null;
+  }
 
   @override
   Future<CoachTurn> appendTurn({

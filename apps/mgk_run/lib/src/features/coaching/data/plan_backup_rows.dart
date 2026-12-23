@@ -179,6 +179,7 @@ PlanSessionsCompanion sessionFromBackup(Map<String, dynamic> s) =>
       // existed, which read back as the bare kind exactly as they always did.
       label: Value(s['label'] as String?),
       status: Value(s['status'] as String? ?? 'planned'),
+      statusAt: Value(DateTime.tryParse('${s['status_at']}')),
       provisional: Value(s['provisional'] as bool? ?? false),
       runId: Value(s['run_id'] as String?),
     );

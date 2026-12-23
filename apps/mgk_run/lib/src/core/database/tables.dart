@@ -326,6 +326,46 @@ class PlanSessions extends Table {
   Set<Column<Object>> get primaryKey => {planId, weekNumber, weekday};
 }
 
+/// **What this phone has changed and the server has not confirmed.**
+///
+/// One row for each thing changed: a plan, a week, a session's mark, the
+/// coach's summary. It is written in the transaction that makes the change, so
+/// closing the app cannot part the two, and it goes when the upload is
+/// answered. A row on the server that differs from the phone's, with nothing
+/// here to say this phone changed it, came from somewhere else and is left
+/// alone (ADR-0012).
+///
+/// It holds no training and no words, only which thing changed and when. Like
+/// every table here it is part of the phone's copy: an erase clears it, and an
+/// account that claims the phone gets it with the rest (ADR-0035).
+@DataClassName('UnsentRow')
+class UnsentChanges extends Table {
+  /// Numbers the changes, and never the same twice. A thing changed again gets
+  /// a new number, so the answer to an older upload cannot settle it.
+  IntColumn get change => integer().autoIncrement()();
+
+  /// `plan` | `week` | `mark` | `summary`.
+  TextColumn get what => text()();
+
+  /// The rest of its name, for as much as it has one.
+  TextColumn get planId => text().withDefault(const Constant(''))();
+  IntColumn get weekNumber => integer().withDefault(const Constant(0))();
+  IntColumn get weekday => integer().withDefault(const Constant(0))();
+
+  DateTimeColumn get changedAt => dateTime()();
+
+  @override
+  List<Set<Column<Object>>> get uniqueKeys => <Set<Column<Object>>>[
+    {what, planId, weekNumber, weekday},
+  ];
+}
+
+/// The values of [UnsentChanges.what].
+const String unsentPlan = 'plan';
+const String unsentWeek = 'week';
+const String unsentMark = 'mark';
+const String unsentSummary = 'summary';
+
 /// A run's fastest continuous stretch at each of the standard distances —
 /// **searched for inside the run, not read off its summary**.
 ///

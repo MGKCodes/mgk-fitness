@@ -185,10 +185,10 @@ class PlanRepository {
 
     _mustStillBe(runner);
     await _store.savePlan(plan);
-    _pushPlan(plan);
+    _pushPlan();
     if (opening != null && wanted()) {
-      await _store.saveWeek(plan, opening);
-      _pushWeek(plan, opening);
+      await _store.saveWeek(plan, opening, built: true);
+      _pushWeek(plan, opening.skeletonIndex, built: true);
     }
 
     // Materialise this week and the next, under the same spinner. One week
@@ -255,8 +255,8 @@ class PlanRepository {
       // on every read until Sunday.
       if (_sameSessions(stored, repaired)) return stored;
       if (!_isStill(runner)) return repaired;
-      await _store.saveWeek(plan, repaired);
-      _pushWeek(plan, repaired);
+      await _store.saveWeek(plan, repaired, built: true);
+      _pushWeek(plan, slot.index, built: true);
       return repaired;
     }
 
@@ -279,8 +279,8 @@ class PlanRepository {
           )).plan
         : buildFallbackWeek(slot, plan.profile);
     if (!_isStill(runner)) return week;
-    await _store.saveWeek(plan, week);
-    _pushWeek(plan, week);
+    await _store.saveWeek(plan, week, built: true);
+    _pushWeek(plan, slot.index, built: true);
     return week;
   }
 
@@ -392,8 +392,8 @@ class PlanRepository {
         wanted: () => _isStill(runner),
       );
       if (result.isFallback || !_isStill(runner)) return false;
-      await _store.saveWeek(plan, result.plan);
-      _pushWeek(plan, result.plan);
+      await _store.saveWeek(plan, result.plan, built: true);
+      _pushWeek(plan, slot.index, built: true);
       return true;
     } catch (_) {
       return false;
@@ -410,7 +410,7 @@ class PlanRepository {
   Future<void> saveRevisedWeek(StoredPlan plan, TrainingWeek week) async {
     _mustStillBe(_runner);
     await _store.saveWeek(plan, week);
-    _pushWeek(plan, week);
+    _pushWeek(plan, week.skeletonIndex);
   }
 
   /// Everything the Today card needs, resolved against **one** reading of the
@@ -535,67 +535,133 @@ class PlanRepository {
     final now = _now();
     final marked = await _store.setStatusOn(plan, now, status);
     if (!marked) return false;
-    _pushStatus(plan, now, status);
+    _pushStatus(plan, plan.weekIndexOn(now), now.weekday);
     return true;
   }
 
   // --- backup: best effort, never load-bearing --------------------------------
 
-  void _pushPlan(StoredPlan plan) => _upload(
-    'plan',
-    () => _backup?.pushPlan(plan),
-    asItIsNow: () async {
-      final active = await _store.loadActivePlan();
-      if (active != null) await _backup?.pushPlan(active);
-    },
+  /// Sends the backup what this phone has changed about the plan and not had an
+  /// answer for, and anything of it the server has no row for: an upload that
+  /// failed or was closed over, or everything, after a spell with backup turned
+  /// off. What another phone has changed since is left alone.
+  ///
+  /// It takes its turn among the uploads and gets as long as one, and whatever
+  /// it did not reach is found again by the next. For the runner here when it
+  /// is called, and only once the plan on the phone is known to be theirs
+  /// (ADR-0035). Never throws.
+  void catchUp() => _upload(
+    (backup, wanted, sent) => backup.catchUp(
+      () async => wanted() ? await _onPhone() : null,
+      wanted: wanted,
+      sent: sent,
+    ),
+    newChange: false,
   );
 
-  void _pushWeek(StoredPlan plan, TrainingWeek week) => _upload(
-    'week ${plan.id} ${week.skeletonIndex}',
-    () => _backup?.pushWeek(plan, week),
-    asItIsNow: () async {
-      final stored = await _store.loadWeek(plan, week.skeletonIndex);
-      if (stored != null) await _backup?.pushWeek(plan, stored);
-    },
-  );
-
-  void _pushStatus(StoredPlan plan, DateTime date, SessionStatus status) {
-    Future<void>? push(SessionStatus status) => _backup?.pushStatus(
+  /// The plan and everything stored under it, or null with no plan.
+  Future<PlanOnPhone?> _onPhone() async {
+    final plan = await _store.loadActivePlan();
+    if (plan == null) return null;
+    final unsent = await _store.unsent(plan);
+    return PlanOnPhone(
+      unsent: unsent,
       plan: plan,
-      weekIndex: plan.weekIndexOn(date),
-      weekday: date.weekday,
-      date: date,
-      status: status,
-    );
-    _upload(
-      'status ${plan.id} ${plan.weekIndexOn(date)} ${date.weekday}',
-      () => push(status),
-      asItIsNow: () async {
-        final stored = await _store.statusOn(plan, date);
-        if (stored != null) await push(stored);
+      weeks: <TrainingWeek>[
+        for (final slot in plan.skeleton.weeks)
+          ?await _store.loadWeek(plan, slot.index),
+      ],
+      marks: await _store.marks(plan),
+      earlier: <String>{
+        for (final record in await _store.loadHistory())
+          if (record.id != plan.id) record.id,
       },
     );
+  }
+
+  // Each of these sends what the phone holds when its turn comes, which may be
+  // newer than when it was asked for, and nothing if that has gone already. The
+  // record of the change is read before the change, so what is sent is never
+  // older than what is struck off.
+
+  void _pushPlan() => _upload((backup, _, sent) async {
+    final plan = await _store.loadActivePlan();
+    if (plan == null) return;
+    final change = await _unsent(plan, UnsentKind.plan);
+    if (change == null) return;
+    await backup.pushPlan(plan);
+    await sent(change);
+  });
+
+  /// [built] for a week nobody asked to change: the server's is left as it is.
+  void _pushWeek(StoredPlan plan, int number, {bool built = false}) =>
+      _upload((backup, _, sent) async {
+        final change = await _unsent(plan, UnsentKind.week, week: number);
+        if (change == null && !built) return;
+        final week = await _store.loadWeek(plan, number);
+        if (week == null) return;
+        await backup.pushWeek(plan, week, onlyIfMissing: change == null);
+        if (change != null) await sent(change);
+      });
+
+  void _pushStatus(StoredPlan plan, int week, int weekday) =>
+      _upload((backup, _, sent) async {
+        final change = await _unsent(
+          plan,
+          UnsentKind.mark,
+          week: week,
+          weekday: weekday,
+        );
+        if (change == null) return;
+        for (final mark in await _store.marks(plan)) {
+          if (mark.week != week || mark.weekday != weekday) continue;
+          await backup.pushStatus(
+            plan: plan,
+            weekIndex: week,
+            weekday: weekday,
+            status: mark.status,
+            at: mark.at,
+          );
+          await sent(change);
+        }
+      });
+
+  Future<Unsent?> _unsent(
+    StoredPlan plan,
+    UnsentKind what, {
+    int week = 0,
+    int weekday = 0,
+  }) async {
+    for (final change in await _store.unsent(plan)) {
+      if (change.what == what &&
+          change.week == week &&
+          change.weekday == weekday) {
+        return change;
+      }
+    }
+    return null;
   }
 
   /// The last upload asked for, which the next one waits its turn behind: a
   /// week refers to its plan, so the plan has to be there first.
   Future<void>? _pushes;
 
-  /// How many uploads have been asked for, which numbers them.
+  /// How many uploads there have been of something just changed.
   int _asked = 0;
 
-  /// The newest upload of each thing the server has finished with.
-  final Map<String, int> _answered = <String, int>{};
+  /// How many are on their way, the ones given up on included.
+  int _out = 0;
 
   /// Completes when every upload asked for so far has finished or been given up
   /// on. For a test that reads the server. Nothing in the app waits for it.
   @visibleForTesting
   Future<void> get pushesSettled async => _pushes;
 
-  /// Uploads [what] once the uploads before it are done, swallowing anything
-  /// it throws. The local write has already committed, so a dead network is not
-  /// an error the runner needs to see. Deliberately silent: a plan is derived
-  /// from health data, and CLAUDE.md rule 6 forbids logging those values.
+  /// Runs [push] once the uploads before it are done, swallowing anything it
+  /// throws. The local write has already committed, so a dead network is not an
+  /// error the runner needs to see, and what was not sent is still on record as
+  /// unsent. Deliberately silent: a plan is derived from health data, and
+  /// CLAUDE.md rule 6 forbids logging those values.
   ///
   /// **Not waited for, and not for ever.** Opening a week used to wait for its
   /// upload, so a server that took the call and never answered kept Today and
@@ -605,34 +671,46 @@ class PlanRepository {
   /// is signed in when its turn comes.
   ///
   /// **One given up on is still out there**, and can write its rows after a
-  /// later upload has written newer ones. When that happens [asItIsNow] sends
-  /// what the phone holds by then. Only when it happens: an upload that comes
-  /// back late with nothing newer behind it left the server right, and sending
-  /// it again would go round for ever on a slow connection.
+  /// later upload has written newer ones. So a later one, sent beside it,
+  /// strikes nothing off, and when the late one lands [catchUp] sends what is
+  /// still on record. Only if something was changed since: one that comes back
+  /// late with nothing newer behind it left the server right, and looking again
+  /// would go round for ever on a slow connection.
   void _upload(
-    String what,
-    Future<void>? Function() push, {
-    required Future<void> Function() asItIsNow,
+    Future<void> Function(
+      PlanBackup backup,
+      bool Function() wanted,
+      Future<void> Function(Unsent change) sent,
+    )
+    push, {
+    bool newChange = true,
   }) {
-    if (_backup == null) return;
+    final backup = _backup;
+    if (backup == null) return;
     final runner = _runner;
     final before = _pushes;
     _pushes = () async {
       await before;
       if (!_isStill(runner)) return;
-      final mine = ++_asked;
+      if (newChange) _asked++;
+      final asked = _asked;
+      final alone = _out++ == 0;
+      var givenUpOn = false;
       try {
-        await push()
-            ?.whenComplete(() {
-              if ((_answered[what] ?? 0) < mine) {
-                _answered[what] = mine;
-              } else if (_isStill(runner)) {
-                _upload(what, asItIsNow, asItIsNow: asItIsNow);
-              }
+        await push(backup, () => !givenUpOn && _isStill(runner), (
+              change,
+            ) async {
+              if (alone) await _store.sent(change);
+            })
+            .whenComplete(() {
+              _out--;
+              if (givenUpOn && _asked > asked && _isStill(runner)) catchUp();
             })
             .timeout(planPushTimeout);
       } catch (_) {
         // Ignored on purpose: see above.
+      } finally {
+        givenUpOn = true;
       }
     }();
   }
