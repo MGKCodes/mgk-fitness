@@ -7,6 +7,8 @@ import 'package:mgk_run/src/features/history/domain/run_writer.dart';
 import 'package:mgk_run/src/features/history/presentation/run_form_screen.dart';
 import 'package:mgk_run/src/features/recording/domain/run_race.dart';
 
+import '../plates/plate.dart' show kSmallPhone, loadInter;
+
 /// Add a run by hand (screen board S6). It opened with "How far did you go?"
 /// and "How long did it take?" in red under two fields nobody had touched yet,
 /// and with Kind on Treadmill, so a run added after the phone was left at home
@@ -244,6 +246,29 @@ void main() {
     expect(writer.added.single.rpe, 6);
   });
 
+  testWidgets('a run that would not save says so, and keeps the form', (
+    tester,
+  ) async {
+    final writer = await pump(tester);
+    writer.full = true;
+    await tester.enterText(distance, '5');
+    await tester.enterText(time, '30:00');
+    await tester.pumpAndSettle();
+    expect(find.text('Could not save that run.'), findsNothing);
+
+    await tester.tap(find.text('Add run'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Could not save that run.'), findsOneWidget);
+    expect(writer.added, isEmpty);
+    // Nothing typed is lost, and it can be tried again.
+    expect(find.text('30:00'), findsOneWidget);
+    writer.full = false;
+    await tester.tap(find.text('Add run'));
+    await tester.pumpAndSettle();
+    expect(writer.added, hasLength(1));
+  });
+
   group('deleting', () {
     final stored = RunDraft(
       startedAt: DateTime(2026, 9, 28, 7),
@@ -294,6 +319,78 @@ void main() {
       expect(find.text('Keep it').hitTestable(), findsOneWidget);
     });
 
+    /// Opens the question as a real 320 by 568 phone shows it, in real Inter.
+    Future<void> askOnASmallPhone(WidgetTester tester, double scale) async {
+      await loadInter();
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = kSmallPhone;
+      tester.view.padding = const FakeViewPadding(top: 20);
+      addTearDown(tester.view.reset);
+      await pump(tester, initial: stored);
+      await tester.binding.setSurfaceSize(kSmallPhone);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Delete this run'));
+      await tester.pumpAndSettle();
+    }
+
+    ScrollPosition words(WidgetTester tester) => tester
+        .state<ScrollableState>(
+          find.descendant(
+            of: find.byType(Dialog),
+            matching: find.byType(Scrollable),
+          ),
+        )
+        .position;
+
+    for (final double scale in <double>[1, 1.3, 1.6, 2]) {
+      testWidgets('the whole question is read without scrolling at ${scale}x '
+          'on a small phone', (tester) async {
+        await askOnASmallPhone(tester, scale);
+
+        expect(words(tester).maxScrollExtent, 0);
+        expect(find.text('Delete').hitTestable(), findsOneWidget);
+        expect(find.text('Keep it').hitTestable(), findsOneWidget);
+      });
+    }
+
+    testWidgets('text too large to fit shows there is more below', (
+      tester,
+    ) async {
+      await askOnASmallPhone(tester, 3);
+
+      expect(words(tester).extentAfter, greaterThan(0));
+      expect(
+        tester
+            .widget<AnimatedOpacity>(
+              find.descendant(
+                of: find.descendant(
+                  of: find.byType(Dialog),
+                  matching: find.byType(ScrollEdgeFade),
+                ),
+                matching: find.byType(AnimatedOpacity),
+              ),
+            )
+            .opacity,
+        1,
+      );
+      // And a bar that stays, since a fade alone can pass for the end.
+      expect(
+        tester
+            .widget<Scrollbar>(
+              find.descendant(
+                of: find.byType(Dialog),
+                matching: find.byType(Scrollbar),
+              ),
+            )
+            .thumbVisibility,
+        isTrue,
+      );
+      expect(find.text('Delete').hitTestable(), findsOneWidget);
+      expect(find.text('Keep it').hitTestable(), findsOneWidget);
+    });
+
     testWidgets('confirmed, it deletes the run and says so to the caller', (
       tester,
     ) async {
@@ -338,8 +435,12 @@ void main() {
 class _Writer implements RunWriter {
   final List<RunDraft> added = <RunDraft>[];
 
+  /// Set to refuse a save, standing in for a phone with no room left.
+  bool full = false;
+
   @override
   Future<String> add(RunDraft draft) async {
+    if (full) throw StateError('no room');
     added.add(draft);
     return 'run-${added.length}';
   }

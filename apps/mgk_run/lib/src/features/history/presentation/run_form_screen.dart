@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -692,74 +694,106 @@ class _Problem extends StatelessWidget {
 }
 
 /// Asks before a run is deleted. Pops true for yes.
-class _DeleteQuestion extends StatelessWidget {
+class _DeleteQuestion extends StatefulWidget {
   const _DeleteQuestion();
 
   @override
-  Widget build(BuildContext context) => Dialog(
-    backgroundColor: AppColors.surface,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(AppRadius.sheet),
-    ),
-    child: Padding(
-      padding: const EdgeInsets.all(AppSpacing.screen),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          // The words scroll and the answers stay, for large text on a small
-          // phone.
-          Flexible(
-            child: ScrollEdgeFade(
-              child: SingleChildScrollView(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Semantics(
-                      header: true,
-                      child: Text(
-                        'Delete this run?',
-                        style: AppType.text(
-                          22,
-                          weight: FontWeight.w600,
-                          tracking: -0.4,
-                          line: 28,
+  State<_DeleteQuestion> createState() => _DeleteQuestionState();
+}
+
+class _DeleteQuestionState extends State<_DeleteQuestion> {
+  final ScrollController _words = ScrollController();
+
+  @override
+  void dispose() {
+    _words.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final TextScaler text = MediaQuery.textScalerOf(context);
+    // Large text gets the margins' room, so that a small phone shows the whole
+    // question. "This cannot be undone" is its last line, and has to be read
+    // before Delete is pressed.
+    final bool large = text.scale(16) > 16 * 1.3;
+    return Dialog(
+      insetPadding: large
+          ? const EdgeInsets.symmetric(horizontal: 8, vertical: 4)
+          : null,
+      backgroundColor: AppColors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.sheet),
+      ),
+      child: Padding(
+        padding: large
+            ? const EdgeInsets.symmetric(horizontal: 16, vertical: 12)
+            : const EdgeInsets.all(AppSpacing.screen),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            // Where the words still do not fit, they scroll and the answers
+            // stay. A bar stays beside them and the fade covers most of a line,
+            // so the last one showing cannot pass for the end.
+            Flexible(
+              child: Scrollbar(
+                controller: _words,
+                thumbVisibility: true,
+                child: ScrollEdgeFade(
+                  extent: math.max(36, text.scale(22)),
+                  child: SingleChildScrollView(
+                    controller: _words,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Semantics(
+                          header: true,
+                          child: Text(
+                            'Delete this run?',
+                            style: AppType.text(
+                              22,
+                              weight: FontWeight.w600,
+                              tracking: -0.4,
+                              line: 28,
+                            ),
+                          ),
                         ),
-                      ),
+                        const SizedBox(height: AppSpacing.sm),
+                        Text(
+                          'It is removed from this phone and from your backup, '
+                          'along with its route. This cannot be undone.',
+                          style: AppType.body,
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: AppSpacing.sm),
-                    Text(
-                      'It is removed from this phone and from your backup, '
-                      'along with its route. This cannot be undone.',
-                      style: AppType.body,
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
-          ),
-          const SizedBox(height: AppSpacing.xl),
-          AppFilledButton(
-            label: 'Delete',
-            style: FilledButton.styleFrom(
-              backgroundColor: AppColors.danger,
-              foregroundColor: AppColors.textPrimary,
-              shape: const StadiumBorder(),
-              textStyle: AppType.text(17, weight: FontWeight.w600),
+            SizedBox(height: large ? AppSpacing.sm : AppSpacing.xl),
+            AppFilledButton(
+              label: 'Delete',
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.danger,
+                foregroundColor: AppColors.textPrimary,
+                shape: const StadiumBorder(),
+                textStyle: AppType.text(17, weight: FontWeight.w600),
+              ),
+              onPressed: () => Navigator.of(context).pop(true),
             ),
-            onPressed: () => Navigator.of(context).pop(true),
-          ),
-          const SizedBox(height: 10),
-          PillButton(
-            label: 'Keep it',
-            kind: PillButtonKind.quietOnPhoto,
-            size: PillButtonSize.compact,
-            onPressed: () => Navigator.of(context).pop(false),
-          ),
-        ],
+            SizedBox(height: large ? AppSpacing.sm : 10),
+            PillButton(
+              label: 'Keep it',
+              kind: PillButtonKind.quietOnPhoto,
+              size: PillButtonSize.compact,
+              onPressed: () => Navigator.of(context).pop(false),
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// Calls [onLeave] when focus leaves [child]: the moment a field the runner
