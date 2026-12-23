@@ -32,14 +32,19 @@ void main() {
   setUp(() => db = AppDatabase(NativeDatabase.memory()));
   tearDown(() => db.close());
 
-  RunnerProfile marathoner() => RunnerProfile(
-    goalDistanceMeters: 42195,
-    eventDate: DateTime.now().add(const Duration(days: 112)),
-    currentWeeklyMeters: 40000,
-    longestRecentMeters: 18000,
-    daysPerWeek: 5,
-    availableWeekdays: const <int>{1, 2, 3, 4, 5, 6, 7},
-  );
+  // The race is 112 days on by the calendar. 112 lots of 24 hours is not the
+  // same thing: late in the evening, across a clock change, it is day 113.
+  RunnerProfile marathoner() {
+    final now = DateTime.now();
+    return RunnerProfile(
+      goalDistanceMeters: 42195,
+      eventDate: DateTime(now.year, now.month, now.day + 112),
+      currentWeeklyMeters: 40000,
+      longestRecentMeters: 18000,
+      daysPerWeek: 5,
+      availableWeekdays: const <int>{1, 2, 3, 4, 5, 6, 7},
+    );
+  }
 
   /// A parkrun habit: no goal, no date, so its weeks repeat (ADR-0011).
   RunnerProfile parkrunner() => const RunnerProfile(
