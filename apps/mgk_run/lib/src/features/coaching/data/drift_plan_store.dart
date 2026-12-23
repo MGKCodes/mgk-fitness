@@ -191,10 +191,17 @@ class DriftPlanStore implements PlanStore {
   }
 
   @override
-  Future<void> saveWeek(StoredPlan plan, TrainingWeek week) {
+  Future<void> saveWeek(
+    StoredPlan plan,
+    TrainingWeek week,
+  ) => _db.transaction(() async {
+    // A phone erased while the week was being written has no plan to put it in.
+    if (!await _db.hasPlan(plan.id)) {
+      throw PlanStoreException('plan ${plan.id} is not on this device');
+    }
     final runDays = <int>{for (final s in week.runs) s.weekday};
     final strengthDays = <int>{for (final s in week.support) s.weekday};
-    return _db.replaceWeekSessions(
+    await _db.replaceWeekSessions(
       planId: plan.id,
       weekNumber: week.skeletonIndex,
       sessions: <PlanSessionsCompanion>[
@@ -233,7 +240,7 @@ class DriftPlanStore implements PlanStore {
           ),
       ],
     );
-  }
+  });
 
   /// The wire name of a strength-only row.
   static final String _strength = sessionKindToWire(SessionKind.strength);

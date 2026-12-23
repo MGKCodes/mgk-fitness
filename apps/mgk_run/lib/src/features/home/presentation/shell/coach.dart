@@ -336,6 +336,7 @@ mixin _ShellCoach on _ShellBase, _ShellTour, _ShellAccess {
   /// through writing is this one's to read.
   Future<void> _coachAccountChanged() async {
     if (!mounted) return;
+    _plans.accountChanged();
     _coachDraft.clear();
     _offered = null;
     _unsettled = null;

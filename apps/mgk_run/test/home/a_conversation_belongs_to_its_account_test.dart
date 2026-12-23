@@ -8,9 +8,16 @@ import 'package:mgk_run/preview/fake_auth_repository.dart';
 import 'package:mgk_run/src/core/database/app_database.dart';
 import 'package:mgk_run/src/features/coaching/data/coach_client.dart';
 import 'package:mgk_run/src/features/coaching/data/coach_memory_drift_store.dart';
+import 'package:mgk_run/src/features/coaching/data/coach_mappers.dart';
 import 'package:mgk_run/src/features/coaching/data/drift_plan_store.dart';
+import 'package:mgk_run/src/features/coaching/data/plan_client.dart';
+import 'package:mgk_run/src/features/coaching/data/plan_repository.dart';
 import 'package:mgk_run/src/features/coaching/domain/ai_consent.dart';
 import 'package:mgk_run/src/features/coaching/domain/coach_access.dart';
+import 'package:mgk_run/src/features/coaching/domain/intake_conversation.dart';
+import 'package:mgk_run/src/features/coaching/domain/intake_slots.dart';
+import 'package:mgk_run/src/features/coaching/domain/runner_profile.dart';
+import 'package:mgk_run/src/features/coaching/domain/training_plan.dart';
 import 'package:mgk_run/src/features/history/data/drift_run_repository.dart';
 import 'package:mgk_run/src/features/history/data/run_editor.dart';
 import 'package:mgk_run/src/features/home/presentation/home_shell.dart';
@@ -52,6 +59,81 @@ class _Coach implements CoachChatClient, CoachSummariseClient {
   }
 }
 
+/// Writes plans when it is told to, and keeps who was signed in as each was
+/// asked for.
+class _Planner implements PlanClient {
+  _Planner(this._who);
+
+  final String? Function() _who;
+  final List<String> asked = <String>[];
+
+  /// The questions still being thought about, while [slow].
+  final List<Completer<void>> _held = <Completer<void>>[];
+  bool slow = false;
+
+  void answer() {
+    slow = false;
+    for (final question in _held) {
+      question.complete();
+    }
+    _held.clear();
+  }
+
+  Future<void> _think(String what) async {
+    asked.add('$what as ${_who()}');
+    if (!slow) return;
+    final question = Completer<void>();
+    _held.add(question);
+    await question.future;
+  }
+
+  @override
+  Future<PlanSkeleton?> proposeSkeleton({
+    required RunnerProfile profile,
+    List<String> violations = const <String>[],
+  }) async {
+    await _think('plan');
+    return null;
+  }
+
+  @override
+  Future<TrainingWeek?> proposeWeek({
+    required SkeletonWeek slot,
+    required RunnerProfile profile,
+    List<String> violations = const <String>[],
+    int? raceWeekday,
+  }) async {
+    await _think('week');
+    return null;
+  }
+
+  @override
+  Future<TrainingWeek?> proposeAdaptation({
+    required TrainingWeek week,
+    required SkeletonWeek slot,
+    required RunnerProfile profile,
+    required String request,
+  }) async {
+    await _think('change');
+    return null;
+  }
+}
+
+/// Reads every goal as a half marathon three months off.
+class _Goals implements CoachClient, CoachSetGoalClient {
+  @override
+  Future<IntakeTurn> intake({
+    required IntakeSlots slots,
+    required List<IntakeMessage> history,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<GoalChange?> setGoal(String request) async => GoalChange(
+    goalDistanceMeters: 21097.5,
+    eventDate: DateTime.now().add(const Duration(days: 90)),
+  );
+}
+
 /// Every table, as `PhoneRunnerData` has it.
 class _Phone implements LocalTrainingData {
   _Phone(this._db);
@@ -87,6 +169,7 @@ void main() {
   late LocalDataGuard guard;
   late FakeAuthRepository auth;
   late _Coach coach;
+  late _Planner planner;
 
   setUp(() {
     db = AppDatabase(NativeDatabase.memory());
@@ -96,6 +179,7 @@ void main() {
     auth = FakeAuthRepository(signedIn: true, email: 'sam@example.com')
       ..userId = 'sam';
     coach = _Coach();
+    planner = _Planner(() => auth.currentUserId);
   });
   tearDown(() => db.close());
 
@@ -120,6 +204,8 @@ void main() {
             planStore: DriftPlanStore(db),
             memoryStore: memory,
             chatClient: coach,
+            coach: _Goals(),
+            planClient: planner,
             initialTab: HomeTabs.coach,
           ),
         ),
@@ -266,5 +352,80 @@ void main() {
     held.complete();
     await tester.pumpAndSettle();
     expect(coach.sent, isEmpty);
+  });
+
+  Future<void> samHasAPlan() =>
+      PlanRepository(store: DriftPlanStore(db)).create(
+        RunnerProfile(
+          goalDistanceMeters: 10000,
+          eventDate: DateTime.now().add(const Duration(days: 100)),
+          currentWeeklyMeters: 30000,
+          longestRecentMeters: 12000,
+          daysPerWeek: 4,
+          availableWeekdays: const <int>{2, 4, 6, 7},
+          injuryNotes: 'left knee',
+        ),
+      );
+
+  Future<List<String>> onThePhone() async => <String>[
+    for (final table in db.allTables)
+      if ((await db.select(table).get()).isNotEmpty) table.actualTableName,
+  ];
+
+  testWidgets(
+    'a plan still being written when the phone is erased is not kept',
+    (tester) async {
+      await samHasAPlan();
+      await pump(tester);
+      coach.reply = Completer<ChatTurn>()
+        ..complete(
+          const ChatTurn(
+            reply: 'Good.',
+            intent: CoachIntent(kind: 'set_goal', request: 'a half'),
+          ),
+        );
+      await say(tester, 'I entered a half');
+      await tester.pumpAndSettle();
+      planner
+        ..slow = true
+        ..asked.clear();
+      await tester.tap(find.text('Change it'));
+      await tester.pump(const Duration(seconds: 1));
+      expect(planner.asked, <String>['plan as sam']);
+
+      await signOut(tester, erase: true);
+      planner.answer();
+      await tester.pumpAndSettle();
+      expect(await onThePhone(), isEmpty);
+      expect(planner.asked, <String>['plan as sam']);
+
+      await signIn(tester, 'alex');
+      expect(await DriftPlanStore(db).loadActivePlan(), isNull);
+    },
+  );
+
+  testWidgets('a change to a week is not asked for again as somebody else', (
+    tester,
+  ) async {
+    await samHasAPlan();
+    await pump(tester);
+    coach.reply = Completer<ChatTurn>()
+      ..complete(
+        const ChatTurn(
+          reply: 'All right.',
+          intent: CoachIntent(kind: 'adapt_week', request: 'my knee is sore'),
+        ),
+      );
+    planner
+      ..slow = true
+      ..asked.clear();
+    await say(tester, 'my knee is sore');
+    expect(planner.asked, <String>['change as sam']);
+
+    await signOut(tester, erase: true);
+    await signIn(tester, 'alex');
+    planner.answer();
+    await tester.pumpAndSettle();
+    expect(planner.asked, <String>['change as sam']);
   });
 }

@@ -103,11 +103,14 @@ This is 2.0.0: a redesign, which is what moves the first number
   on and a poor connection, Today and Plan could sit loading over a week that
   was already on the phone. The upload now finishes behind the screen, or is
   given up on after 30 seconds.
-- **A conversation with the coach stays with the account it was had on.** When
-  one account signed out and another signed in, what had been said could still
-  be in the app, and a reply or a summary still on its way was saved to the
-  phone even if its data had just been removed. The same account signing back
-  in finds its conversation where it was.
+- **A conversation with the coach stays with the account it was had on.** What
+  had been said, what the coach remembers of it and a plan it was still writing
+  could outlast the account, or reach the phone after its data had been removed
+  from it, and the next account would find them there. They no longer do. The
+  same account signing back in finds its conversation where it was, except for a
+  reply that was still loading when it signed out.
+- **A backup still being fetched when you sign out goes no further.** It went on
+  arriving on the phone, even after its data had been removed.
 - **The calendar opens on this week,** whatever the length of the plan or the
   size of your text. Later in a long plan it could open several weeks away.
 - **Plan keeps up with your log.** A run you had just recorded, added, corrected

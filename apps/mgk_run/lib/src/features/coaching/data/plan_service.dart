@@ -76,9 +76,14 @@ class PlanService {
   /// the coming Monday (ADR-0034). The proposal is held to it here, so one with
   /// the wrong number of weeks for the race is asked for again rather than
   /// refused later, when there is no second try (ADR-0052).
+  ///
+  /// [wanted] is asked before each try. A second one after the account has
+  /// changed would send this runner's profile as somebody else, so on a no the
+  /// answer is the fallback, which the caller is about to drop.
   Future<PlanResult<PlanSkeleton>> generateSkeleton(
     RunnerProfile profile, {
     DateTime? startDate,
+    bool Function()? wanted,
   }) async {
     final start = startDate ?? comingMondayFrom(_now());
     // **A race further off than the build is not put to the model** (ADR-0053).
@@ -95,6 +100,7 @@ class PlanService {
     var violations = const <String>[];
     var attempts = 0;
     for (var attempt = 1; attempt <= maxModelAttempts; attempt++) {
+      if (wanted?.call() == false) break;
       attempts = attempt;
       final PlanSkeleton? proposal;
       try {
@@ -134,11 +140,13 @@ class PlanService {
 
   /// One week of sessions for its skeleton [slot]. Validated against the week
   /// invariants; deterministic (provisional) fallback if the model fails.
+  /// [wanted] as in [generateSkeleton].
   Future<PlanResult<TrainingWeek>> generateWeek(
     SkeletonWeek slot,
     RunnerProfile profile, {
     int? raceWeekday,
     DateTime? weekStart,
+    bool Function()? wanted,
   }) async {
     // **Race week is not proposed.** It has one right shape whoever the
     // runner is (see [buildRaceWeek]), and a model asked for it had to satisfy
@@ -154,6 +162,7 @@ class PlanService {
     var violations = const <String>[];
     var attempts = 0;
     for (var attempt = 1; attempt <= maxModelAttempts; attempt++) {
+      if (wanted?.call() == false) break;
       attempts = attempt;
       final TrainingWeek? proposal;
       try {
