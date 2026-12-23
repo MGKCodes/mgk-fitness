@@ -433,8 +433,8 @@ passes it, and for a screen, Matthew has seen its plates.
 | S6 | **Merged 23 December**, review fixes included, 51 plates. Not yet looked at by Matthew. Left for later: the year grid is a second copy of the shared one, and the date and time pickers are the platform's own. You, run list, run forms | `run-screen` | U1, U3 |
 | S7 | Arrival, sign-in, paywall, account, settings, legal, delete, tour | `run-screen` | U3 |
 | S8 | Plan setup in one pass | `run-screen` | U3 |
-| C1 **P** | The fuller brief | `run-coach-app` | P1 |
-| C2 **P** | **Building since 23 December on `run/c2-lookups`.** Lookups: the request shape and limits on the server | `run-coach-server` | none |
+| C1 **P** | **Building since 23 December on `run/c1-fuller-brief`.** The fuller brief | `run-coach-app` | P1 |
+| C2 **P** | **Built 23 December on `run/c2-lookups`, in review.** The model asks through a `look_up` list in its ordinary structured reply; the app answers in prose and calls again; two rounds at most, every call charged and limited; a body from an app already in the stores reaches the provider byte for byte as before. No real model has been called with it. Lookups: the request shape and limits on the server | `run-coach-server` | none |
 | C3 **P** | Lookups: answered from the phone's database, two rounds at most | `run-coach-app` | C2 |
 | C4 **P** | The run review: the surface, and the checker that every number was given | `run-coach-server`, then `run-coach-app` | C1 |
 | C5 | The line on each screen and the weekly check-in | `run-coach-app` | C1 |
