@@ -27,6 +27,7 @@ class _BrokenBackup implements PlanBackup {
   Future<void> pushWeek(
     StoredPlan plan,
     TrainingWeek week, {
+    List<SessionMark> marks = const <SessionMark>[],
     bool onlyIfMissing = false,
   }) async => _fail();
 
@@ -63,6 +64,7 @@ class _RecordingBackup implements PlanBackup {
   Future<void> pushWeek(
     StoredPlan plan,
     TrainingWeek week, {
+    List<SessionMark> marks = const <SessionMark>[],
     bool onlyIfMissing = false,
   }) async => calls.add('week:${week.skeletonIndex}');
 

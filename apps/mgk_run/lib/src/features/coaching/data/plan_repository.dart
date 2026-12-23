@@ -600,7 +600,12 @@ class PlanRepository {
         if (change == null && !built) return;
         final week = await _store.loadWeek(plan, number);
         if (week == null) return;
-        await backup.pushWeek(plan, week, onlyIfMissing: change == null);
+        await backup.pushWeek(
+          plan,
+          week,
+          marks: await _store.marks(plan),
+          onlyIfMissing: change == null,
+        );
         if (change != null) await sent(change);
       });
 

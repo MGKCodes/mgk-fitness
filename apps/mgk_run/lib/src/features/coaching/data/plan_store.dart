@@ -155,10 +155,12 @@ class PlanOnPhone {
 abstract interface class PlanBackup {
   Future<void> pushPlan(StoredPlan plan);
 
-  /// [onlyIfMissing] leaves a week the server already has as it is.
+  /// [onlyIfMissing] leaves a week the server already has as it is. [marks] go
+  /// up with the sessions the server does not have, and over none that it does.
   Future<void> pushWeek(
     StoredPlan plan,
     TrainingWeek week, {
+    List<SessionMark> marks = const <SessionMark>[],
     bool onlyIfMissing = false,
   });
   Future<void> pushStatus({

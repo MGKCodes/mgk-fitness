@@ -174,18 +174,9 @@ class SupabasePlanBackup implements PlanBackup {
       await sent(change);
     }
 
-    final marks = <String, SessionMark>{
-      for (final mark in phone.marks)
-        sessionId(plan.id, mark.week, mark.weekday): mark,
-    };
-    Map<String, dynamic> marked(Map<String, dynamic> row) {
-      final mark = marks[row['id']];
-      return <String, dynamic>{
-        ...row,
-        'status': sessionStatusToWire(mark?.status ?? SessionStatus.planned),
-        'status_at': mark?.at?.toUtc().toIso8601String(),
-      };
-    }
+    final marks = _byId(plan, phone.marks);
+    Map<String, dynamic> marked(Map<String, dynamic> row) =>
+        _marked(row, marks);
 
     final there = <Object?, Map<String, dynamic>>{
       for (final row in sessionsThere) row['id']: row,
@@ -252,6 +243,8 @@ class SupabasePlanBackup implements PlanBackup {
     return theirs != null && ours != null && theirs > ours;
   }
 
+  static const SessionStatus _none = SessionStatus.planned;
+
   static int? _madeAt(String planId) =>
       int.tryParse(planId.replaceFirst('plan-', ''));
 
@@ -270,10 +263,31 @@ class SupabasePlanBackup implements PlanBackup {
       .eq('id', id)
       .select('id');
 
+  static Map<String, SessionMark> _byId(
+    StoredPlan plan,
+    List<SessionMark> marks,
+  ) => <String, SessionMark>{
+    for (final mark in marks) sessionId(plan.id, mark.week, mark.weekday): mark,
+  };
+
+  /// A session's row with what became of it, for one the server does not have.
+  static Map<String, dynamic> _marked(
+    Map<String, dynamic> row,
+    Map<String, SessionMark> marks,
+  ) {
+    final mark = marks[row['id']];
+    return <String, dynamic>{
+      ...row,
+      'status': sessionStatusToWire(mark?.status ?? SessionStatus.planned),
+      'status_at': mark?.at?.toUtc().toIso8601String(),
+    };
+  }
+
   @override
   Future<void> pushWeek(
     StoredPlan plan,
     TrainingWeek week, {
+    List<SessionMark> marks = const <SessionMark>[],
     bool onlyIfMissing = false,
   }) async {
     final upload = _begin();
@@ -290,13 +304,21 @@ class SupabasePlanBackup implements PlanBackup {
       );
       if (there.isNotEmpty) return;
     }
+    // The marks first, on the rows that are not there. Once the week is on the
+    // server nothing looks for its marks again.
+    final byId = _byId(plan, marks);
+    if (onlyIfMissing ||
+        rows.any((r) => (byId[r['id']]?.status ?? _none) != _none)) {
+      await upload.send(
+        () => _run.from('plan_sessions').upsert(<Map<String, dynamic>>[
+          for (final row in rows) _marked(row, byId),
+        ], ignoreDuplicates: true),
+      );
+    }
+    if (onlyIfMissing) return;
     // Upsert rather than delete-and-insert: a status already recorded against a
     // session must not be lost, and these columns are left untouched.
-    await upload.send(
-      () => _run
-          .from('plan_sessions')
-          .upsert(rows, ignoreDuplicates: onlyIfMissing),
-    );
+    await upload.send(() => _run.from('plan_sessions').upsert(rows));
   }
 
   @override

@@ -47,10 +47,16 @@ class ConsentedPlanBackup implements PlanBackup {
   Future<void> pushWeek(
     StoredPlan plan,
     TrainingWeek week, {
+    List<SessionMark> marks = const <SessionMark>[],
     bool onlyIfMissing = false,
   }) async {
     await _mustBeAllowed();
-    await _inner.pushWeek(plan, week, onlyIfMissing: onlyIfMissing);
+    await _inner.pushWeek(
+      plan,
+      week,
+      marks: marks,
+      onlyIfMissing: onlyIfMissing,
+    );
   }
 
   @override

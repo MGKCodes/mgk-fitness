@@ -79,6 +79,7 @@ class _CountingBackup implements PlanBackup {
   Future<void> pushWeek(
     StoredPlan plan,
     TrainingWeek week, {
+    List<SessionMark> marks = const <SessionMark>[],
     bool onlyIfMissing = false,
   }) async => weeks++;
 

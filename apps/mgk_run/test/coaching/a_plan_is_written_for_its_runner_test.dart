@@ -73,6 +73,7 @@ class _Server implements PlanBackup {
   Future<void> pushWeek(
     StoredPlan plan,
     TrainingWeek week, {
+    List<SessionMark> marks = const <SessionMark>[],
     bool onlyIfMissing = false,
   }) => _push('week ${week.skeletonIndex}');
 
