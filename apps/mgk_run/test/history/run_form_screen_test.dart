@@ -210,41 +210,68 @@ void main() {
     expect(writer.added.single.type, kTypeTreadmill);
   });
 
-  // Effort is drawn as two rows of five now, so each half has to know about the
-  // other.
-  testWidgets('Effort takes one answer of the ten, and gives it back', (
+  /// The word chosen for how it felt.
+  String? felt(WidgetTester tester) {
+    final ChoicePills pills = tester.widget<ChoicePills>(
+      find.ancestor(of: find.text('Hard'), matching: find.byType(ChoicePills)),
+    );
+    final int? chosen = pills.selectedIndex;
+    return chosen == null ? null : pills.labels[chosen];
+  }
+
+  testWidgets('How it felt takes one answer of the four, and gives it back', (
     tester,
   ) async {
     final writer = await pump(tester);
     await tester.enterText(distance, '5');
     await tester.enterText(time, '28:30');
     await tester.pump();
+    expect(find.text('How did it feel? (optional)'), findsOneWidget);
+    expect(felt(tester), isNull);
 
-    List<int?> chosen() => <int?>[
-      for (final pills in tester.widgetList<ChoicePills>(
-        find.byType(ChoicePills),
-      ))
-        if (pills.labels.length == 5) pills.selectedIndex,
-    ];
-
-    await tester.tap(find.text('3'));
+    await tester.tap(find.text('Easy'));
     await tester.pump();
-    expect(chosen(), <int?>[2, null]);
+    expect(felt(tester), 'Easy');
 
-    await tester.tap(find.text('10'));
+    await tester.tap(find.text('All out'));
     await tester.pump();
-    expect(chosen(), <int?>[null, 4]);
+    expect(felt(tester), 'All out');
 
-    await tester.tap(find.text('10'));
+    await tester.tap(find.text('All out'));
     await tester.pump();
-    expect(chosen(), <int?>[null, null], reason: 'tapped again, it clears');
+    expect(felt(tester), isNull, reason: 'tapped again, it clears');
 
-    await tester.tap(find.text('6'));
+    await tester.tap(find.text('Hard'));
     await tester.pump();
     await tester.tap(find.text('Add run'));
     await tester.pumpAndSettle();
-    expect(writer.added.single.rpe, 6);
+    expect(writer.added.single.rpe, 8);
   });
+
+  testWidgets(
+    'an effort the four would not give is kept until one is pressed',
+    (tester) async {
+      final stored = RunDraft(
+        startedAt: DateTime(2026, 9, 30, 8),
+        duration: const Duration(minutes: 28),
+        distanceMeters: 5000,
+        type: kTypeOutdoor,
+        rpe: 6,
+      );
+      var writer = await pump(tester, initial: stored);
+      expect(felt(tester), 'Fine');
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
+      expect(writer.edited.single.rpe, 6);
+
+      writer = await pump(tester, initial: stored);
+      await tester.tap(find.text('Easy'));
+      await tester.pump();
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
+      expect(writer.edited.single.rpe, 3);
+    },
+  );
 
   testWidgets('a run that would not save says so, and keeps the form', (
     tester,
@@ -434,6 +461,7 @@ void main() {
 
 class _Writer implements RunWriter {
   final List<RunDraft> added = <RunDraft>[];
+  final List<RunDraft> edited = <RunDraft>[];
 
   /// Set to refuse a save, standing in for a phone with no room left.
   bool full = false;
@@ -446,7 +474,7 @@ class _Writer implements RunWriter {
   }
 
   @override
-  Future<void> edit(String runId, RunDraft draft) async {}
+  Future<void> edit(String runId, RunDraft draft) async => edited.add(draft);
 
   @override
   Future<RunDraft?> draftOf(String runId) async => null;

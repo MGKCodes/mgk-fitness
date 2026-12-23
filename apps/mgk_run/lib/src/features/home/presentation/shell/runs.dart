@@ -321,6 +321,7 @@ mixin _ShellRuns on _ShellBase, _ShellCoach {
     // caller marked a moment ago; what the caller handed in wins.
     final full = run.race == null ? loaded : loaded.withRace(run.race);
     final racePlan = await _planBehind(full);
+    final feel = await _feelOf(full);
     if (!mounted) return;
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
@@ -331,6 +332,7 @@ mixin _ShellRuns on _ShellBase, _ShellCoach {
           justFinished: justFinished,
           racePlan: racePlan,
           planFinished: planFinished,
+          feel: feel,
           // Only for a row: seeded data and a run in progress have nowhere to
           // write a race to, the rule [onEdit] below already follows.
           onSaveRace: widget.runEditor == null || full.id == null
@@ -350,13 +352,43 @@ mixin _ShellRuns on _ShellBase, _ShellCoach {
           // progress or from seeded demo data is not a row yet.
           onEdit: widget.runEditor == null || full.id == null
               ? null
-              : () => _editRun(full, summary: routeContext),
+              : () => _editRun(full, summary: routeContext, feel: feel),
           onAskCoach: _chat == null
               ? null
               : () => _askAboutRun(full, justFinished: justFinished),
         ),
       ),
     );
+  }
+
+  /// How [run] felt, and the way to say so, or null for a run with no row.
+  ///
+  /// **The effort the run form saves, saved the way the form saves it**: the
+  /// run is read back as it stands, given the answer, and corrected.
+  ///
+  /// A run the form would refuse, such as one of a few metres, is not asked
+  /// about: every answer would come back as a failure.
+  Future<RunFeelAnswer?> _feelOf(RunSummary run) async {
+    final editor = widget.runEditor;
+    final id = run.id;
+    if (editor == null || id == null) return null;
+    try {
+      final stored = await editor.draftOf(id);
+      if (stored == null) return null;
+      return RunFeelAnswer(
+        effort: stored.rpe,
+        save: !stored.isValid(DateTime.now())
+            ? null
+            : (effort) async {
+                final now = await editor.draftOf(id);
+                if (now == null) return false;
+                await editor.edit(id, now.withEffort(effort));
+                return true;
+              },
+      );
+    } catch (_) {
+      return null; // A summary without it, not a summary that will not open.
+    }
   }
 
   /// One run in full, or the summary unchanged when the trace cannot be had.
@@ -436,7 +468,13 @@ mixin _ShellRuns on _ShellBase, _ShellCoach {
   /// [summary] is the run's own screen, when the edit was opened from it. A
   /// run that has just been deleted must not be left on screen behind the
   /// form, so that screen closes with it.
-  Future<void> _editRun(RunSummary run, {BuildContext? summary}) async {
+  ///
+  /// [feel] is how that screen has the run, which the form may have changed.
+  Future<void> _editRun(
+    RunSummary run, {
+    BuildContext? summary,
+    RunFeelAnswer? feel,
+  }) async {
     final editor = widget.runEditor;
     final id = run.id;
     if (editor == null || id == null) return;
@@ -455,6 +493,9 @@ mixin _ShellRuns on _ShellBase, _ShellCoach {
     if (saved == null) return;
     if (saved == RunFormScreen.deleted && summary != null && summary.mounted) {
       Navigator.of(summary).pop();
+    }
+    if (saved != RunFormScreen.deleted && feel != null) {
+      feel.reload((await editor.draftOf(id))?.rpe);
     }
     await _refreshHome();
   }

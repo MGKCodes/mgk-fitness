@@ -24,6 +24,7 @@ import 'package:mgk_run/src/features/coaching/presentation/race_result_sheet.dar
 import 'package:mgk_run/src/features/health/domain/run_heart.dart';
 import 'package:mgk_run/src/features/recording/domain/run_race.dart';
 import 'package:mgk_run/src/features/recording/domain/run_summary.dart';
+import 'package:mgk_run/src/features/recording/presentation/finished_feel.dart';
 import 'package:mgk_run/src/features/recording/presentation/run_summary_screen.dart';
 import 'package:mgk_units/mgk_units.dart';
 
@@ -86,6 +87,8 @@ void main() {
     LabelledPlan? plan,
     UnitSystem unit = UnitSystem.metric,
     Future<RaceSaveOutcome?> Function(RunRace?)? save,
+    int? effort,
+    bool feelSaves = true,
   }) => RunSummaryScreen(
     summary: run,
     unit: unit,
@@ -97,6 +100,7 @@ void main() {
     onEdit: () {},
     onAskCoach: coach ? () {} : null,
     onSaveRace: save ?? (_) async => RaceSaveOutcome.saved,
+    feel: RunFeelAnswer(effort: effort, save: (_) async => feelSaves),
   );
 
   Future<void> press(WidgetTester tester, String words) async {
@@ -105,6 +109,15 @@ void main() {
     await settle(tester);
     await tester.tap(target);
     await rest(tester);
+  }
+
+  /// Scrolls [words] to the middle of the page, clear of the bar.
+  Future<void> middle(WidgetTester tester, String words) async {
+    await Scrollable.ensureVisible(
+      tester.element(find.text(words)),
+      alignment: 0.5,
+    );
+    await settle(tester);
   }
 
   _Drive down(double by) => (tester) async {
@@ -165,6 +178,45 @@ void main() {
   );
   one('no-route', () => finished(easyRun(heart: measured, route: false)));
 
+  // --- How it felt ------------------------------------------------------------
+
+  everySize(
+    'feel',
+    () => finished(easyRun(heart: measured), planned: eightEasy, effort: 8),
+    then: (tester) => middle(tester, 'All out'),
+  );
+  one(
+    'feel-not-saved',
+    () => finished(easyRun(heart: measured), feelSaves: false),
+    then: (tester) async {
+      await middle(tester, 'Hard');
+      await tester.tap(find.text('Hard'));
+    },
+  );
+  one(
+    'feel-race',
+    () => finished(
+      halfMarathon(race: unofficial),
+      history: halfBlock,
+      plan: halfPlan,
+      effort: 10,
+    ),
+    size: const Size(393, 1100),
+  );
+  one('feel-manual', () => finished(manual, effort: 5));
+  one(
+    'feel-log',
+    () => finished(easyRun(heart: measured), just: false, effort: 8),
+    size: const Size(393, 1100),
+  );
+  one(
+    'feel-log-320-large',
+    () => finished(easyRun(heart: measured), just: false, effort: 10),
+    size: kSmallPhone,
+    text: 1.5,
+    then: (tester) => middle(tester, 'How it felt'),
+  );
+
   // --- What was measured, and what was not ------------------------------------
 
   one(
@@ -203,7 +255,7 @@ void main() {
   one(
     'log-miles',
     () => finished(
-      easyRun(heart: measured),
+      asRecorded(easyRun(heart: measured), 3),
       just: false,
       unit: UnitSystem.imperial,
     ),
@@ -227,6 +279,83 @@ void main() {
       await tester.tap(map);
       await rest(tester);
     },
+  );
+
+  // --- In miles ---------------------------------------------------------------
+
+  Widget inMiles() => finished(
+    asRecorded(halfMarathon(), 5),
+    just: false,
+    unit: UnitSystem.imperial,
+  );
+  everySize('miles', inMiles, then: (tester) => middle(tester, 'Splits'));
+  everySize(
+    'miles-open',
+    inMiles,
+    then: (tester) async {
+      await press(tester, 'Show all 14 splits');
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, -4000));
+    },
+  );
+  one('miles-whole', inMiles, size: const Size(393, 1700));
+  one(
+    'miles-short',
+    () => finished(
+      asRecorded(easyRun(heart: measured), 3),
+      unit: UnitSystem.imperial,
+    ),
+    size: const Size(393, 1900),
+  );
+  one(
+    'miles-some-heart',
+    () => finished(
+      asRecorded(
+        easyRun(
+          heart: const RunHeart(
+            averageBpm: 151,
+            splitBpm: <int, int>{1: 138, 2: 146, 5: 155, 6: 156, 7: 158},
+          ),
+        ),
+        3,
+      ),
+      just: false,
+      unit: UnitSystem.imperial,
+    ),
+    size: const Size(393, 1900),
+  );
+  one(
+    'miles-no-route',
+    () => finished(
+      easyRun(heart: measured, route: false),
+      just: false,
+      unit: UnitSystem.imperial,
+    ),
+    size: const Size(393, 1100),
+  );
+  one(
+    'miles-map',
+    inMiles,
+    then: (tester) async {
+      final Finder map = find.bySemanticsLabel('Open the map of your route');
+      await tester.ensureVisible(map);
+      await settle(tester);
+      await tester.tap(map);
+      await rest(tester);
+    },
+  );
+  one(
+    'miles-race-5k',
+    () => finished(fiveK, just: false, unit: UnitSystem.imperial),
+    size: const Size(393, 1900),
+  );
+  one(
+    'miles-race-half',
+    () => finished(
+      asRecorded(halfMarathon(race: official), 5),
+      just: false,
+      unit: UnitSystem.imperial,
+    ),
+    size: const Size(393, 2300),
   );
 
   // --- A race -----------------------------------------------------------------

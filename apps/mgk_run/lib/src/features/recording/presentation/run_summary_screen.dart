@@ -11,10 +11,11 @@ import '../../coaching/domain/run_note.dart';
 import '../../coaching/domain/training_plan.dart';
 import '../data/run_recovery.dart' show kRecoveredRunNote;
 import '../domain/best_effort.dart';
-import '../domain/live_metrics.dart';
 import '../domain/race_breakdown.dart';
 import '../domain/run_race.dart';
 import '../domain/run_summary.dart';
+import '../domain/shown_splits.dart';
+import 'finished_feel.dart';
 import 'finished_page.dart';
 import 'finished_pieces.dart';
 import 'finished_words.dart';
@@ -73,6 +74,7 @@ class RunSummaryScreen extends StatefulWidget {
     this.onSaveRace,
     this.racePlan,
     this.planFinished = false,
+    this.feel,
   });
 
   final RunSummary summary;
@@ -89,6 +91,10 @@ class RunSummaryScreen extends StatefulWidget {
   /// The plan behind this race closed on the way here (Home's card), so the
   /// training section says the Plan tab is now clear.
   final bool planFinished;
+
+  /// How the run felt: asked on a run just finished, and a row on any other
+  /// that has it. Null where nobody could say, as on seeded data.
+  final RunFeelAnswer? feel;
 
   /// Corrects this run's numbers. Null hides the action. The route is never
   /// touched — see `AppDatabase.updateRunDetails`.
@@ -135,6 +141,16 @@ class _RunSummaryScreenState extends State<RunSummaryScreen> {
   /// What went wrong the last time a race was saved, until the next try.
   String? _problem;
 
+  /// The splits in the runner's unit. Kept, because cutting a long run into
+  /// miles walks every fix in it.
+  late ShownSplits _shown = shownSplits(widget.summary, widget.unit);
+
+  @override
+  void didUpdateWidget(RunSummaryScreen old) {
+    super.didUpdateWidget(old);
+    if (old.unit != unit) _shown = shownSplits(_summary, unit);
+  }
+
   RunSummary get summary => _summary;
   UnitSystem get unit => widget.unit;
   List<RunSummary> get history => widget.history;
@@ -169,10 +185,25 @@ class _RunSummaryScreenState extends State<RunSummaryScreen> {
     });
   }
 
+  /// Only where there is a row to answer into.
+  bool get _asksHowItFelt => justFinished && widget.feel?.save != null;
+
+  /// The word for how it felt, on a run that is not asking.
+  String? get _felt => _asksHowItFelt ? null : widget.feel?.feel?.word;
+
   @override
   Widget build(BuildContext context) {
-    final race = summary.race;
-    return race == null ? _buildRun() : _buildRace(race);
+    Widget page() {
+      final race = summary.race;
+      return race == null ? _buildRun() : _buildRace(race);
+    }
+
+    final feel = widget.feel;
+    // The question draws its own answer. The row is part of the page, and
+    // changes when the run is edited from it.
+    return feel == null || _asksHowItFelt
+        ? page()
+        : ListenableBuilder(listenable: feel, builder: (_, _) => page());
   }
 
   /// Between one section and the next.
@@ -270,6 +301,7 @@ class _RunSummaryScreenState extends State<RunSummaryScreen> {
             askLabel: 'Ask your coach about this run',
             onAsk: onAskCoach,
           ),
+        if (_asksHowItFelt) FinishedFeel(widget.feel!),
         // A record set, said once. Not saying it meant a runner could set
         // their fastest 10K and find out by opening a different tab.
         ?_RecordSection.of(_records()),
@@ -306,7 +338,11 @@ class _RunSummaryScreenState extends State<RunSummaryScreen> {
   /// me here. The measures a training run leads with (distance, pace) are
   /// answered by the headline already.
   Widget _buildRace(RunRace race) {
-    final breakdown = raceBreakdownFor(summary.splits, race.distanceMeters);
+    final breakdown = raceBreakdownFor(
+      summary.splits,
+      race.distanceMeters,
+      splitMeters: splitMetersFor(unit),
+    );
     final standing = raceStandingFor(summary, history, unit: unit);
     final raceNote = breakdown == null
         ? null
@@ -367,6 +403,7 @@ class _RunSummaryScreenState extends State<RunSummaryScreen> {
             askLabel: 'Ask your coach about this race',
             onAsk: onAskCoach,
           ),
+        if (_asksHowItFelt) FinishedFeel(widget.feel!),
         if (standing != null)
           FinishedFinding(headline: standing.headline, detail: standing.detail),
         ?_RecordSection.of(recordsInsideRace(_records(), race)),
@@ -425,19 +462,20 @@ class _RunSummaryScreenState extends State<RunSummaryScreen> {
             // Derived here rather than stored: the trace carries every
             // crossing, and the splits below come from the same walk, so the
             // pin on the map and the row in the list can never disagree about
-            // kilometre four.
-            markers: splitMarkersFor(summary.points),
+            // the fourth.
+            markers: _shown.markers,
+            unit: unit,
           ),
         ],
       ),
   ];
 
   List<Widget> _splits() => <Widget>[
-    if (summary.splits.isNotEmpty)
+    if (_shown.splits.isNotEmpty)
       FoldedSplits(
-        splits: summary.splits,
+        splits: _shown.splits,
         unit: unit,
-        heartRates: summary.heart?.splitBpm ?? const <int, int>{},
+        heartRates: _shown.heartRates,
       ),
   ];
 
@@ -511,6 +549,8 @@ class _RunSummaryScreenState extends State<RunSummaryScreen> {
         ? null
         : (steps / (summary.duration.inSeconds / 60)).round();
     return <Figure>[
+      if (_felt case final String felt)
+        (name: 'How it felt', shown: felt, said: 'How it felt, $felt'),
       if (maximum != null)
         (
           name: 'Max heart rate',

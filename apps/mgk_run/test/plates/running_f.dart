@@ -450,6 +450,18 @@ void main() {
     await tester.drag(find.text('Distance'), const Offset(0, -420));
     await run.run(tester, const Duration(seconds: 90));
   });
+  running(
+    'miles-panel-open',
+    (tester, run) async {
+      await run.run(tester, const Duration(minutes: 10));
+      await tester.tap(find.text('Lap'));
+      await run.run(tester, const Duration(minutes: 11));
+      await tester.drag(find.text('Distance'), const Offset(0, -420));
+      await run.run(tester, const Duration(seconds: 90));
+    },
+    unit: UnitSystem.imperial,
+    everySize: true,
+  );
   running('panned', (tester, run) async {
     await run.run(tester, const Duration(minutes: 14));
     tester.widget<RouteMap>(find.byType(RouteMap)).onUserPan!();

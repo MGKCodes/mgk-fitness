@@ -98,6 +98,18 @@ class RunDraft {
     notes: notes ?? this.notes,
   );
 
+  /// This run with its effort answered, or with null, taken back: [copyWith]
+  /// reads a null as "leave it".
+  RunDraft withEffort(int? effort) => RunDraft(
+    startedAt: startedAt,
+    duration: duration,
+    distanceMeters: distanceMeters,
+    type: type,
+    avgHr: avgHr,
+    rpe: effort,
+    notes: notes,
+  );
+
   /// Average pace, or null when it cannot be derived. Display only — the stored
   /// column is written from this so a run and its pace can never disagree.
   double? get avgPaceSecondsPerKm {

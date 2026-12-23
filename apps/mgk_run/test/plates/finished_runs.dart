@@ -8,6 +8,7 @@ import 'package:mgk_run/src/features/coaching/domain/training_plan.dart';
 import 'package:mgk_run/src/features/health/domain/run_heart.dart';
 import 'package:mgk_run/src/features/recording/data/run_recovery.dart';
 import 'package:mgk_run/src/features/recording/domain/best_effort.dart';
+import 'package:mgk_run/src/features/recording/domain/route_metrics.dart';
 import 'package:mgk_run/src/features/recording/domain/run_point.dart';
 import 'package:mgk_run/src/features/recording/domain/run_race.dart';
 import 'package:mgk_run/src/features/recording/domain/run_split.dart';
@@ -28,6 +29,76 @@ List<RunPoint> _trace(int seed, int samples, double apart) {
         timestamp: _sunday.add(Duration(seconds: (i * apart).round())),
       ),
   ];
+}
+
+/// [run] with a trace that is as long as the run and was run at the pace of its
+/// splits, a fix about every 20 m. The other runs here have a route to draw and
+/// not to measure.
+RunSummary asRecorded(RunSummary run, int seed) {
+  final List<RunPoint> shape = plateRoute(
+    seed,
+    samples: run.distanceMeters ~/ 20,
+  );
+  double hop(int i) => haversineMeters(
+    shape[i - 1].latitude,
+    shape[i - 1].longitude,
+    shape[i].latitude,
+    shape[i].longitude,
+  );
+  double drawn = 0;
+  for (var i = 1; i < shape.length; i++) {
+    drawn += hop(i);
+  }
+  final double scale = run.distanceMeters / drawn;
+
+  double secondsAt(double metres) {
+    double seconds = 0;
+    double left = metres;
+    for (final RunSplit split in run.splits) {
+      if (left <= split.distanceMeters) {
+        return seconds + split.duration.inSeconds * left / split.distanceMeters;
+      }
+      seconds += split.duration.inSeconds;
+      left -= split.distanceMeters;
+    }
+    // Past the last of them, at an even 5:20.
+    return seconds + left * 0.32;
+  }
+
+  final RunPoint first = shape.first;
+  double metres = 0;
+  return RunSummary(
+    id: run.id,
+    startedAt: run.startedAt,
+    duration: run.duration,
+    distanceMeters: run.distanceMeters,
+    avgPaceSecondsPerKm: run.avgPaceSecondsPerKm,
+    elevationGainMeters: run.elevationGainMeters,
+    elevationMaxMeters: run.elevationMaxMeters,
+    steps: run.steps,
+    type: run.type,
+    heart: run.heart,
+    race: run.race,
+    bestEfforts: run.bestEfforts,
+    splits: run.splits,
+    points: <RunPoint>[
+      for (var i = 0; i < shape.length; i++)
+        RunPoint(
+          latitude:
+              first.latitude + (shape[i].latitude - first.latitude) * scale,
+          longitude:
+              first.longitude + (shape[i].longitude - first.longitude) * scale,
+          accuracyMeters: 6,
+          timestamp: run.startedAt.add(
+            Duration(
+              milliseconds:
+                  (secondsAt(metres += i == 0 ? 0 : hop(i) * scale) * 1000)
+                      .round(),
+            ),
+          ),
+        ),
+    ],
+  );
 }
 
 final DateTime _sunday = DateTime(2026, 12, 20, 8, 12);
@@ -229,3 +300,29 @@ final List<RunSummary> halfBlock = <RunSummary>[
           distanceMeters: km * 1000,
         ),
 ];
+
+/// A 5K race: 5.04 km by the phone, slowing at the end.
+final RunSummary fiveK = asRecorded(
+  RunSummary(
+    id: 'five',
+    startedAt: _sunday,
+    duration: const Duration(minutes: 23, seconds: 42),
+    distanceMeters: 5040,
+    avgPaceSecondsPerKm: 282,
+    splits: <RunSplit>[
+      for (final (int i, int seconds) in <int>[272, 275, 281, 292, 291].indexed)
+        RunSplit(
+          index: i + 1,
+          distanceMeters: 1000,
+          duration: Duration(seconds: seconds),
+        ),
+      const RunSplit(
+        index: 6,
+        distanceMeters: 40,
+        duration: Duration(seconds: 11),
+      ),
+    ],
+    race: const RunRace(distanceMeters: 5000),
+  ),
+  5,
+);

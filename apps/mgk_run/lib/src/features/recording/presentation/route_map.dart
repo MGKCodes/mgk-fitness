@@ -63,6 +63,7 @@ class RouteMap extends StatefulWidget {
     super.key,
     required this.points,
     this.splitMarkers = const <SplitMarker>[],
+    this.splitUnit = UnitSystem.metric,
     this.reveal = 1,
     this.strokeWidth = 4,
     this.interactive = true,
@@ -83,7 +84,7 @@ class RouteMap extends StatefulWidget {
 
   final List<RunPoint> points;
 
-  /// Where each kilometre turned over, pinned on the route.
+  /// Where each kilometre or mile turned over, pinned on the route.
   ///
   /// **Empty in-run, and that is the point.** A runner mid-effort is looking at
   /// a number, not reading their own route back; pins would be ten pieces of
@@ -92,6 +93,9 @@ class RouteMap extends StatefulWidget {
   /// which kilometre was the hill, where the run came apart — so the finished
   /// run's map passes them and the live one does not.
   final List<SplitMarker> splitMarkers;
+
+  /// What [splitMarkers] count: kilometres, or miles.
+  final UnitSystem splitUnit;
 
   /// How much of the route is drawn, 0 to 1.
   ///
@@ -495,7 +499,8 @@ class _RouteMapState extends State<RouteMap> {
     height: 22,
     child: Tooltip(
       message:
-          '${marker.index} km · ${_clock(marker.at)} · '
+          '${widget.splitUnit.isMetric ? '${marker.index} km' : 'mile ${marker.index}'}'
+          ' · ${_clock(marker.at)} · '
           '${marker.elapsed.hoursMinutesSeconds} elapsed',
       child: DecoratedBox(
         decoration: BoxDecoration(
