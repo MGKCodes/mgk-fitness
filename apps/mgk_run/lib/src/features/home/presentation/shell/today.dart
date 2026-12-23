@@ -398,6 +398,7 @@ mixin _ShellToday
       missed: _missed,
       onOpenRun: _openRun,
       onAskCoach: _chat == null ? null : _askCoach,
+      onPutToCoach: _chat == null ? null : _putToCoach,
       // Only with somewhere to write it.
       onAddTreadmillRun: widget.runEditor == null
           ? null

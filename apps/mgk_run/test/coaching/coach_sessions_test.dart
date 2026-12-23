@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_run/preview/fake_auth_repository.dart';
@@ -175,6 +177,23 @@ void main() {
         reason: 'a chip raises its own subject rather than continuing one',
       );
       expect(await memory.conversations(), hasLength(2));
+    });
+
+    test('asking during a reply changes nothing', () async {
+      final slow = _SlowChat();
+      final controller = ChatController(client: slow, brief: (_) async => '');
+      final first = controller.send('How am I doing?');
+      await pumpEventQueue();
+      expect(controller.isAnswering, isTrue);
+
+      await controller.ask('What do you make of this run?');
+      expect(controller.messages.single.text, 'How am I doing?');
+
+      slow.reply.complete();
+      await first;
+      expect(controller.messages, hasLength(2));
+      expect(controller.isAnswering, isFalse);
+      expect(slow.asked, <String>['How am I doing?']);
     });
 
     // The property the fold slice buys: two folds in one conversation must not
@@ -537,5 +556,22 @@ class _Recorder implements CoachSummariseClient {
     calls++;
     transcripts.add(transcript);
     return 'A summary.';
+  }
+}
+
+/// Answers when it is told to.
+class _SlowChat implements CoachChatClient {
+  final Completer<void> reply = Completer<void>();
+  final List<String> asked = <String>[];
+
+  @override
+  Future<ChatTurn> chat({
+    required String brief,
+    required List<ChatMessage> history,
+    required String message,
+  }) async {
+    asked.add(message);
+    await reply.future;
+    return const ChatTurn(reply: 'Fine.');
   }
 }

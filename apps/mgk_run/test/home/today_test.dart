@@ -105,6 +105,7 @@ void main() {
   Widget tab({
     MissedPrompt? missed,
     void Function(String)? onAskCoach,
+    void Function(String)? onPutToCoach,
     int? daysToRace,
     VoidCallback? onOpenPlan,
   }) => HomeTab(
@@ -129,6 +130,7 @@ void main() {
     hasRuns: true,
     missed: missed,
     onAskCoach: onAskCoach,
+    onPutToCoach: onPutToCoach,
     daysToRace: daysToRace,
     onAddTreadmillRun: () {},
   );
@@ -176,11 +178,15 @@ void main() {
       }
     });
 
-    testWidgets('puts the session to the coach', (tester) async {
+    testWidgets('offers a question about the session, and asks nothing', (
+      tester,
+    ) async {
       final asked = <String>[];
-      await pump(tester, tab(onAskCoach: asked.add));
+      final offered = <String>[];
+      await pump(tester, tab(onAskCoach: asked.add, onPutToCoach: offered.add));
       await tester.tap(find.text(todayCoachLine(threshold)));
-      expect(asked, <String>['Tell me more about this threshold run.']);
+      expect(offered, <String>['Tell me more about this threshold run.']);
+      expect(asked, isEmpty);
     });
 
     testWidgets('is not there in a build with no coach', (tester) async {
@@ -194,6 +200,7 @@ void main() {
         tester,
         tab(
           onAskCoach: asked.add,
+          onPutToCoach: (_) {},
           missed: missedPromptFor(
             week: week,
             weekStart: DateTime(2027, 1, 11),
@@ -282,7 +289,7 @@ void main() {
     for (final scale in <double>[1, 1.6, 2]) {
       await pump(
         tester,
-        tab(onAskCoach: (_) {}, daysToRace: 45),
+        tab(onAskCoach: (_) {}, onPutToCoach: (_) {}, daysToRace: 45),
         size: size,
         textScale: scale,
       );
@@ -301,52 +308,59 @@ void main() {
     }
   });
 
-  testWidgets('through the shell, the line opens the coach and asks', (
-    tester,
-  ) async {
-    await tester.binding.setSurfaceSize(const Size(420, 1400));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    final db = AppDatabase(NativeDatabase.memory());
-    addTearDown(db.close);
-    final store = DriftPlanStore(db);
-    // Built a week ago, so this is its first week: there is a session today
-    // whatever day the suite runs, and no past day it can call missed.
-    await PlanRepository(
-      store: store,
-      now: () => DateTime.now().subtract(const Duration(days: 7)),
-    ).create(
-      RunnerProfile(
-        goalDistanceMeters: 42195,
-        eventDate: DateTime.now().add(const Duration(days: 112)),
-        currentWeeklyMeters: 40000,
-        longestRecentMeters: 18000,
-        daysPerWeek: 7,
-        availableWeekdays: const <int>{1, 2, 3, 4, 5, 6, 7},
-      ),
-    );
-    final chat = _Chat();
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.dark,
-        home: HomeShell(
-          aiConsent: InMemoryAiConsentStore.granted(),
-          disclaimer: InMemoryDisclaimerStore(acknowledged: true),
-          access: CoachAccess.subscribed,
-          auth: FakeAuthRepository(signedIn: true, email: 'runner@example.com'),
-          historySource: () async => const <RunSummary>[],
-          chatClient: chat,
-          planStore: store,
+  testWidgets(
+    'through the shell, the line opens the coach and the runner sends',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(420, 1400));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final store = DriftPlanStore(db);
+      // Built a week ago, so this is its first week: there is a session today
+      // whatever day the suite runs, and no past day it can call missed.
+      await PlanRepository(
+        store: store,
+        now: () => DateTime.now().subtract(const Duration(days: 7)),
+      ).create(
+        RunnerProfile(
+          goalDistanceMeters: 42195,
+          eventDate: DateTime.now().add(const Duration(days: 112)),
+          currentWeeklyMeters: 40000,
+          longestRecentMeters: 18000,
+          daysPerWeek: 7,
+          availableWeekdays: const <int>{1, 2, 3, 4, 5, 6, 7},
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      final chat = _Chat();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark,
+          home: HomeShell(
+            aiConsent: InMemoryAiConsentStore.granted(),
+            disclaimer: InMemoryDisclaimerStore(acknowledged: true),
+            access: CoachAccess.subscribed,
+            auth: FakeAuthRepository(
+              signedIn: true,
+              email: 'runner@example.com',
+            ),
+            historySource: () async => const <RunSummary>[],
+            chatClient: chat,
+            planStore: store,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
 
-    expect(chat.asked, isEmpty, reason: 'drawing the line asks nothing');
-    await tester.tap(find.byType(TodayCoachLine));
-    await tester.pumpAndSettle();
-    expect(chat.asked.single, startsWith('Tell me more about this '));
-    expect(find.text('Noted.'), findsOneWidget);
-  });
+      expect(chat.asked, isEmpty, reason: 'drawing the line asks nothing');
+      await tester.tap(find.byType(TodayCoachLine));
+      await tester.pumpAndSettle();
+      expect(chat.asked, isEmpty, reason: 'the question waits in the box');
+      await tester.tap(find.byIcon(Icons.arrow_upward));
+      await tester.pumpAndSettle();
+      expect(chat.asked.single, startsWith('Tell me more about this '));
+      expect(find.text('Noted.'), findsOneWidget);
+    },
+  );
 }
 
 class _Chat implements CoachChatClient {

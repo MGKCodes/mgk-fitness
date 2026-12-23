@@ -17,18 +17,19 @@ String todayCoachLine(PlannedSession session) {
   return end < 0 ? purpose : purpose.substring(0, end + 1);
 }
 
-/// [todayCoachLine] as the coach's bar. Pressing it puts the session to the
-/// coach, in the Coach tab, with the same words the session brief uses.
+/// [todayCoachLine] as the coach's bar. Pressing it opens the Coach tab with a
+/// question about the session written and **not sent**: a line that reads like
+/// a remark should not spend a request.
 class TodayCoachLine extends StatelessWidget {
-  const TodayCoachLine({super.key, required this.session, required this.onAsk});
+  const TodayCoachLine({super.key, required this.session, required this.onTap});
 
   final PlannedSession session;
-  final void Function(String opener) onAsk;
+  final void Function(String question) onTap;
 
   @override
   Widget build(BuildContext context) => CoachBar(
     line: todayCoachLine(session),
-    onTap: () => onAsk(
+    onTap: () => onTap(
       'Tell me more about this ${kindLabel(session.kind).toLowerCase()}.',
     ),
   );

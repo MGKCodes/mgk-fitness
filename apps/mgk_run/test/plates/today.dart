@@ -191,6 +191,7 @@ Widget _today({
         onOpenRun: (_) {},
         onUpgrade: () {},
         onAskCoach: asksCoach ? (_) {} : null,
+        onPutToCoach: asksCoach ? (_) {} : null,
         onAddTreadmillRun: () {},
         onCloseRace: raceCanClose ? () {} : null,
       ),
