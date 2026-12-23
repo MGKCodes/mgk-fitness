@@ -17,7 +17,7 @@ import 'package:mgk_run/src/features/coaching/domain/stored_plan.dart';
 import 'package:mgk_run/src/features/coaching/domain/training_plan.dart';
 import 'package:mgk_run/src/features/coaching/domain/week_progress.dart';
 
-/// F6: a race plan's last week is the week of the race (ADR-0051).
+/// F6: a race plan's last week is the week of the race (ADR-0052).
 ///
 /// The builder counted weeks from today and the plan started on the coming
 /// Monday, so a plan built on a Monday, or on a later weekday than the race's,

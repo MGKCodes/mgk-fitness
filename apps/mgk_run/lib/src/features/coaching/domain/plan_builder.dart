@@ -32,7 +32,7 @@ PlanSkeleton buildSkeleton(
   final shape = shapeOf(profile);
 
   // Counted from the Monday the plan starts on (ADR-0034), so the last week is
-  // the one the race is in whatever day the plan is built (ADR-0051).
+  // the one the race is in whatever day the plan is built (ADR-0052).
   //
   // Only a block counts backwards from a date. A horizon has no date to count
   // from, so it runs a default arc and simply keeps going; a rhythm is not
@@ -46,7 +46,7 @@ PlanSkeleton buildSkeleton(
   final planned = (weeks ?? natural).clamp(kMinPlanWeeks, longest);
 
   // A race further off than the build is long gets base weeks first, and then
-  // the same build a race 24 weeks off gets (ADR-0052).
+  // the same build a race 24 weeks off gets (ADR-0053).
   final lead = baseWeeksIn(planned);
   final total = planned - lead;
 
@@ -123,7 +123,7 @@ PlanSkeleton buildSkeleton(
 }
 
 /// The [count] easy weeks ahead of the build, holding [volume], which is what
-/// the runner runs now and where the build starts (ADR-0052).
+/// the runner runs now and where the build starts (ADR-0053).
 ///
 /// They hold it rather than climb. The build's first week is set to it, so a
 /// base that climbed would have to drop back before the build could begin.

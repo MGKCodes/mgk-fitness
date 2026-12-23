@@ -354,7 +354,7 @@ void main() {
       reason: 'the block length changed with the clock: $lengths',
     );
     // The race opens the seventeenth week from the Monday the plan starts on,
-    // and the plan's last week is the race's (ADR-0051).
+    // and the plan's last week is the race's (ADR-0052).
     expect(lengths.single, 17, reason: '112 calendar days and race week');
   });
 }

@@ -1,4 +1,4 @@
-# 0052 — A far race gets base weeks first
+# 0053 — A far race gets base weeks first
 
 **Status:** Accepted, 2026-12-23. Run 2.0.0.
 

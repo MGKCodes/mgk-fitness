@@ -68,7 +68,7 @@ class SkeletonWeek {
   final bool isDeload;
 
   /// Whether this is a base week ahead of the build, which holds easy running
-  /// and nothing harder (ADR-0052).
+  /// and nothing harder (ADR-0053).
   ///
   /// **Not stored.** It follows from the plan's length ([baseWeeksIn]), and is
   /// worked out again when a plan is loaded.
@@ -83,7 +83,7 @@ class SkeletonWeek {
 }
 
 /// The longest build a race plan has. A race further off than this gets base
-/// weeks first (ADR-0052).
+/// weeks first (ADR-0053).
 const int kBuildWeeks = 24;
 
 /// How many of a race plan's [totalWeeks] are base weeks ahead of the build.

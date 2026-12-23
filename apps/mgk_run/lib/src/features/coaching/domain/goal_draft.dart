@@ -71,7 +71,7 @@ const String kRaceTooCloseMessage =
 /// the block would start on (ADR-0034) rather than from [now].
 ///
 /// Asks [planWeeksTo], the count the builder and the validator use, so a race
-/// is never accepted here and refused there, or the other way round (ADR-0051).
+/// is never accepted here and refused there, or the other way round (ADR-0052).
 /// The race's own week is one of the six.
 ///
 /// The six-week rule on its own, for the screens that already guard the rest

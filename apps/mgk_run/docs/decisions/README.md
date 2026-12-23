@@ -45,7 +45,7 @@ Each record uses: **Status · Context · Decision · Consequences.**
 | [0031](0031-the-in-run-map-pans-and-follow-is-a-mode.md) | The in-run map pans, and following is a mode | Accepted |
 | [0032](0032-identity-is-an-event-and-the-tier-is-re-read.md) | Identity is an event, and the tier is re-read on resume | Amended in part by [0035](0035-the-phones-training-belongs-to-one-account.md) |
 | [0033](0033-the-bottom-chrome-floats.md) | The bottom chrome floats, and every surface pads for it | Accepted |
-| [0034](0034-a-plan-starts-on-the-coming-monday.md) | A plan starts on the coming Monday | Superseded in part by [0051](0051-a-race-plan-ends-in-race-week.md) |
+| [0034](0034-a-plan-starts-on-the-coming-monday.md) | A plan starts on the coming Monday | Superseded in part by [0052](0052-a-race-plan-ends-in-race-week.md) |
 | [0035](0035-the-phones-training-belongs-to-one-account.md) | The phone's training belongs to one account | Accepted |
 | [0036](0036-the-coach-asks-before-it-sends.md) | The coach asks before it sends | Accepted |
 | [0037](0037-the-sandbox-stays-open-in-production.md) | The sandbox stays open in production | Accepted |
@@ -62,5 +62,5 @@ Each record uses: **Status · Context · Decision · Consequences.**
 | [0048](0048-contributions-come-in-under-an-app-store-permission.md) | Contributions come in under an app store permission | Accepted |
 | [0049](0049-a-race-is-a-run.md) | A race is a run, with or without a plan | Accepted |
 | [0050](0050-run-tours-the-app-after-the-intro.md) | Run tours the app after the intro | Accepted |
-| [0051](0051-a-race-plan-ends-in-race-week.md) | A race plan ends in race week | Accepted |
-| [0052](0052-a-far-race-gets-base-weeks-first.md) | A far race gets base weeks first | Accepted |
+| [0052](0052-a-race-plan-ends-in-race-week.md) | A race plan ends in race week | Accepted |
+| [0053](0053-a-far-race-gets-base-weeks-first.md) | A far race gets base weeks first | Accepted |

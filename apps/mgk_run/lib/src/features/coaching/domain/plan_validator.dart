@@ -303,7 +303,7 @@ ValidationResult validateSkeleton(
 
   _checkLongRuns(weeks, rules, v);
 
-  // Race day must fall in the final week (EDGE-18, ADR-0051). A plan that ends
+  // Race day must fall in the final week (EDGE-18, ADR-0052). A plan that ends
   // the week before leaves the runner a long run on race day; one that ends
   // after it schedules the taper for when the race is over.
   //
@@ -578,7 +578,7 @@ ValidationResult validateWeek(
     v.addAll(stepFaults(s));
   }
 
-  // The weeks ahead of the build are easy running (ADR-0052).
+  // The weeks ahead of the build are easy running (ADR-0053).
   if (rules.keepBaseWeeksEasy && slot.easyOnly) {
     for (final s in runs) {
       if (!s.kind.isHard && s.kind != SessionKind.marathonPace) continue;

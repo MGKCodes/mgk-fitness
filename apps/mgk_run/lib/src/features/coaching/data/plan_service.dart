@@ -75,13 +75,13 @@ class PlanService {
   /// [startDate] is the Monday the plan will be stored against. It defaults to
   /// the coming Monday (ADR-0034). The proposal is held to it here, so one with
   /// the wrong number of weeks for the race is asked for again rather than
-  /// refused later, when there is no second try (ADR-0051).
+  /// refused later, when there is no second try (ADR-0052).
   Future<PlanResult<PlanSkeleton>> generateSkeleton(
     RunnerProfile profile, {
     DateTime? startDate,
   }) async {
     final start = startDate ?? comingMondayFrom(_now());
-    // **A race further off than the build is not put to the model** (ADR-0052).
+    // **A race further off than the build is not put to the model** (ADR-0053).
     // Its instructions describe one block of 8 to 20 weeks, and two years of
     // weeks do not fit in the answer it is allowed.
     if (shapeOf(profile) == PlanShape.block &&

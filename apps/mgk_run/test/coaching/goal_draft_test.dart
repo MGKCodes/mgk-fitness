@@ -169,7 +169,7 @@ void main() {
       });
 
       // The six weeks include race week, counted as the plan's own weeks are
-      // (ADR-0051), so the edge is the Monday of the sixth.
+      // (ADR-0052), so the edge is the Monday of the sixth.
       test('the day before the sixth week starts is refused', () {
         // 5 Oct + 34 days = 8 Nov, the last day of week 5.
         final draft = GoalDraft(

@@ -23,7 +23,7 @@ import 'package:mgk_run/src/features/coaching/presentation/plan_reveal_screen.da
 import 'package:mgk_ui/mgk_ui.dart';
 
 /// F7: a race more than 24 weeks off gets easy base weeks, then the 24-week
-/// build (ADR-0052). It used to be refused, and the runner was told the race
+/// build (ADR-0053). It used to be refused, and the runner was told the race
 /// was too close.
 RunnerProfile racing(DateTime race, {double weekly = 40000, int days = 5}) =>
     RunnerProfile(

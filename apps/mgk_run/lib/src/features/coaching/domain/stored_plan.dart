@@ -137,7 +137,7 @@ DateTime comingMondayFrom(DateTime date) {
 /// How many weeks a plan that starts on [startMonday] has when its last week is
 /// the one holding [race].
 ///
-/// **The only place this is counted** (ADR-0051). The builder, the validator
+/// **The only place this is counted** (ADR-0052). The builder, the validator
 /// and the "is this race too close" check all ask here. The builder used to
 /// count from today while the plan started on the coming Monday, so many plans
 /// ended the week before their race.

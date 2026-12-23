@@ -1,4 +1,4 @@
-# 0051 — A race plan ends in race week
+# 0052 — A race plan ends in race week
 
 **Status:** Accepted, 2026-12-23. Run 2.0.0. Supersedes in part
 [ADR-0034](0034-a-plan-starts-on-the-coming-monday.md): how a plan's weeks are
