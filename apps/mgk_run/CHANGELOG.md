@@ -95,6 +95,7 @@ This is 2.0.0: a redesign, which is what moves the first number
   parkrun or club night with no distance given to it was added on top of the
   week, so 30 km a week came out as 40, and the plan said 30 over it. A runner
   whose regular runs are all the days they run is no longer given one more.
+  One with no distance is never cut to a token kilometre by the others.
   Weeks already written stay as they are, and are now described as what they
   add up to.
 - **A week you change on its own page is changed on Today too.** Today went on

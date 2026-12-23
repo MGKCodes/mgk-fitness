@@ -687,7 +687,7 @@ TrainingWeek _buildRhythmWeek(SkeletonWeek slot, RunnerProfile profile) {
     for (final s in committed.values)
       if (s.distanceMeters <= 0) s,
   ];
-  final share =
+  final even =
       remainder /
       math.max(
         1,
@@ -696,6 +696,16 @@ TrainingWeek _buildRhythmWeek(SkeletonWeek slot, RunnerProfile profile) {
           target - (committed.length - open.length),
         ),
       );
+  // **And never less than a run worth turning up for.** Stated distances can
+  // leave next to nothing, and a club night came out at 1 km. The least is the
+  // shortest run this runner would be set with nothing committed to; a week
+  // that then comes to more than they usually run says so, as it does when
+  // their own distances are what take it over.
+  final least = prescribeAcross(<double>[
+    for (final weight in _rhythmWeights(math.max(target, committed.length)))
+      weight * slot.volumeMeters,
+  ]).reduce(math.min);
+  final share = math.max(even, least);
   final fill = _rhythmFill(
     chosen,
     committed.keys,
@@ -711,11 +721,11 @@ TrainingWeek _buildRhythmWeek(SkeletonWeek slot, RunnerProfile profile) {
   // gets run. Rounding each one alone would lose a kilometre here and a
   // kilometre there out of the only part of the week the plan controls.
   final filledDays = fill.keys.toList(growable: false);
-  final distances = prescribeAcross(<double>[
-    // With nothing left over it is still a run, and still needs a length.
-    for (final _ in open) share > 0 ? share : slot.volumeMeters / target,
-    for (final day in filledDays) fill[day]!.meters,
-  ]);
+  final fillMeters = <double>[for (final day in filledDays) fill[day]!.meters];
+  final distances = even < least
+      // Held at the least, so not there to be rounded down for the others.
+      ? <double>[for (final _ in open) least, ...prescribeAcross(fillMeters)]
+      : prescribeAcross(<double>[for (final _ in open) share, ...fillMeters]);
   final sessions = <PlannedSession>[
     for (final s in committed.values)
       if (s.distanceMeters > 0) s,
@@ -747,6 +757,19 @@ TrainingWeek _buildRhythmWeek(SkeletonWeek slot, RunnerProfile profile) {
   );
 }
 
+/// How a rhythm week divides between [runs] of them, longest to shortest. One
+/// takes the lot; beyond that the week tapers.
+List<double> _rhythmWeights(int runs) =>
+    const <int, List<double>>{
+      1: <double>[1.00],
+      2: <double>[0.58, 0.42],
+      3: <double>[0.40, 0.34, 0.26],
+      4: <double>[0.31, 0.27, 0.23, 0.19],
+      5: <double>[0.26, 0.23, 0.20, 0.17, 0.14],
+      6: <double>[0.22, 0.20, 0.18, 0.15, 0.13, 0.12],
+    }[runs] ??
+    <double>[for (var i = 0; i < runs; i++) 1 / runs];
+
 /// The runs that fill a rhythm week around its commitments.
 ///
 /// **Not an even split.** The flatness that made a block week read as "a number
@@ -768,19 +791,7 @@ Map<int, ({SessionKind kind, double meters})> _rhythmFill(
     return <int, ({SessionKind kind, double meters})>{};
   }
 
-  // Shares from longest to shortest. One free day takes the lot; beyond that
-  // the week tapers toward the commitment.
-  const shares = <int, List<double>>{
-    1: <double>[1.00],
-    2: <double>[0.58, 0.42],
-    3: <double>[0.40, 0.34, 0.26],
-    4: <double>[0.31, 0.27, 0.23, 0.19],
-    5: <double>[0.26, 0.23, 0.20, 0.17, 0.14],
-    6: <double>[0.22, 0.20, 0.18, 0.15, 0.13, 0.12],
-  };
-  final weights =
-      shares[days.length] ??
-      <double>[for (var i = 0; i < days.length; i++) 1 / days.length];
+  final weights = _rhythmWeights(days.length);
 
   // Furthest from a commitment first, so the largest share lands where there is
   // most room around it.

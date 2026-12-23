@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_run/src/features/coaching/domain/coach_brief.dart';
 import 'package:mgk_run/src/features/coaching/domain/coach_lookup_answers.dart';
@@ -123,6 +125,80 @@ void main() {
       });
     }
   }
+
+  group('a commitment with no distance is a run worth turning up for', () {
+    TrainingWeek weekOf(RunnerProfile profile) {
+      final plan = planOf(profile);
+      return draftWeekFor(plan, plan.skeleton.weeks.first);
+    }
+
+    /// The shortest run the same runner is given over as many days with nothing
+    /// committed to.
+    double shortestFor(RunnerProfile profile) => weekOf(
+      rhythm(
+        const <PlanCommitment>[],
+        weekly: profile.currentWeeklyMeters,
+        days: math.max(profile.daysPerWeek, profile.commitments.length),
+        available: const <int>{1, 2, 3, 4, 5, 6, 7},
+      ),
+    ).runs.map((s) => s.distanceMeters).reduce(math.min);
+
+    test('when the distances they gave leave almost nothing for it', () {
+      final profile = rhythm(
+        const <PlanCommitment>[parkrun, sundayRun, club],
+        weekly: 21400,
+        days: 3,
+      );
+      final week = weekOf(profile);
+      expect(shortestFor(profile), 6000);
+      expect(week.runOn(DateTime.tuesday)!.distanceMeters, 6000);
+      // Theirs are left alone, and the week says what it comes to.
+      expect(week.runOn(DateTime.saturday)!.distanceMeters, 5000);
+      expect(week.runOn(DateTime.sunday)!.distanceMeters, 16000);
+      expect(planOutlook(planOf(profile)).caption, contains('at about 27 km.'));
+    });
+
+    test('whatever they run and whatever they have stated', () {
+      var held = 0;
+      for (var weekly = 5000.0; weekly <= 100000; weekly += 700) {
+        for (var days = 1; days <= 7; days++) {
+          for (final commitments in const <List<PlanCommitment>>[
+            <PlanCommitment>[club],
+            <PlanCommitment>[parkrunNoDistance, club],
+            <PlanCommitment>[parkrun, club],
+            <PlanCommitment>[sundayRun, club],
+            <PlanCommitment>[parkrun, sundayRun, club],
+            <PlanCommitment>[parkrunNoDistance, sundayRun, club],
+          ]) {
+            for (final available in const <Set<int>>[
+              <int>{2, 4, 6, 7},
+              <int>{1, 2, 3, 4, 5, 6, 7},
+            ]) {
+              final profile = rhythm(
+                commitments,
+                weekly: weekly,
+                days: days,
+                available: available,
+              );
+              final week = weekOf(profile);
+              final least = shortestFor(profile);
+              for (final c in commitments) {
+                final far = week.runOn(c.weekday)!.distanceMeters;
+                final why = '$weekly m over $days days, $commitments: $far';
+                if (c.distanceMeters case final double stated) {
+                  expect(far, stated, reason: why);
+                } else {
+                  expect(far, greaterThanOrEqualTo(least), reason: why);
+                  held++;
+                }
+              }
+            }
+          }
+        }
+      }
+      expect(held, greaterThan(10000));
+    });
+  });
 
   group('a rhythm saved before its days added up', () {
     final plan = planOf(rhythm(const <PlanCommitment>[parkrunNoDistance]));
