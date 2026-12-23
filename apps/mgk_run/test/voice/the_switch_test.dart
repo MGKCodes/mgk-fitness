@@ -51,18 +51,18 @@ void main() {
     return run;
   }
 
-  Future<RunSpeaker?> speakerOfTheRun(WidgetTester tester) async {
+  Future<RecordingScreen> theRun(WidgetTester tester) async {
     await tester.tap(find.text('Start'));
     for (int i = 0; i < 5; i++) {
       await tester.pump(const Duration(seconds: 1));
     }
-    return tester.widget<RecordingScreen>(find.byType(RecordingScreen)).speaker;
+    return tester.widget<RecordingScreen>(find.byType(RecordingScreen));
   }
 
   testWidgets('off unless it is turned on', (tester) async {
     final LiveRun run = await openStart(tester, speaker: FakeSpeaker());
     expect(find.text('Cues off'), findsOneWidget);
-    expect(await speakerOfTheRun(tester), isNull);
+    expect((await theRun(tester)).spokenCues, isFalse);
     await run.stop();
     await tester.pumpWidget(const SizedBox());
   });
@@ -82,7 +82,9 @@ void main() {
     expect(find.text('Cues on'), findsOneWidget);
     expect(phone.said, <String>[CueWords.on]);
     expect(setting.on, isTrue);
-    expect(await speakerOfTheRun(tester), same(phone));
+    final RecordingScreen screen = await theRun(tester);
+    expect(screen.spokenCues, isTrue);
+    expect(screen.speaker, same(phone));
     await run.stop();
     await tester.pumpWidget(const SizedBox());
   });
@@ -101,7 +103,27 @@ void main() {
     await tester.pump();
     expect(setting.on, isFalse);
     expect(phone.said, isEmpty);
-    expect(await speakerOfTheRun(tester), isNull);
+    expect((await theRun(tester)).spokenCues, isFalse);
+    await run.stop();
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('turned during a run, it is the same setting', (tester) async {
+    final FakeSpeaker phone = FakeSpeaker();
+    final InMemoryVoiceSetting setting = InMemoryVoiceSetting(on: true);
+    final LiveRun run = await openStart(
+      tester,
+      speaker: phone,
+      setting: setting,
+    );
+    final RecordingScreen screen = await theRun(tester);
+    final int said = phone.said.length;
+    screen.onSpokenCues!(false);
+    expect(setting.on, isFalse);
+    screen.onSpokenCues!(true);
+    expect(setting.on, isTrue);
+    // The run answers in its own voice, so the shell says nothing over it.
+    expect(phone.said, hasLength(said));
     await run.stop();
     await tester.pumpWidget(const SizedBox());
   });

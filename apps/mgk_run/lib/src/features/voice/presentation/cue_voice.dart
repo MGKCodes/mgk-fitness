@@ -41,12 +41,17 @@ class CueVoice {
     }
   }
 
-  /// Says nothing more, and stops in the middle of what is being said.
+  /// Stops in the middle of what is being said, and forgets what was waiting.
+  void hush() {
+    _drop();
+    if (_speaking) unawaited(_cut());
+  }
+
+  /// [hush], and nothing more after it.
   void close() {
     if (_closed) return;
     _closed = true;
-    _drop();
-    if (_speaking) unawaited(_cut());
+    hush();
   }
 
   void _drop() {

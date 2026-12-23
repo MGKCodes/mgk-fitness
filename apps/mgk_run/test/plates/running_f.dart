@@ -30,6 +30,7 @@ import 'package:mgk_run/src/features/recording/presentation/run_start_screen.dar
 import 'package:mgk_units/mgk_units.dart';
 
 import '../recording/support/live_run.dart';
+import '../support/fake_speaker.dart';
 import 'arrival_f.dart' show kSideways, notchAtBothSides;
 import 'plate.dart';
 
@@ -91,6 +92,7 @@ void main() {
     UnitSystem unit = UnitSystem.metric,
     LiveRun Function()? as,
     bool everySize = false,
+    bool cues = false,
   }) {
     late LiveRun run;
     shot(
@@ -101,6 +103,9 @@ void main() {
         raceMeters: race,
         paces: paced ? livePaces : null,
         unit: unit,
+        speaker: FakeSpeaker(),
+        spokenCues: cues,
+        onSpokenCues: (_) {},
         onCancel: () {},
       ),
       drive: (tester) => drive(tester, run),
@@ -446,6 +451,19 @@ void main() {
 
   // --- The panel -------------------------------------------------------------
 
+  /// Scrolls the opened panel to [label], or what is right of the figure when
+  /// the phone is on its side.
+  Future<void> bring(WidgetTester tester, String label) async {
+    final Finder it = find.text(label, skipOffstage: false);
+    // On a small phone with large text it can be off the top, and not built.
+    for (int i = 0; i < 9 && it.evaluate().isEmpty; i++) {
+      await tester.dragFrom(const Offset(160, 350), const Offset(0, 120));
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+    await Scrollable.ensureVisible(tester.element(it), alignment: 0.4);
+    await tester.pump();
+  }
+
   running('panel-down', (tester, run) async {
     await run.run(tester, const Duration(minutes: 14));
     await tester.drag(find.text('Distance'), const Offset(0, 320));
@@ -458,21 +476,30 @@ void main() {
       await tester.drag(find.text('Pace /km'), const Offset(0, -420));
       await run.run(tester, const Duration(seconds: 9));
       // Skip is at the foot, so Lap is on the panel.
-      await tester.ensureVisible(find.text('Lap'));
-      await tester.pump();
+      await bring(tester, 'Lap');
       await tester.tap(find.text('Lap'));
       await run.run(tester, const Duration(minutes: 9));
       await run.run(tester, const Duration(seconds: 90));
-      // On a small phone with large text it has gone off the top.
-      for (int i = 0; i < 9 && find.text('Lap').evaluate().isEmpty; i++) {
-        await tester.dragFrom(const Offset(160, 350), const Offset(0, 120));
-        await tester.pump(const Duration(milliseconds: 400));
-      }
-      await tester.ensureVisible(find.text('Lap'));
-      await tester.pump();
+      await bring(tester, 'Lap');
     },
     session: threshold,
     as: atRepPace,
+    everySize: true,
+  );
+  running(
+    'panel-open-paused',
+    (tester, run) async {
+      await paused(tester, run);
+      await tester.dragFrom(
+        tester.getCenter(find.text('Resume')) - const Offset(0, 120),
+        const Offset(0, -400),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      await bring(tester, 'Cues on');
+    },
+    session: easy,
+    as: atEasyPace,
+    cues: true,
     everySize: true,
   );
   running('panel-open-laps', (tester, run) async {

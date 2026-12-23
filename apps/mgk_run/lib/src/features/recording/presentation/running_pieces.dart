@@ -586,6 +586,32 @@ class LapButton extends StatelessWidget {
   );
 }
 
+/// Turns spoken cues on and off in the middle of a run, in the words of the
+/// start screen. On the opened panel, running or paused.
+class CuesButton extends StatelessWidget {
+  const CuesButton({super.key, required this.on, required this.onPressed});
+
+  final bool on;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    button: true,
+    toggled: on,
+    label: 'Spoken cues',
+    onTap: onPressed,
+    excludeSemantics: true,
+    child: PillButton(
+      label: on ? 'Cues on' : 'Cues off',
+      icon: on ? Icons.volume_up : Icons.volume_off,
+      size: PillButtonSize.live,
+      kind: PillButtonKind.quiet,
+      onPressed: onPressed,
+    ),
+  );
+}
+
 /// The name of a part of the opened panel.
 class RunHeading extends StatelessWidget {
   const RunHeading(this.text, {super.key});

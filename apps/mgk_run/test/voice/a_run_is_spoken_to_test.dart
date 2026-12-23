@@ -7,6 +7,7 @@ import 'package:mgk_run/src/features/coaching/domain/training_plan.dart';
 import 'package:mgk_run/src/features/health/domain/run_heart.dart';
 import 'package:mgk_run/src/features/recording/domain/run_recorder.dart';
 import 'package:mgk_run/src/features/recording/presentation/recording_screen.dart';
+import 'package:mgk_run/src/features/recording/presentation/running_pieces.dart';
 import 'package:mgk_run/src/features/voice/domain/cue_words.dart';
 import 'package:mgk_run/src/features/voice/domain/run_speaker.dart';
 import 'package:mgk_ui/mgk_ui.dart';
@@ -37,6 +38,8 @@ void main() {
     PlannedSession? session,
     double? race,
     UnitSystem unit = UnitSystem.metric,
+    bool on = true,
+    ValueChanged<bool>? kept,
   }) async {
     await tester.binding.setSurfaceSize(const Size(393, 852));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -46,6 +49,8 @@ void main() {
         home: RecordingScreen(
           recorder: run,
           speaker: phone,
+          spokenCues: on,
+          onSpokenCues: kept ?? (_) {},
           plannedSession: session,
           raceMeters: race,
           paces: livePaces,
@@ -140,6 +145,109 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(phone.said, hasLength(2));
     await tester.pumpWidget(const SizedBox());
+  });
+
+  Future<void> press(WidgetTester tester, String button) async {
+    await tester.ensureVisible(find.text(button));
+    await tester.pump();
+    await tester.tap(find.text(button));
+    await tester.pump();
+  }
+
+  testWidgets('turned off in the middle of a line, it stops there', (
+    tester,
+  ) async {
+    final LiveRun run = LiveRun(pace: const Duration(minutes: 5));
+    final FakeSpeaker phone = FakeSpeaker()..holding = true;
+    final List<bool> kept = <bool>[];
+    await open(tester, run, phone, kept: kept.add);
+    await run.run(tester, const Duration(minutes: 5, seconds: 9));
+    expect(phone.said, hasLength(1));
+    await tester.drag(find.text('Distance'), const Offset(0, -420));
+    await tester.pump(const Duration(milliseconds: 100));
+    await press(tester, 'Cues on');
+    expect(kept, <bool>[false]);
+    expect(phone.stops, 1);
+    expect(find.text('Cues off'), findsOneWidget);
+    // Two more kilometres, a pause and a resume.
+    await run.run(tester, const Duration(minutes: 10));
+    await tester.tap(find.text('Pause'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('Resume'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(phone.said, hasLength(1));
+
+    // And on again: it says so, and does not go back over what it missed.
+    phone.holding = false;
+    await press(tester, 'Cues off');
+    expect(kept, <bool>[false, true]);
+    await run.run(tester, const Duration(minutes: 5, seconds: 30));
+    expect(phone.said.skip(1), <String>[
+      CueWords.on,
+      'Four kilometres. Five minutes a kilometre.',
+    ]);
+    await run.stop();
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the switch is there while paused, and in a session of reps', (
+    tester,
+  ) async {
+    final LiveRun run = LiveRun(pace: repPace);
+    final FakeSpeaker phone = FakeSpeaker();
+    await open(tester, run, phone, session: threshold, on: false);
+    await run.run(tester, const Duration(minutes: 12));
+    expect(phone.said, isEmpty);
+    await tester.drag(find.text('Pace /km'), const Offset(0, -420));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Lap'), findsOneWidget);
+    expect(find.text('Cues off'), findsOneWidget);
+    await tester.tap(find.text('Pause'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await press(tester, 'Cues off');
+    expect(phone.said, <String>[CueWords.on]);
+    await tester.pump(const Duration(seconds: 30));
+    await press(tester, 'Cues on');
+    await tester.tap(find.text('Resume'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(phone.said, <String>[CueWords.on]);
+    await run.stop();
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('switching during a run leaves the same run', (tester) async {
+    RecordingScreen screen(RunRecorder recorder, RunSpeaker? speaker) =>
+        RecordingScreen(
+          recorder: recorder,
+          speaker: speaker,
+          onSpokenCues: (_) {},
+          plannedSession: recordedSession,
+          paces: livePaces,
+        );
+    final List<Object> without = await recordedRun(
+      tester,
+      build: (recorder) => screen(recorder, null),
+    );
+    int presses = 0;
+    final List<Object> switching = await recordedRun(
+      tester,
+      build: (recorder) => screen(recorder, FakeSpeaker()),
+      whileRunning: () async {
+        final Finder button = find.byType(CuesButton, skipOffstage: false);
+        await tester.ensureVisible(button);
+        await tester.pump();
+        await tester.tap(button);
+        presses++;
+        await tester.pump();
+        expect(
+          tester.widget<CuesButton>(button).on,
+          presses.isEven,
+          reason: 'press $presses',
+        );
+      },
+    );
+    expect(presses, 6);
+    expect(switching, without);
   });
 
   testWidgets('nothing is said of the heart', (tester) async {

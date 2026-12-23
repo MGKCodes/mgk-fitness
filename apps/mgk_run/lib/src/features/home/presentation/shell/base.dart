@@ -105,8 +105,8 @@ abstract class _ShellBase extends State<HomeShell> {
   late final VoiceSetting _voiceSetting =
       widget.voiceSetting ?? InMemoryVoiceSetting();
 
-  /// Whether the next run is spoken to. Changed on the start screen and in
-  /// Settings, which are the same switch.
+  /// Whether the next run is spoken to. Changed on the start screen, during
+  /// a run and in Settings, which are the same switch.
   bool _spokenCues = false;
 
   Future<void> _loadSpokenCues() async {
@@ -121,13 +121,18 @@ abstract class _ShellBase extends State<HomeShell> {
 
   /// Turning it on says so, in the voice and at the volume a run will have.
   void _setSpokenCues(bool on) {
-    _spokenCues = on;
-    unawaited(_voiceSetting.write(on));
+    _keepSpokenCues(on);
     _sample?.close();
     _sample = on ? (CueVoice(widget.speaker!)..say(CueWords.on)) : null;
   }
 
   CueVoice? _sample;
+
+  /// The same switch turned during a run, whose own voice answers.
+  void _keepSpokenCues(bool on) {
+    _spokenCues = on;
+    unawaited(_voiceSetting.write(on));
+  }
 
   /// Reloads everything Home displays. The body is Home's ([_ShellToday]);
   /// it is declared here because nearly every part of the shell ends in it.
