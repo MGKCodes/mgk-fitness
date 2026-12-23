@@ -12,6 +12,7 @@ import '../../coaching/data/purchase_client.dart';
 import '../../coaching/domain/coach_subscription.dart';
 import '../../coaching/domain/manage_subscription.dart';
 import '../../coaching/presentation/manage_subscription_link.dart';
+import '../../settings/domain/account_backup.dart';
 import '../../settings/domain/backup_consent.dart';
 import 'package:mgk_auth/mgk_auth.dart';
 import '../../settings/domain/phone_coach_memory.dart';
@@ -238,7 +239,13 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
   }) async {
     // First, so nothing on the phone can be sent anywhere again on the
     // strength of a yes given to an account that is gone.
+    final account = widget.auth.currentUserId;
     await consent?.write(BackupConsent.unknown);
+    if (consent is AccountBackupConsent &&
+        result.accountDeleted &&
+        account != null) {
+      await consent.forgetAccount(account);
+    }
     // A login kept for Lift still carries this app's keys, and clearing them
     // needs the session, so before signing out. Best-effort: the data is
     // already gone, which is what the runner asked for.

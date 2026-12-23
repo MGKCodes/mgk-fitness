@@ -4,6 +4,7 @@ import 'package:mgk_run/src/features/auth/presentation/form_pieces.dart';
 import 'package:mgk_run/preview/fake_auth_repository.dart';
 import 'package:mgk_run/src/features/legal/domain/account_deleter.dart';
 import 'package:mgk_run/src/features/legal/presentation/delete_account_screen.dart';
+import 'package:mgk_run/src/features/settings/domain/account_backup.dart';
 import 'package:mgk_run/src/features/settings/domain/backup_consent.dart';
 import 'package:mgk_auth/mgk_auth.dart';
 import 'package:mgk_run/src/features/settings/presentation/phone_scope.dart';
@@ -43,6 +44,7 @@ void main() {
       retainedReason: 'other_app_data',
     ),
     AccountDeletionException? failure,
+    BackupConsentStore? asked,
   }) async {
     await tester.binding.setSurfaceSize(const Size(420, 1600));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -51,7 +53,7 @@ void main() {
         home: DeleteAccountScreen(
           auth: auth,
           deleter: _Deleter(result: result, failure: failure),
-          consentStore: consent,
+          consentStore: asked ?? consent,
           localData: guard,
           coachMemory: coach,
         ),
@@ -75,6 +77,41 @@ void main() {
 
     expect(await consent.read(), BackupConsent.unknown);
   });
+
+  for (final bool deleted in <bool>[true, false]) {
+    testWidgets('what the phone knew of the account '
+        '${deleted ? 'goes with its login' : 'stays while its login does'}', (
+      tester,
+    ) async {
+      auth.userId = 'alex';
+      // An off, and a delete, that never got through.
+      const BackupAnswerNote owed = (
+        seen: 'stamp 1',
+        unsent: false,
+        deleteOwed: true,
+        offUnheard: false,
+        offElsewhere: false,
+      );
+      final notes = InMemoryBackupAnswerNotes();
+      await notes.write(<String, BackupAnswerNote>{'alex': owed, 'sam': owed});
+      await pumpScreen(
+        tester,
+        result: AccountDeletionResult(
+          accountDeleted: deleted,
+          retainedReason: deleted ? null : 'other_app_data',
+        ),
+        asked: AccountBackupConsent(
+          phone: consent,
+          account: _NoSignal(),
+          notes: notes,
+          signedIn: () => auth.currentUserId,
+        ),
+      );
+      await deleteIt(tester);
+
+      expect((await notes.read()).keys, <String>[if (!deleted) 'alex', 'sam']);
+    });
+  }
 
   testWidgets("the phone's copy goes too unless the runner keeps it", (
     tester,
@@ -255,6 +292,8 @@ class _Deleter implements AccountDeleter {
     return result;
   }
 }
+
+class _NoSignal extends Fake implements AccountBackupStore {}
 
 class _CoachMemory implements PhoneCoachMemory {
   int forgotten = 0;

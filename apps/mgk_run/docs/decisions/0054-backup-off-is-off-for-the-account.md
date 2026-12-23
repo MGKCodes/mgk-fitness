@@ -43,7 +43,7 @@ The runner had withdrawn consent, been told the copy was gone, and it was back.
 - **What is owed is kept for its account.** It can only be sent in that account's
   session. If somebody else signs in on the phone first, it waits, erasing the
   phone does not lose it, and it is sent when that account next signs in there.
-  Until then that account is not told. Holding up the sign-out or the next
+  Until then that account is not told. Only deleting the login clears it. Holding up the sign-out or the next
   sign-in for it would leave a runner with no signal unable to leave the phone.
 - **An off always counts, even one made with no signal.** It is sent when the
   phone reconnects, whatever the account says by then, and what is stored is

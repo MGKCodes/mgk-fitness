@@ -146,10 +146,14 @@ class AccountBackupConsent implements BackupConsentStore {
   Future<BackupAnswerNote> _noteFor(String account) async =>
       (await _notes.read())[account] ?? kNoBackupAnswerNote;
 
+  /// Accounts that no longer exist, which nothing late may note again.
+  final Set<String> _gone = <String>{};
+
   Future<void> _edit(
     String account,
     BackupAnswerNote Function(BackupAnswerNote note) change,
   ) => _lastEdit = _lastEdit.then((_) async {
+    if (_gone.contains(account)) return;
     final notes = await _notes.read();
     notes[account] = change(notes[account] ?? kNoBackupAnswerNote);
     await _notes.write(notes);
@@ -258,6 +262,16 @@ class AccountBackupConsent implements BackupConsentStore {
           ),
     });
   });
+
+  /// Forgets [account], whose login has been deleted: nothing can be owed to it,
+  /// and its id does not stay on the phone.
+  Future<void> forgetAccount(String account) {
+    _gone.add(account);
+    return _lastEdit = _lastEdit.then((_) async {
+      final notes = await _notes.read();
+      if (notes.remove(account) != null) await _notes.write(notes);
+    });
+  }
 
   /// Tells the account. Kept as unsent when it could not be told.
   ///
