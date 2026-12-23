@@ -419,10 +419,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
     });
     // Before the erase, so uploads stop here and are refused from any other
     // phone by the time it runs (ADR-0054).
+    final account = widget.auth.currentUserId;
     await _consentStore.write(next);
+    // Somebody else's by now: what follows would be done to their account.
+    final left = widget.auth.currentUserId != account;
 
     var erased = true;
-    if (next == BackupConsent.declined) {
+    if (left) {
+      // Still owed to the account that asked.
+    } else if (next == BackupConsent.declined) {
       if (widget.eraser case final BackupErasure eraser) {
         erased = switch (_consentStore) {
           final AccountBackupConsent account => await account.deleteStored(

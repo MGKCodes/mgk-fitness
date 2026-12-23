@@ -15,6 +15,7 @@ import 'package:mgk_ui/mgk_ui.dart';
 void main() {
   late List<String> done;
   late bool erases;
+  late FakeAuthRepository auth;
   late _Account account;
   late InMemoryBackupConsent phone;
   AccountBackupConsent? made;
@@ -30,6 +31,8 @@ void main() {
   setUp(() {
     done = <String>[];
     erases = true;
+    auth = FakeAuthRepository(signedIn: true, email: 'sam@example.com')
+      ..userId = 'sam';
     account = _Account(done);
     phone = InMemoryBackupConsent(BackupConsent.granted);
     made = null;
@@ -45,8 +48,7 @@ void main() {
         theme: AppTheme.dark,
         home: HomeShell(
           key: UniqueKey(),
-          auth: FakeAuthRepository(signedIn: true, email: 'sam@example.com')
-            ..userId = 'sam',
+          auth: auth,
           planBackup: _Plans(done, consent()),
           restore: _Restore(done, consent()),
           eraser: _Eraser(done, () => erases),
@@ -210,6 +212,24 @@ void main() {
     expect(find.byType(SnackBar), findsNothing);
   });
 
+  testWidgets('turned off by hand, it deletes for nobody who signs in '
+      'meanwhile', (tester) async {
+    await launch(tester);
+    await tester.tap(find.text('You'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    final row = find.text('Back up my data');
+    await tester.ensureVisible(row);
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    account.telling = () => auth.userId = 'alex';
+    await tester.tap(find.byType(Switch).first);
+    await tester.pumpAndSettle();
+    expect(done, contains('told off'));
+    expect(done, isNot(contains('erase')));
+  });
+
   testWidgets('a phone with no yes asks nothing', (tester) async {
     await phone.write(BackupConsent.declined);
     await launch(tester);
@@ -224,6 +244,9 @@ class _Account implements AccountBackupStore {
   AccountBackupAnswer? answer;
   bool offline = false;
 
+  /// Called as the answer is told.
+  void Function()? telling;
+
   @override
   Future<AccountBackupAnswer?> read(String account) async {
     done.add('ask');
@@ -234,6 +257,7 @@ class _Account implements AccountBackupStore {
   @override
   Future<AccountBackupAnswer?> write(String account, {required bool on}) async {
     if (offline) throw StateError('no signal');
+    telling?.call();
     done.add('told ${on ? 'on' : 'off'}');
     return answer = (on: on, setAt: 'after ${answer?.setAt}');
   }

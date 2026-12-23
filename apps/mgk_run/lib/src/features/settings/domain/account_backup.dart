@@ -297,6 +297,7 @@ class AccountBackupConsent implements BackupConsentStore {
     final note = await _noteFor(account);
     final off = note.unsent == false;
     var here = await _phone.read();
+    if (_signedIn() != account) return BackupAnswerCheck.nothing;
     if (off && here.allowsBackup) {
       // Closed between noting the off and writing it.
       await _phone.write(here = BackupConsent.declined);

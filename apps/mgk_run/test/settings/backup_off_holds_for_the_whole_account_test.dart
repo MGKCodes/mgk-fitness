@@ -491,6 +491,54 @@ void main() {
       expect(server.rows('backup_answers').single['is_on'], isFalse);
     });
 
+    test('and never from an account that signed in meanwhile', () async {
+      final a = await opened();
+      await a.run('run-a');
+      await a.open();
+      server.lost = (call) => call.method == 'DELETE';
+      await a.turn(BackupConsent.declined);
+      server.lost = null;
+      server.rows('runs').add(<String, dynamic>{
+        'id': 'run-alex',
+        'user_id': 'alex',
+      });
+      // A request still on its way, which the delete waits for.
+      final client = clients.last;
+      final landed = Completer<void>();
+      final upload = Uploads.of(client).begin()!;
+      unawaited(_Phone.settle(upload.send(() => landed.future)));
+      final again = a.open();
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      await client.auth.signOut(scope: SignOutScope.local);
+      await FakePostgrest.signIn(client, 'alex');
+      server.calls.clear();
+      landed.complete();
+      await again;
+      expect(server.rows('runs'), hasLength(2));
+      expect(server.writes, isEmpty);
+      expect((await notes.read())['sam']!.deleteOwed, isTrue);
+    });
+
+    test('nor called gone when the account left half way', () async {
+      final a = await opened();
+      await a.train('a');
+      await a.open();
+      final client = clients.last;
+      server.onCall = (call) async {
+        if (call.method != 'DELETE') return;
+        server.onCall = null;
+        await client.auth.signOut(scope: SignOutScope.local);
+        await FakePostgrest.signIn(client, 'alex');
+      };
+      server.calls.clear();
+      await a.turn(BackupConsent.declined);
+      expect(
+        server.writes.where((write) => write.startsWith('DELETE')),
+        hasLength(1),
+      );
+      expect((await notes.read())['sam']!.deleteOwed, isTrue);
+    });
+
     test('though somebody else used the phone in between', () async {
       final a = await opened();
       await a.run('run-a');

@@ -36,8 +36,14 @@ class AccountDeletionService implements AccountDeleter {
   Future<AccountDeletionResult> deleteAccount({
     required DeletionScope scope,
   }) async {
+    final account = _client.auth.currentUser?.id;
     final apple = await _appleRevocation();
     if (apple is AppleDeclined) throw const AccountDeletionException(_declined);
+    // Whoever's session asks is deleted, and Apple's sheet can stay open long
+    // enough for that to be somebody else.
+    if (_client.auth.currentUser?.id != account) {
+      throw AccountDeletionException(_messageForError('unauthorized'));
+    }
 
     final Object? data;
     try {

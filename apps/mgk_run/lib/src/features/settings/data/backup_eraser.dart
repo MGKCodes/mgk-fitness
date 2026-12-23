@@ -67,24 +67,34 @@ class BackupEraser implements BackupErasure {
   ///
   /// Nothing else goes up meanwhile ([Uploads.stoppedFor]): a backfill under way
   /// put back what this had just taken away.
+  ///
+  /// **It is for whoever asked.** What is on its way up is waited for, and
+  /// somebody else can sign in meanwhile. Then it stops, and says it is not
+  /// done: a delete sent in another session removes nothing and looks as if it
+  /// had worked.
   @override
-  Future<bool> eraseAll() => Uploads.of(_client).stoppedFor(_eraseAll);
+  Future<bool> eraseAll() async {
+    final account = _client.auth.currentUser?.id;
+    if (account == null) return false;
+    return Uploads.of(_client).stoppedFor(() => _eraseAll(account));
+  }
 
-  Future<bool> _eraseAll() async {
-    final userId = _client.auth.currentUser?.id;
-    if (userId == null) return false;
+  Future<bool> _eraseAll(String userId) async {
+    bool left() => _client.auth.currentUser?.id != userId;
     try {
       for (final table in const <String>['runs', 'plans', 'runner_profiles']) {
+        if (left()) return false;
         await _run.from(table).delete().eq('user_id', userId);
       }
       for (final table in const <String>['conversations', 'summaries']) {
+        if (left()) return false;
         await _coach
             .from(table)
             .delete()
             .eq('user_id', userId)
             .eq('app', 'run');
       }
-      return true;
+      return !left();
     } on Object {
       // Reported rather than thrown: the caller has already turned the switch
       // off locally, so uploads have stopped either way. A failed erase must
@@ -107,8 +117,17 @@ class DeleterThatStopsUploads implements AccountDeleter {
   final SupabaseClient? _client;
 
   @override
-  Future<AccountDeletionResult> deleteAccount({required DeletionScope scope}) =>
-      Uploads.of(
-        _client ?? Supabase.instance.client,
-      ).stoppedFor(() => _inner.deleteAccount(scope: scope), leaving: true);
+  Future<AccountDeletionResult> deleteAccount({required DeletionScope scope}) {
+    final client = _client ?? Supabase.instance.client;
+    final account = client.auth.currentUser?.id;
+    return Uploads.of(client).stoppedFor(() {
+      // The server deletes whoever's session asks, and this one has waited.
+      if (client.auth.currentUser?.id != account) {
+        throw const AccountDeletionException(
+          'Please sign in again, then retry the deletion.',
+        );
+      }
+      return _inner.deleteAccount(scope: scope);
+    }, leaving: true);
+  }
 }

@@ -49,8 +49,9 @@ mixin _ShellBackup on _ShellBase, _ShellAccess {
   Future<void> _checkBackupAnswer() async {
     final store = widget.consentStore;
     if (store is! AccountBackupConsent || !widget.auth.isSignedIn) return;
-    if (!await _mayUseLocalData()) return;
     final account = widget.auth.currentUserId;
+    if (!await _mayUseLocalData()) return;
+    if (widget.auth.currentUserId != account) return;
     switch (await store.check()) {
       case BackupAnswerCheck.nothing:
         return;
