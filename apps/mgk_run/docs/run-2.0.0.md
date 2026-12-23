@@ -453,8 +453,8 @@ passes it, and for a screen, Matthew has seen its plates.
 | C1 **P** | **Merged 23 December**, reviewed for code and privacy, fixes included. The splits are read without the route, and the week read gives up after 3 seconds so a question is never held up. Only the conversation carries the brief. A realistic week is about 2,100 characters against the server's 8,000, so the ceiling stays. The privacy pass found no promise broken in the code and listed what R1 must say (below). The fuller brief | `run-coach-app` | P1 |
 | C2 **P** | **Merged 23 December**, reviewed, review fixes included; 372 server tests pass. **Not deployed.** The contract C3 codes against is the "Lookups" section of `supabase/functions/coach/README.md`. Still owed: the privacy pass, and the probe against real models (it costs money, so it is Matthew's to start). Bounds that are judgement, not measurement: 120 s for a whole turn, and no second call with under 10 s left. A stale line found on the way: that README still says to run `deno fmt .`, which reformats the whole function. The model asks through a `look_up` list in its ordinary structured reply; the app answers in prose and calls again; two rounds at most, every call charged and limited; a body from an app already in the stores reaches the provider byte for byte as before. No real model has been called with it. Lookups: the request shape and limits on the server | `run-coach-server` | none |
 | C3 **P** | **Merged 23 December**, reviewed for code and privacy, fixes included. A turn stops if the account changes under it. Only a deployed function can show how a real model uses lookups, the real refusal bodies, and the timing. Open afterwards: "Looked at" does not survive a relaunch (it needs a column on the phone); a run's own "ask" does not send its lookup up front (a contract change); the You tab does not list the best times the coach can quote. Lookups: answered from the phone's database, two rounds at most. From the reviews: the day (`local_date`) is fixed once for the whole turn; each answer is a fixed list of fields, with no notes, race names, routes, heart rate or step count, and `lookups.ts` line 38 ("everything recorded") is reworded to match; a long range is summarised by week | `run-coach-app` | C2 |
-| C4 **P** | The run review: the surface, and the checker that every number was given | `run-coach-server`, then `run-coach-app` | C1 |
-| C5 | The line on each screen and the weekly check-in | `run-coach-app` | C1 |
+| C4 **P** | **Server half built 23 December, not reviewed, not deployed.** `run_review` takes the run's facts, splits, effort and session as prose and gives back a headline and two sentences, the two fields `RunNote` has. The contract is "The words on Run's screens" in `supabase/functions/coach/README.md`. No real model has been called with it. Still to build, in the app: the call, the checker that every number was given, and keeping the answer. The run review: the surface, and the checker that every number was given | `run-coach-server`, then `run-coach-app` | C1 |
+| C5 **P** | **Server half built 23 December, not reviewed, not deployed**, in the same contract. `today_line` and `plan_line` are two surfaces, so a loop on one cannot use up the other. `check_in` gives a paragraph and a yes or no to offering a change, never what the change is; the app opens `adapt`. The four together are held to 19 calls a day, which is judgement until C6. Still to build, in the app: the calls, keeping the answers, and the way into `adapt`. The line on each screen and the weekly check-in | `run-coach-server`, then `run-coach-app` | C1 |
 | C6 | The bake-off: each candidate model on every surface with `tool/probe_models.ts`, quality read by Matthew, cost per runner per month set against the ceilings in `limits.ts` | `run-coach-server` | C1 to C4 |
 | C7 **P** | Who serves the coach: check the open cells in section 5.6, then make the move D8 chooses, with heart rate in the brief if it says so | `run-coach-server`, then `run-coach-app` | D8, C6 |
 | F3, F4, F5 | Section 6 | `run-plan` | none |
@@ -509,6 +509,25 @@ passes it, and for a screen, Matthew has seen its plates.
     notes and the plan, and the next account to sign in on the phone gets them.
     The coach conversations, what the coach remembers, the injuries in the
     profile, the name the coach uses and the photo are removed from the phone.
+17. **The coach now writes without being asked** (C4 and C5). Today's sheet speaks
+    of questions. These send training to the AI provider when a run is finished,
+    when Today or Plan is opened, and when a week ends, with nothing typed:
+    - *The review of a run:* that run's distance, time and pace and what the app
+      worked out about it, including how it compares with their other runs and
+      that it was a race and its official time; the pace of each split; the
+      effort they gave it; the session it was run for, with its steps and paces.
+    - *The line on Today:* today's session with its steps and paces, and the last
+      few days: what was run, how far, how fast, the effort, and days with no run.
+    - *The line on Plan:* the week's number, phase and distance, what has been run
+      and what is still set.
+    - *The weekly check-in:* the same for the week that ended, with the sessions
+      missed and how hard the runs felt, and the week to come.
+    - *With each:* the day of the week. The phone's date and its offset from UTC
+      reach our server and stop there.
+    - *Never:* the list in 12. Heart rate is refused by the server on these four,
+      as a field or as words. Nor the injuries, the conversation or the coach's
+      memory, which the conversation does send.
+    Our server keeps what it keeps for any call: when, which screen, and the cost.
 
 The places that change together: `ai_consent_sheet.dart` (lines 35 and 36),
 `kAiConsentVersion`, `privacy-policy.md` and `legal_copy.dart` (the summary
@@ -517,7 +536,13 @@ sentence, the health-data sentence, and splits in what is collected),
 "splits" in Play's Data safety answer. **A trap:** the server's
 `AI_CONSENT_VERSION` is one number for Run and Lift, so raising it to 2 would
 refuse every Lift runner and every Run 1.x runner. Raise Run's own number and
-have the server accept both, or split the server's number by app.
+have the server accept both, or split the server's number by app. **For the four
+in 17 there is a third way that touches neither:** a surface may name the consent
+version it needs (`consentVersion` on `SurfaceSpec`, handed to `hasAiConsent`,
+which falls back to `AI_CONSENT_VERSION`). Run 1.x and Lift never call these four,
+so asking for 2 on them alone refuses nobody but a 2.0.0 runner who has not
+answered the new question. Not built: it needs R1 to settle that the new number
+is 2, and until the app can record that answer it would refuse everybody.
 
 ### 7.3 The checks, as commands
 

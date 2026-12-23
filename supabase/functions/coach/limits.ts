@@ -39,6 +39,10 @@ export type Surface =
   | "log_run"
   | "edit_run"
   | "set_goal"
+  | "run_review"
+  | "today_line"
+  | "plan_line"
+  | "check_in"
   | "lift_chat"
   | "lift_summarise"
   | "lift_intake"
@@ -55,6 +59,10 @@ export const SURFACE_NAMES: readonly Surface[] = [
   "log_run",
   "edit_run",
   "set_goal",
+  "run_review",
+  "today_line",
+  "plan_line",
+  "check_in",
   "lift_chat",
   "lift_summarise",
   "lift_intake",
@@ -259,6 +267,20 @@ export const DEFAULT_LIMITS: LimitConfig = {
     // supersedes a block, and a runner who has legitimately changed their mind
     // four times in an hour has not changed their mind, something is looping.
     set_goal: { windowSeconds: 3600, max: 4 },
+    // The four that write on Run's screens. The app calls each by itself, once,
+    // and keeps the answer, so nobody asks for these and only a fault repeats
+    // them. A day's window for that reason: an hour's would let a slow loop buy
+    // a full allowance every hour. All four together are 19 calls, which leaves
+    // the day's backstop to the conversation even when every one of them loops.
+    // Judgement, not measurement: C6 prices them.
+    //
+    // More runs than anybody finishes in a day.
+    run_review: { windowSeconds: DAY_SECONDS, max: 8 },
+    // Once a day, and again when the session changes under it.
+    today_line: { windowSeconds: DAY_SECONDS, max: 4 },
+    plan_line: { windowSeconds: DAY_SECONDS, max: 4 },
+    // Once a week. Three is a second phone and one mistake.
+    check_in: { windowSeconds: DAY_SECONDS, max: 3 },
     // A lifter talking. Sized like `chat` for the same reason: a message every
     // twenty seconds sustained is faster than anyone converses, so the rate
     // never binds in real use and the spend cap is what actually bounds a long

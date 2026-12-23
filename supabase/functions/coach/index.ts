@@ -555,7 +555,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
       attribution,
       fallbackCreditsPerMillionTokens: limits.fallbackCreditsPerMillionTokens,
       // Never zero: a second call is only made with time to finish in.
-      timeoutMs: timeLeftMs(),
+      timeoutMs: Math.min(timeLeftMs(), spec.timeoutMs ?? UPSTREAM_TIMEOUT_MS),
     });
 
   // Counts one model call: its row in the ledger and its line in the log, which

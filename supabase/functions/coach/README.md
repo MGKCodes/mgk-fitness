@@ -53,8 +53,9 @@ see [database.md](../../../docs/database.md#the-bug-this-replaced).
 9. Stores the exchange, and rewrites the memory if it has fallen behind.
 
 Surfaces wired up: `intake`, `skeleton`, `week`, `adapt`, `chat`, `summarise`,
-`log_run`, `edit_run`, `set_goal` (Run) and `lift_chat`, `lift_summarise`
-(Lift). A new one adds a message builder, a schema, an `app` and a rate rule,
+`log_run`, `edit_run`, `set_goal`, `run_review`, `today_line`, `plan_line`,
+`check_in` (Run) and `lift_chat`, `lift_summarise`, `lift_intake`, `lift_plan`,
+`lift_swap` (Lift). A new one adds a message builder, a schema, an `app` and a rate rule,
 and slots into the same `SURFACES` table.
 
 ## Layout
@@ -412,6 +413,214 @@ second only misleads the coach about the caller's own training, which the brief
 has always allowed. Nothing it sends reaches anybody else's account, and it can
 never get more than two model calls out of one request.
 
+### The words on Run's screens
+
+Four surfaces that write a few words for a screen, with no conversation: the
+review of a finished run, a line on Today, a line on Plan, and the check-in when
+a week ends. The app calls each **by itself, once, and keeps the answer**. This
+is the wire shape; an app can be written against it without reading the source.
+
+| Surface      | Written                        | Fields sent                                          | Comes back               | Limit    |
+| ------------ | ------------------------------ | ---------------------------------------------------- | ------------------------ | -------- |
+| `run_review` | once a run                     | `facts`, and `splits`, `effort`, `session` if any    | `headline`, `detail`     | 8 / 24 h |
+| `today_line` | once a day                     | `session`, and `recent` if any                       | `line`                   | 4 / 24 h |
+| `plan_line`  | once a day at most             | `week`                                               | `line`                   | 4 / 24 h |
+| `check_in`   | once a week                    | `week`, and `next_week` if the plan goes on          | `text`, `offer_change`   | 3 / 24 h |
+
+Today and Plan are two surfaces rather than one with a `where`, because the
+limiter and the ledger both go by the surface's name: a loop on Today cannot use
+up Plan's line, and C6 can price each.
+
+**Every field is prose the app has written**, a string, in the runner's units.
+The first in each row above is required. The others may be left out, `null` or
+blank, and are never mentioned to the model then. Nothing else may be in the body
+but what `CoachService` puts on every request: `surface`, `local_date`,
+`utc_offset_minutes` and, in development, `model`. **Any other key is a `400`**,
+so there is nowhere to put a name, an email, an account id, a route, a note or a
+heart rate.
+
+#### `run_review`
+
+```json
+{
+  "surface": "run_review",
+  "local_date": "2026-12-23",
+  "utc_offset_minutes": 0,
+  "facts": "They ran 8 km in 44:08 at 5:31 /km. First half 5:40 /km, second half 5:22 /km.",
+  "splits": "Its splits, each 1 km and given as pace per kilometre, were 5:44, 5:41, 5:39, 5:36, 5:30, 5:24, 5:19 and 5:15.",
+  "effort": "They put the effort at 4 out of 10.",
+  "session": "Easy run, 8 km at 5:25 to 5:55 /km."
+}
+```
+
+```json
+{
+  "headline": "You finished faster than you started.",
+  "detail": "Your last split was 5:15 /km, against 5:44 /km for the first. That is what an easy run looks like when the start is held back."
+}
+```
+
+`detail` is two sentences with a space between, the same two fields as
+`RunNote`. Send whatever `RunNote` worked out in `facts`, **except its remark
+about heart rate** (`RunNoteKind.effort`): see the refusals. Leave `session` out
+for a run that answered none, and the review will not mention a plan.
+
+#### `today_line`
+
+```json
+{
+  "surface": "today_line",
+  "local_date": "2026-12-23",
+  "utc_offset_minutes": 0,
+  "session": "Threshold run, 10 km. 2 km easy to warm up, then 5 × 1 km at 4:33 to 4:43 /km, and 90 seconds of jogging after each, then 1.5 km easy to cool down.",
+  "recent": "Yesterday they rested. On Monday they ran 8 km at 5:31 /km, and put the effort at 4 out of 10."
+}
+```
+
+```json
+{ "line": "You come to this one rested, so hold the first rep back and let the last be the quickest." }
+```
+
+On a rest day `session` says so: "Nothing is set for today."
+
+#### `plan_line`
+
+```json
+{
+  "surface": "plan_line",
+  "local_date": "2026-12-23",
+  "utc_offset_minutes": 0,
+  "week": "They are in week 4 of 12 of a 21.1 km block. This is a build week of about 34 km. They have run 8 km this week, and 26 km is still set."
+}
+```
+
+```json
+{ "line": "This is a build week with 26 km still set, so nothing needs catching up." }
+```
+
+Send the totals already added up. The model is told not to add.
+
+#### `check_in`
+
+```json
+{
+  "surface": "check_in",
+  "local_date": "2026-12-28",
+  "utc_offset_minutes": 0,
+  "week": "Week 4 of 12, a build week. They ran 13 km that week, and 34 km was set in all. No run is logged for Thursday or Sunday.",
+  "next_week": "Week 5 of 12, a build week. 36 km is set in all."
+}
+```
+
+```json
+{
+  "text": "You ran 13 km of the 34 km set, with nothing logged for Thursday or Sunday. The next week is another build week, with 36 km set. If that does not suit you now, the week ahead can be adjusted.",
+  "offer_change": true
+}
+```
+
+**`offer_change` is a yes or no and nothing more.** When it is `true`, show the
+way into the existing [`adapt`](#what-it-does) flow, where the runner says what
+they want and the week validator has the last word. The coach never says what the
+change would be, and there is no field that could carry one. Do not write a
+request on the runner's behalf from `text`. When it is `false`, show no button.
+
+#### What is checked, and what is not
+
+| Bound (`surfaces.ts`)                    | Characters                                               | Past it                    |
+| ---------------------------------------- | -------------------------------------------------------- | -------------------------- |
+| `run_review`, in                         | `facts` 1500, `splits` 2000, `effort` 200, `session` 800 | `400`                      |
+| `today_line`, in                         | `session` 800, `recent` 1500                             | `400`                      |
+| `plan_line` and `check_in`, in           | `week` 3000, `next_week` 3000                            | `400`                      |
+| `headline`, out                          | 60                                                       | `502 coach_malformed`      |
+| each sentence of `detail`, and `line`, out | 200                                                    | `502 coach_malformed`      |
+| `text`, out                              | 700                                                      | `502 coach_malformed`      |
+
+Counted as Dart's `String.length` counts, after trimming. **A field that is too
+long is refused and not clipped**, unlike `chat.brief`: half a figure is a wrong
+figure, and the app would then be checking the answer against one the model never
+saw. Trim by whole sentences (`wholeSentences`).
+
+The answer is refused, as a `502 coach_malformed`, if a part is missing, empty or
+too long, if it has markup in it (`*`, `_`, `#`, backticks, brackets, a link, a
+bullet, a line break), or if it mentions heart rate, a doctor, a physio or a
+diagnosis. A field nobody asked for is dropped. **The figures are not checked
+here.** That is the app's, below. Nor is the number of sentences in a `line`: one
+is asked for, and the length is what is held.
+
+The model is shown no figure but the app's: nothing in these prompts holds a
+digit, so any figure it did not get from the app is its own.
+
+#### When it says no
+
+Everything but a `200` means the same thing to these screens: **show the app's
+own words** (the `RunNote`, the session's purpose line, the week's computed line,
+no check-in) and say nothing about an error. Nobody asked for this, so nobody is
+told it failed.
+
+| Status | Body                                                                                                         | When                                                                                             |
+| ------ | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
+| 400    | `{"error":"bad_request"}`                                                                                    | A required field missing, a field too long or not a string, any other key, or the words "heart rate" or "bpm" in a field. A fault in the app |
+| 400    | `{"error":"unsupported_surface"}`                                                                            | The function deployed is older than this section                                                 |
+| 401    | `{"error":"unauthorized"}`                                                                                   | Not signed in                                                                                    |
+| 402    | `{"error":"not_entitled"}`                                                                                   | No subscription. Do not call at all when the app knows this: they see what they see today        |
+| 403    | `{"error":"consent_required"}`                                                                               | No yes on the account. Do not ask the question because of one of these calls                     |
+| 413    | `{"error":"request_too_large"}`                                                                              | The body is over 256 KiB                                                                         |
+| 422    | `{"error":"refused"}`                                                                                        | The provider's filter stopped it                                                                 |
+| 429    | `{"error":"rate_limited","scope":"today_line","retry_after_seconds":51234}`                                  | The surface's limit, or `daily_requests` across all of them                                      |
+| 429    | `{"error":"spend_cap_reached","scope":"daily_spend","retry_after_seconds":51234}`                            | The spend cap: `daily_spend`, `weekly_spend` or `monthly_spend`                                  |
+| 502    | `{"error":"coach_upstream"}`, `{"error":"coach_empty"}`, `{"error":"coach_malformed"}`                       | The provider failed or ran out of time, or its answer was refused. Counted, and may have cost    |
+| 503    | `{"error":"coach_unavailable"}`, `{"error":"coach_not_configured"}` (which may have a `reason`)              | The limiter could not be read, or a secret is missing                                            |
+
+**Twenty seconds.** The model has that long on these four, not the usual 75,
+because the app has something to show already. Give the request 30, and show the
+app's own words meanwhile rather than a gap.
+
+#### Who, and what it costs
+
+Any tier with a coach (`standard`, `sharp`), on that tier's chat model
+(`humanFacing`). Each call is one request against the day's backstop and its cost
+goes against the same spend caps as the conversation. The limits are **judgement,
+not measurement, to be priced in C6**. They are there to stop a fault in the app:
+all four at their limits are 19 calls a day, against a backstop of 120 or 240. The
+probe's dry run puts the dearest of them at $0.0004 on Haiku and $0.0072 on
+Sonnet, at the most. A fault that hit every limit every day could still spend the
+Sharp tier's month in about a fortnight.
+
+#### What the app must do
+
+1. **Check every figure before showing anything.** Take each number out of the
+   answer whole (`5:31`, `12.5`, `44:08`) and look for the same whole number in
+   the fields that were sent. `5` is not given because `5:31` was. One that is not
+   there drops the whole answer, headline and all. `run_review` is the one
+   section 5.2 of `run-2.0.0.md` names; do it on all four, since all four may
+   quote.
+2. **Mind amounts in words.** The prompt forbids them, and a model may still write
+   "three kilometres", which has no figure to check. Drop an answer with a number
+   word before a unit.
+3. **Keep the answer**, with what it was written for: the run, the date, or the
+   plan week. Show the kept one from then on, after a relaunch too. Keep the fact
+   that it was tried and dropped as well, or a dropped answer is asked for again
+   on every opening.
+4. **Never call again on its own.** No retry on any status, none on a timeout,
+   none when a screen is rebuilt or the app comes back to the front. One try for
+   each run, day or week. The one reason to write a line again is that what it was
+   written about changed: today's session was adjusted, or a run was added to the
+   week.
+5. **Do not call for a run that was imported, restored or typed in** in bulk. Eight
+   a day is for runs somebody has just finished.
+6. **Do not wait for the effort**, and do not call again when it is given. Send it
+   if it is already there.
+7. **Write the prose without a run's note, a race's name, a name the runner gave a
+   regular run, a route, calories, cadence, step counts, elevation or heart
+   rate.** `training_prose.dart` already does. A key for one is refused here, but
+   nobody here can tell a club's name in a sentence from any other word.
+8. **Ask for permission as the coach does.** `CoachService` refuses every request
+   without a yes; these go through it.
+
+Nothing is kept here: no transcript, no memory, only the usage row every call
+writes. Nothing sent or answered is logged.
+
 ### `summarise`
 
 Condenses a conversation into the rolling memory the app stores and feeds into
@@ -458,6 +667,7 @@ it should not assume a 400-turn history arrives intact:
 | `chat.brief`                         | 8000 characters   |
 | one `chat.looked_up` answer          | 4000 characters   |
 | `summarise.previous`                 | 4000 characters   |
+| the four on Run's screens            | refused, not clipped: [their own table](#what-is-checked-and-what-is-not) |
 | a stored memory, in or out           | 4000 characters   |
 
 The memory's ceiling is the tightest of the prose ones on purpose: it is re-read
@@ -536,6 +746,10 @@ allowance.
 | `adapt`          | 10 / hour          | A runner typing a request. A handful a week is real use.                                                                                                                                        |
 | `chat`           | 15 / 5 min         | The cheapest call and the most frequent. A message every twenty seconds sustained is faster than anyone converses, so plain talk never reaches it. A lookup round is one of these, so five turns that use both rounds fit. |
 | `summarise`      | 6 / hour           | Not a runner action: the app condenses a conversation when one ends. Six an hour is six conversations plus a retry.                                                                             |
+| `run_review`     | 8 / 24 h           | The app's own call, once a finished run. More runs than anybody finishes in a day. |
+| `today_line`     | 4 / 24 h           | The app's own call, once a day, and again if the session changes. |
+| `plan_line`      | 4 / 24 h           | The same, for the week. |
+| `check_in`       | 3 / 24 h           | The app's own call, once a week. A second phone and one mistake. |
 | `lift_chat`      | 15 / 5 min         | A lifter talking. Sized like `chat`, and given its own window rather than a shared one — a lifter who also runs would otherwise spend one allowance on two coaches.                             |
 | `lift_summarise` | 6 / hour           | Not a lifter action: the coach rewrites its own memory once every ~20 turns. Deliberately too low to rewrite after every turn, which is the re-encode loop the two-tier memory exists to avoid. |
 | **all surfaces** | 120 / rolling 24 h | Backstop for a client bug that loops slowly enough to stay under every window above.                                                                                                            |
@@ -781,7 +995,7 @@ model ids before switching. Going back is `secrets set` with the old ids, and
 read from your shell. It reads the OpenRouter key from
 `~/.mgk-fitness/openrouter.key` (or the file named by `OPENROUTER_KEY_FILE`) and
 never prints it. Without `--yes` it prints the plan and the worst-case cost —
-about $0.27 for both Claude models on all fourteen surfaces — and calls nothing.
+about $0.30 for both Claude models on all eighteen surfaces — and calls nothing.
 `chat` is called three times: plain, `chat:ask` (a question the brief cannot
 answer, with lookups offered) and `chat:answered` (the same turn with the answer
 in it). Those two lines end their checks with `lookup=`: `accepted` is wanted on
@@ -885,12 +1099,16 @@ and covered by Deno tests. From this directory:
 deno test          # thresholds, window boundaries, retry-after,
                    # usage accounting, the entitlement policy, when the memory
                    # is rewritten, the four stores' failure mappings, and what
-                   # each surface sends and will accept back, and lookups
+                   # each surface sends and will accept back, lookups, and
+                   # that an old app's request reaches the model unchanged
 deno check index.ts surfaces.ts limits.ts usage_store.ts entitlements.ts \
            lift_log.ts coach_memory.ts gate.ts lookups.ts lookup_turn.ts tool/probe_models.ts
 deno lint
-deno fmt .         # --check in CI
 ```
+
+**Do not run `deno fmt` here.** The function is not kept in its style, so it
+rewrites every file and buries the change you made. Write in the style around
+you. `deno lint` reports four unused names that were there before; add none.
 
 No permissions flags and no network are needed — `surfaces.ts` and `limits.ts`
 do no I/O, and the four stores each take `fetch` as a constructor argument so
