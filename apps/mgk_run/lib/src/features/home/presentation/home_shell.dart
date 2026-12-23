@@ -22,6 +22,7 @@ import '../../coaching/data/purchase_client.dart';
 import '../../coaching/data/ai_consent_factory.dart';
 import '../../coaching/domain/ai_consent.dart';
 import '../../coaching/presentation/ai_consent_sheet.dart';
+import '../../legal/data/account_deletion_service.dart';
 import '../../legal/data/disclaimer_store_factory.dart';
 import '../../legal/domain/disclaimer_store.dart';
 

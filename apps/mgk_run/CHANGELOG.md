@@ -114,6 +114,9 @@ This is 2.0.0: a redesign, which is what moves the first number
 - **A backup still going up when you sign out stops there.** If somebody else
   signed in on the same phone before it had finished, the rest of your runs,
   routes included, could be saved to their account.
+- **Nothing is backed up while your data is being deleted.** Turning backup off,
+  or deleting your account, while runs were still going up could leave some of
+  them on our server.
 - **A backup still being fetched when you sign out goes no further.** It went on
   arriving on the phone, even after its data had been removed.
 - **The calendar opens on this week,** whatever the length of the plan or the

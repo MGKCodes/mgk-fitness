@@ -1,5 +1,8 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/supabase/uploads.dart';
+import '../../legal/domain/account_deleter.dart';
+
 /// Removes everything the runner has stored in the shared project, without
 /// touching their account.
 ///
@@ -61,8 +64,13 @@ class BackupEraser implements BackupErasure {
   /// whose own header says the to-do is for every client to "name the app
   /// explicitly — that is the whole to-do, and it is one line here". This is
   /// one of the places that never did.
+  ///
+  /// Nothing else goes up meanwhile ([Uploads.stoppedFor]): a backfill under way
+  /// put back what this had just taken away.
   @override
-  Future<bool> eraseAll() async {
+  Future<bool> eraseAll() => Uploads.of(_client).stoppedFor(_eraseAll);
+
+  Future<bool> _eraseAll() async {
     final userId = _client.auth.currentUser?.id;
     if (userId == null) return false;
     try {
@@ -84,4 +92,23 @@ class BackupEraser implements BackupErasure {
       return false;
     }
   }
+}
+
+/// Deletes the account with nothing going up beside it.
+///
+/// The server deletes the rows and answers, and only then does the app sign
+/// out. An upload in between would leave training on a server whose runner has
+/// just been told it is gone.
+class DeleterThatStopsUploads implements AccountDeleter {
+  const DeleterThatStopsUploads(this._inner, {SupabaseClient? client})
+    : _client = client;
+
+  final AccountDeleter _inner;
+  final SupabaseClient? _client;
+
+  @override
+  Future<AccountDeletionResult> deleteAccount({required DeletionScope scope}) =>
+      Uploads.of(
+        _client ?? Supabase.instance.client,
+      ).stoppedFor(() => _inner.deleteAccount(scope: scope), leaving: true);
 }

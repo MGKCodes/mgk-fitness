@@ -14,6 +14,8 @@ import 'package:mgk_run/src/features/coaching/domain/runner_profile.dart';
 import 'package:mgk_run/src/features/coaching/domain/session_status.dart';
 import 'package:mgk_run/src/features/coaching/domain/stored_plan.dart';
 import 'package:mgk_run/src/features/history/data/supabase_run_backup.dart';
+import 'package:mgk_run/src/features/legal/domain/account_deleter.dart';
+import 'package:mgk_run/src/features/settings/data/backup_eraser.dart';
 import 'package:mgk_run/src/features/settings/data/supabase_unit_settings.dart';
 import 'package:mgk_run/src/features/settings/data/unit_cache.dart';
 import 'package:mgk_units/mgk_units.dart';
@@ -293,6 +295,96 @@ void main() {
     expect(notSams(), isEmpty);
     expect(server.calls.where((c) => c.table == 'user_settings'), isEmpty);
   });
+
+  test('taking the backup away stops what was still going up', () async {
+    await run('run-1');
+    await run('run-2');
+    final backup = SupabaseRunBackup(db: db, client: client);
+    late Future<bool> erased;
+    during(writeTo('runs'), () async {
+      erased = BackupEraser(client: client).eraseAll();
+      // Long enough for the eraser to get in first, if it does not wait.
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await settle(backup.backfill());
+    expect(await erased, isTrue);
+
+    final order = <String>[
+      for (final call in server.calls)
+        if (call.method != 'GET') '${call.method} ${call.table}',
+    ];
+    final firstDelete = order.indexWhere((c) => c.startsWith('DELETE'));
+    expect(order.skip(firstDelete).where((c) => c.startsWith('POST')), isEmpty);
+    expect(order.where((c) => c == 'POST runs'), hasLength(1));
+    expect(
+      server.answered.indexWhere((c) => c.startsWith('POST runs')),
+      lessThan(server.answered.indexWhere((c) => c.startsWith('DELETE'))),
+      reason: 'the one on its way lands before the rows are deleted',
+    );
+  });
+
+  group('deleting the account', () {
+    // The login can outlive the data, for Lift, so between the server's answer
+    // and the sign-out the same account is still signed in.
+    AccountDeleter deleter({bool fails = false}) =>
+        DeleterThatStopsUploads(_Deleter(client, fails: fails), client: client);
+
+    test('stops what was going up, and lets nothing up after', () async {
+      await run('run-1');
+      await run('run-2');
+      final backup = SupabaseRunBackup(db: db, client: client);
+      late Future<AccountDeletionResult> deleted;
+      during(writeTo('runs'), () async {
+        deleted = deleter().deleteAccount(scope: DeletionScope.runOnly);
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      });
+      await settle(backup.backfill());
+      await deleted;
+      await settle(backup.pushRun('run-1'));
+      await settle(backup.pushTrace('run-1'));
+
+      expect(server.answered.where((c) => c != 'GET runs'), <String>[
+        'POST runs',
+        'DELETE runs',
+      ]);
+
+      // The next account is not held to it.
+      await alexTakesOver();
+      expect(await backup.pushRun('run-1'), isTrue);
+    });
+
+    test('and one that failed leaves the backup working', () async {
+      await run('run-1');
+      await expectLater(
+        deleter(fails: true).deleteAccount(scope: DeletionScope.runOnly),
+        throwsA(isA<AccountDeletionException>()),
+      );
+      expect(
+        await SupabaseRunBackup(db: db, client: client).pushRun('run-1'),
+        isTrue,
+      );
+    });
+  });
+}
+
+/// The server's side of deleting an account: the rows go, then it answers.
+class _Deleter implements AccountDeleter {
+  _Deleter(this.client, {this.fails = false});
+
+  final SupabaseClient client;
+  final bool fails;
+
+  @override
+  Future<AccountDeletionResult> deleteAccount({
+    required DeletionScope scope,
+  }) async {
+    if (fails) throw const AccountDeletionException('no');
+    await client.schema('run').from('runs').delete().eq('user_id', 'sam');
+    return const AccountDeletionResult(
+      accountDeleted: false,
+      retainedReason: 'other_app_data',
+    );
+  }
 }
 
 class _SlowCache implements UnitCache {

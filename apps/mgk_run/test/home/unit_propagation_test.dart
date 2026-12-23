@@ -4,7 +4,9 @@ import 'package:mgk_run/preview/fake_auth_repository.dart';
 import 'package:mgk_units/mgk_units.dart';
 import 'package:mgk_run/src/features/home/presentation/home_shell.dart';
 import 'package:mgk_run/src/features/recording/domain/run_summary.dart';
+import 'package:mgk_run/src/features/settings/data/backup_eraser.dart';
 import 'package:mgk_run/src/features/settings/domain/unit_settings.dart';
+import 'package:mgk_run/src/features/settings/presentation/settings_screen.dart';
 
 /// Regression: every screen accepted a `unit` parameter and nothing ever passed
 /// one, so the stored choice was inert and the whole app rendered in kilometres.
@@ -86,6 +88,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Settings'), findsWidgets);
+    // An account deleted from here has nothing still going up beside it.
+    expect(
+      tester.widget<SettingsScreen>(find.byType(SettingsScreen)).deleter,
+      isA<DeleterThatStopsUploads>(),
+    );
     // The account facts moved here off Profile. Still above the fold: Account
     // is the first band on the page.
     expect(find.text('dev@mgkfitness.mgkcodes.com'), findsOneWidget);
