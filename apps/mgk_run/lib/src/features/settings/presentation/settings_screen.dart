@@ -268,6 +268,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// Backup is off here because another phone turned it off (ADR-0054).
   bool _offElsewhere = false;
 
+  /// Backup is off and what was stored has still to be deleted.
+  bool _deleteOwed = false;
+
   late final BackupHealthStore _backupHealthStore =
       widget.backupHealthStore ?? createBackupHealthStore();
   BackupHealth _backupHealth = const BackupHealth();
@@ -363,14 +366,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _loadConsent() async {
     final value = await _consentStore.read();
-    final off = switch (_consentStore) {
-      final AccountBackupConsent account => await account.turnedOffElsewhere(),
-      _ => false,
+    final (bool off, bool owed) = switch (_consentStore) {
+      final AccountBackupConsent account => (
+        await account.turnedOffElsewhere(),
+        await account.deleteIsOwed(),
+      ),
+      _ => (false, false),
     };
     if (!mounted) return;
     setState(() {
       _consent = value;
       _offElsewhere = off;
+      _deleteOwed = owed;
     });
   }
 
@@ -416,16 +423,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     var erased = true;
     if (next == BackupConsent.declined) {
-      erased = await widget.eraser?.eraseAll() ?? true;
+      if (widget.eraser case final BackupErasure eraser) {
+        erased = switch (_consentStore) {
+          final AccountBackupConsent account => await account.deleteStored(
+            eraser.eraseAll,
+          ),
+          _ => await eraser.eraseAll(),
+        };
+      }
     } else if (next == BackupConsent.granted) {
       // After the consent write, never before: the mirror reads consent on
       // every call, so a backfill started first would push under an answer that
       // had not been recorded yet.
       await widget.onBackupGranted?.call();
     }
+    final owed = switch (_consentStore) {
+      final AccountBackupConsent account => await account.deleteIsOwed(),
+      _ => false,
+    };
     if (!mounted) return;
-    setState(() => _consentBusy = false);
-    if (!erased) {
+    setState(() {
+      _consentBusy = false;
+      _deleteOwed = owed;
+    });
+    // Where the app will try again, it says so by the switch until it has.
+    if (!erased && !owed) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
@@ -599,6 +621,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             health: _backupHealth,
             busy: _consentBusy,
             offElsewhere: _offElsewhere,
+            deleteOwed: _deleteOwed,
             onChanged: (next) async {
               await _setConsent(next);
               setScreenState(() {});

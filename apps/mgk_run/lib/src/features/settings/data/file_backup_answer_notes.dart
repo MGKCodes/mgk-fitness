@@ -17,35 +17,42 @@ class FileBackupAnswerNotes implements BackupAnswerNotes {
   final Future<Directory> Function() _directory;
 
   Future<File> _file() async =>
-      File(p.join((await _directory()).path, 'backup_answer_note'));
+      File(p.join((await _directory()).path, 'backup_answer_notes'));
 
   @override
-  Future<BackupAnswerNote> read() async {
+  Future<Map<String, BackupAnswerNote>> read() async {
     try {
       final file = await _file();
-      if (!await file.exists()) return kNoBackupAnswerNote;
-      final note = jsonDecode(await file.readAsString());
-      if (note is! Map<String, dynamic>) return kNoBackupAnswerNote;
-      return (
-        account: note['account'] as String?,
-        seen: note['seen'] as String?,
-        unsent: note['unsent'] == true,
-        offElsewhere: note['off_elsewhere'] == true,
-      );
+      if (!await file.exists()) return <String, BackupAnswerNote>{};
+      final notes = jsonDecode(await file.readAsString());
+      if (notes is! Map<String, dynamic>) return <String, BackupAnswerNote>{};
+      return <String, BackupAnswerNote>{
+        for (final MapEntry(key: account, value: note) in notes.entries)
+          if (note is Map<String, dynamic>)
+            account: (
+              seen: note['seen'] as String?,
+              unsent: note['unsent'] as bool?,
+              deleteOwed: note['delete_owed'] == true,
+              offElsewhere: note['off_elsewhere'] == true,
+            ),
+      };
     } on Object {
-      return kNoBackupAnswerNote;
+      return <String, BackupAnswerNote>{};
     }
   }
 
   @override
-  Future<void> write(BackupAnswerNote note) async {
+  Future<void> write(Map<String, BackupAnswerNote> notes) async {
     try {
       await (await _file()).writeAsString(
         jsonEncode(<String, Object?>{
-          'account': note.account,
-          'seen': note.seen,
-          'unsent': note.unsent,
-          'off_elsewhere': note.offElsewhere,
+          for (final MapEntry(key: account, value: note) in notes.entries)
+            account: <String, Object?>{
+              'seen': note.seen,
+              'unsent': note.unsent,
+              'delete_owed': note.deleteOwed,
+              'off_elsewhere': note.offElsewhere,
+            },
         }),
         flush: true,
       );

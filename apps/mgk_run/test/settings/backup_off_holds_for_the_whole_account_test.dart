@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_run/src/core/database/app_database.dart';
@@ -8,6 +11,7 @@ import 'package:mgk_run/src/features/history/data/consented_run_backup.dart';
 import 'package:mgk_run/src/features/history/data/reported_run_backup.dart';
 import 'package:mgk_run/src/features/history/data/supabase_run_backup.dart';
 import 'package:mgk_run/src/features/settings/data/backup_eraser.dart';
+import 'package:mgk_run/src/features/settings/data/file_backup_answer_notes.dart';
 import 'package:mgk_run/src/features/settings/data/supabase_account_backup.dart';
 import 'package:mgk_run/src/features/settings/domain/account_backup.dart';
 import 'package:mgk_run/src/features/settings/domain/backup_consent.dart';
@@ -49,7 +53,12 @@ class _Phone {
   /// What the backup screen's switch does.
   Future<void> turn(BackupConsent to) async {
     await consent.write(to);
-    to.allowsBackup ? await sendWhatIsMissing() : await eraser.eraseAll();
+    if (to.allowsBackup) return sendWhatIsMissing();
+    if (consent case final AccountBackupConsent account) {
+      await account.deleteStored(eraser.eraseAll);
+    } else {
+      await eraser.eraseAll();
+    }
   }
 
   Future<void> sendWhatIsMissing() async {
@@ -62,8 +71,8 @@ class _Phone {
   /// to it).
   Future<void> open() async {
     if (consent case final AccountBackupConsent account) {
-      if (await account.check() == BackupAnswerCheck.offArrived) {
-        await eraser.eraseAll();
+      if (await account.check() == BackupAnswerCheck.deleteOwed) {
+        await account.deleteStored(eraser.eraseAll);
       }
     }
     await sendWhatIsMissing();
@@ -135,6 +144,19 @@ class _Phone {
   }
 }
 
+/// An answer that never gets written.
+class _Stuck implements BackupConsentStore {
+  _Stuck(this._inner);
+
+  final BackupConsentStore _inner;
+
+  @override
+  Future<BackupConsent> read() => _inner.read();
+
+  @override
+  Future<void> write(BackupConsent consent) => Completer<void>().future;
+}
+
 /// **Off on one phone is off for the account** (ADR-0054).
 ///
 /// Consent was each phone's alone, so an old phone with a yes of its own put
@@ -162,15 +184,17 @@ void main() {
     BackupConsent said = BackupConsent.granted,
     bool isOld = false,
     String user = 'sam',
+    BackupConsentStore? onDisk,
+    BackupAnswerNotes? notes,
   }) async {
     final client = await server.client(userId: user);
     clients.add(client);
-    BackupConsentStore consent = InMemoryBackupConsent(said);
+    BackupConsentStore consent = onDisk ?? InMemoryBackupConsent(said);
     if (!isOld) {
       final account = consent = AccountBackupConsent(
         phone: consent,
         account: SupabaseAccountBackup(client: client),
-        notes: InMemoryBackupAnswerNotes(),
+        notes: notes ?? InMemoryBackupAnswerNotes(),
         signedIn: () => client.auth.currentUser?.id,
         // The client asks again, more slowly each time, for longer than this.
         timeout: const Duration(seconds: 1),
@@ -259,6 +283,20 @@ void main() {
     expect(server.calls, isEmpty);
   });
 
+  test('refused while it is being turned on is not failing either', () async {
+    final a = await phone('a');
+    final b = await phone('b');
+    await b.run('run-b');
+    await a.turn(BackupConsent.declined);
+    final refusing = _Phone.settle(b.runs.pushRun('run-b'));
+    final on = b.turn(BackupConsent.granted);
+    await refusing;
+    await on;
+    expect((await b.health.read()).isFailing, isFalse);
+    expect(await b.consent.read(), BackupConsent.granted);
+    expect(held(), isNotEmpty);
+  });
+
   test(
     'a row sent while the stored copy is being deleted is refused',
     () async {
@@ -328,6 +366,154 @@ void main() {
     expect(held(), isEmpty);
     await b.open();
     expect(await b.consent.read(), BackupConsent.declined);
+  });
+
+  group('what is stored is deleted in the end', () {
+    late Directory dir;
+    late BackupConsentStore onDisk;
+    late BackupAnswerNotes notes;
+
+    setUp(() async {
+      dir = await Directory.systemTemp.createTemp('answers');
+      onDisk = InMemoryBackupConsent(BackupConsent.granted);
+      notes = FileBackupAnswerNotes(directory: () async => dir);
+    });
+    tearDown(() => dir.delete(recursive: true));
+
+    /// The same phone, with the app opened again.
+    Future<_Phone> opened() => phone('a', onDisk: onDisk, notes: notes);
+
+    test('when the off arrived and its answer was lost', () async {
+      final a = await opened();
+      await a.run('run-a');
+      await a.open();
+      server
+        ..unheard = ((call) => call.table == 'backup_answers')
+        ..lost = (call) => call.method == 'DELETE';
+      await a.turn(BackupConsent.declined);
+      expect(server.rows('backup_answers').single['is_on'], isFalse);
+      expect(held(), isNotEmpty);
+      expect(await a.account.deleteIsOwed(), isTrue);
+
+      server.unheard = null;
+      server.lost = null;
+      final again = await opened();
+      await again.open();
+      expect(held(), isEmpty);
+      expect(await again.account.deleteIsOwed(), isFalse);
+    });
+
+    test('when the off arrived late and the delete then failed', () async {
+      final a = await opened();
+      await a.run('run-a');
+      await a.open();
+      server.lost = (call) => true;
+      await a.turn(BackupConsent.declined);
+      server.lost = (call) => call.method == 'DELETE';
+      for (var i = 0; i < 2; i++) {
+        await a.open();
+        expect(held(), isNotEmpty);
+        expect(await a.account.deleteIsOwed(), isTrue);
+      }
+      server.lost = null;
+      final again = await opened();
+      await again.open();
+      expect(held(), isEmpty);
+      server.calls.clear();
+      await again.open();
+      expect(server.calls, isEmpty, reason: 'nothing is owed any more');
+    });
+
+    test('unless backup is turned on again first, here', () async {
+      final a = await opened();
+      await a.run('run-a');
+      await a.open();
+      server.lost = (call) => call.method == 'DELETE';
+      await a.turn(BackupConsent.declined);
+      server.lost = null;
+      await a.turn(BackupConsent.granted);
+      server.calls.clear();
+      await (await opened()).open();
+      expect(server.writes, isEmpty);
+      expect(held(), isNotEmpty);
+    });
+
+    test('or on another phone', () async {
+      final a = await opened();
+      await a.run('run-a');
+      await a.open();
+      server.lost = (call) => call.method == 'DELETE';
+      await a.turn(BackupConsent.declined);
+      server.lost = null;
+      final b = await phone('b', said: BackupConsent.unknown);
+      await b.consent.write(BackupConsent.granted);
+      await a.open();
+      expect(held(), isNotEmpty);
+      expect(await a.account.deleteIsOwed(), isFalse);
+    });
+
+    test('though the app was closed before the off was written', () async {
+      final a = await opened();
+      await a.run('run-a');
+      await a.open();
+      // Closed at the moment the phone's own answer is written.
+      final closed = await phone('a', onDisk: _Stuck(onDisk), notes: notes);
+      unawaited(closed.consent.write(BackupConsent.declined));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(await onDisk.read(), BackupConsent.granted);
+
+      final again = await opened();
+      expect(await again.consent.read(), BackupConsent.declined);
+      await again.open();
+      expect(await onDisk.read(), BackupConsent.declined);
+      expect(held(), isEmpty);
+      expect(server.rows('backup_answers').single['is_on'], isFalse);
+    });
+
+    test('though a look at the account was under way', () async {
+      final a = await opened();
+      await a.run('run-a');
+      await a.open();
+      final answered = Completer<void>();
+      server.onCall = (call) => call.table == 'backup_answers'
+          ? answered.future
+          : Future<void>.value();
+      final look = a.account.check();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      final off = a.turn(BackupConsent.declined);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(await onDisk.read(), BackupConsent.declined);
+      expect((await notes.read())['sam']!.unsent, isFalse);
+      answered.complete();
+      await look;
+      await off;
+      expect(held(), isEmpty);
+      expect(server.rows('backup_answers').single['is_on'], isFalse);
+    });
+
+    test('though somebody else used the phone in between', () async {
+      final a = await opened();
+      await a.run('run-a');
+      await a.open();
+      server.lost = (call) => true;
+      await a.turn(BackupConsent.declined);
+      server.lost = null;
+      // Signed out and erased, and then Alex's.
+      final client = clients.last;
+      await client.auth.signOut(scope: SignOutScope.local);
+      await a.consent.write(BackupConsent.unknown);
+      await FakePostgrest.signIn(client, 'alex');
+      await a.consent.write(BackupConsent.granted);
+      await a.account.check();
+      expect(server.rows('backup_answers').single['user_id'], 'alex');
+      expect(held(), isNotEmpty, reason: "Alex's session deletes only Alex's");
+
+      await client.auth.signOut(scope: SignOutScope.local);
+      await a.consent.write(BackupConsent.unknown);
+      await FakePostgrest.signIn(client, 'sam');
+      await a.open();
+      expect(held(), isEmpty);
+    });
   });
 
   test('a no on a new phone does not end the backup of the old one', () async {

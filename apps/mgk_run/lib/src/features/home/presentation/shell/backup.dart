@@ -50,14 +50,22 @@ mixin _ShellBackup on _ShellBase, _ShellAccess {
     final store = widget.consentStore;
     if (store is! AccountBackupConsent || !widget.auth.isSignedIn) return;
     if (!await _mayUseLocalData()) return;
+    final account = widget.auth.currentUserId;
     switch (await store.check()) {
       case BackupAnswerCheck.nothing:
         return;
       case BackupAnswerCheck.turnedOff:
         await _loadBackupState();
-      case BackupAnswerCheck.offArrived:
-        // Turned off here with no signal, so what is stored is still there.
-        await widget.eraser?.eraseAll();
+      case BackupAnswerCheck.deleteOwed:
+        // Turned off here, and what is stored may still be there. Asked for
+        // again at the next look if it does not work this time.
+        final eraser = widget.eraser;
+        if (eraser == null || widget.auth.currentUserId != account) return;
+        await store.deleteStored(eraser.eraseAll);
+        // Turned on again meanwhile, when nothing could go up.
+        if (mounted && (await store.read()).allowsBackup) {
+          unawaited(_backfillAndReport());
+        }
     }
   }
 

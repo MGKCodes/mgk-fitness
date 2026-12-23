@@ -14,6 +14,7 @@ import 'package:mgk_ui/mgk_ui.dart';
 /// sends or restores anything, and says so once (ADR-0054).
 void main() {
   late List<String> done;
+  late bool erases;
   late _Account account;
   late InMemoryBackupConsent phone;
   AccountBackupConsent? made;
@@ -28,6 +29,7 @@ void main() {
 
   setUp(() {
     done = <String>[];
+    erases = true;
     account = _Account(done);
     phone = InMemoryBackupConsent(BackupConsent.granted);
     made = null;
@@ -36,6 +38,8 @@ void main() {
   Future<void> launch(WidgetTester tester) async {
     await tester.binding.setSurfaceSize(const Size(420, 1400));
     addTearDown(() => tester.binding.setSurfaceSize(null));
+    // Nothing of the last launch, its open pages included.
+    await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.dark,
@@ -45,7 +49,7 @@ void main() {
             ..userId = 'sam',
           planBackup: _Plans(done, consent()),
           restore: _Restore(done, consent()),
-          eraser: _Eraser(done),
+          eraser: _Eraser(done, () => erases),
           consentStore: consent(),
           historySource: () async => const <RunSummary>[],
         ),
@@ -158,6 +162,60 @@ void main() {
     expect(told(), findsNothing);
   });
 
+  testWidgets('a delete that fails is said, and tried again', (tester) async {
+    erases = false;
+    account.offline = true;
+    await consent().write(BackupConsent.declined);
+    account.offline = false;
+    await launch(tester);
+    expect(done, contains('erase'));
+
+    Future<void> openTheSwitch() async {
+      await tester.tap(find.text('You'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Settings'));
+      await tester.pumpAndSettle();
+      final row = find.text('Back up my data');
+      await tester.ensureVisible(row);
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+    }
+
+    await openTheSwitch();
+    expect(find.text(kStoredDataNotRemovedYet), findsOneWidget);
+
+    done.clear();
+    erases = true;
+    await launch(tester);
+    expect(done, contains('erase'));
+    await openTheSwitch();
+    expect(find.text(kStoredDataNotRemovedYet), findsNothing);
+
+    done.clear();
+    await launch(tester);
+    expect(done, isNot(contains('erase')));
+  });
+
+  testWidgets('turned off by hand with no signal, the switch says so', (
+    tester,
+  ) async {
+    erases = false;
+    await launch(tester);
+    account.offline = true;
+    await tester.tap(find.text('You'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    final row = find.text('Back up my data');
+    await tester.ensureVisible(row);
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(Switch).first);
+    await tester.pumpAndSettle();
+    expect(find.text(kStoredDataNotRemovedYet), findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
+  });
+
   testWidgets('a phone with no yes asks nothing', (tester) async {
     await phone.write(BackupConsent.declined);
     await launch(tester);
@@ -217,13 +275,14 @@ class _Restore extends Fake implements DataRestore {
 }
 
 class _Eraser implements BackupErasure {
-  _Eraser(this.done);
+  _Eraser(this.done, this.works);
 
   final List<String> done;
+  final bool Function() works;
 
   @override
   Future<bool> eraseAll() async {
     done.add('erase');
-    return true;
+    return works();
   }
 }

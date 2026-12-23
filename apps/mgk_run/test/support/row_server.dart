@@ -44,6 +44,9 @@ class RowServer {
   /// Whether the connection goes before [PostgrestCall] is acted on.
   bool Function(PostgrestCall call)? lost;
 
+  /// Whether it goes after the call is acted on, so nobody hears the answer.
+  bool Function(PostgrestCall call)? unheard;
+
   static const Map<String, List<String>> _keys = <String, List<String>>{
     'runs': <String>['id'],
     'run_points': <String>['run_id', 'seq'],
@@ -175,6 +178,10 @@ class RowServer {
                 request.headers.value('accept')?.contains('vnd.pgrst.object') ??
                 false,
           );
+    if (unheard?.call(call) ?? false) {
+      (await request.response.detachSocket(writeHeaders: false)).destroy();
+      return;
+    }
     request.response
       ..statusCode = status
       ..headers.contentType = ContentType.json;

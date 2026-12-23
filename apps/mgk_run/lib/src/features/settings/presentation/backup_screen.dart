@@ -39,6 +39,7 @@ class BackupScreen extends StatelessWidget {
     required this.busy,
     required this.onChanged,
     this.offElsewhere = false,
+    this.deleteOwed = false,
   });
 
   final BackupConsent consent;
@@ -49,6 +50,9 @@ class BackupScreen extends StatelessWidget {
   /// Whether it is off because another phone turned it off. Not a fault, so it
   /// is said and not marked.
   final bool offElsewhere;
+
+  /// Whether what was stored has still to be deleted.
+  final bool deleteOwed;
 
   @override
   Widget build(BuildContext context) => SettingsPage(
@@ -78,6 +82,13 @@ class BackupScreen extends StatelessWidget {
       if (offElsewhere && !consent.allowsBackup) ...<Widget>[
         const SizedBox(height: AppSpacing.md),
         const Statement(kBackupOffElsewhere),
+      ],
+      if (deleteOwed && !busy && !consent.allowsBackup) ...<Widget>[
+        const SizedBox(height: AppSpacing.md),
+        const Padding(
+          padding: settingsSide,
+          child: ProblemLine(kStoredDataNotRemovedYet),
+        ),
       ],
       if (consent.allowsBackup && _lastAttempt != null) ...<Widget>[
         const SizedBox(height: AppSpacing.md),

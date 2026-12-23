@@ -24,8 +24,9 @@ The runner had withdrawn consent, been told the copy was gone, and it was back.
 - **The phone's own yes still decides whether anything leaves it.** Turning
   backup on on one phone turns it on on no other. What the account adds is that a
   yes stops counting once backup has been turned off somewhere else.
-- **Off stops this phone first, then tells the account, then deletes.** Uploads
-  here stop without waiting for the network, and the account knows before the
+- **Off stops this phone first, then tells the account, then deletes.** That the
+  account is owed the off is written down before anything else, so an app closed
+  at any point still tells it. Uploads here stop without waiting for the network, and the account knows before the
   delete begins, so a row from another phone during it is refused. On tells the
   account first.
 - **Each phone looks once at launch and once when it returns to the front**, and
@@ -34,6 +35,15 @@ The runner had withdrawn consent, been told the copy was gone, and it was back.
   outbox, and the runner is told once, on You and by the switch.
 - **A refused row is not a failing backup.** The phone looks at the account's
   answer, turns itself off and records nothing.
+- **The delete is owed until it has worked.** It is asked for again at each look,
+  in this run of the app or a later one, and is dropped if backup is turned on
+  again, here or on another phone. While it is owed the backup screen says that
+  what was stored could not be removed yet.
+- **What is owed is kept for its account.** It can only be sent in that account's
+  session. If somebody else signs in on the phone first, it waits, erasing the
+  phone does not lose it, and it is sent when that account next signs in there.
+  Until then that account is not told. Holding up the sign-out or the next
+  sign-in for it would leave a runner with no signal unable to leave the phone.
 - **No phone's clock is compared.** A phone remembers the stamp of the answer it
   last saw. An answer given with no signal is passed on when there is some, but
   only if the account's is still that one. If it has moved, somebody answered on
