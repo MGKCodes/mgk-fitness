@@ -6,6 +6,17 @@ include: package:flutter_lints/flutter.yaml
 analyzer:
   exclude:
     - "**/*.g.dart"
+    - build/**
+    - android/**
+    - ios/**
+  errors:
+    # Flutter 3.50 marks package:flutter/material.dart and cupertino.dart as
+    # deprecated in favour of the material_ui and cupertino_ui packages. Those
+    # are separate copies of every class, and packages/mgk_ui is shared with
+    # Lift, so both apps move in one sitting or neither does. Until they do,
+    # every file here would carry the notice. Remove this line with that move
+    # (docs/run-2.0.0.md, section 7.3).
+    deprecated_member_use: ignore
   language:
     strict-casts: true
     strict-inference: true

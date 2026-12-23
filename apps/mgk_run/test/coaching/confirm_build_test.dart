@@ -55,11 +55,15 @@ void main() {
     );
 
     expect(built, isNotNull);
-    expect(
-      built!.availableWeekdays,
-      <int>{1, 2, 3, 4, 5, 6, 7},
-      reason: 'saying nothing about which days is not a constraint',
-    );
+    expect(built!.availableWeekdays, <int>{
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+    }, reason: 'saying nothing about which days is not a constraint');
   });
 
   testWidgets('a runner who only wants their runs logged still builds', (

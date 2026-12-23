@@ -269,11 +269,9 @@ void main() {
     await tester.tap(find.text(pause.label));
     await tester.pumpAndSettle();
 
-    expect(
-      chat.asked,
-      <String>[pause.request],
-      reason: 'the pre-written sentence reached the coach as a message',
-    );
+    expect(chat.asked, <String>[
+      pause.request,
+    ], reason: 'the pre-written sentence reached the coach as a message');
     // In the conversation, not a sheet over the top of it.
     expect(find.text(pause.request), findsWidgets);
   });

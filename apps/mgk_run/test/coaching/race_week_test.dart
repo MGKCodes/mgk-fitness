@@ -120,11 +120,9 @@ void main() {
       final week = buildRaceWeek(slot, profile, raceWeekday: DateTime.sunday);
 
       expect(week.sessions, isNotEmpty);
-      expect(
-        week.sessions.map((s) => s.kind).toSet(),
-        <SessionKind>{SessionKind.easy},
-        reason: 'no long run and nothing hard in the week of a race',
-      );
+      expect(week.sessions.map((s) => s.kind).toSet(), <SessionKind>{
+        SessionKind.easy,
+      }, reason: 'no long run and nothing hard in the week of a race');
       expect(
         week.sessions.map((s) => s.weekday),
         everyElement(lessThan(DateTime.saturday)),

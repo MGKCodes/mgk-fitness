@@ -240,11 +240,9 @@ void main() {
       revision: validRevision,
     );
 
-    expect(
-      planClient.requests,
-      <String>['my calf is sore, can we move today’s run'],
-      reason: 'the runner’s own words reached the adaptation service',
-    );
+    expect(planClient.requests, <String>[
+      'my calf is sore, can we move today’s run',
+    ], reason: 'the runner’s own words reached the adaptation service');
 
     // The diff is on screen — inside the conversation, not in a sheet thrown
     // over it — and nothing has been written yet.

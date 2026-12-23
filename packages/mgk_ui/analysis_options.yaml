@@ -1,0 +1,9 @@
+# Static analysis configuration for the shared design system.
+analyzer:
+  errors:
+    # Flutter 3.50 marks package:flutter/material.dart and cupertino.dart as
+    # deprecated in favour of the material_ui and cupertino_ui packages. Those
+    # are separate copies of every class, and this package is shared by Run
+    # and Lift, so it moves when both apps do, in one sitting. Until then every
+    # file here would carry the notice. Remove this line with that move.
+    deprecated_member_use: ignore

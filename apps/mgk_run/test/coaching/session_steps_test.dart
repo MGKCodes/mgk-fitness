@@ -497,11 +497,9 @@ void main() {
         ),
       ];
       for (final (kind, steps) in wrong) {
-        expect(
-          _stepCodes(_judge(steps, kind: kind)),
-          <String>['step_kind'],
-          reason: '${kind.name}: ${_say(steps)}',
-        );
+        expect(_stepCodes(_judge(steps, kind: kind)), <String>[
+          'step_kind',
+        ], reason: '${kind.name}: ${_say(steps)}');
       }
     });
 
