@@ -137,6 +137,7 @@ class _WeekAdjustSheetState extends State<WeekAdjustSheet> {
         children: <Widget>[
           const SheetHandle(bottomSpacing: AppSpacing.lg),
           Semantics(
+            container: true,
             header: true,
             child: Text(
               'Adjust this week',

@@ -50,6 +50,8 @@ mixin _ShellPlan on _ShellBase, _ShellAccess, _ShellCoach {
       summariser: _summariser,
       unit: _unit,
       onPlanChanged: _refreshHome,
+      // A new list at the end of every refresh, and at no other time.
+      changed: _allRuns,
       onAskCoach: _askCoach,
       onPutToCoach: _chat == null ? null : _putToCoach,
       onAdjustWeek: _adjustWeek,

@@ -11,6 +11,7 @@ import 'session_brief_sheet.dart';
 import '../../recording/domain/run_summary.dart';
 import '../domain/pace_model.dart';
 import '../domain/race_day.dart';
+import 'column_text.dart';
 import 'plan_coach_line.dart';
 import 'plan_volume_line.dart';
 import 'plan_words.dart';
@@ -118,6 +119,7 @@ class PlanScreen extends StatelessWidget {
     final DateTime today = now ?? DateTime.now();
     final StoredPlan? current = plan;
     return _PlanPage(
+      within: current == null ? 0 : _Goal.above,
       children: current == null
           ? <Widget>[
               Entrance(child: _NoPlan(onBuildPlan: onBuildPlan)),
@@ -152,7 +154,7 @@ class PlanScreen extends StatelessWidget {
         : null;
     final says = onPutToCoach == null
         ? null
-        : planCoachLine(plan, week: week, today: today, runs: runs);
+        : planCoachLine(plan, week: week, today: today, runs: runs, unit: unit);
     final VoidCallback? adjust = started ? onAdjustWeek : null;
 
     return <Widget>[
@@ -176,7 +178,8 @@ class PlanScreen extends StatelessWidget {
           week: week,
           weekStart: monday,
           heading: <String>[
-            weekSpan(monday),
+            // The heading has to share its line with two columns.
+            if (isTight(context)) shortWeekSpan(monday) else weekSpan(monday),
             ?weekKind(plan, slot),
           ].join(' · '),
           now: started ? today : null,
@@ -266,6 +269,7 @@ class PlanUnreadable extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             Semantics(
+              container: true,
               header: true,
               child: Text("Couldn't open your plan", style: AppType.title),
             ),
@@ -291,9 +295,12 @@ Widget _inset(Widget child) => Padding(
 
 /// The tab's ground and its scroll: fog across the top, and the page over it.
 class _PlanPage extends StatefulWidget {
-  const _PlanPage({required this.children});
+  const _PlanPage({required this.children, this.within = 0});
 
   final List<Widget> children;
+
+  /// How much of the room over the page is the first child's own.
+  final double within;
 
   @override
   State<_PlanPage> createState() => _PlanPageState();
@@ -349,7 +356,9 @@ class _PlanPageState extends State<_PlanPage> {
           ListView(
             controller: _scroll,
             padding: EdgeInsets.only(
-              top: math.max(MediaQuery.paddingOf(context).top + 3, 23),
+              top:
+                  math.max(MediaQuery.paddingOf(context).top + 3, 23) -
+                  widget.within,
               bottom: IconTabBar.heightOf(context) + _aboveTabs,
             ),
             children: widget.children,
@@ -385,6 +394,13 @@ class _Goal extends StatelessWidget {
   final List<RunSummary> runs;
   final VoidCallback? onOpenBlock;
   final VoidCallback? onReplacePlan;
+
+  /// The button in the corner is bigger than its icon, and reaches this far
+  /// over the title and this far past the text's margin for the icon to line
+  /// up with both. The room is inside this widget: a press outside a [Stack]
+  /// does not reach what is drawn there.
+  static const double above = 4;
+  static const double _beside = 12;
 
   @override
   Widget build(BuildContext context) {
@@ -439,33 +455,38 @@ class _Goal extends StatelessWidget {
       ],
     );
 
-    return _inset(
-      Stack(
+    return Padding(
+      padding: const EdgeInsets.only(
+        left: AppSpacing.screen,
+        right: AppSpacing.screen - _beside,
+      ),
+      child: Stack(
         children: <Widget>[
-          MergeSemantics(
-            child: Semantics(
-              header: true,
-              button: onOpenBlock != null ? true : null,
-              hint: onOpenBlock != null ? 'Opens every week of it' : null,
-              child: onOpenBlock == null
-                  ? words
-                  : PressScale(
-                      haptic: false,
-                      scale: 0.99,
-                      onTap: onOpenBlock,
-                      child: ColoredBox(
-                        color: Colors.transparent,
-                        child: words,
+          Padding(
+            padding: const EdgeInsets.only(top: above, right: _beside),
+            child: MergeSemantics(
+              child: Semantics(
+                header: true,
+                button: onOpenBlock != null ? true : null,
+                hint: onOpenBlock != null ? 'Opens every week of it' : null,
+                child: onOpenBlock == null
+                    ? words
+                    : PressScale(
+                        haptic: false,
+                        scale: 0.99,
+                        onTap: onOpenBlock,
+                        child: ColoredBox(
+                          color: Colors.transparent,
+                          child: words,
+                        ),
                       ),
-                    ),
+              ),
             ),
           ),
           if (onReplacePlan != null)
             Positioned(
-              // The button's own margin is its touch target, so it reaches
-              // past the text's margin for the icon to end on it.
-              right: -12,
-              top: -4,
+              right: 0,
+              top: 0,
               child: AppIconButton(
                 icon: Icons.autorenew,
                 tooltip: 'Start a new plan',
@@ -535,6 +556,7 @@ class _NoPlan extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         Semantics(
+          container: true,
           header: true,
           child: Text('No plan, and that is fine', style: AppType.title),
         ),
@@ -579,6 +601,7 @@ class _NewHere extends StatelessWidget {
     children: <Widget>[
       _inset(
         Semantics(
+          container: true,
           header: true,
           child: Text(
             'How this works',

@@ -224,6 +224,7 @@ Widget _block(
 }) => _pushed(
   PlanBlockScreen(
     plan: plan,
+
     now: now ?? _now,
     unit: unit,
     readiness: ready
@@ -444,6 +445,26 @@ void main() {
       () =>
           _plan(_half, week: _week(today: _session(SessionKind.timeTrial, 8))),
     );
+    state(
+      'long-run-done',
+      () => _plan(
+        _half,
+        now: DateTime(2027, 1, 17, 18),
+        week: _week(),
+        runs: <RunSummary>[_run(DateTime(2027, 1, 17, 9), 15940), _tuesday],
+      ),
+    );
+    state(
+      'hard-run-done',
+      () => _plan(
+        _half,
+        week: _week(),
+        runs: <RunSummary>[
+          _run(DateTime(2027, 1, 14, 6), 8020),
+          _run(DateTime(2027, 1, 3, 9), 21000),
+        ],
+      ),
+    );
     state('deload', () => _plan(_half, now: DateTime(2027, 1, 7, 8)));
     state('taper', () => _plan(_half, now: DateTime(2027, 2, 18, 8)));
     state('race-week', () => _plan(_half, now: DateTime(2027, 2, 24, 8)));
@@ -567,6 +588,11 @@ void main() {
       () => _calendar(_far(105), now: DateTime(2028, 11, 2, 8)),
     );
     state(
+      'calendar-race-week-large-text',
+      () => _calendar(_half, now: DateTime(2027, 2, 24, 8)),
+      textScale: 2,
+    );
+    state(
       'calendar-old-plan',
       () => _calendar(_before2, now: DateTime(2027, 3, 4, 8)),
     );
@@ -609,6 +635,11 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 700));
       },
+    );
+    state(
+      'block-finished',
+      () => _block(_before2, now: DateTime(2027, 3, 3, 8)),
+      scroll: 2000,
     );
     state(
       'block-old-plan',

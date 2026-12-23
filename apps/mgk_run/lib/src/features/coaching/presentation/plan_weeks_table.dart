@@ -9,11 +9,15 @@ import 'session_labels.dart';
 
 /// Consecutive weeks of one kind, with what to call them.
 class PlanWeekGroup {
-  PlanWeekGroup._(this.title, SkeletonWeek first)
+  PlanWeekGroup._(this.title, SkeletonWeek first, {required this.counts})
     : weeks = <SkeletonWeek>[first];
 
   final String title;
   final List<SkeletonWeek> weeks;
+
+  /// Whether these weeks have an end, and so a number and a total. A rhythm's
+  /// go round.
+  final bool counts;
 
   /// The easy weeks a far race's plan opens with (ADR-0053).
   bool get isLeadIn => weeks.first.easyOnly;
@@ -49,6 +53,7 @@ class PlanWeekGroup {
               ? 'Start of the build'
               : phaseLabel(week.phase),
           week,
+          counts: progresses,
         ),
       );
     }
@@ -89,6 +94,7 @@ class PlanWeeksTable extends StatefulWidget {
     required this.group,
     required this.unit,
     this.currentIndex,
+    this.pastThrough,
     this.mondayOf,
     this.kindOf,
     this.onOpenWeek,
@@ -100,6 +106,10 @@ class PlanWeeksTable extends StatefulWidget {
   /// The week the runner is in. Null when it is none of the plan's: before it
   /// starts, or for a plan shown before it is anybody's.
   final int? currentIndex;
+
+  /// The last week that is behind the runner. The one before [currentIndex]
+  /// when null, which is right until a plan is over and has no current week.
+  final int? pastThrough;
 
   /// The Monday a week starts on. Null for a plan with no dates yet, whose
   /// weeks go by their number.
@@ -144,6 +154,7 @@ class _PlanWeeksTableState extends State<PlanWeeksTable> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.screen),
           child: Semantics(
+            container: true,
             header: true,
             child: Text(
               widget.group.title,
@@ -165,7 +176,10 @@ class _PlanWeeksTableState extends State<PlanWeeksTable> {
             cells: <RuledCell>[
               RuledCell(
                 _columnName(
-                  '$span, ${totalOfWeeks(weeks, widget.unit)} in all',
+                  !widget.group.counts
+                      ? (widget.mondayOf == null ? 'Weeks' : 'Dates')
+                      : '$span, ${totalOfWeeks(weeks, widget.unit)}'
+                            '${isTight(context) ? '' : ' in all'}',
                 ),
               ),
               RuledCell.end(_total, _columnName('Week')),
@@ -240,7 +254,8 @@ class _PlanWeeksTableState extends State<PlanWeeksTable> {
   RuledRow _row(SkeletonWeek week) {
     final int? now = widget.currentIndex;
     final bool isCurrent = week.index == now;
-    final bool isPast = now != null && week.index < now;
+    final int past = widget.pastThrough ?? (now ?? 1) - 1;
+    final bool isPast = week.index <= past;
     final Color ink = isPast ? AppColors.textLabel : AppColors.textPrimary;
     final DateTime? monday = widget.mondayOf?.call(week);
     final String under = <String>[
@@ -248,7 +263,11 @@ class _PlanWeeksTableState extends State<PlanWeeksTable> {
       ?widget.kindOf?.call(week),
     ].join(' · ');
     final String total = _figureOf(week.volumeMeters, widget.unit);
-    final String long = _figureOf(week.longRunMeters, widget.unit);
+    // Race week has none: the race is in its place.
+    final bool hasLong = week.longRunMeters > 0;
+    final String long = hasLong
+        ? _figureOf(week.longRunMeters, widget.unit)
+        : '–';
 
     return RuledRow(
       height: isCurrent ? 58 : 46,
@@ -259,7 +278,8 @@ class _PlanWeeksTableState extends State<PlanWeeksTable> {
         if (monday != null) weekSpan(monday),
         if (under.isNotEmpty) under,
         sayDistance(total, widget.unit),
-        'long run ${sayDistance(long, widget.unit)}',
+        if (hasLong) 'long run ${sayDistance(long, widget.unit)}',
+        if (isPast) 'past',
       ].join(', '),
       cells: <RuledCell>[
         if (monday != null)

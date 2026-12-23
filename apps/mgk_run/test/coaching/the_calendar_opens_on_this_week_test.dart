@@ -109,6 +109,82 @@ void main() {
     expect(box.bottom, lessThanOrEqualTo(852));
   });
 
+  // With one week left there was half a screen of nothing under it, and no
+  // sign that there was anything above.
+  for (final int weeks in <int>[24, 105]) {
+    for (final double textScale in <double>[1, 2]) {
+      for (final int left in <int>[0, 1]) {
+        testWidgets('$left weeks after this one of $weeks, text at $textScale: '
+            'no blank under the plan, and the weeks before it show', (
+          tester,
+        ) async {
+          await open(
+            tester,
+            plan: planOf(weeks),
+            today: addDays(start, (weeks - 1 - left) * 7 + 2),
+            textScale: textScale,
+          );
+
+          final box = tester.getRect(thisWeek);
+          expect(box.top, greaterThan(56), reason: 'whole');
+          expect(box.bottom, lessThanOrEqualTo(852));
+          final last = tester.getRect(find.byType(WeekCalendar).last).bottom;
+          expect(last, greaterThan(852 - 60), reason: 'at the foot');
+          final earlier = tester
+              .widgetList<WeekCalendar>(find.byType(WeekCalendar))
+              .where(
+                (w) => w.weekStart.isBefore(
+                  addDays(start, (weeks - 1 - left) * 7),
+                ),
+              );
+          expect(earlier, isNotEmpty);
+          expect(
+            tester.getRect(find.byWidget(earlier.last)).bottom,
+            greaterThan(56),
+          );
+          // Nothing further down to go, and the top still reached.
+          final position = tester
+              .state<ScrollableState>(find.byType(Scrollable))
+              .position;
+          expect(position.pixels, position.maxScrollExtent);
+          await tester.fling(
+            find.byType(Scrollable),
+            const Offset(0, 20000),
+            20000,
+          );
+          await tester.pumpAndSettle();
+          position.jumpTo(position.minScrollExtent);
+          await tester.pumpAndSettle();
+          position.jumpTo(position.minScrollExtent);
+          await tester.pumpAndSettle();
+          expect(
+            tester
+                .widgetList<WeekCalendar>(find.byType(WeekCalendar))
+                .map((w) => w.weekStart),
+            contains(start),
+          );
+        });
+      }
+    }
+  }
+
+  testWidgets('a plan shorter than the screen starts at the top of it', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      plan: planOf(6),
+      today: addDays(start, 5 * 7 + 2),
+      size: const Size(393, 1400),
+    );
+    final weeks = find
+        .byType(WeekCalendar)
+        .evaluate()
+        .map((e) => tester.getTopLeft(find.byWidget(e.widget)).dy);
+    expect(weeks, hasLength(6));
+    expect(weeks.reduce((a, b) => a < b ? a : b), lessThan(56 + 40));
+  });
+
   testWidgets('the weeks already run are above, in order', (tester) async {
     await open(tester, plan: planOf(24), today: addDays(start, 11 * 7 + 2));
 

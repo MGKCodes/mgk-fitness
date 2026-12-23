@@ -293,35 +293,39 @@ class WeekList extends StatelessWidget {
 
   /// The sum of the figures above it, not of what they were rounded from: a
   /// runner who adds up seven rows and gets another number has found a bug.
+  ///
+  /// In race week it is the training, and says so. With the race in it the
+  /// lightest week of the plan came out as one of the heaviest, under a line
+  /// saying there is less running in it.
   RuledRow _total() {
+    final String name = raceDay == null ? 'Total' : 'Total before the race';
     final Iterable<PlannedSession> counted = week!.runs.where(
       (s) => s.weekday != raceDay?.weekday,
     );
-    double planned = counted.fold<double>(
+    final double planned = counted.fold<double>(
       0,
       (sum, s) => sum + prescribedValue(s.distanceMeters, unit),
     );
-    if (raceDay != null) planned += double.parse(_raceFigure);
-    final bool whole = planned == planned.roundToDouble();
     double ran = 0;
     if (now != null) {
       for (int weekday = 1; weekday <= 7; weekday++) {
+        if (weekday == raceDay?.weekday) continue;
         final double on = _ranOn(weekday);
         if (on > 0) ran += double.parse(_exact(on));
       }
     }
-    final String plannedFigure = planned.toStringAsFixed(whole ? 0 : 1);
+    final String plannedFigure = planned.toStringAsFixed(0);
     final String ranFigure = ran > 0 ? ran.toStringAsFixed(1) : '';
     return RuledRow(
       height: 44,
       semanticsLabel:
-          'Total, planned ${sayDistance(plannedFigure, unit)}'
+          '$name, planned ${sayDistance(plannedFigure, unit)}'
           '${ran > 0 ? ', ran ${sayDistance(ranFigure, unit)}' : ''}',
       cells: <RuledCell>[
         RuledCell(
           Text.rich(
             TextSpan(
-              text: 'Total',
+              text: name,
               children: <InlineSpan>[
                 TextSpan(
                   text: ' ${unit.distanceSuffix}',

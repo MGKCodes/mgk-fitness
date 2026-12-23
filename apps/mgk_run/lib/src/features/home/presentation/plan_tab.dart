@@ -46,6 +46,7 @@ class PlanTab extends StatefulWidget {
     this.summariser,
     this.onAskCoach,
     this.onPutToCoach,
+    this.changed,
     this.onAdjustWeek,
     this.runnerName,
     this.ensureAccount,
@@ -118,6 +119,14 @@ class PlanTab extends StatefulWidget {
   /// coach's line under the week does. Null draws no line.
   final void Function(String question)? onPutToCoach;
 
+  /// What the shell last read, by identity: a different one means the log or
+  /// the plan has changed, and this tab reads both again.
+  ///
+  /// The tab stays built while the runner is on another one, so without this
+  /// it went on showing what it read when it was made. A run recorded since
+  /// was missing from the week, and by the next day read as a missed session.
+  final Object? changed;
+
   @override
   State<PlanTab> createState() => _PlanTabState();
 }
@@ -144,9 +153,21 @@ class _PlanTabState extends State<PlanTab> {
     unawaited(_load());
   }
 
+  @override
+  void didUpdateWidget(PlanTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Under what is on screen, with no spinner over it.
+    if (!identical(widget.changed, oldWidget.changed)) unawaited(_load());
+  }
+
+  /// Which reading is the latest. One that finishes after a later one began is
+  /// dropped, so an older plan or log is never put back over a newer one.
+  int _reading = 0;
+
   /// Reads the plan from local storage. No network involved, so this works
   /// offline (CLAUDE.md rule 1).
   Future<void> _load() async {
+    final int reading = ++_reading;
     // Loaded here rather than only per-brief: a rhythm's headline counts how
     // many times the runner has turned up, and that has to be on screen rather
     // than only in the coach's context.
@@ -162,11 +183,12 @@ class _PlanTabState extends State<PlanTab> {
     } catch (_) {
       log = const <RunSummary>[];
     }
-    if (mounted) setState(() => _runLog = log);
+    if (!mounted || reading != _reading) return;
+    setState(() => _runLog = log);
     try {
       final plan = await widget.plans.load();
       if (plan == null) {
-        if (!mounted) return;
+        if (!mounted || reading != _reading) return;
         setState(() {
           _loading = false;
           _plan = null;
@@ -175,13 +197,14 @@ class _PlanTabState extends State<PlanTab> {
         });
         return;
       }
-      await _show(plan);
+      await _show(plan, reading: reading);
     } on PlanStoreException catch (e) {
-      _fail(e.message);
+      if (reading == _reading) _fail(e.message);
     }
   }
 
-  Future<void> _show(StoredPlan plan) async {
+  Future<void> _show(StoredPlan plan, {int? reading}) async {
+    final int mine = reading ?? ++_reading;
     final today = await widget.plans.today(plan);
 
     // Only the weeks the calendar actually draws. Materialising the whole block
@@ -203,7 +226,7 @@ class _PlanTabState extends State<PlanTab> {
       loaded[i] = await widget.plans.weekFor(plan, plan.skeleton.weeks[i - 1]);
     }
 
-    if (!mounted) return;
+    if (!mounted || mine != _reading) return;
     setState(() {
       _plan = plan;
       _today = today;
@@ -433,6 +456,7 @@ class _PlanTabState extends State<PlanTab> {
         MaterialPageRoute<void>(
           builder: (_) => PlanBlockScreen(
             plan: plan,
+            weeks: _horizonWeeks,
             unit: widget.unit,
             // The shell is the side that holds the log, so it is the side that
             // can answer this. Read here rather than inside the screen for the

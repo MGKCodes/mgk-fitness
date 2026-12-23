@@ -117,6 +117,7 @@ class SessionBriefSheet extends StatelessWidget {
             // As Today says it: the session by name, and what to do at size.
             if (hasDistance) ...<Widget>[
               Semantics(
+                container: true,
                 header: true,
                 child: Text(
                   reps == null ? _title : '$_title, $distance',
@@ -126,6 +127,7 @@ class SessionBriefSheet extends StatelessWidget {
               ThinNumeral(reps == null ? distance : repeatLabel(reps, unit)),
             ] else
               Semantics(
+                container: true,
                 header: true,
                 child: Text(_title, style: AppType.title),
               ),
@@ -237,6 +239,7 @@ class _Note extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.start,
     children: <Widget>[
       Semantics(
+        container: true,
         header: true,
         child: Text(title, style: AppType.text(16, weight: FontWeight.w600)),
       ),

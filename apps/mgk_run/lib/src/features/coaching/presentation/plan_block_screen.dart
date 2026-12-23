@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 
 import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
+import '../domain/plan_builder.dart';
 import '../domain/plan_headline.dart';
 import '../domain/plan_shape.dart';
+import '../domain/prescribed_distance.dart';
 import '../domain/race_day.dart';
 import '../domain/readiness.dart';
 import '../domain/stored_plan.dart';
@@ -31,12 +33,18 @@ class PlanBlockScreen extends StatelessWidget {
   const PlanBlockScreen({
     super.key,
     required this.plan,
+    this.weeks = const <int, TrainingWeek>{},
     this.now,
     this.unit = UnitSystem.metric,
     this.readiness,
   });
 
   final StoredPlan plan;
+
+  /// The sessions of the weeks that have been filled in, by week number. Only
+  /// race week is read from them: see [_raceWeek].
+  final Map<int, TrainingWeek> weeks;
+
   final DateTime? now;
   final UnitSystem unit;
 
@@ -60,8 +68,12 @@ class PlanBlockScreen extends StatelessWidget {
         ? plan.weekIndexOn(today)
         : null;
     final bool progresses = shapeOf(plan.profile).progresses;
+    final List<SkeletonWeek> listed = <SkeletonWeek>[
+      for (final SkeletonWeek week in weeks)
+        raceWeekdayIn(plan, week) == null ? week : _raceWeek(week),
+    ];
     final List<PlanWeekGroup> groups = PlanWeekGroup.of(
-      weeks,
+      listed,
       progresses: progresses,
     );
     final DateTime? race = raceAfterPlan(plan);
@@ -113,7 +125,12 @@ class PlanBlockScreen extends StatelessWidget {
               _inset(
                 Entrance(
                   index: 2,
-                  child: _Summary(plan: plan, today: today, unit: unit),
+                  child: _Summary(
+                    plan: plan,
+                    weeks: listed,
+                    today: today,
+                    unit: unit,
+                  ),
                 ),
               ),
             ],
@@ -126,13 +143,14 @@ class PlanBlockScreen extends StatelessWidget {
                   group: group,
                   unit: unit,
                   currentIndex: current,
+                  pastThrough: plan.hasEndedBy(today) ? weeks.length : null,
                   mondayOf: (week) => plan.dateFor(
                     weekIndex: week.index,
                     weekday: 1,
                     on: anchor,
                   ),
                   kindOf: (week) => raceWeekdayIn(plan, week) != null
-                      ? 'Race week'
+                      ? 'Race week, before the race'
                       : week.isDeload
                       ? 'Deload'
                       : null,
@@ -149,6 +167,30 @@ class PlanBlockScreen extends StatelessWidget {
     );
   }
 
+  /// Race week as the running before the race, which is what the week on the
+  /// Plan tab and the calendar both say it is.
+  ///
+  /// The plan's own figure for it still has a long run in it, whose place the
+  /// race takes, so this screen asked for ten kilometres more of the same week
+  /// than the other two did.
+  SkeletonWeek _raceWeek(SkeletonWeek slot) {
+    final TrainingWeek week = weeks[slot.index] ?? draftWeekFor(plan, slot);
+    final double shown = week.runs.fold<double>(
+      0,
+      (sum, s) => sum + prescribedValue(s.distanceMeters, unit),
+    );
+    return SkeletonWeek(
+      index: slot.index,
+      phase: slot.phase,
+      volumeMeters: unit.isMetric
+          ? Distance.kilometers(shown).meters
+          : Distance.miles(shown).meters,
+      longRunMeters: 0,
+      isDeload: slot.isDeload,
+      easyOnly: slot.easyOnly,
+    );
+  }
+
   static Widget _inset(Widget child) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: AppSpacing.screen),
     child: child,
@@ -157,9 +199,15 @@ class PlanBlockScreen extends StatelessWidget {
 
 /// How long the plan is, how far it comes to, and how long is left.
 class _Summary extends StatelessWidget {
-  const _Summary({required this.plan, required this.today, required this.unit});
+  const _Summary({
+    required this.plan,
+    required this.weeks,
+    required this.today,
+    required this.unit,
+  });
 
   final StoredPlan plan;
+  final List<SkeletonWeek> weeks;
   final DateTime today;
   final UnitSystem unit;
 
@@ -177,8 +225,7 @@ class _Summary extends StatelessWidget {
       runSpacing: 2,
       children: <Widget>[
         Text(
-          '${plan.skeleton.weeks.length} weeks, '
-          '${totalOfWeeks(plan.skeleton.weeks, unit)} in all',
+          '${weeks.length} weeks, ${totalOfWeeks(weeks, unit)} in all',
           style: AppType.text(15, weight: FontWeight.w600),
         ),
         Text(

@@ -65,7 +65,8 @@ This is 2.0.0: a redesign, which is what moves the first number
   for and how far you went, with a total. *Adjust this week* and *Calendar* are
   under it. Pressing a day opens that session with every step, under the name
   Today gives it. A line from the coach about the week is there too, and
-  pressing it opens the Coach tab with a question written and not sent.
+  pressing it opens the Coach tab with a question written and not sent. In race
+  week the total is the training before the race.
 - **The calendar, a week and the whole block are in the new design too.** The
   block lists each week's distance and its long run. A plan for a far-off race
   names its base weeks and folds them, so the build is not eighty rows down.
@@ -74,6 +75,13 @@ This is 2.0.0: a redesign, which is what moves the first number
 
 - **The calendar opens on this week,** whatever the length of the plan or the
   size of your text. Later in a long plan it could open several weeks away.
+- **Plan keeps up with your log.** A run you had just recorded, added, corrected
+  or deleted, and a week the coach had changed, did not show there until the
+  app was opened again.
+- **A week's heading in the calendar is the sum of its days.** For weeks further
+  off it could be a kilometre or more out.
+- **Near the end of a plan the calendar shows the weeks before this one,**
+  instead of a blank space.
 - **Distances on the Plan screens are never cut off,** on a small phone or in
   larger text.
 - **A plan that ends the week before its race says when the race is.** Some

@@ -16,3 +16,9 @@ class ColumnText extends StatelessWidget {
   Widget build(BuildContext context) =>
       MediaQuery.withClampedTextScaling(maxScaleFactor: most, child: child);
 }
+
+/// Whether a table's first heading has too little room for its longer words:
+/// a narrow phone, or larger text on any.
+bool isTight(BuildContext context) =>
+    MediaQuery.sizeOf(context).width <
+    360 * MediaQuery.textScalerOf(context).scale(13) / 13;

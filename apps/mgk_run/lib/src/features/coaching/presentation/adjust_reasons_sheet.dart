@@ -52,7 +52,7 @@ class AdjustReasonsSheet extends StatelessWidget {
       label: "I'm not feeling 100%",
       detail: 'Tired or run down. Take the edge off the rest of the week.',
       request:
-          "I'm not feeling 100% this week — tired and a bit run down. Please "
+          "I'm not feeling 100% this week, tired and a bit run down. Please "
           'make the rest of the week easier: less distance, and nothing hard.',
     ),
     AdjustReason(
@@ -115,6 +115,7 @@ class AdjustReasonsSheet extends StatelessWidget {
           const SheetHandle(bottomSpacing: AppSpacing.lg),
           _inset(
             Semantics(
+              container: true,
               header: true,
               child: Text('What is going on?', style: AppType.title),
             ),
