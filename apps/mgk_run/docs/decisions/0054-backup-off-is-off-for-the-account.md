@@ -44,10 +44,14 @@ The runner had withdrawn consent, been told the copy was gone, and it was back.
   phone does not lose it, and it is sent when that account next signs in there.
   Until then that account is not told. Holding up the sign-out or the next
   sign-in for it would leave a runner with no signal unable to leave the phone.
-- **No phone's clock is compared.** A phone remembers the stamp of the answer it
-  last saw. An answer given with no signal is passed on when there is some, but
-  only if the account's is still that one. If it has moved, somebody answered on
-  another phone, nothing says which came later, and off counts.
+- **An off always counts, even one made with no signal.** It is sent when the
+  phone reconnects, whatever the account says by then, and what is stored is
+  deleted. The owner's ruling, 2026-12-23. A runner who turned backup off has
+  withdrawn consent, and must not find it running because another phone had
+  turned it on in between.
+- **An on made with no signal counts less.** No phone's clock is compared: a phone
+  remembers the stamp of the answer it last saw, and passes an on on only if the
+  account's answer is still that one. If it has moved, the account's stands.
 - **A no from a phone that was not backing up is that phone's alone.** It is the
   answer to "keep a copy?" on a new phone, and it must not end the backup of the
   phone being replaced.
@@ -62,6 +66,12 @@ stands: what the server holds here can only stop an upload, never start one.
 
 ## Cost function
 
+- **A stale off can remove a newer backup.** An off made with no signal, on a
+  phone that is not opened again for days, is sent when it is. If backup was
+  turned on from another phone meanwhile, that is turned off and its copy on the
+  server is deleted. Both phones keep everything they hold, and the other phone
+  is told that backup was turned off on another phone. The same happens if the
+  off had arrived but its answer was lost. The owner has accepted this.
 - **1.1.0 shows its failure line.** It does not know the answer exists. On an
   account a 2.0.0 phone has turned off, its uploads are refused and it says its
   last backup did not go through, until backup is turned on again or it updates.

@@ -516,6 +516,51 @@ void main() {
     });
   });
 
+  group('an off made with no signal counts', () {
+    /// A turns backup off with no signal, and B's rows are up when it is back.
+    Future<(_Phone, _Phone)> reconnected({
+      required bool bTurnsItOnLater,
+    }) async {
+      final a = await phone('a');
+      final b = await phone('b', said: BackupConsent.unknown);
+      await a.run('run-a');
+      await a.open();
+      await b.run('run-b');
+      if (!bTurnsItOnLater) await b.turn(BackupConsent.granted);
+      server.lost = (call) => true;
+      await a.turn(BackupConsent.declined);
+      server.lost = null;
+      if (bTurnsItOnLater) await b.turn(BackupConsent.granted);
+      expect(server.rows('runs'), hasLength(2));
+      await a.open();
+      return (a, b);
+    }
+
+    for (final bool later in <bool>[false, true]) {
+      test('though another phone turned it on '
+          '${later ? 'after it, which is the cost' : 'before it'}', () async {
+        final (a, b) = await reconnected(bTurnsItOnLater: later);
+        expect(held(), isEmpty);
+        expect(server.rows('backup_answers').single['is_on'], isFalse);
+        expect(await a.consent.read(), BackupConsent.declined);
+
+        await b.open();
+        expect(await b.consent.read(), BackupConsent.declined);
+        expect(await b.account.turnedOffElsewhere(), isTrue);
+        expect(held(), isEmpty);
+        // Nothing leaves either phone.
+        expect(
+          await a.coached.db.select(a.coached.db.runs).get(),
+          hasLength(1),
+        );
+        expect(
+          await b.coached.db.select(b.coached.db.runs).get(),
+          hasLength(1),
+        );
+      });
+    }
+  });
+
   test('a no on a new phone does not end the backup of the old one', () async {
     final a = await phone('a');
     await a.train('a');

@@ -170,7 +170,8 @@ This is 2.0.0: a redesign, which is what moves the first number
   deleted what we had stored, and another phone still signed in with backup on
   sent it all up again. That phone now stops, and says once that backup was
   turned off on another phone. Turned off with no signal, it is off and deleted
-  the next time the app opens with some.
+  the next time the app opens with some, even if another phone has turned backup
+  on since.
 - **Deleting your account and keeping this phone's copy keeps your runs and
   plan, and not what you told the coach**
   ([ADR-0055](docs/decisions/0055-a-kept-copy-passes-on-the-training-not-the-coach.md)).

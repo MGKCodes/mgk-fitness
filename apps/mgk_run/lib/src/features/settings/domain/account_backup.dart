@@ -275,10 +275,10 @@ class AccountBackupConsent implements BackupConsentStore {
 
   /// Learns what the account says now, and acts on it.
   ///
-  /// An answer given here with no signal is passed on, but only while the
-  /// account's is still the one this phone last saw. If it has moved, somebody
-  /// answered on another phone and nothing says which came later, so off is
-  /// what counts.
+  /// An off given here with no signal is passed on whatever the account says
+  /// by then: an off made on any phone counts. An on is passed on only while the
+  /// account's answer is still the one this phone last saw. If it has moved,
+  /// somebody answered on another phone and nothing says which came later.
   ///
   /// Asks nothing for a phone with no yes that owes its account nothing. Never
   /// throws.
@@ -304,18 +304,23 @@ class AccountBackupConsent implements BackupConsentStore {
     final on = here.allowsBackup;
     if (!on && !off && !note.deleteOwed) return BackupAnswerCheck.nothing;
 
+    if (off) {
+      if (!await _give(account, on: false, said: said) || said != _said) {
+        return BackupAnswerCheck.nothing;
+      }
+      // Another phone may have sent more since a delete that worked.
+      await _edit(account, (note) => _with(note, deleteOwed: true));
+      return BackupAnswerCheck.deleteOwed;
+    }
+
     final theirs = await _account.read(account).timeout(timeout);
     // The switch was used while this waited, and what it says is on its way.
     if (_signedIn() != account || said != _said) {
       return BackupAnswerCheck.nothing;
     }
-    final unsent = off || (on && note.unsent == true);
-    if (unsent && theirs?.setAt == note.seen) {
-      final arrived = await _give(account, on: on, said: said);
-      if (!arrived || on || said != _said) return BackupAnswerCheck.nothing;
-      // Another phone may have sent more since a delete that worked.
-      await _edit(account, (note) => _with(note, deleteOwed: true));
-      return BackupAnswerCheck.deleteOwed;
+    if (on && note.unsent == true && theirs?.setAt == note.seen) {
+      await _give(account, on: true, said: said);
+      return BackupAnswerCheck.nothing;
     }
     final stops = on && theirs != null && !theirs.on;
     if (stops) await _phone.write(BackupConsent.declined);

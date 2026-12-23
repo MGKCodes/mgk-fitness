@@ -152,13 +152,7 @@ void main() {
     done.clear();
     account.offline = false;
     await launch(tester);
-    expect(done, <String>[
-      'ask',
-      'told off',
-      'erase',
-      'restore no',
-      'plans no',
-    ]);
+    expect(done, <String>['told off', 'erase', 'restore no', 'plans no']);
     expect(told(), findsNothing);
   });
 
