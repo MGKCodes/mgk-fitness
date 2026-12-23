@@ -325,7 +325,8 @@ mixin _ShellCoach on _ShellBase, _ShellTour, _ShellAccess {
   }
 
   /// On the Coach tab the page says it, and holds the way back to the question.
-  /// Anywhere else, where the button they pressed is that way, it is said once.
+  /// Anywhere else it is said once: by the coach's bar where that is in view
+  /// and already says the coach is off, and by a notice only where it is not.
   @override
   void _coachDeclined() {
     if (!mounted) return;
@@ -335,6 +336,7 @@ mixin _ShellCoach on _ShellBase, _ShellTour, _ShellAccess {
       unawaited(_enterCoach());
       return;
     }
+    if (_offLineInView()) return;
     // Above the tabs, which float over the page and would otherwise be under
     // it for as long as it shows. A run opened over the shell has none.
     final onTabs = ModalRoute.of(context)?.isCurrent ?? true;
@@ -350,6 +352,50 @@ mixin _ShellCoach on _ShellBase, _ShellTour, _ShellAccess {
           margin: EdgeInsets.fromLTRB(16, 0, 16, 16 + tabs),
         ),
       );
+  }
+
+  /// Whether a coach's bar saying the coach is off is in front of the runner
+  /// right now. A tab that is not showing keeps its bar built, and a page under
+  /// another has one too, so being in the tree is not enough: it has to be on
+  /// the page in front, on a tab that is showing, and within the screen.
+  ///
+  /// Not a hit test: this runs as the question's sheet starts to leave, and
+  /// until it has gone its barrier is what a finger would reach.
+  bool _offLineInView() {
+    // The shell fills the screen, and is measured rather than asked of the
+    // media query, which describes the device and not what was laid out.
+    final shell = context.findRenderObject();
+    if (shell is! RenderBox || !shell.hasSize) return false;
+    final screen = shell.localToGlobal(Offset.zero) & shell.size;
+    var found = false;
+    void visit(Element element) {
+      if (found) return;
+      final widget = element.widget;
+      if (widget is CoachBar && widget.line == CoachOff.line) {
+        final box = element.renderObject;
+        if (box is RenderBox &&
+            box.attached &&
+            box.hasSize &&
+            _isOnStage(box) &&
+            (ModalRoute.isCurrentOf(element) ?? true) &&
+            screen.contains(box.localToGlobal(box.size.center(Offset.zero)))) {
+          found = true;
+        }
+        return;
+      }
+      element.visitChildElements(visit);
+    }
+
+    WidgetsBinding.instance.rootElement?.visitChildElements(visit);
+    return found;
+  }
+
+  /// False under a tab the tab stack is keeping but not showing.
+  static bool _isOnStage(RenderObject box) {
+    for (RenderObject? up = box.parent; up != null; up = up.parent) {
+      if (up is RenderOffstage && up.offstage) return false;
+    }
+    return true;
   }
 
   @override

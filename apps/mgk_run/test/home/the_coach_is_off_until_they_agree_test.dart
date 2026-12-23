@@ -171,7 +171,8 @@ void main() {
       await press(tester, here);
       expect(sheet, findsOneWidget, reason: name);
       await press(tester, find.text(AiConsentSheet.notNowLabel));
-      expect(find.text(CoachOff.statement), findsOneWidget, reason: name);
+      // The bar they pressed already says it, so it is not said twice.
+      expect(find.text(CoachOff.statement), findsNothing, reason: name);
       expect(here, findsOneWidget, reason: name);
     }
 
@@ -202,7 +203,8 @@ void main() {
     expect(sheet, findsOneWidget);
     await press(tester, find.text(AiConsentSheet.notNowLabel));
     expect(find.byType(RunSummaryScreen), findsOneWidget);
-    expect(find.text(CoachOff.statement), findsOneWidget);
+    expect(find.text(CoachOff.statement), findsNothing);
+    expect(line, findsOneWidget);
   });
 
   testWidgets('"Adjust this week" asks before it asks for a reason', (
@@ -216,7 +218,9 @@ void main() {
     expect(find.byType(AdjustReasonsSheet), findsNothing);
     await press(tester, find.text(AiConsentSheet.notNowLabel));
     expect(find.byType(AdjustReasonsSheet), findsNothing);
-    expect(find.text(CoachOff.statement), findsOneWidget);
+    // The coach's bar is just above the button and says it already.
+    expect(find.text(CoachOff.statement), findsNothing);
+    expect(line.hitTestable(), findsOneWidget);
 
     await press(tester, find.text('Adjust this week'));
     await press(tester, find.text(AiConsentSheet.agreeLabel));
