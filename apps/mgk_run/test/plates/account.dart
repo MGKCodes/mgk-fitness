@@ -31,6 +31,8 @@ import 'package:mgk_auth/mgk_auth.dart';
 import 'package:mgk_run/preview/fake_auth_repository.dart';
 import 'package:mgk_run/preview/fake_purchases.dart';
 import 'package:mgk_run/src/features/auth/presentation/auth_gate.dart';
+import 'package:mgk_run/src/features/auth/presentation/form_pieces.dart'
+    show MarkPill;
 import 'package:mgk_run/src/features/coaching/domain/ai_consent.dart';
 import 'package:mgk_run/src/features/coaching/domain/coach_subscription.dart';
 import 'package:mgk_run/src/features/health/domain/health_workout.dart';
@@ -44,7 +46,7 @@ import 'package:mgk_run/src/features/settings/domain/backup_health.dart';
 import 'package:mgk_run/src/features/settings/domain/profile_photo.dart';
 import 'package:mgk_run/src/features/settings/domain/unit_settings.dart';
 import 'package:mgk_run/src/features/settings/presentation/settings_screen.dart';
-import 'package:mgk_ui/mgk_ui.dart' show DeletionChoice, DestructiveButton;
+import 'package:mgk_ui/mgk_ui.dart' show DeletionChoice;
 import 'package:mgk_units/mgk_units.dart';
 
 import 'fixture.dart';
@@ -426,8 +428,8 @@ void main() {
     await armed(tester, keepPhone: keepPhone);
     // The button, not its words: since 1.0.1 the choice card above it
     // carries the same ones.
-    await into(tester, find.byType(DestructiveButton));
-    await tester.tap(find.byType(DestructiveButton));
+    await into(tester, find.byType(MarkPill));
+    await tester.tap(find.byType(MarkPill));
     await settle(tester);
   }
 

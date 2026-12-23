@@ -11,10 +11,10 @@ import '../../coaching/data/purchase_client.dart';
 import '../../coaching/domain/coach_subscription.dart';
 import '../../coaching/domain/manage_subscription.dart';
 import '../../coaching/presentation/manage_subscription_link.dart';
-import '../../coaching/presentation/plan_page_bar.dart';
 import '../../legal/domain/account_deleter.dart';
 import '../../legal/presentation/delete_account_screen.dart';
 import 'avatar.dart';
+import 'settings_pieces.dart';
 
 /// The account, as a profile: a face, a name, what it is paying for, and the
 /// two ways out of it.
@@ -86,121 +86,109 @@ class AccountScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final String? email = auth.currentEmail;
 
-    return Scaffold(
-      backgroundColor: AppColors.ground,
-      appBar: planPageBar('Account'),
-      body: SafeArea(
-        bottom: false,
-        child: ListView(
-          padding: EdgeInsets.only(
-            top: AppSpacing.md,
-            bottom: screenFoot(context) + AppSpacing.md,
+    return SettingsPage(
+      title: 'Account',
+      children: <Widget>[
+        _Person(
+          photo: photo,
+          name: name,
+          onPickPhoto: onPickPhoto,
+          onRemovePhoto: onRemovePhoto,
+        ),
+        const SizedBox(height: AppSpacing.md),
+        Aside(
+          // Said once, here, where the photo is chosen. It is the only
+          // claim on this screen somebody might not assume. Not "not
+          // included in backup": nothing excludes it from the phone's own.
+          'Your photo stays with you. It is never uploaded to us and never '
+          "sent to your coach, though your phone's own backup may include "
+          'it.',
+        ),
+
+        const SizedBox(height: AppSpacing.xxl),
+        SettingsSection(
+          title: 'Details',
+          rows: <RuledRow>[
+            settingsRow(
+              'Coach calls you',
+              value: name ?? 'Nothing in particular',
+              onTap: () => unawaited(onEditName()),
+            ),
+            if (email != null) settingsRow('Email', value: email),
+            if (memberSince case final DateTime since)
+              settingsRow('Running since', value: _monthYear(since)),
+          ],
+        ),
+
+        if (subscription case final CoachSubscription sub) ...<Widget>[
+          const SizedBox(height: AppSpacing.xxl),
+          _SubscriptionBlock(sub, purchases: purchases, openUrl: openUrl),
+        ],
+
+        const SizedBox(height: AppSpacing.xxl),
+
+        // **The ways out need an account to be ways out of.** Signed out,
+        // offering to sign out of nothing and delete what was never made
+        // is two controls that can only fail, so the invitation takes
+        // their place.
+        //
+        // The screen itself stays reachable signed out, which it briefly
+        // was not: the name and the photo are PROFILE, and both exist
+        // before an account does. The intro gathers a name with no
+        // account, ADR-0019 expects it to be correctable, and gating this
+        // screen on a session quietly took away the only place to do it.
+        if (email == null) ...<Widget>[
+          Padding(
+            padding: settingsSide,
+            child: PillButton(
+              label: 'Create an account',
+              onPressed: onCreateAccount,
+            ),
           ),
-          children: <Widget>[
-            _Person(
-              photo: photo,
-              name: name,
-              onPickPhoto: onPickPhoto,
-              onRemovePhoto: onRemovePhoto,
+          const SizedBox(height: AppSpacing.md),
+          const Aside(
+            'Backs up your training, and lets you ask for a plan. Your '
+            'name and photo are already yours either way.',
+          ),
+        ] else ...<Widget>[
+          Padding(
+            padding: settingsSide,
+            child: PillButton(
+              label: 'Sign out',
+              kind: PillButtonKind.quiet,
+              onPressed: () => unawaited(onSignOut()),
             ),
-            const SizedBox(height: AppSpacing.md),
-            _Aside(
-              // Said once, here, where the photo is chosen. It is the only
-              // claim on this screen somebody might not assume. Not "not
-              // included in backup": nothing excludes it from the phone's own.
-              'Your photo stays with you. It is never uploaded to us and never '
-              "sent to your coach, though your phone's own backup may include "
-              'it.',
-            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          const Aside('Your runs stay on this device.'),
 
-            const SizedBox(height: AppSpacing.xxl),
-            _Section(
-              title: 'Details',
-              rows: <RuledRow>[
-                _fact(
-                  'Coach calls you',
-                  name ?? 'Nothing in particular',
-                  onTap: () => unawaited(onEditName()),
-                ),
-                if (email != null) _fact('Email', email),
-                if (memberSince case final DateTime since)
-                  _fact('Running since', _monthYear(since)),
-              ],
-            ),
-
-            if (subscription case final CoachSubscription sub) ...<Widget>[
-              const SizedBox(height: AppSpacing.xxl),
-              _SubscriptionBlock(sub, purchases: purchases, openUrl: openUrl),
-            ],
-
-            const SizedBox(height: AppSpacing.xxl),
-
-            // **The ways out need an account to be ways out of.** Signed out,
-            // offering to sign out of nothing and delete what was never made
-            // is two controls that can only fail, so the invitation takes
-            // their place.
-            //
-            // The screen itself stays reachable signed out, which it briefly
-            // was not: the name and the photo are PROFILE, and both exist
-            // before an account does. The intro gathers a name with no
-            // account, ADR-0019 expects it to be correctable, and gating this
-            // screen on a session quietly took away the only place to do it.
-            if (email == null) ...<Widget>[
-              Padding(
-                padding: _side,
-                child: PillButton(
-                  label: 'Create an account',
-                  onPressed: onCreateAccount,
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              const _Aside(
-                'Backs up your training, and lets you ask for a plan. Your '
-                'name and photo are already yours either way.',
-              ),
-            ] else ...<Widget>[
-              Padding(
-                padding: _side,
-                child: PillButton(
-                  label: 'Sign out',
-                  kind: PillButtonKind.quiet,
-                  onPressed: () => unawaited(onSignOut()),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              const _Aside('Your runs stay on this device.'),
-
-              const SizedBox(height: AppSpacing.xxl),
-              Padding(
-                padding: _side,
-                child: MarkPill.destructive(
-                  label: 'Delete account',
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => DeleteAccountScreen(
-                        auth: auth,
-                        deleter: deleter,
-                        purchases: purchases,
-                        openUrl: openUrl,
-                      ),
-                    ),
+          const SizedBox(height: AppSpacing.xxl),
+          Padding(
+            padding: settingsSide,
+            child: MarkPill.destructive(
+              label: 'Delete account',
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => DeleteAccountScreen(
+                    auth: auth,
+                    deleter: deleter,
+                    purchases: purchases,
+                    openUrl: openUrl,
                   ),
                 ),
               ),
-              const SizedBox(height: AppSpacing.md),
-              const _Aside(
-                'Permanently removes your runs, profile, plans and coach '
-                'conversations. It cannot be undone.',
-              ),
-            ],
-          ],
-        ),
-      ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          const Aside(
+            'Permanently removes your runs, profile, plans and coach '
+            'conversations. It cannot be undone.',
+          ),
+        ],
+      ],
     );
   }
 }
-
-const EdgeInsets _side = EdgeInsets.symmetric(horizontal: AppSpacing.screen);
 
 /// The face and the name, and the photo's two controls.
 ///
@@ -221,7 +209,7 @@ class _Person extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: _side,
+    padding: settingsSide,
     child: Row(
       children: <Widget>[
         Avatar(
@@ -270,117 +258,6 @@ class _Person extends StatelessWidget {
   );
 }
 
-/// A line of explanation under the thing it explains.
-class _Aside extends StatelessWidget {
-  const _Aside(this.words);
-
-  final String words;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: _side,
-    child: Text(
-      words,
-      style: AppType.text(14, color: AppColors.textLabel, line: 20),
-    ),
-  );
-}
-
-/// A title, then ruled rows.
-class _Section extends StatelessWidget {
-  const _Section({required this.title, required this.rows});
-
-  final String title;
-  final List<RuledRow> rows;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: <Widget>[
-      Padding(
-        padding: _side,
-        child: Semantics(
-          header: true,
-          child: Text(
-            title,
-            style: AppType.text(19, weight: FontWeight.w600, line: 24),
-          ),
-        ),
-      ),
-      const SizedBox(height: AppSpacing.md),
-      RuledTable(inset: AppSpacing.screen, rows: rows),
-    ],
-  );
-}
-
-/// One fact: what it is, and what it is set to. With no room for both on a
-/// line, as an address has none at large text, the value goes under its name.
-RuledRow _fact(
-  String label,
-  String? value, {
-  VoidCallback? onTap,
-  bool bad = false,
-}) => RuledRow(
-  onTap: onTap,
-  semanticsLabel: value == null ? label : '$label, $value',
-  cells: <RuledCell>[
-    RuledCell.drawing(
-      Padding(
-        padding: const EdgeInsets.symmetric(vertical: 11),
-        child: Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: AppSpacing.lg,
-          runSpacing: 2,
-          children: <Widget>[
-            Text(
-              label,
-              style: AppType.text(16, color: AppColors.textBody, line: 24),
-            ),
-            if (value != null)
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  if (bad) ...<Widget>[
-                    // The red is on the mark: red words on this ground come to
-                    // 4 to 1, under the 4.5 that text needs.
-                    const Icon(
-                      Icons.error_outline,
-                      size: 18,
-                      color: AppColors.danger,
-                    ),
-                    const SizedBox(width: 6),
-                  ],
-                  Flexible(
-                    child: Text(
-                      value,
-                      style: AppType.text(
-                        16,
-                        weight: FontWeight.w600,
-                        line: 24,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-          ],
-        ),
-      ),
-    ),
-    if (onTap != null)
-      const RuledCell.fit(
-        Padding(
-          padding: EdgeInsets.only(left: AppSpacing.xs),
-          child: Icon(
-            Icons.chevron_right,
-            size: 22,
-            color: AppColors.textLabel,
-          ),
-        ),
-      ),
-  ],
-);
-
 /// What the subscription is, in the detail an index cannot carry.
 class _SubscriptionBlock extends StatelessWidget {
   const _SubscriptionBlock(this.subscription, {this.purchases, this.openUrl});
@@ -407,18 +284,17 @@ class _SubscriptionBlock extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        _Section(
+        SettingsSection(
           title: 'Coaching',
           rows: <RuledRow>[
-            _fact('Plan', subscription.tier.label),
-            _fact('Status', status, bad: bad),
+            settingsRow('Plan', value: subscription.tier.label),
+            settingsRow('Status', value: status, bad: bad),
             // The way out, where the sentence below says there is one. Every
             // state but "never subscribed": a lapsed runner resubscribes or
             // checks the charges stopped on the same page.
             if (hasSubscriptionToManage(subscription))
-              _fact(
+              settingsRow(
                 'Manage subscription',
-                null,
                 onTap: () => unawaited(
                   openManageSubscription(
                     context,
@@ -432,7 +308,7 @@ class _SubscriptionBlock extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.md),
         Padding(
-          padding: _side,
+          padding: settingsSide,
           child: Text(_explanation(billing), style: AppType.body),
         ),
       ],

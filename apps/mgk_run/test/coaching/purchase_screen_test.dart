@@ -11,6 +11,8 @@ import 'package:mgk_run/src/features/coaching/domain/plan_gate_copy.dart';
 import 'package:mgk_run/src/features/coaching/presentation/coach_gate_sheet.dart';
 import 'package:mgk_run/src/features/coaching/presentation/purchase_screen.dart';
 
+import '../plates/plate.dart' show loadInter;
+
 /// Answers a scripted sequence, then repeats the last answer forever.
 ///
 /// The sequence is the point. A purchase and the entitlement it produces do
@@ -53,6 +55,8 @@ void main() {
     // 800x600 they are not merely off-screen, they do not exist, and a test
     // asserting on them would fail for a reason that has nothing to do with
     // whether the app shows them to anybody.
+    // Real letters: the button's words depend on whether they fit.
+    await loadInter();
     await tester.binding.setSurfaceSize(const Size(430, 2000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 

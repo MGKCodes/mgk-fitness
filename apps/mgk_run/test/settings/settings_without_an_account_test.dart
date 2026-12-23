@@ -45,7 +45,7 @@ void main() {
   /// with the paragraph that made its consent informed — see `BackupScreen` —
   /// so every test that flips it now walks the tap a runner walks.
   Future<Finder> openBackup(WidgetTester tester) async {
-    await tester.tap(find.widgetWithText(SettingsRow, 'Back up my data'));
+    await tester.tap(find.widgetWithText(PressScale, 'Back up my data'));
     await tester.pumpAndSettle();
     return find.byType(Switch);
   }
@@ -114,7 +114,7 @@ void main() {
       await tester.tap(find.text('Coach calls you'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'Sam');
-      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.tap(find.widgetWithText(PillButton, 'Save'));
       await tester.pumpAndSettle();
 
       // Asserted on the store rather than on the row. A row that updates its
@@ -134,7 +134,7 @@ void main() {
       await tester.tap(find.text('Coach calls you'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), '   ');
-      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.tap(find.widgetWithText(PillButton, 'Save'));
       await tester.pumpAndSettle();
 
       expect(await intro.readName(), isNull);
@@ -162,7 +162,7 @@ void main() {
       await tester.tap(find.text('Coach calls you'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'Sam');
-      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.tap(find.widgetWithText(PillButton, 'Save'));
       await tester.pumpAndSettle();
 
       expect(called, isTrue);
@@ -186,7 +186,7 @@ void main() {
       await tester.tap(find.text('Coach calls you'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'Sam');
-      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.tap(find.widgetWithText(PillButton, 'Save'));
       await tester.pumpAndSettle();
 
       expect(auth.currentName, 'Sam');
@@ -250,8 +250,8 @@ void main() {
       // And still in the stated order, with nothing left pointing at a group
       // that has no rows in it.
       double topOf(String label) => tester.getTopLeft(find.text(label)).dy;
-      expect(topOf('PREFERENCES'), lessThan(topOf('YOUR DATA')));
-      expect(topOf('YOUR DATA'), lessThan(topOf('ABOUT')));
+      expect(topOf('Preferences'), lessThan(topOf('Your data')));
+      expect(topOf('Your data'), lessThan(topOf('About')));
       expect(find.text('Sign out'), findsNothing);
       expect(find.text('Delete account'), findsNothing);
     });
@@ -312,7 +312,7 @@ void main() {
 
       expect(
         tester
-            .getBottomLeft(find.widgetWithText(SettingsRow, 'Back up my data'))
+            .getBottomLeft(find.widgetWithText(PressScale, 'Back up my data'))
             .dy,
         lessThan(fold),
       );
@@ -415,7 +415,7 @@ void main() {
       // And turning it back on does not erase: granting is not a withdrawal,
       // and an erase here would delete the data the runner just asked us to
       // keep.
-      await tester.tap(await openBackup(tester));
+      await tester.tap(find.byType(Switch));
       await tester.pumpAndSettle();
 
       expect(await store.read(), BackupConsent.granted);
@@ -476,7 +476,7 @@ void main() {
 
       // And withdrawing does not upload. Obvious, and worth pinning: the two
       // branches sit one line apart and both end in a network call.
-      await tester.tap(await openBackup(tester));
+      await tester.tap(find.byType(Switch));
       await tester.pumpAndSettle();
 
       expect(await store.read(), BackupConsent.declined);

@@ -2324,7 +2324,7 @@
       "done": "Medical disclaimer, Privacy policy, Terms of use; then Your data with Coach and AI (its current state in words) and Delete account in red.",
       "files": [
         "lib/src/features/legal/presentation/legal_screen.dart",
-        "lib/src/features/settings/presentation/settings_tile.dart"
+        "lib/src/features/settings/presentation/settings_pieces.dart"
       ],
       "isnew": "Coach and AI is new in build 26."
     },
@@ -2337,7 +2337,7 @@
       "done": "'Stop the coach sending your training?' says nothing more goes, the coach will ask again, and the plan, runs and conversations stay. Keep it and Withdraw.",
       "files": [
         "lib/src/features/legal/presentation/legal_screen.dart",
-        "lib/src/features/settings/presentation/settings_tile.dart"
+        "lib/src/features/settings/presentation/settings_pieces.dart"
       ],
       "isnew": "New in build 26."
     },
@@ -2350,7 +2350,7 @@
       "done": "The row reads 'Not agreed. Your coach asks before it sends anything.' and a confirmation on the app's dark surface, floating as a rounded card above the bottom edge, says it is done.",
       "files": [
         "lib/src/features/legal/presentation/legal_screen.dart",
-        "lib/src/features/settings/presentation/settings_tile.dart"
+        "lib/src/features/settings/presentation/settings_pieces.dart"
       ],
       "isnew": "New in build 26.",
       "changed": "Build 27: the confirmation bar was light on a dark app. Every snackbar in both apps takes the suite surface now. Since 1 Oct it is a floating card, not a bar across the bottom."

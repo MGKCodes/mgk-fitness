@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mgk_run/src/features/auth/presentation/form_pieces.dart';
 import 'package:mgk_run/preview/fake_auth_repository.dart';
 import 'package:mgk_run/preview/fake_purchases.dart';
 import 'package:mgk_run/src/features/coaching/domain/coach_subscription.dart';
@@ -44,9 +45,7 @@ void main() {
   Future<void> deleteIt(WidgetTester tester) async {
     await tester.enterText(find.byType(TextField), 'DELETE');
     await tester.pump();
-    await tester.tap(
-      find.widgetWithText(OutlinedButton, "Delete this app's data"),
-    );
+    await tester.tap(find.widgetWithText(MarkPill, "Delete this app's data"));
     await tester.pumpAndSettle();
   }
 

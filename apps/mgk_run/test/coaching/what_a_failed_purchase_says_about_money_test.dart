@@ -8,6 +8,8 @@ import 'package:mgk_run/src/features/coaching/presentation/purchase_screen.dart'
 import 'package:mgk_ui/mgk_ui.dart';
 import 'package:purchases_flutter/purchases_flutter.dart';
 
+import '../plates/plate.dart' show loadInter;
+
 /// **Every refusal from the store was "Nothing has been charged."**
 ///
 /// A payment still pending, a dropped connection, a subscription the runner
@@ -76,6 +78,8 @@ void main() {
 
   group('the paywall', () {
     Future<void> pump(WidgetTester tester, FakePurchases purchases) async {
+      // Real letters: the button's words depend on whether they fit.
+      await loadInter();
       await tester.binding.setSurfaceSize(const Size(430, 2000));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(
