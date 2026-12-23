@@ -43,6 +43,8 @@ This is 2.0.0: a redesign, which is what moves the first number
   look at another tab, and the tab's icon changes when the coach has noticed
   something new. A change it suggests is a small table, now and instead, with
   *Change it* and *Keep* under it.
+- **The coach knows your week.** It is told each session with its steps, what
+  you ran against it, and your last run's splits and the effort you gave it.
 - **Opening the coach asks for nothing.** Without a subscription the tab says
   what needs one and what stays free, and *See the plans* goes
   straight to the plans. If your permission is still needed, the tab says so

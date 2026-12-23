@@ -74,8 +74,26 @@ mixin _ShellCoach on _ShellBase, _ShellTour, _ShellAccess {
       recalled = const <CoachTurn>[];
     }
 
+    // Read once: the week looked up and the week described have to be the same
+    // one, and Sunday can turn into Monday between two readings.
+    final now = widget.now();
+
+    // The week's sessions with their steps, and the last run's splits and
+    // effort. It cannot throw, and a part that would not load is left out.
+    final training = await loadBriefTraining(
+      plans: _plans,
+      plan: plan,
+      runs: runs,
+      editor: widget.runEditor,
+      now: now,
+    );
+
     return CoachBrief.write(
+      now: now,
       recentRuns: runs,
+      week: training.week,
+      lastRunSplits: training.lastRunSplits,
+      lastRunEffort: training.lastRunEffort,
       plan: plan,
       profile: plan?.profile,
       recalled: recalled,

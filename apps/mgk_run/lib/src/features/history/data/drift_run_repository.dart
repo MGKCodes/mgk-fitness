@@ -92,6 +92,11 @@ class DriftRunRepository implements RunDetailSource {
     return row == null ? null : _withTrace(row);
   }
 
+  @override
+  Future<List<RunSplit>> splitsOf(String runId) async => <RunSplit>[
+    for (final s in await _db.splitsForRun(runId)) runSplitFromLocal(s),
+  ];
+
   /// The run that finished after [since], or null if none did.
   ///
   /// This is how the shell finds the run a runner just completed, and it is
@@ -124,12 +129,12 @@ class DriftRunRepository implements RunDetailSource {
 
   Future<RunSummary> _withTrace(RunRow row) async {
     final points = await _db.pointsForRun(row.id);
-    final splits = await _db.splitsForRun(row.id);
+    final splits = await splitsOf(row.id);
     final efforts = await _db.bestEffortsForRun(row.id);
     return runSummaryFromLocal(
       row,
       points: <RunPoint>[for (final p in points) runPointFromLocal(p)],
-      splits: <RunSplit>[for (final s in splits) runSplitFromLocal(s)],
+      splits: splits,
       bestEfforts: <BestEffort>[
         for (final e in efforts) runBestEffortFromLocal(e),
       ],

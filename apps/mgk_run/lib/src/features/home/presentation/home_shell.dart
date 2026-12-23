@@ -7,6 +7,7 @@ import 'package:mgk_units/mgk_units.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../auth/presentation/sign_in_screen.dart';
 import '../../coaching/data/adaptation_service.dart';
+import '../../coaching/data/brief_training.dart';
 import '../../coaching/data/coach_client.dart';
 import '../../coaching/data/coach_memory_repository.dart';
 import '../../coaching/data/coach_memory_store.dart';
@@ -138,6 +139,7 @@ class HomeShell extends StatefulWidget {
     this.walkthroughOnOpen = false,
     this.onWalkthroughEnded,
     this.walkthroughFrom = TourStep.today,
+    this.now = DateTime.now,
   });
 
   final AuthRepository auth;
@@ -319,6 +321,9 @@ class HomeShell extends StatefulWidget {
   /// for the plates, which show one step each.
   @visibleForTesting
   final TourStep walkthroughFrom;
+
+  /// The clock the coach's brief is written by. A test sets its own.
+  final DateTime Function() now;
 
   @override
   State<HomeShell> createState() => _HomeShellState();

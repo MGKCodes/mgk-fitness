@@ -3,6 +3,7 @@ import 'package:drift/drift.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/ids.dart';
 import '../../recording/domain/run_race.dart';
+import '../../recording/domain/run_split.dart';
 import '../../recording/domain/run_summary.dart';
 import '../domain/run_draft.dart';
 import '../domain/run_writer.dart';
@@ -246,6 +247,9 @@ class RunEditor implements RunWriter, RunDetailSource {
 
   @override
   Future<RunSummary?> runDetail(String runId) => _reads.runDetail(runId);
+
+  @override
+  Future<List<RunSplit>> splitsOf(String runId) => _reads.splitsOf(runId);
 
   @override
   Future<RunSummary?> runFinishedSince(DateTime since) =>
