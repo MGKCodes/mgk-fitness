@@ -141,6 +141,9 @@ This is 2.0.0: a redesign, which is what moves the first number
 - **Signing out with no signal removes your data when you asked it to.** With
   *Also remove my data from this phone* on and no connection, it signed you out,
   removed nothing and did not say so. It no longer waits for our server either.
+- **A name saved as you sign out does not come back.** On a slow connection it
+  could be put back on a phone whose data had just been removed, and the coach
+  would use it for the next runner.
 - **A backup still going up when you sign out stops there.** If somebody else
   signed in on the same phone before it had finished, the rest of your runs,
   routes included, could be saved to their account.

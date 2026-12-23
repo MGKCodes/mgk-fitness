@@ -496,7 +496,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           // reads them rather than owning them and needs telling when they
           // change. Rebuilding only the index would leave a screen still
           // showing the avatar somebody has just replaced.
-          builder: (_, setScreenState) => AccountScreen(
+          builder: (screen, setScreenState) => AccountScreen(
             auth: widget.auth,
             deleter: widget.deleter,
             subscription: _subscription,
@@ -506,7 +506,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onSignOut: _signOut,
             onEditName: () async {
               await _editName();
-              setScreenState(() {});
+              if (screen.mounted) setScreenState(() {});
             },
             onPickPhoto: () async {
               await _pickPhoto();
@@ -667,7 +667,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
     //
     // `updateName` on a signed-out repository would be a round trip with no
     // session behind it, so it is skipped rather than allowed to throw.
+    final account = widget.auth.currentUserId;
     if (widget.auth.isSignedIn) await widget.auth.updateName(given);
+    // Whoever gave it may have left while the server answered, and taken what
+    // was on the phone with them.
+    if (widget.auth.currentUserId != account) return;
     await _introStore.writeName(given);
     if (!mounted) return;
 
