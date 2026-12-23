@@ -30,6 +30,12 @@ class ScreenNotSent extends ScreenReply {
   const ScreenNotSent();
 }
 
+/// The server read the account and found no yes that covers these. One given a
+/// moment ago may not have reached it yet, so it was not the try.
+class ScreenNotAgreed extends ScreenReply {
+  const ScreenNotAgreed();
+}
+
 /// Asks the coach for a few words for one screen.
 abstract interface class ScreenWordsClient {
   /// One call. Never throws, and never tries again.
@@ -41,8 +47,8 @@ abstract interface class ScreenWordsClient {
 /// **Not `CoachService`, on purpose.** That one retries, signs in again and
 /// turns a refusal into words for the runner, because somebody is waiting for
 /// an answer. Nobody asked for this, so nobody is told it failed: a missing
-/// subscription (402), a missing permission (403) and a limit (429) are the
-/// same nothing as a timeout.
+/// subscription (402) and a limit (429) are the same nothing as a timeout, and
+/// a missing permission (403) is one the keeper tries again later.
 ///
 /// It gates nothing. `ScreenWordsKeeper` decides whether a call may be made.
 class SupabaseScreenWordsClient implements ScreenWordsClient {
@@ -80,8 +86,13 @@ class SupabaseScreenWordsClient implements ScreenWordsClient {
       return response.status == 200
           ? ScreenAnswered(response.data)
           : const ScreenNoAnswer();
-    } on FunctionException {
-      return const ScreenNoAnswer();
+    } on FunctionException catch (e) {
+      final details = e.details;
+      return e.status == 403 &&
+              details is Map &&
+              details['error'] == 'consent_required'
+          ? const ScreenNotAgreed()
+          : const ScreenNoAnswer();
     } on TimeoutException {
       return const ScreenNoAnswer();
     } catch (e) {

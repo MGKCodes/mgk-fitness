@@ -39,6 +39,16 @@ mixin _ShellWords on _ShellBase, _ShellAccess, _ShellCoach {
   /// one is not shown to this one.
   int _wordsVisit = 0;
 
+  /// The plan the line on Plan was last read for.
+  StoredPlan? _wordsPlan;
+
+  /// What the coach wrote of the run whose page is open.
+  RunReview? _openReview;
+
+  /// That this runner has no yes and nothing of theirs is left, so that a look
+  /// at every refresh does not delete it all again.
+  bool _wordsAreGone = false;
+
   Future<bool> _mayWriteWords() async =>
       mounted &&
       _chat != null &&
@@ -47,7 +57,9 @@ mixin _ShellWords on _ShellBase, _ShellAccess, _ShellCoach {
       await _mayUseLocalData();
 
   /// Shows what is kept, and asks for what the open tab still wants. Called
-  /// after every refresh of Home, and when a tab is opened.
+  /// after every refresh of Home, when a tab is opened, on the way back from
+  /// Settings and when the account changes, which are the places a yes can have
+  /// been taken back.
   @override
   void _wordsDue() {
     final words = _words;
@@ -56,16 +68,51 @@ mixin _ShellWords on _ShellBase, _ShellAccess, _ShellCoach {
     unawaited(_readWords(words));
   }
 
+  /// **Never throws.** Nothing here was asked for by the runner, so nothing that
+  /// goes wrong in it may reach the shell or them.
   Future<void> _readWords(ScreenWordsKeeper words) async {
-    // One read of them says which tab was open when this began.
-    final tab = _index;
-    final since = await words.openSince();
-    if (!mounted) return;
-    await _readTodayLine(words, ask: since != null && tab == HomeTabs.today);
-    if (!mounted) return;
-    await _readPlanLine(words, ask: since != null && tab == HomeTabs.plan);
-    if (!mounted) return;
-    await _readCheckIn(words, since: tab == HomeTabs.coach ? since : null);
+    try {
+      // One read of them says which tab was open when this began.
+      final tab = _index;
+      final visit = _wordsVisit;
+      final agreed = await words.isAgreed();
+      if (!mounted || visit != _wordsVisit) return;
+      // Everybody, until there is a question that covers these. No plan is
+      // read and nothing is written out for them.
+      if (agreed != true) {
+        if (agreed == false) await _takeWordsBack(words);
+        return;
+      }
+      _wordsAreGone = false;
+      final since = await words.openSince();
+      if (!mounted) return;
+      await _readTodayLine(words, ask: since != null && tab == HomeTabs.today);
+      if (!mounted) return;
+      await _readPlanLine(words, ask: since != null && tab == HomeTabs.plan);
+      if (!mounted) return;
+      await _readCheckIn(words, since: tab == HomeTabs.coach ? since : null);
+    } catch (_) {
+      // The app's own words are there.
+    }
+  }
+
+  /// The yes was taken back: all of it leaves the screens and the phone.
+  Future<void> _takeWordsBack(ScreenWordsKeeper words) async {
+    if (_wordsAreGone) return;
+    _wordsAreGone = true;
+    _clearWords();
+    if (!await words.forgetMine()) _wordsAreGone = false;
+  }
+
+  void _clearWords() {
+    _wordsVisit++;
+    _openReview?.clear();
+    if (_todayWords == null && _planWords == null && _checkIn == null) return;
+    setState(() {
+      _todayWords = null;
+      _planWords = null;
+      _checkIn = null;
+    });
   }
 
   @override
@@ -78,12 +125,8 @@ mixin _ShellWords on _ShellBase, _ShellAccess, _ShellCoach {
   void _wordsAccountChanged() {
     final words = _words;
     if (words == null) return;
-    _wordsVisit++;
-    setState(() {
-      _todayWords = null;
-      _planWords = null;
-      _checkIn = null;
-    });
+    _wordsAreGone = false;
+    _clearWords();
     unawaited(words.forgetOthers());
   }
 
@@ -119,11 +162,15 @@ mixin _ShellWords on _ShellBase, _ShellAccess, _ShellCoach {
   /// session.
   String? get _todayLine {
     final kept = _todayWords;
-    return kept != null &&
-            daysBetweenDates(kept.day, widget.now()) == 0 &&
-            kept.about == _todayAbout
-        ? kept.line
-        : null;
+    if (kept == null) return null;
+    try {
+      return daysBetweenDates(kept.day, widget.now()) == 0 &&
+              kept.about == _todayAbout
+          ? kept.line
+          : null;
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<void> _readTodayLine(
@@ -167,11 +214,39 @@ mixin _ShellWords on _ShellBase, _ShellAccess, _ShellCoach {
 
   // ---- Plan ------------------------------------------------------------------
 
+  /// The coach's line for Plan, while it is about the week as it now is: one
+  /// written before a run was added says nothing true of it.
   String? get _planLine {
     final kept = _planWords;
-    return kept != null && daysBetweenDates(kept.day, widget.now()) == 0
-        ? kept.line
-        : null;
+    if (kept == null) return null;
+    try {
+      return daysBetweenDates(kept.day, widget.now()) == 0 &&
+              kept.about == _planAsks(UnitSystem.metric)?.fields['week']
+          ? kept.line
+          : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// What the week on Plan is asked about, or null where the screen has no line
+  /// to put an answer in place of.
+  ScreenRequest? _planAsks(UnitSystem unit) {
+    final plan = _wordsPlan;
+    final week = _thisWeek;
+    final now = widget.now();
+    if (plan == null ||
+        week == null ||
+        planCoachLine(plan, week: week, today: now, runs: _allRuns) == null) {
+      return null;
+    }
+    return planLineRequest(
+      plan: plan,
+      week: week,
+      runs: _allRuns,
+      today: now,
+      unit: unit,
+    );
   }
 
   Future<void> _readPlanLine(
@@ -180,28 +255,12 @@ mixin _ShellWords on _ShellBase, _ShellAccess, _ShellCoach {
   }) async {
     final visit = _wordsVisit;
     final now = widget.now();
-    final week = _thisWeek;
-    final runs = _allRuns;
     final plan = await _loadedPlan();
     if (!mounted || visit != _wordsVisit) return;
+    _wordsPlan = plan;
 
-    ScreenRequest? about;
-    ScreenRequest? request;
-    // Only where the screen has a line to put it in place of.
-    if (plan != null &&
-        week != null &&
-        planCoachLine(plan, week: week, today: now, runs: runs) != null) {
-      ScreenRequest? of(UnitSystem unit) => planLineRequest(
-        plan: plan,
-        week: week,
-        runs: runs,
-        today: now,
-        unit: unit,
-      );
-      about = of(UnitSystem.metric);
-      request = of(_unit);
-    }
-    final text = about?.fields['week'];
+    final text = _planAsks(UnitSystem.metric)?.fields['week'];
+    final request = _planAsks(_unit);
     // The week has moved on under it: a run added, or the week adjusted.
     if (_planWords != null && _planWords!.about != text) {
       setState(() => _planWords = null);
@@ -366,20 +425,15 @@ mixin _ShellWords on _ShellBase, _ShellAccess, _ShellCoach {
 
   // ---- A run -----------------------------------------------------------------
 
-  /// What the coach has written about [run] already, ready for the first frame
-  /// of its screen. Null where nothing could ever be written.
-  Future<RunReview?> _reviewOf(RunSummary run) async {
-    final words = _words;
-    final id = run.id;
-    if (words == null || id == null) return null;
-    final about = reviewedRun(run);
-    return RunReview(
-      about,
-      await words.kept(ScreenSurface.runReview, subject: id, about: about),
-    );
-  }
+  /// Where what the coach writes of [run] will be put. **Empty, and at once**:
+  /// the page of a finished run waits for nothing here. Null where nothing
+  /// could ever be written.
+  RunReview? _reviewOf(RunSummary run) => _words == null || run.id == null
+      ? null
+      : _openReview = RunReview(reviewedRun(run));
 
-  /// Asks for the review of [run], and puts it on its screen when it comes.
+  /// Puts the review of [run] on its screen: the one kept, or else the one that
+  /// is asked for now, when it comes. Never throws.
   ///
   /// [session] is the one it was run for. [justFinished] is a run recorded on
   /// this phone seconds ago; any other is asked about only if it was before and
@@ -390,40 +444,55 @@ mixin _ShellWords on _ShellBase, _ShellAccess, _ShellCoach {
     required PlannedSession? session,
     required bool justFinished,
   }) async {
-    final words = _words;
-    final id = run.id;
-    if (words == null || id == null) return;
-    final visit = _wordsVisit;
-    final about = reviewedRun(run);
-    review.isNowAbout(about);
-    if (review.words != null || await words.openSince() == null) return;
-
-    var splits = run.splits;
-    if (splits.isEmpty) {
-      try {
-        if (widget.runEditor case final RunDetailSource details) {
-          splits = await details.splitsOf(id);
-        }
-      } catch (_) {
-        // Asked with less.
+    try {
+      final words = _words;
+      final id = run.id;
+      if (words == null || id == null) return;
+      final visit = _wordsVisit;
+      final about = reviewedRun(run);
+      review.isNowAbout(about);
+      if (review.words != null) return;
+      final kept = await words.kept(
+        ScreenSurface.runReview,
+        subject: id,
+        about: about,
+      );
+      if (!mounted || visit != _wordsVisit) return;
+      if (kept != null) {
+        review.show(about, kept);
+        return;
       }
+      if (await words.openSince() == null) return;
+
+      var splits = run.splits;
+      if (splits.isEmpty) {
+        try {
+          if (widget.runEditor case final RunDetailSource details) {
+            splits = await details.splitsOf(id);
+          }
+        } catch (_) {
+          // Asked with less.
+        }
+      }
+      final efforts = await _effortsOf(<RunSummary>[run]);
+      if (!mounted || visit != _wordsVisit) return;
+      final found = await words.wordsFor(
+        runReviewRequest(
+          run,
+          history: _allRuns,
+          splits: splits,
+          effort: efforts[id],
+          session: session ?? _sessionAnswered(run),
+          unit: _unit,
+        ),
+        subject: id,
+        about: about,
+        onlyIfOwed: !justFinished,
+      );
+      if (visit == _wordsVisit) review.show(about, found);
+    } catch (_) {
+      // The app's own words are there.
     }
-    final efforts = await _effortsOf(<RunSummary>[run]);
-    if (!mounted || visit != _wordsVisit) return;
-    final found = await words.wordsFor(
-      runReviewRequest(
-        run,
-        history: _allRuns,
-        splits: splits,
-        effort: efforts[id],
-        session: session ?? _sessionAnswered(run),
-        unit: _unit,
-      ),
-      subject: id,
-      about: about,
-      onlyIfOwed: !justFinished,
-    );
-    if (visit == _wordsVisit) review.show(about, found);
   }
 
   /// The session [run] was the distance of, on a day of this week. Null for a

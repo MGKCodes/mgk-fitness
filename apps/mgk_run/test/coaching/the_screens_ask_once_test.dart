@@ -207,6 +207,106 @@ void main() {
     expect(client.asked, hasLength(ScreenWordsKeeper.lineTries));
   });
 
+  test('no screen is asked for more often than the server allows', () async {
+    // "The words on Run's screens" in the function's README, over 24 hours.
+    const server = <ScreenSurface, int>{
+      ScreenSurface.runReview: 8,
+      ScreenSurface.todayLine: 4,
+      ScreenSurface.planLine: 4,
+      ScreenSurface.checkIn: 3,
+    };
+    for (final surface in ScreenSurface.values) {
+      expect(
+        ScreenWordsKeeper.triesFor(surface),
+        lessThanOrEqualTo(server[surface]!),
+      );
+      final client = _Client(<ScreenReply>[const ScreenNoAnswer()]);
+      final asks = keeper(client);
+      for (var i = 0; i < 9; i++) {
+        await asks.wordsFor(
+          ScreenRequest(surface, const <String, String>{}),
+          subject: 'one',
+          about: 'as it is $i',
+        );
+      }
+      expect(client.asked, hasLength(ScreenWordsKeeper.triesFor(surface)));
+    }
+  });
+
+  test('a yes the server has not heard of yet is not the try, and is not '
+      'tried again at once', () async {
+    final client = _Client(<ScreenReply>[const ScreenNotAgreed(), _line]);
+    final asks = keeper(client);
+    expect(await askToday(asks), isNull);
+    expect(store.rows.values.single.tries, 0);
+    expect(await askToday(asks), isNull);
+    expect(client.asked, hasLength(1));
+
+    // A run finished in the pause is still owed its review afterwards.
+    Future<ScreenWords?> review({required bool justFinished}) => asks.wordsFor(
+      _review,
+      subject: 'run-1',
+      about: '8 km',
+      onlyIfOwed: !justFinished,
+    );
+    expect(await review(justFinished: true), isNull);
+
+    clock = now.add(ScreenWordsKeeper.pause + const Duration(seconds: 1));
+    expect(await askToday(asks), isNotNull);
+    client.replies = <ScreenReply>[_reviewed];
+    expect(await review(justFinished: false), isNotNull);
+  });
+
+  group('the yes taken back', () {
+    test('while the coach wrote: the answer is not shown or kept', () async {
+      final client = _Client(<ScreenReply>[_line])..hold = Completer<void>();
+      final asking = askToday(keeper(client));
+      await pumpEventQueue();
+      await consent.withdraw();
+      client.hold!.complete();
+      expect(await asking, isNull);
+      expect(store.rows, isEmpty);
+    });
+
+    test('while a question waited its turn: it is not sent', () async {
+      final client = _Client(<ScreenReply>[_line])..hold = Completer<void>();
+      final asks = keeper(client);
+      final first = askToday(asks);
+      final second = asks.wordsFor(_today, subject: 'd2', about: 'x');
+      await pumpEventQueue();
+      await consent.withdraw();
+      client.hold!.complete();
+      await Future.wait(<Future<Object?>>[first, second]);
+      expect(client.asked, hasLength(1));
+    });
+
+    test('deletes what was kept, and nobody else’s', () async {
+      final asks = keeper(_Client(<ScreenReply>[_line]));
+      await askToday(asks);
+      await store.write(
+        KeptWords(
+          account: 'sam',
+          surface: 'today_line',
+          subject: 'd',
+          about: 'x',
+          tries: 1,
+          at: now,
+        ),
+      );
+      await consent.withdraw();
+      expect(await asks.isAgreed(), isFalse);
+      await asks.forgetMine();
+      expect(store.rows.keys.map((k) => k.$1), <String>['sam']);
+    });
+
+    test('but a subscription that has ended leaves them to read', () async {
+      final asks = keeper(_Client(<ScreenReply>[_line]));
+      await askToday(asks);
+      mayAsk = false;
+      expect(await askToday(asks), isNotNull);
+    });
+  });
+
   test('a line about the session as it was is not shown', () async {
     final asks = keeper(_Client(<ScreenReply>[_line]));
     await askToday(asks);
@@ -295,6 +395,22 @@ void main() {
       expect(store.rows, isEmpty);
     });
 
+    test('does not send what was waiting its turn for the last one', () async {
+      consent.seed('sam', AiConsent(version: 2, at: DateTime.utc(2026, 12)));
+      final client = _Client(<ScreenReply>[_line])..hold = Completer<void>();
+      final asks = keeper(client);
+      final first = askToday(asks);
+      final second = asks.wordsFor(_today, subject: 'd2', about: 'alex’s day');
+      await pumpEventQueue();
+      account = 'sam';
+      await asks.forgetOthers();
+      client.hold!.complete();
+      expect(await first, isNull);
+      expect(await second, isNull);
+      expect(client.asked, hasLength(1));
+      expect(store.rows, isEmpty);
+    });
+
     test('or nobody, and what was kept is deleted', () async {
       final asks = keeper(_Client(<ScreenReply>[_line]));
       await askToday(asks);
@@ -370,6 +486,19 @@ void main() {
         expect(bodies, hasLength(1));
       });
     }
+
+    test('403 for want of a yes is told apart', () async {
+      final (reply, bodies) = await send(
+        () => Future<FunctionResponse>.error(
+          const FunctionException(
+            status: 403,
+            details: <String, Object?>{'error': 'consent_required'},
+          ),
+        ),
+      );
+      expect(reply, isA<ScreenNotAgreed>());
+      expect(bodies, hasLength(1));
+    });
 
     test('one that takes too long is no answer', () async {
       final (reply, bodies) = await send(

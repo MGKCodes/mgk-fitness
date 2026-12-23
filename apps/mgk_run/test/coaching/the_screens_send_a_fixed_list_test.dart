@@ -285,6 +285,15 @@ void main() {
         reviewedRun(aRun()),
         isNot(reviewedRun(aRun(race: const RunRace(distanceMeters: 8000)))),
       );
+      final at = DateTime(2026, 12, 23, 7);
+      // The same instant in another time zone, and another start.
+      expect(reviewedRun(aRun(at: at.toUtc())), reviewedRun(aRun(at: at)));
+      expect(
+        reviewedRun(aRun(at: at.add(const Duration(hours: 1)))),
+        isNot(reviewedRun(aRun(at: at))),
+      );
+      // Figures only: no word in it can be changed by a later version.
+      expect(reviewedRun(aRun()), matches(RegExp(r'^[\d. -]+$')));
     });
   });
 

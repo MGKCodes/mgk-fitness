@@ -58,6 +58,9 @@ class DriftScreenWordsStore implements ScreenWordsStore {
   Future<void> keepOnly(String? account) =>
       _db.forgetScreenWordsExcept(account);
 
+  @override
+  Future<void> forget(String account) => _db.forgetScreenWordsOf(account);
+
   static CoachScreenWordsCompanion _companion(KeptWords row) =>
       CoachScreenWordsCompanion.insert(
         accountId: row.account,

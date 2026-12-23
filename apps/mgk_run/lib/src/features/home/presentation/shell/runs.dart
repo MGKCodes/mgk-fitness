@@ -344,8 +344,8 @@ mixin _ShellRuns on _ShellBase, _ShellAccess, _ShellCoach, _ShellWords {
     final full = run.race == null ? loaded : loaded.withRace(run.race);
     final racePlan = await _planBehind(full);
     final feel = await _feelOf(full);
-    final review = await _reviewOf(full);
     if (!mounted) return;
+    final review = _reviewOf(full);
     // Beside the screen: what the app says by itself is there from the first
     // frame, and this takes its place if it comes.
     if (review != null) {

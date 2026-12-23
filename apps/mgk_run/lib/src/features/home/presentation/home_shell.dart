@@ -459,8 +459,9 @@ class _HomeShellState extends _ShellBase
           // Drops to free. Nothing to restore and nobody to identify.
           unawaited(_refreshAccess());
         case AuthChange.userUpdated:
-          // A rename. The gate above re-reads the name; nothing else moves.
-          break;
+          // A rename, which the gate above re-reads, or an answer about the
+          // coach that was given on another phone.
+          _wordsDue();
       }
     });
 
@@ -555,7 +556,11 @@ class _HomeShellState extends _ShellBase
     // Backup may have been turned off on another phone meanwhile.
     unawaited(_checkBackupAnswer());
     // Yesterday's line is not today's.
-    if (_wordsAreOld) unawaited(_refreshHome());
+    if (_wordsAreOld) {
+      unawaited(_refreshHome());
+    } else {
+      _wordsDue();
+    }
   }
 
   @override

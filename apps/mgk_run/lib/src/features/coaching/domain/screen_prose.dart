@@ -99,12 +99,19 @@ String? _remarkOn(
   };
 }
 
-/// What a kept review was written about, in a form that does not change with
-/// the runner's units. A run whose figures were corrected no longer matches.
+/// What a kept review was written about: the figures a correction or a race
+/// changes, as they are stored. **Not a sentence**, which a later version may
+/// word differently, nor a day, which moves with the phone's time zone: either
+/// would hide every review kept so far, and ask for each of them again.
 ///
 /// Not the effort: answering "How did it feel?" is not correcting a run.
-String reviewedRun(RunSummary run) =>
-    '${_isoDay(run.startedAt)} ${runProse(run, UnitSystem.metric)}';
+String reviewedRun(RunSummary run) => <Object>[
+  run.startedAt.millisecondsSinceEpoch ~/ 1000,
+  run.duration.inSeconds,
+  run.distanceMeters.toStringAsFixed(1),
+  run.race?.distanceMeters.toStringAsFixed(1) ?? '-',
+  run.race?.officialTime?.inSeconds ?? '-',
+].join(' ');
 
 /// The line on Today about [session], or about a day with none.
 ///
@@ -308,10 +315,6 @@ int? _outOfTen(int? effort) =>
 String? _effortSaid(int? effort) => _outOfTen(effort) == null
     ? null
     : 'They put the effort at $effort out of 10.';
-
-String _isoDay(DateTime day) =>
-    '${day.year}-${'${day.month}'.padLeft(2, '0')}-'
-    '${'${day.day}'.padLeft(2, '0')}';
 
 String _orList(List<String> items) => items.length == 1
     ? items.single

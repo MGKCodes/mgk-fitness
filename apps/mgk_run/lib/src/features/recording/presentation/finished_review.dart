@@ -25,6 +25,13 @@ class RunReview extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The yes they were written under was taken back.
+  void clear() {
+    if (_words == null) return;
+    _words = null;
+    notifyListeners();
+  }
+
   /// Shows [words], if they are still about this run.
   void show(String about, ScreenWords? words) {
     if (words == null || about != _about || words == _words) return;

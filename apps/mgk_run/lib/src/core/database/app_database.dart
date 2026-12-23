@@ -324,6 +324,11 @@ class AppDatabase extends _$AppDatabase {
     return gone.go();
   }
 
+  /// All of [accountId]'s, with the record of what was asked.
+  Future<void> forgetScreenWordsOf(String accountId) => (delete(
+    coachScreenWords,
+  )..where((w) => w.accountId.equals(accountId))).go();
+
   // --- Runs ------------------------------------------------------------------
 
   /// Inserts or replaces a run.
@@ -374,12 +379,6 @@ class AppDatabase extends _$AppDatabase {
     await (delete(runs)..where((r) => r.id.equals(id))).go();
   });
 
-  static bool _sameDay(DateTime a, DateTime b) {
-    final x = a.toLocal();
-    final y = b.toLocal();
-    return x.year == y.year && x.month == y.month && x.day == y.day;
-  }
-
   static Expression<bool> _isReviewOf($CoachScreenWordsTable w, String runId) =>
       w.surface.equals('run_review') & w.subject.equals(runId);
 
@@ -408,7 +407,7 @@ class AppDatabase extends _$AppDatabase {
   /// the summary is the runner's account of it, and when they disagree the
   /// runner wins for training purposes while the evidence stays intact.
   ///
-  /// A new day, time or distance also takes away what the coach had written
+  /// A new start, time or distance also takes away what the coach had written
   /// about the old one. An effort or a note does not: neither is in it.
   Future<void> updateRunDetails({
     required String runId,
@@ -437,7 +436,7 @@ class AppDatabase extends _$AppDatabase {
       ),
     );
     if (before != null &&
-        (!_sameDay(before.startedAt, startedAt) ||
+        (!before.startedAt.isAtSameMomentAs(startedAt) ||
             before.durationS != durationS ||
             before.distanceM != distanceM)) {
       await _dropReviewOf(runId);

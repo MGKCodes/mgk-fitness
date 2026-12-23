@@ -50,6 +50,9 @@ abstract interface class ScreenWordsStore {
 
   /// Deletes every account's but [account]'s, and everybody's when it is null.
   Future<void> keepOnly(String? account);
+
+  /// Deletes everything of [account]'s.
+  Future<void> forget(String account);
 }
 
 /// A [ScreenWordsStore] that lasts as long as the object. For tests and the
@@ -94,4 +97,8 @@ class InMemoryScreenWordsStore implements ScreenWordsStore {
   @override
   Future<void> keepOnly(String? account) async =>
       rows.removeWhere((key, _) => key.$1 != account);
+
+  @override
+  Future<void> forget(String account) async =>
+      rows.removeWhere((key, _) => key.$1 == account);
 }

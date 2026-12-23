@@ -60,6 +60,8 @@ mixin _ShellProfile
         ),
       ),
     );
+    // The coach's permission can be taken back in there.
+    _wordsDue();
     // Backup is turned on and off in there.
     if (mounted && _index == HomeTabs.you) await _loadBackupState();
   }

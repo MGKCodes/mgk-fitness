@@ -7,6 +7,8 @@ import 'package:mgk_run/preview/fake_auth_repository.dart';
 import 'package:mgk_run/preview/fake_coach_service.dart';
 import 'package:mgk_run/preview/fake_plan_client.dart';
 import 'package:mgk_run/src/core/database/app_database.dart';
+import 'package:mgk_run/src/features/auth/data/auth_repository.dart'
+    show AuthChange;
 import 'package:mgk_run/src/features/coaching/data/drift_screen_words_store.dart';
 import 'package:mgk_run/src/features/coaching/data/plan_repository.dart';
 import 'package:mgk_run/src/features/coaching/data/plan_store.dart';
@@ -22,6 +24,7 @@ import 'package:mgk_run/src/features/history/data/drift_run_repository.dart';
 import 'package:mgk_run/src/features/history/data/run_editor.dart';
 import 'package:mgk_run/src/features/history/domain/run_draft.dart';
 import 'package:mgk_run/src/features/home/presentation/home_shell.dart';
+import 'package:mgk_run/src/features/home/presentation/plan_tab.dart';
 import 'package:mgk_run/src/features/home/presentation/today_coach_line.dart';
 import 'package:mgk_run/src/features/legal/domain/disclaimer_store.dart';
 import 'package:mgk_run/src/features/recording/data/location_source.dart';
@@ -50,6 +53,7 @@ class _Coach implements ScreenWordsClient {
   @override
   Future<ScreenReply> ask(ScreenRequest request) async {
     asked.add(request);
+    final instead = this.instead;
     await hold?.future;
     return instead ??
         ScreenAnswered(switch (request.surface) {
@@ -65,6 +69,19 @@ class _Coach implements ScreenWordsClient {
           },
         });
   }
+}
+
+/// A phone whose storage never answers.
+class _Hangs extends InMemoryScreenWordsStore {
+  @override
+  Future<KeptWords?> read(String account, String surface, String subject) =>
+      Completer<KeptWords?>().future;
+}
+
+/// And one whose storage is broken in every way it can be.
+class _Breaks implements ScreenWordsStore {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => throw StateError('broken');
 }
 
 class _Fixes implements LocationSource {
@@ -93,6 +110,7 @@ void main() {
   late InMemoryPlanStore plans;
   late AppDatabase db;
   late DateTime clock;
+  late InMemoryAiConsentStore consent;
 
   setUp(() {
     coach = _Coach();
@@ -173,7 +191,7 @@ void main() {
         home: HomeShell(
           key: UniqueKey(),
           now: () => clock,
-          aiConsent: yes(agreedTo),
+          aiConsent: consent = yes(agreedTo),
           disclaimer: InMemoryDisclaimerStore(acknowledged: true),
           access: access,
           auth: auth,
@@ -322,6 +340,71 @@ void main() {
       expect(coach.of(ScreenSurface.todayLine), 0);
     });
 
+    testWidgets('a plan line about the week before a run was added goes', (
+      tester,
+    ) async {
+      await aPlan();
+      await open(tester);
+      final hold = coach.hold = Completer<void>();
+      await press(tester, 'Plan');
+      expect(coach.of(ScreenSurface.planLine), 1);
+
+      // A run is added while the coach is writing, and Home reads again.
+      await tester.runAsync(
+        () => RunEditor(db: db).add(
+          RunDraft(
+            startedAt: DateTime(2026, 12, 22, 7),
+            duration: const Duration(minutes: 44),
+            distanceMeters: 8000,
+          ),
+        ),
+      );
+      unawaited(tester.widget<PlanTab>(find.byType(PlanTab)).onPlanChanged());
+      await settle(tester);
+      // The first answer is about the old week, and the second is none.
+      coach
+        ..hold = null
+        ..instead = const ScreenNoAnswer();
+      hold.complete();
+      await settle(tester);
+      expect(coach.of(ScreenSurface.planLine), 2);
+      expect(find.textContaining(_plans), findsNothing);
+    });
+
+    testWidgets('taking the yes back takes everything off, and deletes it', (
+      tester,
+    ) async {
+      await aPlan();
+      await openForWeeks();
+      await open(tester);
+      await press(tester, 'Plan');
+      await press(tester, 'Coach');
+      expect(find.text(CoachCheckIn.title), findsOneWidget);
+      expect(kept.rows, isNotEmpty);
+
+      await consent.withdraw();
+      for (final tab in <String>['Plan', 'Today', 'Plan']) {
+        await press(tester, tab);
+        expect(find.textContaining(_todays), findsNothing);
+        expect(find.textContaining(_plans), findsNothing);
+        expect(find.text(CoachCheckIn.title), findsNothing);
+      }
+      expect(kept.rows, isEmpty);
+      expect(coach.asked, hasLength(3));
+    });
+
+    testWidgets('a store that fails at everything breaks nothing', (
+      tester,
+    ) async {
+      await aPlan();
+      await open(tester, store: _Breaks());
+      for (final tab in <String>['Plan', 'Coach', 'Today']) {
+        await press(tester, tab);
+        expect(tester.takeException(), isNull);
+      }
+      expect(coach.asked, isEmpty);
+    });
+
     testWidgets('signing out takes them away and deletes them', (tester) async {
       await aPlan();
       await open(tester);
@@ -433,6 +516,22 @@ void main() {
       await settle(tester);
       expect(find.text(_headline), findsOneWidget);
       expect(find.text(_detail), findsOneWidget);
+    });
+
+    testWidgets('waits for nothing here before it opens', (tester) async {
+      // [record] looks for the page.
+      await record(tester, store: _Hangs());
+      expect(find.text('Run complete'), findsOneWidget);
+    });
+
+    testWidgets('loses its review when the yes is taken back', (tester) async {
+      await record(tester);
+      expect(find.text(_headline), findsOneWidget);
+      await consent.withdraw();
+      auth.emit(AuthChange.userUpdated);
+      await settle(tester);
+      expect(find.text(_headline), findsNothing);
+      expect(kept.rows, isEmpty);
     });
 
     testWidgets('is on the run when it is opened again, and goes with it when '
