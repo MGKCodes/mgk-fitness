@@ -236,9 +236,12 @@ until it is finished and synced.
 
 The **plan** follows the same rule and is already wired this way: `DriftPlanStore`
 owns it and every read is local, so the Plan tab works with no network.
-`SupabasePlanBackup` is a **push-only** mirror invoked *after* the local write
-commits, and any failure is swallowed — a dead network must never cost the runner
-a plan or a marked session.
+`SupabasePlanBackup` is a mirror invoked *after* the local write commits, and any
+failure is swallowed: a dead network must never cost the runner a plan or a
+marked session. At launch, and when backup is turned on, it reads what the server
+holds of the current plan and sends what is missing or different. The coach's
+memory does the same
+([ADR-0012](../decisions/0012-backup-is-consented-restore-only-adds.md)).
 
 Two differences from the Postgres shape, both deliberate:
 
@@ -250,5 +253,5 @@ Two differences from the Postgres shape, both deliberate:
 - `available_weekdays` is a Postgres `smallint[]` and a sorted comma-separated
   `TEXT` in SQLite, which has no array type.
 
-**Not yet built:** pull/restore. The mirror is write-only, so signing in on a new
-device does not yet recover a plan from Supabase.
+`SupabaseRestore` is the way back: it brings the current plan down onto a phone
+that has none.

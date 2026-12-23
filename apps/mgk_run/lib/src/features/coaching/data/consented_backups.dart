@@ -59,6 +59,14 @@ class ConsentedPlanBackup implements PlanBackup {
       status: status,
     );
   }
+
+  @override
+  Future<void> catchUp(
+    Future<PlanOnPhone?> Function() onPhone, {
+    required bool Function() wanted,
+  }) async {
+    if (await _allowed) await _inner.catchUp(onPhone, wanted: wanted);
+  }
 }
 
 /// A [CoachMemoryMirror] that does nothing until the runner has agreed.
@@ -82,6 +90,11 @@ class ConsentedMemoryMirror implements CoachMemoryMirror {
   @override
   Future<void> pushTurn(CoachTurn turn, {required String kind}) async {
     if (await _allowed) await _inner.pushTurn(turn, kind: kind);
+  }
+
+  @override
+  Future<void> catchUp(Future<MemoryOnPhone?> Function() onPhone) async {
+    if (await _allowed) await _inner.catchUp(onPhone);
   }
 
   /// Pruning is **not** gated, for the same reason deleting a run is not.

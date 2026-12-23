@@ -297,6 +297,23 @@ class DriftPlanStore implements PlanStore {
     return changed > 0;
   }
 
+  @override
+  Future<List<SessionMark>> marks(StoredPlan plan) async => <SessionMark>[
+    for (final row in await _db.sessionsForPlan(plan.id))
+      if (row.kind != _strength)
+        (
+          week: row.weekNumber,
+          weekday: row.weekday,
+          status:
+              sessionStatusFromWire(row.status) ??
+              (throw PlanStoreException(
+                'plan ${plan.id} week ${row.weekNumber} day ${row.weekday} '
+                'has unknown status "${row.status}"',
+              )),
+          at: row.statusAt,
+        ),
+  ];
+
   // --- row → domain ----------------------------------------------------------
 
   RunnerProfile _profileFrom(PlanRow row) => RunnerProfile(
@@ -380,8 +397,8 @@ class DriftPlanStore implements PlanStore {
   ///
   /// A failure is ignored. The week has its steps in memory, the next load tries
   /// again, and a read must not fail over a write nobody asked for. Nothing is
-  /// pushed to the backup either: the plan has not changed, and the steps go up
-  /// the next time the week is saved.
+  /// pushed to the backup from here either: the plan has not changed, and the
+  /// steps go up with the next catch-up ([PlanBackup.catchUp]).
   ///
   /// Right for a rhythm too. Its row stands for every time round, but steps
   /// follow from the kind, the distance and the plan's own paces, which are the

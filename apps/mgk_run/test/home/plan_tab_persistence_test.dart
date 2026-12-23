@@ -62,6 +62,10 @@ class _UnreadableStore implements PlanStore {
     DateTime date,
     SessionStatus status,
   ) async => false;
+
+  @override
+  Future<List<SessionMark>> marks(StoredPlan plan) async =>
+      const <SessionMark>[];
 }
 
 /// Three weeks ago, so the plan is under way on whatever day the suite runs.

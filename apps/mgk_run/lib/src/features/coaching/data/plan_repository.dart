@@ -541,6 +541,63 @@ class PlanRepository {
 
   // --- backup: best effort, never load-bearing --------------------------------
 
+  /// Sends the backup what it is missing of the plan: an upload that failed or
+  /// was closed over, or everything, after a spell with backup turned off.
+  ///
+  /// It takes its turn among the uploads and gets as long as one, and whatever
+  /// it did not reach is found again by the next. For the runner here when it
+  /// is called, and only once the plan on the phone is known to be theirs
+  /// (ADR-0035). Never throws.
+  void catchUp() {
+    final backup = _backup;
+    if (backup == null) return;
+    final runner = _runner;
+    final before = _pushes;
+    _pushes = () async {
+      await before;
+      if (!_isStill(runner)) return;
+      final asked = _asked;
+      var givenUpOn = false;
+      bool wanted() => !givenUpOn && _isStill(runner);
+      try {
+        await backup
+            .catchUp(
+              () async => wanted() ? await _onPhone() : null,
+              wanted: wanted,
+            )
+            // Its last request landed late, and perhaps on top of something
+            // newer. Only a change made since is a reason to look again, so a
+            // slow connection cannot send it round for ever.
+            .whenComplete(() {
+              if (givenUpOn && _asked > asked && _isStill(runner)) catchUp();
+            })
+            .timeout(planPushTimeout);
+      } catch (_) {
+        // Ignored on purpose, as in [_upload].
+      } finally {
+        givenUpOn = true;
+      }
+    }();
+  }
+
+  /// The plan and everything stored under it, or null with no plan.
+  Future<PlanOnPhone?> _onPhone() async {
+    final plan = await _store.loadActivePlan();
+    if (plan == null) return null;
+    return PlanOnPhone(
+      plan: plan,
+      weeks: <TrainingWeek>[
+        for (final slot in plan.skeleton.weeks)
+          ?await _store.loadWeek(plan, slot.index),
+      ],
+      marks: await _store.marks(plan),
+      earlier: <String>{
+        for (final record in await _store.loadHistory())
+          if (record.id != plan.id) record.id,
+      },
+    );
+  }
+
   void _pushPlan(StoredPlan plan) => _upload(
     'plan',
     () => _backup?.pushPlan(plan),

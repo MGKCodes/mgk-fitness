@@ -95,6 +95,28 @@ abstract interface class CoachMemoryMirror {
   /// a prune that happened while the device was offline is simply re-applied by
   /// the next one, instead of leaving orphaned rows on the server forever.
   Future<void> pushPrune({required DateTime olderThan});
+
+  /// Sends whatever the server is missing of what [onPhone] answers with, or
+  /// holds an older copy of. Null means there is nothing to compare.
+  ///
+  /// [onPhone] is read once the upload has begun, so what it finds belongs to
+  /// the account the upload is for.
+  Future<void> catchUp(Future<MemoryOnPhone?> Function() onPhone);
+}
+
+/// What the coach remembers, as the phone holds it.
+class MemoryOnPhone {
+  const MemoryOnPhone({
+    required this.summary,
+    required this.conversations,
+    required this.turns,
+  });
+
+  final CoachSummary? summary;
+  final List<CoachConversationSummary> conversations;
+
+  /// The turns that are kept, and none that are past their time.
+  final List<CoachTurn> turns;
 }
 
 /// The coach's memory could not be read or written. Raised rather than

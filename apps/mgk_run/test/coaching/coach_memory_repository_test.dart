@@ -30,6 +30,9 @@ class _DeadMirror implements CoachMemoryMirror {
     attempts++;
     throw Exception('no network');
   }
+
+  @override
+  Future<void> catchUp(Future<MemoryOnPhone?> Function() onPhone) async {}
 }
 
 /// Records what it was asked to mirror, so the push contract can be checked
@@ -51,6 +54,9 @@ class _RecordingMirror implements CoachMemoryMirror {
   @override
   Future<void> pushPrune({required DateTime olderThan}) async =>
       prunes.add(olderThan);
+
+  @override
+  Future<void> catchUp(Future<MemoryOnPhone?> Function() onPhone) async {}
 }
 
 /// A stand-in for the semantic search that will one day replace [KeywordRecall]

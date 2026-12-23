@@ -39,6 +39,12 @@ class _BrokenBackup implements PlanBackup {
     attempts++;
     throw Exception('no network');
   }
+
+  @override
+  Future<void> catchUp(
+    Future<PlanOnPhone?> Function() onPhone, {
+    required bool Function() wanted,
+  }) async {}
 }
 
 /// Records what was mirrored, to prove the backup is reached at all.
@@ -60,6 +66,12 @@ class _RecordingBackup implements PlanBackup {
     required DateTime date,
     required SessionStatus status,
   }) async => calls.add('status:$weekIndex/$weekday=${status.name}');
+
+  @override
+  Future<void> catchUp(
+    Future<PlanOnPhone?> Function() onPhone, {
+    required bool Function() wanted,
+  }) async {}
 }
 
 /// Counts what the model was asked for, and can be told to be unreachable.

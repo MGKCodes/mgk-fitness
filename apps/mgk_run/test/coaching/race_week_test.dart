@@ -86,6 +86,12 @@ class _CountingBackup implements PlanBackup {
     required DateTime date,
     required SessionStatus status,
   }) async {}
+
+  @override
+  Future<void> catchUp(
+    Future<PlanOnPhone?> Function() onPhone, {
+    required bool Function() wanted,
+  }) async {}
 }
 
 void main() {

@@ -45,6 +45,12 @@ class _Server implements PlanBackup {
     required DateTime date,
     required SessionStatus status,
   }) => _push('status');
+
+  @override
+  Future<void> catchUp(
+    Future<PlanOnPhone?> Function() onPhone, {
+    required bool Function() wanted,
+  }) async {}
 }
 
 /// **Opening a week waited for its upload, with no time limit.** The week is
@@ -273,6 +279,40 @@ void main() {
       expect(rows.status, SessionStatus.skipped);
     });
 
+    testWidgets('a catch-up', (tester) async {
+      final plan = await plans.create(profile);
+      await tester.pump();
+      final slow = hangs();
+      plans.catchUp();
+      await tester.pump();
+      await plans.create(profile);
+      await givenUpOn(tester);
+      expect(rows.active, 'plan-2');
+
+      slow.complete();
+      await tester.pump();
+      expect(rows.active, 'plan-2');
+      expect((await plans.load())!.id, isNot(plan.id));
+    });
+
+    testWidgets('and two of those do not send each other round', (
+      tester,
+    ) async {
+      await plans.create(profile);
+      await tester.pump();
+      final slow = hangs();
+      plans
+        ..catchUp()
+        ..catchUp();
+      await tester.pump(planPushTimeout);
+      await tester.pump(planPushTimeout);
+      await tester.pump();
+      final before = rows.requests;
+      slow.complete();
+      await tester.pump(planPushTimeout);
+      expect(rows.requests, before);
+    });
+
     testWidgets('and one with nothing after it is not sent twice', (
       tester,
     ) async {
@@ -332,4 +372,20 @@ class _Rows implements PlanBackup {
     required DateTime date,
     required SessionStatus status,
   }) => _write(() => this.status = status);
+
+  /// One request, for the whole of it.
+  @override
+  Future<void> catchUp(
+    Future<PlanOnPhone?> Function() onPhone, {
+    required bool Function() wanted,
+  }) async {
+    final phone = await onPhone();
+    if (phone == null || !wanted()) return;
+    await _write(() {
+      active = phone.plan.id;
+      for (final week in phone.weeks) {
+        weeks[week.skeletonIndex] = week.volumeMeters;
+      }
+    });
+  }
 }

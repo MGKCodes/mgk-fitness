@@ -19,6 +19,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:drift/drift.dart' show Value;
 
@@ -182,6 +183,33 @@ PlanSessionsCompanion sessionFromBackup(Map<String, dynamic> s) =>
       provisional: Value(s['provisional'] as bool? ?? false),
       runId: Value(s['run_id'] as String?),
     );
+
+/// Whether the server's copy of a row says what [ours] does.
+///
+/// Only the columns the phone writes are looked at, and `updated_at` is not one
+/// that says anything. A Postgres `real` keeps about seven figures, so two
+/// numbers that round to the same one are the same.
+bool sameRow(Map<String, dynamic> ours, Map<String, dynamic>? theirs) =>
+    theirs != null &&
+    ours.entries.every(
+      (e) => e.key == 'updated_at' || _same(e.value, theirs[e.key]),
+    );
+
+bool _same(Object? a, Object? b) => switch ((a, b)) {
+  (final num a, final num b) => a == b || _asReal(a) == _asReal(b),
+  (final List<dynamic> a, final List<dynamic> b) =>
+    a.length == b.length &&
+        <int>[
+          for (var i = 0; i < a.length; i++) i,
+        ].every((i) => _same(a[i], b[i])),
+  // `jsonb` keeps its keys in an order of its own.
+  (final Map<dynamic, dynamic> a, final Map<dynamic, dynamic> b) =>
+    a.length == b.length &&
+        a.keys.every((k) => b.containsKey(k) && _same(a[k], b[k])),
+  _ => a == b,
+};
+
+double _asReal(num n) => Float32List.fromList(<double>[n.toDouble()]).first;
 
 /// Deterministic ids, so a re-push updates the same row instead of duplicating
 /// it. The local store's key is `(plan, week, weekday)`; Postgres wants a

@@ -176,6 +176,24 @@ unavoidable, still asked once, still not something the runner has to go looking
 for. What moved again is only *when* — and it has moved to the first moment at
 which the runner can answer it on the evidence.
 
+**Amended, 23 December 2026: everything backed up is caught up, not only the
+runs.**
+
+Runs were compared with the server at launch and the missing ones sent. The plan
+and the coach's memory were only ever sent as they were written, so an upload
+that failed was lost until the same thing was next saved, and turning backup off
+and on again put back the runs and nothing else. Both are now compared too, at
+launch and when backup is turned on, behind the same consent and the same claim
+([0035](0035-the-phones-training-belongs-to-one-account.md)).
+
+The phone's copy is the one that counts, so what differs is sent. The server's
+is left alone only where the rows can say it is the later one: a current plan
+made after the phone's (the time is in its id), a session marked later
+(`status_at`), and a summary written later (`updated_at`, which on that table is
+the phone's own time and not a trigger's). `updated_at` on the other tables says
+when a row last arrived, not when it was changed, and is still not read. Nothing
+comes back down: a phone that is behind stays behind.
+
 ## Consequences
 
 - The `runio` schema **must stay exposed** in the project's API settings. It is

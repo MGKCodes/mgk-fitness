@@ -70,6 +70,39 @@ abstract interface class PlanStore {
     DateTime date,
     SessionStatus status,
   );
+
+  /// Every run [plan] has stored, and what the runner said became of it.
+  Future<List<SessionMark>> marks(StoredPlan plan);
+}
+
+/// What became of one stored run, and when the runner said so. A run marked
+/// back to planned has no time, and neither has a mark that came back with a
+/// restore.
+typedef SessionMark = ({
+  int week,
+  int weekday,
+  SessionStatus status,
+  DateTime? at,
+});
+
+/// The runner's plan as the phone holds it, for [PlanBackup.catchUp].
+class PlanOnPhone {
+  const PlanOnPhone({
+    required this.plan,
+    required this.weeks,
+    required this.marks,
+    required this.earlier,
+  });
+
+  final StoredPlan plan;
+
+  /// The weeks that have been written so far.
+  final List<TrainingWeek> weeks;
+
+  final List<SessionMark> marks;
+
+  /// The ids of the plans before it.
+  final Set<String> earlier;
 }
 
 /// The backup / cross-device half: a best-effort mirror of what is already
@@ -84,6 +117,16 @@ abstract interface class PlanBackup {
     required int weekday,
     required DateTime date,
     required SessionStatus status,
+  });
+
+  /// Sends whatever the server is missing of the plan [onPhone] answers with,
+  /// or holds an older copy of. Null means there is nothing to compare.
+  ///
+  /// [onPhone] is read once the upload has begun, so what it finds belongs to
+  /// the account the upload is for. Nothing more is sent once [wanted] says no.
+  Future<void> catchUp(
+    Future<PlanOnPhone?> Function() onPhone, {
+    required bool Function() wanted,
   });
 }
 
@@ -241,6 +284,24 @@ class InMemoryPlanStore implements PlanStore {
     _statuses[_key(date)] = status;
     return true;
   }
+
+  /// With no times: this store keeps none.
+  @override
+  Future<List<SessionMark>> marks(StoredPlan plan) async => <SessionMark>[
+    if (_plan?.id == plan.id)
+      for (final MapEntry(key: number, value: week) in _weeks.entries)
+        for (final run in week.runs)
+          (
+            week: number,
+            weekday: run.weekday,
+            status:
+                _statuses[_key(
+                  plan.dateFor(weekIndex: number, weekday: run.weekday),
+                )] ??
+                SessionStatus.planned,
+            at: null,
+          ),
+  ];
 
   PlannedSession? _sessionOn(StoredPlan plan, DateTime date) {
     final week = _weeks[plan.weekIndexOn(date)];

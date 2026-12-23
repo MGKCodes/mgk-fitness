@@ -759,6 +759,16 @@ class AppDatabase extends _$AppDatabase {
             ..orderBy([(w) => OrderingTerm.asc(w.weekNumber)]))
           .get();
 
+  /// Every generated session of a plan.
+  Future<List<PlanSessionRow>> sessionsForPlan(String planId) =>
+      (select(planSessions)
+            ..where((s) => s.planId.equals(planId))
+            ..orderBy([
+              (s) => OrderingTerm.asc(s.weekNumber),
+              (s) => OrderingTerm.asc(s.weekday),
+            ]))
+          .get();
+
   /// The generated sessions of one week, in weekday order. Empty when the week
   /// has not been generated yet — sessions come a week ahead of time.
   Future<List<PlanSessionRow>> sessionsForWeek(String planId, int weekNumber) =>

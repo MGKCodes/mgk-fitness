@@ -41,7 +41,10 @@ class SupabaseCoachMemoryMirror implements CoachMemoryMirror {
     // `(user_id, app)` is the primary key, so this overwrites this app's row
     // and only this app's — the same "replaced, never appended" invariant the
     // local store gets from its constant key.
-    final upload = _begin();
+    await _pushSummary(_begin(), summary);
+  }
+
+  Future<void> _pushSummary(Upload upload, CoachSummary summary) async {
     await upload.send(
       () => _coach.from('summaries').upsert(<String, dynamic>{
         'user_id': upload.account,
@@ -78,7 +81,14 @@ class SupabaseCoachMemoryMirror implements CoachMemoryMirror {
     // transcript is append-only, and re-pushing an identical turn is correctly
     // a no-op.
     await upload.send(
-      () => _coach.from('turns').upsert(<String, dynamic>{
+      () => _coach
+          .from('turns')
+          .upsert(_turnRow(turn, userId), ignoreDuplicates: true),
+    );
+  }
+
+  static Map<String, dynamic> _turnRow(CoachTurn turn, String userId) =>
+      <String, dynamic>{
         'id': turn.remoteId,
         'conversation_id': turn.conversationId,
         'user_id': userId,
@@ -86,13 +96,96 @@ class SupabaseCoachMemoryMirror implements CoachMemoryMirror {
         'role': turn.role.wire,
         'body': turn.text,
         'created_at': turn.at.toUtc().toIso8601String(),
-      }, ignoreDuplicates: true),
+      };
+
+  /// How many turns go up in one request. A turn is a few hundred characters.
+  static const int _turnsPerPush = 200;
+
+  /// **The summary goes by its time**, which is the phone's own and which
+  /// nothing on the server touches: the later of the two is kept. The phone
+  /// keeps whole seconds, so its copy of what it sent is never the later one.
+  ///
+  /// **Turns go by their ids.** One is written once and never changed, so it
+  /// is there or it is not. How far each conversation got would be less to
+  /// read and would miss a gap: every turn is its own push, and a later one
+  /// can land after an earlier one failed.
+  @override
+  Future<void> catchUp(Future<MemoryOnPhone?> Function() onPhone) async {
+    final upload = _begin();
+    final phone = await onPhone();
+    if (phone == null) return;
+
+    if (phone.summary case final CoachSummary summary) {
+      final there = await upload.send(
+        () => _coach
+            .from('summaries')
+            .select('updated_at')
+            .eq('user_id', upload.account)
+            .eq('app', kCoachApp)
+            .limit(1),
+      );
+      if (there.isEmpty ||
+          summary.updatedAt.isAfter(
+            DateTime.parse(there.first['updated_at'] as String),
+          )) {
+        await _pushSummary(upload, summary);
+      }
+    }
+
+    // By the phone's own conversations, so Lift's are neither read nor sent.
+    final ids = <String>{
+      for (final turn in phone.turns) turn.conversationId,
+    }.toList();
+    final held = <String>{};
+    for (var i = 0; i < ids.length; i += _idsPerRequest) {
+      final slice = ids.skip(i).take(_idsPerRequest).toList();
+      final rows = await upload.send(
+        () => fetchAllPages(
+          (f, t) => _coach
+              .from('turns')
+              .select('id')
+              .eq('user_id', upload.account)
+              .inFilter('conversation_id', slice)
+              .order('id')
+              .range(f, t),
+        ),
+      );
+      held.addAll(<String>[for (final row in rows) row['id'] as String]);
+    }
+    final missing = <CoachTurn>[
+      for (final turn in phone.turns)
+        if (!held.contains(turn.remoteId)) turn,
+    ];
+    if (missing.isEmpty) return;
+
+    final cutOff = <String>{for (final turn in missing) turn.conversationId};
+    await upload.send(
+      () => _coach.from('conversations').upsert(<Map<String, dynamic>>[
+        for (final c in phone.conversations)
+          if (cutOff.contains(c.id))
+            <String, dynamic>{
+              'id': c.id,
+              'user_id': upload.account,
+              'app': kCoachApp,
+              'kind': c.kind,
+              'started_at': c.startedAt.toUtc().toIso8601String(),
+              'last_turn_at': c.lastTurnAt.toUtc().toIso8601String(),
+            },
+      ]),
     );
+    for (var i = 0; i < missing.length; i += _turnsPerPush) {
+      await upload.send(
+        () => _coach.from('turns').upsert(<Map<String, dynamic>>[
+          for (final turn in missing.skip(i).take(_turnsPerPush))
+            _turnRow(turn, upload.account),
+        ], ignoreDuplicates: true),
+      );
+    }
   }
 
-  /// How many conversation ids go into one delete. A few kilobytes of URL,
+  /// How many conversation ids go into one request. A few kilobytes of URL,
   /// well inside what PostgREST and every proxy in front of it accept.
-  static const int _idsPerDelete = 100;
+  static const int _idsPerRequest = 100;
 
   @override
   Future<void> pushPrune({required DateTime olderThan}) async {
@@ -121,7 +214,7 @@ class SupabaseCoachMemoryMirror implements CoachMemoryMirror {
     );
     final ids = <String>[for (final row in conversations) row['id'] as String];
     final cutoff = olderThan.toUtc().toIso8601String();
-    for (var i = 0; i < ids.length; i += _idsPerDelete) {
+    for (var i = 0; i < ids.length; i += _idsPerRequest) {
       await upload.send(
         () => _coach
             .from('turns')
@@ -129,7 +222,7 @@ class SupabaseCoachMemoryMirror implements CoachMemoryMirror {
             .eq('user_id', upload.account)
             .inFilter(
               'conversation_id',
-              ids.skip(i).take(_idsPerDelete).toList(),
+              ids.skip(i).take(_idsPerRequest).toList(),
             )
             .lt('created_at', cutoff),
       );

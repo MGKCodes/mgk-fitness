@@ -44,6 +44,7 @@ mixin _ShellBackup on _ShellBase, _ShellAccess {
   /// void: an unhandled async error here is how a backup fails in silence
   /// (ADR-0023).
   Future<void> _backfillAndReport() async {
+    unawaited(_catchUpCoaching());
     final editor = widget.runEditor;
     if (editor == null) return;
     int sent = 0;
@@ -55,6 +56,19 @@ mixin _ShellBackup on _ShellBase, _ShellAccess {
     }
     await _loadBackupState();
     if (mounted && sent > 0) setState(() => _justSent = sent);
+  }
+
+  /// Sends what the server is missing of the plan and the coach's memory, as
+  /// [RunEditor.backfill] does for the runs, and beside it: a long log can take
+  /// minutes to go up and these are a few small rows. Neither throws.
+  ///
+  /// Not before we know whose they are (ADR-0035).
+  Future<void> _catchUpCoaching() async {
+    final account = widget.auth.currentUserId;
+    if (account == null || !await _mayUseLocalData()) return;
+    if (!mounted || widget.auth.currentUserId != account) return;
+    _plans.catchUp();
+    await _memory.catchUp();
   }
 
   /// What Profile is told about the backup, or null to say nothing.

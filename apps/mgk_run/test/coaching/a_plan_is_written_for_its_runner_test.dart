@@ -81,6 +81,12 @@ class _Server implements PlanBackup {
     required DateTime date,
     required SessionStatus status,
   }) => _push('status');
+
+  @override
+  Future<void> catchUp(
+    Future<PlanOnPhone?> Function() onPhone, {
+    required bool Function() wanted,
+  }) async {}
 }
 
 /// **What was asked for on behalf of one runner is not written for the next**
