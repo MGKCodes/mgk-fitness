@@ -78,6 +78,16 @@ Future<void> loadInter() async {
   }
   await loader.load();
   await _loadIcons();
+
+  // The engine tells the framework its fonts changed a turn of the event loop
+  // after a load completes, and every text on screen then asks for a frame to
+  // lay itself out again. Since Flutter 3.50 that word arrives late enough to
+  // land after a test's last pump, where the frame it asks for is never drawn
+  // and the test fails with "an animation is still running". Waiting for it
+  // here, before anything is on screen, leaves nobody to ask.
+  await TestWidgetsFlutterBinding.ensureInitialized().runAsync<void>(
+    () => Future<void>.delayed(const Duration(milliseconds: 1)),
+  );
 }
 
 /// **Real icons, for the same reason as real Inter.**
