@@ -609,12 +609,12 @@ class _ShellTabs extends StatelessWidget {
     // between the keyboard and the message being written.
     if (KeyboardWatch.isUp(context)) return const SizedBox.shrink();
 
-    final IconData coach = coachUnread
-        ? Icons.mark_unread_chat_alt_outlined
-        : Icons.forum_outlined;
     final bar = IconTabBar(
       selectedIndex: selectedIndex,
       onSelected: onSelected,
+      // A dot beside the icon, and "New" after the name for a screen reader:
+      // a changed icon alone was shown and never said.
+      unread: <int>{if (coachUnread) HomeTabs.coach},
       destinations: <NavPillDestination>[
         const NavPillDestination(
           icon: Icons.home_outlined,
@@ -628,8 +628,8 @@ class _ShellTabs extends StatelessWidget {
           walkthroughId: TourSpot.planTab,
         ),
         NavPillDestination(
-          icon: coach,
-          selectedIcon: coach,
+          icon: Icons.forum_outlined,
+          selectedIcon: Icons.forum_outlined,
           label: 'Coach',
           walkthroughId: hasCoach ? TourSpot.coach : null,
         ),

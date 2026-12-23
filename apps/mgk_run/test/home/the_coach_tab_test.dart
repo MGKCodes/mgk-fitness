@@ -230,17 +230,25 @@ void main() {
     expect(find.text(CoachGateSheet.title), findsOneWidget);
   });
 
-  testWidgets('its icon says when it has noticed something, until it is read', (
+  testWidgets('its tab says when it has noticed something, until it is read', (
     tester,
   ) async {
-    final unread = find.byIcon(Icons.mark_unread_chat_alt_outlined);
+    bool marked() => tester
+        .widget<IconTabBar>(find.byType(IconTabBar))
+        .unread
+        .contains(HomeTabs.coach);
     await pumpShell(tester, entitlements: subscriber, runs: aRun());
-    expect(unread, findsOneWidget);
+    expect(marked(), isTrue);
+    // Said, not only shown.
+    expect(
+      tester.getSemantics(find.text('Coach')),
+      isSemantics(label: 'Coach', value: 'New'),
+    );
 
     await goTo(tester, 'Coach');
-    expect(unread, findsNothing);
+    expect(marked(), isFalse);
     await goTo(tester, 'Today');
-    expect(unread, findsNothing);
+    expect(marked(), isFalse);
   });
 
   testWidgets('a question asked from a run closes the run and shows the tab', (

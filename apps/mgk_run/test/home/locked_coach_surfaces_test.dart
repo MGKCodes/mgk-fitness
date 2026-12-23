@@ -101,17 +101,20 @@ void main() {
       tester,
     ) async {
       // `_note` is worked out on the phone from the run log, so it exists for
-      // everybody. The icon that says there is one is the coach's voice.
-      final unread = find.byIcon(Icons.mark_unread_chat_alt_outlined);
+      // everybody. The mark that says there is one is the coach's voice.
+      bool marked() => tester
+          .widget<IconTabBar>(find.byType(IconTabBar))
+          .unread
+          .contains(HomeTabs.coach);
 
       await tester.pumpWidget(shellAt(CoachAccess.free));
       await tester.pumpAndSettle();
-      expect(unread, findsNothing);
+      expect(marked(), isFalse);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpWidget(shellAt(CoachAccess.subscribed));
       await tester.pumpAndSettle();
-      expect(unread, findsOneWidget);
+      expect(marked(), isTrue);
     });
   });
 
