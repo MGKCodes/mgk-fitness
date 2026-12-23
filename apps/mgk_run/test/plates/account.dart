@@ -623,6 +623,9 @@ class _NoPhoto implements ProfilePhotoStore {
 
   @override
   Future<void> clear() async {}
+
+  @override
+  Future<void> forget() async {}
 }
 
 /// Health, answered without HealthKit.

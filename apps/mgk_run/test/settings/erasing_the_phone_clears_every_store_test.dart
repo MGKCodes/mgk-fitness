@@ -13,6 +13,11 @@ import 'package:mgk_run/src/features/settings/data/phone_runner_data.dart';
 import 'package:mgk_run/src/features/settings/domain/backup_consent.dart';
 import 'package:mgk_run/src/features/settings/domain/backup_health.dart';
 
+class _BadDirectory extends Fake implements Directory {
+  @override
+  String get path => throw const FileSystemException('disk');
+}
+
 /// **Erasing the phone has to reach everything a runner left on it.**
 ///
 /// Handing a phone to another account, signing out with "also remove my data",
@@ -219,7 +224,7 @@ void main() {
     expect((await db.select(db.unsentChanges).get()).single.what, unsentMark);
     expect((await db.select(db.plans).get()).single.injuryNotes, isNull);
     expect(await intro.readName(), isNull);
-    expect(await photo.read(), isNotNull);
+    expect(await photo.read(), isNull);
     expect(await intro.isDone(), isTrue);
   });
 
@@ -235,6 +240,23 @@ void main() {
       introFails = false;
       expect(await intro.readName(), 'Alex');
       expect(await phone.isEmpty(), isFalse, reason: 'so the next is asked');
+    });
+  }
+
+  for (final bool erasing in <bool>[false, true]) {
+    test('nor is a photo that will not go, '
+        '${erasing ? 'erasing' : 'forgetting the coach'}', () async {
+      final stuck = PhoneRunnerData(
+        db: db,
+        photo: FileProfilePhoto(directory: _BadDirectory()),
+        intro: intro,
+        consent: consent,
+        backupHealth: health,
+      );
+      await expectLater(
+        erasing ? stuck.eraseAll() : stuck.forget(),
+        throwsA(isA<FileSystemException>()),
+      );
     });
   }
 

@@ -407,10 +407,11 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
           _erasePhone
               ? 'Your runs, plan, coach conversations, name and photo are '
                     'removed from this phone as well.'
-              : 'Your runs, plan and photo stay on this phone. Your name, '
-                    'your coach conversations, what the coach remembered from '
-                    'them and the injuries in your profile are removed from '
-                    'it. Nothing on it is backed up any more.',
+              : 'Your runs and plan stay on this phone. Your name, your '
+                    'photo, your coach conversations, what the coach '
+                    'remembered from them and the injuries in your profile '
+                    'are removed from it. Nothing on it is backed up any '
+                    'more.',
         ),
       ],
       const SizedBox(height: AppSpacing.xxl),
@@ -534,7 +535,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
     _PhoneCopy.notMentioned => null,
     _PhoneCopy.erased => "This phone's copy has been erased too.",
     _PhoneCopy.kept =>
-      'Your runs, plan and photo are still on this phone. Your name, your '
+      'Your runs and plan are still on this phone. Your name, your photo, your '
           'coach conversations, what the coach remembered from them and the '
           'injuries in your profile have been removed from it. Nothing on it '
           'is backed up any more.',

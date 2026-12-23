@@ -43,6 +43,7 @@ void main() {
   late InMemoryIntroStore intro;
   late InMemoryBackupConsent consent;
   late PhoneRunnerData phone;
+  late _Photo photo;
   late LocalDataGuard guard;
   late FakeAuthRepository auth;
   late _Coach coach;
@@ -55,7 +56,7 @@ void main() {
     consent = InMemoryBackupConsent(BackupConsent.granted);
     phone = PhoneRunnerData(
       db: db,
-      photo: _NoPhoto(),
+      photo: photo = _Photo(),
       intro: intro,
       consent: consent,
       backupHealth: InMemoryBackupHealth(),
@@ -223,6 +224,7 @@ void main() {
     expect(coach.brief, isNot(contains('August')));
     expect(coach.brief, isNot(contains('Samantha')));
     expect(await intro.readName(), isNull);
+    expect(photo.held, isFalse);
   });
 
   testWidgets('a plan nobody asked to forget still works', (tester) async {
@@ -253,9 +255,14 @@ void main() {
   });
 }
 
-class _NoPhoto extends Fake implements ProfilePhotoStore {
+class _Photo extends Fake implements ProfilePhotoStore {
+  bool held = true;
+
   @override
   Future<File?> read() async => null;
+
+  @override
+  Future<void> forget() async => held = false;
 }
 
 class _Coach implements CoachChatClient {

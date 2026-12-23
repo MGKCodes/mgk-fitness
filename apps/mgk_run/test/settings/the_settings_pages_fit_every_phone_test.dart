@@ -588,6 +588,9 @@ class _NoPhoto implements ProfilePhotoStore {
 
   @override
   Future<void> clear() async {}
+
+  @override
+  Future<void> forget() async {}
 }
 
 class _Health implements WorkoutSource {

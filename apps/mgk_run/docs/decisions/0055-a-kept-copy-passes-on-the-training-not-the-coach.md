@@ -22,7 +22,10 @@ left without an owner, and not at the later claim, the phone removes:
 - the injury notes on every plan, finished ones included. No session is built
   from them; only the coach reads them;
 - the name the coach uses, which the next account would be greeted by and would
-  have written to its own profile.
+  have written to its own profile;
+- the profile photo. The owner ruled on 2026-12-23 that it is part of who the
+  runner is on the account, as the name is. It is still kept on the phone alone
+  and never uploaded.
 
 **Kept, and passed on:**
 
@@ -31,8 +34,7 @@ left without an owner, and not at the later claim, the phone removes:
 - every plan, with its weeks, sessions and marks;
 - the rest of the profile, which the plan is worked out from: the goal, the
   current volume, the longest run, the days, the regular runs with the names the
-  runner gave them, and a time trial;
-- the profile photo. It is not training, and it stays.
+  runner gave them, and a time trial.
 
 **Some of that is health information, and some of it is in the runner's own
 words.** A note such as "Knee sore from 5k" goes to the next account with its

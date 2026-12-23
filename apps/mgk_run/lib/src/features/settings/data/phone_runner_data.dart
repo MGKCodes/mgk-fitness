@@ -78,8 +78,8 @@ class PhoneRunnerData implements LocalTrainingData, PhoneCoachMemory {
           .update(_db.plans)
           .write(const PlansCompanion(injuryNotes: Value(null)));
     });
-    // The next account would be greeted by it, and given it for its own.
-    await _intro.forgetName();
+    // The next account would be greeted by them, and given them for its own.
+    await _forgetWhoTheyAre();
   }
 
   @override
@@ -94,6 +94,15 @@ class PhoneRunnerData implements LocalTrainingData, PhoneCoachMemory {
       }
     });
 
+    await _consent.write(BackupConsent.unknown);
+    await _backupHealth.write(const BackupHealth());
+    // Last, because it throws if it fails, and the phone is then not handed on.
+    await _forgetWhoTheyAre();
+  }
+
+  /// The name and the photo, which are the runner's and not the training's.
+  Future<void> _forgetWhoTheyAre() async {
+    await _intro.forgetName();
     // The photo keeps one path for the life of the install and Flutter caches
     // images by path, so the next photo anybody picks would draw as this one.
     final photo = await _photo.read();
@@ -104,10 +113,6 @@ class PhoneRunnerData implements LocalTrainingData, PhoneCoachMemory {
         // No image cache to hold it, which is the outcome being asked for.
       }
     }
-    await _photo.clear();
-    await _consent.write(BackupConsent.unknown);
-    await _backupHealth.write(const BackupHealth());
-    // Last, because it throws if it fails, and the phone is then not handed on.
-    await _intro.forgetName();
+    await _photo.forget();
   }
 }
