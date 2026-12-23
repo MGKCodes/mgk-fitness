@@ -28,8 +28,15 @@ class BriefTraining {
 /// which the real one can and a build with no database cannot.
 ///
 /// **Never throws, and one read failing costs only its own part.** A brief is
-/// context, not a precondition. Nothing here reaches the network for an answer:
-/// a week not on disk yet is built by rule, as it is when Today draws it.
+/// context, not a precondition. No answer here comes from the network: a week
+/// not on disk yet is built by rule, as it is when Today draws it.
+///
+/// **That one case can still wait on the network.** `weekFor` saves the week it
+/// has built and then awaits its push to the backup, which has no time limit of
+/// its own, so on a bad connection the question waits behind it. It needs a
+/// backup the runner agreed to and a week nothing has opened yet, and Today
+/// opens each week first, so in practice it is an app left on another tab over
+/// a Sunday night.
 ///
 /// The stored run comes back with its route and heart rate. Neither leaves this
 /// function, because [BriefTraining] has nowhere to put them.
@@ -62,6 +69,9 @@ Future<BriefTraining> loadBriefTraining({
   // Found by cast, as the shell finds it: writing and reading a run are two
   // interfaces and one object.
   final details = editor is RunDetailSource ? editor as RunDetailSource : null;
+  //
+  // It reads every point of the route to get at a few splits. There is no read
+  // of the splits alone to ask for instead; one belongs on [RunDetailSource].
   final id = runs.isEmpty ? null : runs.first.id;
   final run = id == null ? null : await attempt(() => details?.runDetail(id));
   final draft = id == null ? null : await attempt(() => editor?.draftOf(id));

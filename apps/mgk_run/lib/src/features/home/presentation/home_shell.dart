@@ -139,6 +139,7 @@ class HomeShell extends StatefulWidget {
     this.walkthroughOnOpen = false,
     this.onWalkthroughEnded,
     this.walkthroughFrom = TourStep.today,
+    this.now = DateTime.now,
   });
 
   final AuthRepository auth;
@@ -320,6 +321,9 @@ class HomeShell extends StatefulWidget {
   /// for the plates, which show one step each.
   @visibleForTesting
   final TourStep walkthroughFrom;
+
+  /// The clock the coach's brief is written by. A test sets its own.
+  final DateTime Function() now;
 
   @override
   State<HomeShell> createState() => _HomeShellState();

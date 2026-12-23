@@ -1,3 +1,5 @@
+import 'dart:math' show Random;
+
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +10,7 @@ import 'package:mgk_run/src/features/coaching/data/plan_store.dart';
 import 'package:mgk_run/src/features/coaching/domain/coach_brief.dart';
 import 'package:mgk_run/src/features/coaching/domain/coach_memory.dart';
 import 'package:mgk_run/src/features/coaching/domain/pace_model.dart';
+import 'package:mgk_run/src/features/coaching/domain/plan_shape.dart';
 import 'package:mgk_run/src/features/coaching/domain/runner_profile.dart';
 import 'package:mgk_run/src/features/coaching/domain/session_steps.dart';
 import 'package:mgk_run/src/features/coaching/domain/stored_plan.dart';
@@ -118,6 +121,13 @@ List<RunSplit> splitsOf(List<int> seconds, {double last = 0}) => <RunSplit>[
     ),
 ];
 
+/// The run at [at] that [splits] add up to.
+RunSummary runOf(DateTime at, List<RunSplit> splits) => ran(
+  at,
+  splits.fold<double>(0, (sum, s) => sum + s.distanceMeters),
+  splits.fold<Duration>(Duration.zero, (sum, s) => sum + s.duration),
+);
+
 /// The paragraph about the week, or null when there is none.
 String? weekIn(CoachBrief brief) =>
     brief.text.split('\n\n').where((p) => p.contains('day by day')).firstOrNull;
@@ -197,8 +207,9 @@ Works shifts, so evenings move about. A knee complains on hills. Nervous about t
       expect(
         text,
         contains(
-          'They ran 5 km in 29:00 at 5:48 /km and 5 km in 30:00 at 6:00 /km, '
-          'which counts as the distance asked for.',
+          'They ran 5 km in 29:00 at 5:48 /km and 5 km in 30:00 at 6:00 /km. '
+          'Their two runs that day come to 10 km, which counts as the '
+          'distance asked for.',
         ),
       );
     });
@@ -213,7 +224,10 @@ Works shifts, so evenings move about. A knee complains on hills. Nervous about t
           ],
         ),
       );
-      expect(text, contains('counts as the distance asked for'));
+      expect(
+        text,
+        contains('One of those on its own counts as the distance asked for.'),
+      );
     });
 
     test('a week stored before sessions had steps is names and distances', () {
@@ -348,11 +362,12 @@ Works shifts, so evenings move about. A knee complains on hills. Nervous about t
     });
 
     test('everything is in miles for a runner in miles', () {
+      final threeSplits = splitsOf(<int>[368, 362, 359]);
       final text = CoachBrief.write(
-        recentRuns: threeRuns,
+        recentRuns: <RunSummary>[runOf(day(3), threeSplits)],
         plan: plan(),
         week: ordinaryWeek,
-        lastRunSplits: splitsOf(<int>[368, 362, 359]),
+        lastRunSplits: threeSplits,
         unit: UnitSystem.imperial,
         now: thursday,
       ).text;
@@ -370,7 +385,10 @@ Works shifts, so evenings move about. A knee complains on hills. Nervous about t
   group('how the last run went', () {
     String lastRun({List<RunSplit> splits = const <RunSplit>[], int? effort}) =>
         CoachBrief.write(
-          recentRuns: threeRuns,
+          // The run those splits are of, or any at all when there are none.
+          recentRuns: splits.isEmpty
+              ? threeRuns
+              : <RunSummary>[runOf(day(3), splits)],
           lastRunSplits: splits,
           lastRunEffort: effort,
           now: thursday,
@@ -415,6 +433,197 @@ Works shifts, so evenings move about. A knee complains on hills. Nervous about t
       );
       expect(text, contains('; 5:10 for number 11.'));
     });
+  });
+
+  group('the end of the week, with a race in it', () {
+    String said(
+      DateTime now, {
+      Map<int, (SessionKind, double)> days = const <int, (SessionKind, double)>{
+        2: (SessionKind.easy, 5000),
+      },
+      List<RunSummary> also = const <RunSummary>[],
+    }) => weekIn(
+      CoachBrief.write(
+        recentRuns: <RunSummary>[
+          ...also,
+          ran(day(2), 5000, const Duration(minutes: 30)),
+        ],
+        plan: plan(of: profile(race: DateTime(2026, 3, 29)), weeks: 4),
+        week: week(days),
+        now: now,
+      ),
+    )!;
+
+    test('with nothing else left, what is left is the race', () {
+      expect(
+        said(day(5)),
+        endsWith(
+          'They have run 5 km this week, and what is left is the race on '
+          'Sunday.',
+        ),
+      );
+    });
+
+    test('with a session left too, both are said', () {
+      expect(
+        said(
+          day(5),
+          days: const <int, (SessionKind, double)>{
+            2: (SessionKind.easy, 5000),
+            6: (SessionKind.easy, 3000),
+          },
+        ),
+        endsWith('and 3 km is still set, as well as the race on Sunday.'),
+      );
+    });
+
+    test('on the morning of it, it is today', () {
+      final text = said(day(7));
+      expect(
+        text,
+        contains('Today, Sunday: Race day. No run is logged for it yet.'),
+      );
+      expect(text, endsWith('and what is left is the race today.'));
+    });
+
+    test('and once it is run nothing is left', () {
+      final text = said(
+        day(7, hour: 18),
+        also: <RunSummary>[ran(day(7), 21300, const Duration(minutes: 105))],
+      );
+      expect(text, contains('Race day. They ran 21.3 km in 1:45:00'));
+      expect(
+        text,
+        endsWith(
+          'They have run 26.3 km this week, and no more running is set.',
+        ),
+      );
+    });
+  });
+
+  group('splits that no longer belong to the run', () {
+    String after(double meters, Duration time) => CoachBrief.write(
+      recentRuns: <RunSummary>[ran(day(3), meters, time)],
+      lastRunSplits: splitsOf(<int>[360, 360, 360, 360, 360]),
+      now: thursday,
+    ).text;
+
+    test('are left out when the distance or the time was corrected', () {
+      for (final text in <String>[
+        after(4000, const Duration(minutes: 20)),
+        after(5000, const Duration(minutes: 25)),
+        after(6000, const Duration(minutes: 30)),
+      ]) {
+        expect(text, isNot(contains('splits')));
+      }
+    });
+
+    test('and kept through what a recording is out by', () {
+      expect(
+        after(5060, const Duration(minutes: 30, seconds: 18)),
+        contains('Its splits'),
+      );
+    });
+  });
+
+  group('a day against its session', () {
+    String thursdayWith(List<RunSummary> runs, {bool nextDays = true}) =>
+        weekIn(
+          CoachBrief.write(
+            recentRuns: runs,
+            plan: plan(),
+            week: week(<int, (SessionKind, double)>{
+              4: (SessionKind.threshold, 10000),
+              if (nextDays) 7: (SessionKind.long, 14000),
+            }),
+            now: thursday,
+          ),
+        )!;
+
+    test('two runs say what they were added up to', () {
+      expect(
+        thursdayWith(<RunSummary>[
+          ran(day(4, hour: 8), 5000, const Duration(minutes: 30)),
+          ran(day(4), 5000, const Duration(minutes: 30)),
+        ]),
+        contains(
+          'They ran 5 km in 30:00 at 6:00 /km and 5 km in 30:00 at 6:00 /km. '
+          'Their two runs that day come to 10 km, which counts as the '
+          'distance asked for.',
+        ),
+      );
+    });
+
+    test('a short run today is the day so far and not the end of it', () {
+      final short = <RunSummary>[
+        ran(day(4), 2000, const Duration(minutes: 12)),
+      ];
+      final text = thursdayWith(short);
+      expect(
+        text,
+        contains(
+          "They ran 2 km in 12:00 at 6:00 /km. That is 2 km of today's 10 km "
+          'so far.',
+        ),
+      );
+      expect(text, isNot(contains('off the distance')));
+      expect(text, endsWith('and 14 km is still set after today.'));
+      expect(
+        thursdayWith(short, nextDays: false),
+        endsWith('and no more running is set after today.'),
+      );
+    });
+  });
+
+  for (final unit in UnitSystem.values) {
+    test('totals are the runs added up as printed, ${unit.name}', () {
+      final random = Random(7);
+      final suffix = unit.distanceSuffix;
+      for (var i = 0; i < 1000; i++) {
+        final text = CoachBrief.write(
+          recentRuns: <RunSummary>[
+            for (var d = 4; d >= 1; d--)
+              ran(
+                day(d),
+                1000 + random.nextInt(15000).toDouble(),
+                const Duration(minutes: 40),
+              ),
+          ],
+          plan: plan(),
+          week: ordinaryWeek,
+          unit: unit,
+          now: thursday,
+        ).text;
+        final printed = <double>[
+          for (final m in RegExp('They ran ([0-9.]+) $suffix').allMatches(text))
+            double.parse(m[1]!),
+        ];
+        expect(printed, hasLength(4));
+        final sum = printed.reduce((a, b) => a + b);
+        for (final total in <RegExp>[
+          RegExp('They have run ([0-9.]+) $suffix this week'),
+          RegExp('4 times, ([0-9.]+) $suffix in total'),
+        ]) {
+          expect(
+            double.parse(total.firstMatch(text)![1]!),
+            closeTo(sum, 0.001),
+            reason: text,
+          );
+        }
+      }
+    });
+  }
+
+  test('the past seven days are calendar days', () {
+    final text = CoachBrief.write(
+      recentRuns: <RunSummary>[
+        // Six days back, and then 7 days and 23 hours.
+        ran(DateTime(2026, 3, 20, 7), 5000, const Duration(minutes: 30)),
+        ran(DateTime(2026, 3, 18, 10), 8000, const Duration(minutes: 48)),
+      ],
+      now: thursday,
+    ).text;
+    expect(text, contains('they have run 1 time, 5 km in total'));
   });
 
   test(
@@ -482,13 +691,14 @@ Works shifts, so evenings move about. A knee complains on hills. Nervous about t
     final intervals = week(<int, (SessionKind, double)>{
       for (var d = 1; d <= 7; d++) d: (SessionKind.interval, 12000),
     });
+    final marathon = splitsOf(<int>[for (var i = 0; i < 42; i++) 300 + i]);
     final runs = <RunSummary>[
+      runOf(day(3, hour: 19), marathon),
       for (var d = 3; d >= 1; d--) ...<RunSummary>[
         ran(day(d, hour: 18), 6210, const Duration(minutes: 37)),
         ran(day(d), 6180, const Duration(minutes: 36)),
       ],
     ];
-    final marathon = splitsOf(<int>[for (var i = 0; i < 42; i++) 300 + i]);
 
     /// [said] characters of recollection, four turns of it, and a memory of
     /// [remembered].
@@ -571,6 +781,70 @@ Works shifts, so evenings move about. A knee complains on hills. Nervous about t
       final text = write(remembered: 9000).text;
       expect(text.length, lessThanOrEqualTo(maxCoachBriefChars));
       expect(text, endsWith('A knee complains on hills.'));
+    });
+
+    test('and never inside a number', () {
+      CoachBrief remembering(String memory) => CoachBrief.write(
+        recentRuns: runs,
+        profile: profile(),
+        rollingSummary: memory,
+        now: thursday,
+      );
+      final room = maxCoachBriefChars - remembering('x').text.length + 1;
+      const end = 'It hurts after 12.';
+      // Laid out so the room runs out exactly after "12.".
+      final before = '${'a' * (room - end.length - 2)}. ';
+      expect(
+        remembering('$before${end}5 km and then it eases.').text,
+        endsWith('aaa.'),
+      );
+    });
+
+    test('a label the runner typed is cut to sixty, and then it all fits', () {
+      String labelled(String label) => CoachBrief.write(
+        recentRuns: runs,
+        plan: plan(
+          of: RunnerProfile(
+            currentWeeklyMeters: 20000,
+            longestRecentMeters: 8000,
+            daysPerWeek: 7,
+            availableWeekdays: const <int>{1, 2, 4, 6, 7},
+            commitments: <PlanCommitment>[
+              for (var d = 1; d <= 7; d++)
+                PlanCommitment(weekday: d, distanceMeters: 5000, label: label),
+            ],
+            timeTrialDistanceMeters: 5000,
+            timeTrialDuration: const Duration(minutes: 22),
+          ),
+        ),
+        week: intervals,
+        lastRunSplits: marathon,
+        lastRunEffort: 8,
+        rollingSummary: 'A knee complains on hills. ' * 300,
+        recalled: <CoachTurn>[
+          CoachTurn(
+            conversationId: 'before',
+            seq: 1,
+            role: CoachRole.user,
+            text: 'x' * 9000,
+            at: DateTime(2026, 3, 11),
+          ),
+        ],
+        unit: UnitSystem.imperial,
+        now: thursday,
+      ).text;
+      for (final label in <String>[
+        'x' * 8000,
+        'club run ' * 900,
+        '😀' * 4000,
+      ]) {
+        expect(labelled(label).length, lessThanOrEqualTo(maxCoachBriefChars));
+      }
+      expect(
+        labelled('club run ' * 900),
+        contains('including ${'club run ' * 6}club of 3.1 mi on Mondays'),
+      );
+      expect(labelled('parkrun'), contains('including parkrun of 3.1 mi'));
     });
 
     test('and ours is inside the server’s, which cuts mid-word', () {

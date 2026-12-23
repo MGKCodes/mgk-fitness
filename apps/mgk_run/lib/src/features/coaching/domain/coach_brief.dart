@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:mgk_units/mgk_units.dart';
 import '../../recording/domain/run_split.dart';
 import '../../recording/domain/run_summary.dart';
@@ -223,7 +225,9 @@ class CoachBrief {
   static String _wholeSentences(String text, int room) {
     if (room <= 0) return '';
     if (text.length <= room) return text;
-    final end = text.substring(0, room).lastIndexOf(RegExp(r'[.!?](?=\s|$)'));
+    // Looked for in the whole text and not in the part that fits, or the point
+    // in "12.5 km" would pass for a full stop when the room ran out after it.
+    final end = text.lastIndexOf(RegExp(r'[.!?](?=\s|$)'), room - 1);
     return end < 0 ? '' : text.substring(0, end + 1);
   }
 
@@ -446,7 +450,7 @@ class CoachBrief {
     final parts = <String>[
       for (final c in commitments)
         <String>[
-          c.label ?? 'a run',
+          c.label == null ? 'a run' : _shortLabel(c.label!),
           if (c.distanceMeters != null)
             'of ${_distance(Distance.meters(c.distanceMeters!), unit)}',
           'on ${_weekdayWord(c.weekday)}s',
@@ -455,6 +459,24 @@ class CoachBrief {
     ];
     if (parts.length == 1) return parts.single;
     return '${parts.sublist(0, parts.length - 1).join(', ')} and ${parts.last}';
+  }
+
+  /// The longest a runner's own name for a run is written.
+  ///
+  /// The field has no limit, and it sits in a paragraph that is never dropped,
+  /// so one pasted essay would push the brief past what the server keeps.
+  static const int _maxLabelChars = 60;
+
+  /// [label] on one line, cut at a word when it is longer than anybody's name
+  /// for a run.
+  static String _shortLabel(String label) {
+    final line = _oneLine(label);
+    if (line.length <= _maxLabelChars) return line;
+    final space = line.lastIndexOf(' ', _maxLabelChars);
+    if (space > 0) return line.substring(0, space);
+    // One long word. Not through the middle of an emoji, which is two units.
+    final half = line.codeUnitAt(_maxLabelChars - 1) & 0xFC00 == 0xD800;
+    return line.substring(0, _maxLabelChars - (half ? 1 : 0));
   }
 
   /// The days they said they could run, and the ones they said they could not.
@@ -550,10 +572,15 @@ class CoachBrief {
   /// tomorrow" are the questions a coach is asked most and neither could be
   /// answered from the week's total.
   ///
-  /// **Whether a run was the session is the app's own answer**, [fulfils], the
-  /// one Today gives. It looks at the distance and nothing else, and the
-  /// paragraph says so: a coach told only "that was the session" would
-  /// congratulate a runner on reps nobody saw them run.
+  /// **Whether a day answered its session is decided by [fulfils]**, which
+  /// looks at the distance and nothing else. The paragraph says so: a coach
+  /// told only "that was the session" would congratulate a runner on reps
+  /// nobody saw them run.
+  ///
+  /// It is not always what Today shows. Today puts the newest run alone to
+  /// [fulfils], and this puts the day to it, so two 5 km runs on a 10 km day
+  /// are "Off the session" there and the distance asked for here. The sentence
+  /// says what was added up, so the coach can tell the two apart.
   ///
   /// A session is named by its kind and never by the runner's own label for it,
   /// which can hold the name of a place.
@@ -585,6 +612,8 @@ class CoachBrief {
     final lines = <String>[];
     final empty = <int>[];
     var compared = false;
+    var shortToday = false;
+    var raceToCome = false;
     for (final day in soFar.days) {
       final isRace = day.weekday == raceDay;
       final asked = isRace ? null : day.prescribed;
@@ -599,6 +628,9 @@ class CoachBrief {
       }
 
       final isToday = daysBetweenDates(today, day.date) == 0;
+      if (isRace) raceToCome = ran.isEmpty && !day.hasPassed;
+      final stillOut = isToday && asked != null && _isShortOf(asked, ran, unit);
+      shortToday = shortToday || stillOut;
       final sentences = <String>[
         if (isRace) 'Race day.',
         if (asked != null)
@@ -607,10 +639,10 @@ class CoachBrief {
           asked == null && !isRace ? 'Strength.' : 'Strength as well.',
         if (!isRace && asked == null && !strength) 'Nothing was set.',
         if (ran.isNotEmpty)
-          _ranOn(ran, asked, unit)
-        else if (asked != null && day.hasPassed)
+          _ranOn(ran, asked, unit, soFar: stillOut)
+        else if ((asked != null || isRace) && day.hasPassed)
           'No run is logged for it.'
-        else if (asked != null && isToday)
+        else if ((asked != null || isRace) && isToday)
           'No run is logged for it yet.',
       ];
       compared =
@@ -632,9 +664,30 @@ class CoachBrief {
         for (final day in soFar.remaining)
           if (day.weekday != raceDay) day.prescribed!.distanceMeters,
       ];
+      final ranThisWeek = <double>[
+        for (final run in runs)
+          if (soFar.days.any(
+            (d) => daysBetweenDates(run.startedAt, d.date) == 0,
+          ))
+            run.distanceMeters,
+      ];
+      // A day with any run on it is settled everywhere in the app, so what is
+      // left of a session cut short today is in no figure. Said, not changed.
+      final after = shortToday ? ' after today' : '';
+      final race = !raceToCome
+          ? null
+          : raceDay == today.weekday
+          ? 'the race today'
+          : 'the race on ${_weekdayWord(raceDay!)}';
+      final still = '${formatPrescribedTotal(left, unit)} is still set$after';
       lines.add(
-        '${soFar.ranMeters > 0 ? 'They have run ${_covered(soFar.ranMeters, unit)} this week' : 'They have not run yet this week'}'
-        '${left.isEmpty ? ', and no more running is set.' : ', and ${formatPrescribedTotal(left, unit)} is still set.'}',
+        '${ranThisWeek.isEmpty ? 'They have not run yet this week' : 'They have run ${_coveredInAll(ranThisWeek, unit)} this week'}, and '
+        '${switch ((left.isEmpty, race)) {
+          (true, null) => 'no more running is set$after',
+          (true, final String race) => 'what is left$after is $race',
+          (false, null) => still,
+          (false, final String race) => '$still, as well as $race',
+        }}.',
       );
     }
 
@@ -708,28 +761,85 @@ class CoachBrief {
   static String _range(PaceBand band, UnitSystem unit) =>
       '${formatPaceRange(band, unit)} ${unit.paceSuffix}';
 
-  /// What was run on a day, and whether it was the session [asked] for.
+  /// Whether [ran] has made a start on [asked] and not got there.
+  static bool _isShortOf(
+    PlannedSession asked,
+    List<RunSummary> ran,
+    UnitSystem unit,
+  ) {
+    if (ran.isEmpty || asked.distanceMeters <= 0) return false;
+    if (_answers(asked, ran, unit)) return false;
+    return _metres(ran) < prescribedMeters(asked.distanceMeters, unit);
+  }
+
+  /// Whether a day's runs were the distance [asked] for, any one of them or all
+  /// of them together.
+  static bool _answers(
+    PlannedSession asked,
+    List<RunSummary> ran,
+    UnitSystem unit,
+  ) =>
+      fulfils(asked, _metres(ran), unit: unit) ||
+      ran.any((r) => fulfils(asked, r.distanceMeters, unit: unit));
+
+  static double _metres(List<RunSummary> runs) =>
+      runs.fold<double>(0, (sum, r) => sum + r.distanceMeters);
+
+  /// What was run on a day, and whether it was the distance [asked] for.
   ///
-  /// Two runs on a day can answer it between them, or either can alone.
+  /// [soFar] is a day that is not over: a short run this morning may be the
+  /// first of two, so it is a start and not a session missed.
   static String _ranOn(
     List<RunSummary> ran,
     PlannedSession? asked,
-    UnitSystem unit,
-  ) {
-    final runs = <String>[
+    UnitSystem unit, {
+    required bool soFar,
+  }) {
+    final runs = _list(<String>[
       for (final run in ran)
         '${_covered(run.distanceMeters, unit)} in ${_duration(run.duration)}'
             '${_paceOf(run) == null ? '' : ' at ${_paceOf(run)!.format(unit)}'}',
-    ];
-    if (asked == null || asked.distanceMeters <= 0) {
-      return 'They ran ${_list(runs)}.';
+    ]);
+    if (asked == null || asked.distanceMeters <= 0) return 'They ran $runs.';
+
+    final inAll = _coveredInAll(ran.map((r) => r.distanceMeters), unit);
+    if (soFar) {
+      return "They ran $runs. That is $inAll of today's "
+          '${formatPrescribed(asked.distanceMeters, unit)} so far.';
     }
-    final total = ran.fold<double>(0, (sum, r) => sum + r.distanceMeters);
-    final answered =
-        fulfils(asked, total, unit: unit) ||
-        ran.any((r) => fulfils(asked, r.distanceMeters, unit: unit));
-    return 'They ran ${_list(runs)}, '
-        '${answered ? 'which counts as the distance asked for' : 'which is off the distance asked for'}.';
+    final verdict = _answers(asked, ran, unit)
+        ? 'counts as the distance asked for'
+        : 'is off the distance asked for';
+    if (ran.length == 1) return 'They ran $runs, which $verdict.';
+    if (ran.any((r) => fulfils(asked, r.distanceMeters, unit: unit))) {
+      return 'They ran $runs. One of those on its own $verdict.';
+    }
+    return 'They ran $runs. Their ${ran.length == 2 ? 'two' : ran.length} runs '
+        'that day come to $inAll, which $verdict.';
+  }
+
+  /// Whether [splits] still describe [run].
+  ///
+  /// Correcting a run changes its distance and time and leaves its splits as
+  /// the phone recorded them (ADR-0016). A 5 km corrected to 4 km would then
+  /// be given at one pace and split at another.
+  ///
+  /// Within 2% on both, and never tighter than 100 m or 20 seconds. The run and
+  /// its splits come off one trace, so the distances agree but for fixes too
+  /// poor to count. The times differ by the wait for the first fix, by a gap in
+  /// the signal, and by up to a second a split from rounding down. A correction
+  /// smaller than that is not told apart from those, and the splits stay.
+  static bool _splitsFit(List<RunSplit> splits, RunSummary run) {
+    var metres = 0.0;
+    var seconds = 0;
+    for (final s in splits) {
+      metres += s.distanceMeters;
+      seconds += s.duration.inSeconds;
+    }
+    return (metres - run.distanceMeters).abs() <=
+            math.max(run.distanceMeters * 0.02, 100) &&
+        (seconds - run.duration.inSeconds).abs() <=
+            math.max(run.duration.inSeconds * 0.02, 20);
   }
 
   /// How the last run went, a split at a time, or null when there are not two
@@ -803,13 +913,11 @@ class CoachBrief {
     final when = _relativeDay(latest.startedAt, today);
     final pace = _paceOf(latest);
 
+    // Today and the six days before it, by the calendar: a run is "a week ago"
+    // on the seventh, whatever the hour.
     final lastWeek = runs
-        .where((r) => today.difference(r.startedAt).inDays <= 7)
+        .where((r) => daysBetweenDates(r.startedAt, today) < 7)
         .toList();
-    final weekMeters = lastWeek.fold<double>(
-      0,
-      (sum, r) => sum + r.distanceMeters,
-    );
 
     // The handful before the latest, each dated. Bounded at four: this is the
     // "say what changed" section, and a runner's whole log recited back is the
@@ -824,7 +932,7 @@ class CoachBrief {
       'Their last run was $when: '
           '${_covered(latest.distanceMeters, unit)}'
           '${pace == null ? '' : ' at ${pace.format(unit)}'}.',
-      ?_splitsLine(splits, unit),
+      if (_splitsFit(splits, latest)) ?_splitsLine(splits, unit),
       if (effort != null && effort >= 1 && effort <= 10)
         'They put the effort at $effort out of 10.',
       if (lastWeek.isEmpty)
@@ -832,7 +940,7 @@ class CoachBrief {
       else
         'Over the past seven days they have run ${lastWeek.length} '
             '${lastWeek.length == 1 ? 'time' : 'times'}, '
-            '${_covered(weekMeters, unit)} in total.',
+            '${_coveredInAll(lastWeek.map((r) => r.distanceMeters), unit)} in total.',
       if (earlier.isNotEmpty) 'Before that, ${_list(earlier)}.',
       // Deliberately "their most recent runs" rather than "the runs in their
       // log": this section shows at most five, and telling the coach it has the
@@ -959,12 +1067,22 @@ class CoachBrief {
   /// A distance somebody ran, to a tenth. [_distance] gives a whole number from
   /// 10 up, which is how a race or a week is spoken of, and it would put 10.6 km
   /// beside a time and a pace that say otherwise.
-  static String _covered(double meters, UnitSystem unit) {
-    final figure = Distance.meters(
-      meters,
-    ).inDisplayUnit(unit).toStringAsFixed(1);
-    return '${figure.endsWith('.0') ? figure.substring(0, figure.length - 2) : figure} '
-        '${unit.distanceSuffix}';
+  static String _covered(double meters, UnitSystem unit) =>
+      _coveredInAll(<double>[meters], unit);
+
+  /// Several of them together, **as the sum of what each one is written as**.
+  /// Adding first and rounding once can be a tenth away from the runs listed
+  /// above it, and a coach reading both has two answers.
+  static String _coveredInAll(Iterable<double> meters, UnitSystem unit) {
+    var tenths = 0;
+    for (final m in meters) {
+      final shown = Distance.meters(m).inDisplayUnit(unit).toStringAsFixed(1);
+      tenths += (double.parse(shown) * 10).round();
+    }
+    final figure = tenths % 10 == 0
+        ? '${tenths ~/ 10}'
+        : (tenths / 10).toStringAsFixed(1);
+    return '$figure ${unit.distanceSuffix}';
   }
 
   static String _duration(Duration d) {

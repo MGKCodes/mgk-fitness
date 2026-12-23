@@ -58,7 +58,7 @@ class _BreakingPlanStore extends DriftPlanStore {
 }
 
 class _BrokenEditor extends RunEditor {
-  _BrokenEditor({required super.db});
+  _BrokenEditor({required super.db, super.now});
 
   int refused = 0;
 
@@ -80,9 +80,13 @@ void main() {
   setUp(() => db = AppDatabase(NativeDatabase.memory()));
   tearDown(() => db.close());
 
-  // The shell reads the real clock, so the fixture is laid out around it.
-  final now = DateTime.now();
-  final today = DateTime(now.year, now.month, now.day);
+  // The brief is written by the clock given to the shell, and this one stands
+  // still at noon, so a run of these tests across midnight stays on one day. It
+  // is noon of the real day because the rest of the shell reads the real clock,
+  // and would close a plan whose race was long past.
+  final real = DateTime.now();
+  final today = DateTime(real.year, real.month, real.day);
+  final now = DateTime(real.year, real.month, real.day, 12);
 
   /// A block three weeks old, with a threshold session on every day of the
   /// current week, so the day the test runs on does not matter.
@@ -121,7 +125,7 @@ void main() {
   /// A 3 km run on every day of this week so far. Today's has splits, an
   /// effort, a heart rate, calories and a route.
   Future<void> aWeekOfRuns() async {
-    final editor = RunEditor(db: db);
+    final editor = RunEditor(db: db, now: () => now);
     for (var d = 1; d <= today.weekday; d++) {
       final isLast = d == today.weekday;
       final id = await editor.add(
@@ -166,6 +170,7 @@ void main() {
     PlanStore? store,
     RunEditor? editor,
     void Function()? beforeAsking,
+    DateTime Function()? clock,
   }) async {
     await tester.binding.setSurfaceSize(const Size(420, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -180,8 +185,9 @@ void main() {
           auth: FakeAuthRepository(signedIn: true, email: 'dev@mgkcodes.com'),
           historySource: DriftRunRepository(db).fetchRuns,
           chatClient: chat,
+          now: clock ?? () => now,
           planStore: store ?? DriftPlanStore(db),
-          runEditor: editor ?? RunEditor(db: db),
+          runEditor: editor ?? RunEditor(db: db, now: () => now),
         ),
       ),
     );
@@ -230,7 +236,7 @@ void main() {
   testWidgets('with no plan, no splits and no effort it says less', (
     tester,
   ) async {
-    await RunEditor(db: db).add(
+    await RunEditor(db: db, now: () => now).add(
       RunDraft(
         startedAt: today,
         duration: const Duration(minutes: 18),
@@ -265,12 +271,31 @@ void main() {
   testWidgets('and neither does a run that will not', (tester) async {
     await aPlan(DriftPlanStore(db));
     await aWeekOfRuns();
-    final editor = _BrokenEditor(db: db);
+    final editor = _BrokenEditor(db: db, now: () => now);
     final brief = await ask(tester, editor: editor);
 
     expect(editor.refused, 2, reason: 'the brief never asked');
     expect(brief, contains('This week, day by day.'));
     expect(brief, isNot(contains('splits')));
     expect(brief, isNot(contains('effort at')));
+  });
+
+  testWidgets('a question asked as Sunday turns is about one day', (
+    tester,
+  ) async {
+    final store = DriftPlanStore(db);
+    await aPlan(store);
+    // A second before Monday the first time it is read, and Monday after.
+    final monday = addDays(today, 8 - today.weekday);
+    var reads = 0;
+    final brief = await ask(
+      tester,
+      store: store,
+      clock: () =>
+          reads++ == 0 ? monday.subtract(const Duration(seconds: 1)) : monday,
+    );
+
+    expect(brief, contains('Today, Sunday: Threshold run, 10 km.'));
+    expect(reads, 1);
   });
 }
