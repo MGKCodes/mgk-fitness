@@ -39,11 +39,20 @@ import {
 } from "../limits.ts";
 import {
   type Body,
+  chatLookupSurface,
   providerRequest,
   type Reasoning,
   reasoningFor,
   SURFACES,
+  type SurfaceSpec,
+  today,
 } from "../surfaces.ts";
+import {
+  asksToLookUp,
+  checkRound,
+  LOOKUP_NAMES,
+  lookupState,
+} from "../lookups.ts";
 import { renderLiftBrief, renderLiftPlan } from "../lift_log.ts";
 
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
@@ -286,6 +295,61 @@ const SAMPLES: Record<Surface, Body> = {
   },
 };
 
+// A chat turn whose app can answer lookups, called twice: the brief above does
+// not hold the answer, so the first should ask and the second should reply.
+const LOOKUP_BODY: Body = {
+  ...SAMPLES.chat,
+  history: [],
+  message: "how did my long run nine days ago compare with yesterday's?",
+  can_look_up: [...LOOKUP_NAMES],
+};
+const LOOKUP_ANSWERED: Body = {
+  ...LOOKUP_BODY,
+  looked_up: [[{
+    name: "get_run",
+    arguments: { date: isoDaysFromNow(-9).slice(0, 10) },
+    text: "Nine days ago they ran 14 km in 1:19:48, at 5:42 /km. The last " +
+      "three kilometres were the slowest, at 5:58. They gave it 7 out of 10.",
+  }]],
+};
+
+/** One thing to call: a surface, or a step of a lookup turn. */
+interface Case {
+  name: string;
+  spec: SurfaceSpec;
+  body: Body;
+  /** What the answer did about looking things up, in a word. */
+  note?: (parsed: Record<string, unknown>) => string;
+}
+
+function lookupCase(name: string, body: Body): Case {
+  const state = lookupState(body, today(body));
+  if (typeof state === "string") throw new Error(`the ${name} sample is bad`);
+  return {
+    name,
+    spec: chatLookupSurface(state),
+    body,
+    note: (parsed) => {
+      if (!asksToLookUp(parsed)) return "lookup=none";
+      const round = checkRound(parsed, state, today(body));
+      return `lookup=${round.ok ? "accepted" : round.refusal}`;
+    },
+  };
+}
+
+function casesFor(surface: Surface): Case[] {
+  const plain = {
+    name: surface,
+    spec: SURFACES[surface],
+    body: SAMPLES[surface],
+  };
+  return surface !== "chat" ? [plain] : [
+    plain,
+    lookupCase("chat:ask", LOOKUP_BODY),
+    lookupCase("chat:answered", LOOKUP_ANSWERED),
+  ];
+}
+
 // ---- arguments --------------------------------------------------------------
 
 function usage(): never {
@@ -315,13 +379,12 @@ for (const arg of Deno.args) {
 }
 if (!models.length) usage();
 
-const surfaces: readonly Surface[] = only ?? SURFACE_NAMES;
+const cases: readonly Case[] = (only ?? SURFACE_NAMES).flatMap(casesFor);
 
 // A sample production would refuse is a bug in this file, not a finding about
 // a model, so it stops here rather than spending a call on a 400.
-for (const name of surfaces) {
-  const spec = SURFACES[name];
-  if (spec.validRequest && !spec.validRequest(SAMPLES[name])) {
+for (const { name, spec, body } of cases) {
+  if (spec.validRequest && !spec.validRequest(body)) {
     throw new Error(`the ${name} sample fails its own validRequest`);
   }
 }
@@ -343,18 +406,17 @@ function describe(reasoning: Reasoning | undefined): string {
 
 /// A rough upper bound on input tokens: one per three characters of messages
 /// and schema, where English runs nearer four. Only the worst case uses it.
-function inputEstimate(name: Surface): number {
-  const spec = SURFACES[name];
-  const chars = JSON.stringify(spec.messages(SAMPLES[name])).length +
+function inputEstimate({ spec, body }: Case): number {
+  const chars = JSON.stringify(spec.messages(body)).length +
     JSON.stringify(spec.schema).length;
   return Math.ceil(chars / 3);
 }
 
-function worstCase(model: string, name: Surface): number | null {
+function worstCase(model: string, one: Case): number | null {
   const price = PRICES[model];
   if (!price) return null;
-  return (inputEstimate(name) * price.input +
-    SURFACES[name].maxTokens * price.output) / 1_000_000;
+  return (inputEstimate(one) * price.input +
+    one.spec.maxTokens * price.output) / 1_000_000;
 }
 
 console.log(
@@ -389,18 +451,18 @@ console.log(
     "worst case per model",
 );
 let worstTotal = 0;
-for (const name of surfaces) {
-  const costs = models.map((m) => worstCase(m, name));
+for (const one of cases) {
+  const costs = models.map((m) => worstCase(m, one));
   for (const c of costs) worstTotal += c ?? 0;
   console.log(
-    pad(name, 16) + pad(String(SURFACES[name].maxTokens), 12) +
-      pad(`~${inputEstimate(name)}`, 9) +
+    pad(one.name, 16) + pad(String(one.spec.maxTokens), 12) +
+      pad(`~${inputEstimate(one)}`, 9) +
       costs.map((c) => pad(c === null ? "?" : usd(c), 11)).join("").trimEnd(),
   );
 }
-const calls = surfaces.length * models.length;
+const calls = cases.length * models.length;
 console.log(
-  `\n${surfaces.length} surfaces x ${models.length} models = ${calls} calls. ` +
+  `\n${cases.length} requests x ${models.length} models = ${calls} calls. ` +
     `Worst case ${usd(worstTotal)}: every input as estimated, every answer ` +
     `at its full max_tokens.`,
 );
@@ -460,8 +522,7 @@ const started = performance.now();
 console.log("");
 for (const model of models) {
   const reasoning = reasoningFor(model, get);
-  for (const name of surfaces) {
-    const spec = SURFACES[name];
+  for (const { name, spec, body, note } of cases) {
     const label = `${pad(model, 30)}${pad(name, 16)}`;
     const t0 = performance.now();
 
@@ -480,7 +541,7 @@ for (const model of models) {
         body: JSON.stringify(providerRequest({
           model,
           surface: spec,
-          body: structuredClone(SAMPLES[name]),
+          body: structuredClone(body),
           reasoning,
         })),
         signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
@@ -521,6 +582,7 @@ for (const model of models) {
     let json = "no";
     let keys = "-";
     let valid = "no";
+    let looked = "";
     const content = choice?.message?.content;
     if (typeof content === "string") {
       try {
@@ -533,6 +595,7 @@ for (const model of models) {
           keys = missing.length ? `missing:${missing.join(",")}` : "ok";
           if (spec.valid(parsed)) {
             valid = "yes";
+            if (note) looked = ` ${note(parsed)}`;
             passed++;
           }
         }
@@ -554,7 +617,7 @@ for (const model of models) {
 
     console.log(
       `${label}${res.status} ${pad(show(payload.provider), 12)}` +
-        `${pad(finish, 8)}json=${json} keys=${keys} valid=${valid}  ` +
+        `${pad(finish, 8)}json=${json} keys=${keys} valid=${valid}${looked}  ` +
         `in=${show(u.prompt_tokens)} out=${show(u.completion_tokens)} ` +
         `think=${show(u.completion_tokens_details?.reasoning_tokens)}  ` +
         `cost=${show(u.cost)} upstream=${show(upstream)} ` +

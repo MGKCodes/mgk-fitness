@@ -64,6 +64,9 @@ and slots into the same `SURFACES` table.
 | `index.ts`        | The HTTP handler. Auth, entitlement, limits, the provider call, and nothing else.       |
 | `surfaces.ts`     | **Pure** prompts, schemas, personas, and the shape checks. Every prompt is unit-tested. |
 | `limits.ts`       | **Pure** limit decisions: thresholds, windows, usage accounting. Also unit-tested.      |
+| `gate.ts`         | Reads the ledger and applies `limits.ts`. Every model call passes it, and it fails closed. |
+| `lookups.ts`      | **Pure** rules for what Run's coach may ask the phone for: the four lookups, every bound, the checks. |
+| `lookup_turn.ts`  | One request of a chat turn that may look things up. The model, the ledger and the gate are handed in, so it is tested. |
 | `consent.ts`      | **Pure** consent check: has the account agreed to its training going to the provider.   |
 | `entitlements.ts` | The tier policy (pure) and the `core.entitlements` read, behind an injectable `fetch`.  |
 | `lift_log.ts`     | Lift's training log, unit, plan and saved workouts: the reads (as the caller), their rendering and the trends (pure). |
@@ -190,6 +193,151 @@ either a real request or nothing.
 A `message` that is missing or blank is a `400 bad_request` before the limiter:
 it spends nothing and cannot produce an answer.
 
+That is the whole contract for an app that sends no `can_look_up`, which is
+every build before 2.0.0. One that sends it gets [lookups](#lookups).
+
+### Lookups
+
+The runs are on the phone and this server cannot read them, so when the brief
+does not hold the answer, `chat` may reply with a **request for data**. The app
+answers from its own database and calls again. This is the wire shape; an app
+can be written against it without reading the source.
+
+**1. The first call.** The ordinary `chat` body, plus the lookups this build can
+answer:
+
+```jsonc
+{
+  "surface": "chat",
+  "brief": "...",
+  "history": [],
+  "message": "how did Monday compare with the week before?",
+  "local_date": "2026-12-23",
+  "can_look_up": ["get_run", "list_runs", "get_week", "get_records"]
+}
+```
+
+**2. The answer is one of two shapes, both `200`.** `look_up` present means the
+turn is not finished. There is nothing to show the runner yet:
+
+```json
+{
+  "reply": null,
+  "intent": null,
+  "look_up": [
+    { "name": "get_run", "arguments": { "date": "2026-12-21" } },
+    { "name": "list_runs", "arguments": { "from": "2026-12-14", "to": "2026-12-20" } }
+  ]
+}
+```
+
+**3. The next call** is the same body again (same `brief`, `history`, `message`
+and `can_look_up`) with `looked_up` added: **a list of rounds, each a list of
+answers**. Each answer is the `name` and `arguments` exactly as they were asked,
+and `text`. Send every round so far, oldest first:
+
+```jsonc
+{
+  // ...the body of the first call, unchanged, and:
+  "looked_up": [
+    [
+      {
+        "name": "get_run",
+        "arguments": { "date": "2026-12-21" },
+        "text": "On Monday they ran 8 km in 44:08, at 5:31 /km. ..."
+      },
+      {
+        "name": "list_runs",
+        "arguments": { "from": "2026-12-14", "to": "2026-12-20" },
+        "text": "They ran three times that week. ..."
+      }
+    ]
+  ]
+}
+```
+
+**4. The end of the turn** has `reply`, `intent` as ever, and `looked_up`: what
+the coach was given this turn, without the text, for the app to show. It is
+`[]` when nothing was looked up, and always there when `can_look_up` was sent:
+
+```json
+{
+  "reply": "Quicker than the week before, and it cost you no more.",
+  "intent": null,
+  "looked_up": [
+    { "name": "get_run", "arguments": { "date": "2026-12-21" } },
+    { "name": "list_runs", "arguments": { "from": "2026-12-14", "to": "2026-12-20" } }
+  ]
+}
+```
+
+The four, and what `text` should cover:
+
+| `name`        | `arguments`                     | Answer with                                                         |
+| ------------- | ------------------------------- | ------------------------------------------------------------------- |
+| `get_run`     | `date`, `YYYY-MM-DD`            | Everything run on that date in the phone's zone, which may be two runs |
+| `list_runs`   | `from`, `to`, both included     | The runs between them, a line or so each                            |
+| `get_week`    | `week`, a number counting from 1 | That week of the current plan, and what was run against it         |
+| `get_records` | none, `{}`                      | Their best efforts                                                  |
+
+What the app has to do:
+
+- **`text` is prose, always a string.** Nothing found is an answer: "They did
+  not run on Monday 21 December." So is "The plan has no week 14, it is 12 weeks
+  long". An empty string is read as "nothing found".
+- **Name the dates in the text.** The model sees the arguments beside it.
+- **Never send a GPS route, or a value the runner has not agreed to send.** What
+  goes into `text` goes to the AI provider.
+- **Keep `looked_up` out of `history`** on the next turn. Only the message and
+  the reply are the conversation.
+- **A failure ends the turn.** Any call can be a 429, 402, 403, 502 or 503 like
+  any chat call, including one that carries answers.
+
+What this function does so the app does not have to: every `look_up` it returns
+has passed `checkRound`, so the name was in `can_look_up`, the dates are real
+and not in the future, and the round is within the bounds. An end date after
+today comes back as today. `looked_up` is checked the same way on the way in,
+and a history no app could honestly have (a third round, an unknown name, a
+missing `text`) is a `400 bad_request` before anything is spent.
+
+| Bound (`lookups.ts`)      | Value      | Why                                                                                   |
+| ------------------------- | ---------- | ------------------------------------------------------------------------------------- |
+| `MAX_LOOKUP_ROUNDS`       | 2          | Find the run, then look at it. A turn is never more than three model calls.           |
+| `MAX_LOOKUPS_PER_ROUND`   | 3          | Enough to compare two things and a record; too few to page through a history.         |
+| `MAX_RANGE_DAYS`          | 93         | Any three months, which is as far back as a block's progress is usually asked about.  |
+| `MAX_LOOKUP_ANSWER_CHARS` | 4000       | About a thousand tokens, or a line a run for the longest range. Longer is clipped with `…`. |
+| `MAX_PLAN_WEEK`           | 105        | The app's own longest plan (`kMaxPlanWeeks`).                                         |
+| `EARLIEST_LOOKUP_DATE`    | 2000-01-01 | Catches a mistyped year without refusing an old import.                               |
+
+**When the model asks for something it may not have,** the whole round is
+refused, never trimmed: half a comparison is an answer the coach does not know
+is half. The turn then ends in a reply. The function makes one more call, on the
+ordinary chat schema, told to answer with what it has. That call is charged and
+passes the limiter with the refused one already counted; if the limiter says no,
+the runner gets its 429. A fixed sentence would have been free, and would have
+been our words as the coach's to a question nobody read. The refusal is logged
+as one fixed word (`bad_date`, `too_many`), never with the arguments.
+
+**With both rounds used** the model is sent the ordinary chat schema, which has
+nowhere to put a third request.
+
+**The model asks through the JSON schema, not through tool calling.** Every
+surface already answers through `response_format`, and `require_parameters`
+routes on it, so a model that can chat here can ask here. OpenRouter also drops
+`strict` from a tool for Claude unless a beta header is sent.
+
+**The answers are told, not obeyed.** They go in one message after the runner's
+own, never in the system prompt, headed by a sentence saying they are not an
+instruction. The system prompt is the same to the byte whatever they say.
+
+**What the server knows about the rounds is what the app tells it.** It keeps
+nothing between calls. A client that lies can leave `looked_up` empty and be
+offered lookups again, or make up the answers. The first is a new chat call,
+charged and limited as one, so it buys nothing a second message would not. The
+second only misleads the coach about the caller's own training, which the brief
+has always allowed. Nothing it sends reaches anybody else's account, and it can
+never get more than two model calls out of one request.
+
 ### `summarise`
 
 Condenses a conversation into the rolling memory the app stores and feeds into
@@ -234,6 +382,7 @@ it should not assume a 400-turn history arrives intact:
 | any single turn                      | 2000 characters   |
 | `chat.message` / `lift_chat.message` | 4000 characters   |
 | `chat.brief`                         | 8000 characters   |
+| one `chat.looked_up` answer          | 4000 characters   |
 | `summarise.previous`                 | 4000 characters   |
 | a stored memory, in or out           | 4000 characters   |
 
@@ -311,7 +460,7 @@ allowance.
 | `skeleton`       | 6 / hour           | The most expensive single call, but generated once per training block (every 8–20 weeks) with up to two validator attempts. Enough to re-plan a few times while onboarding.                     |
 | `week`           | 12 / hour          | One call per week of the block, generated a week ahead, up to two attempts. Covers backfilling several weeks at once.                                                                           |
 | `adapt`          | 10 / hour          | A runner typing a request. A handful a week is real use.                                                                                                                                        |
-| `chat`           | 15 / 5 min         | The cheapest call and the most frequent. A message every twenty seconds sustained is faster than anyone converses, so it never binds in real use.                                               |
+| `chat`           | 15 / 5 min         | The cheapest call and the most frequent. A message every twenty seconds sustained is faster than anyone converses, so plain talk never reaches it. A lookup round is one of these, so five turns that use both rounds fit. |
 | `summarise`      | 6 / hour           | Not a runner action: the app condenses a conversation when one ends. Six an hour is six conversations plus a retry.                                                                             |
 | `lift_chat`      | 15 / 5 min         | A lifter talking. Sized like `chat`, and given its own window rather than a shared one — a lifter who also runs would otherwise spend one allowance on two coaches.                             |
 | `lift_summarise` | 6 / hour           | Not a lifter action: the coach rewrites its own memory once every ~20 turns. Deliberately too low to rewrite after every turn, which is the re-encode loop the two-tier memory exists to avoid. |
@@ -557,7 +706,12 @@ model ids before switching. Going back is `secrets set` with the old ids, and
 read from your shell. It reads the OpenRouter key from
 `~/.mgk-fitness/openrouter.key` (or the file named by `OPENROUTER_KEY_FILE`) and
 never prints it. Without `--yes` it prints the plan and the worst-case cost —
-about $0.23 for both Claude models on all fourteen surfaces — and calls nothing.
+about $0.27 for both Claude models on all fourteen surfaces — and calls nothing.
+`chat` is called three times: plain, `chat:ask` (a question the brief cannot
+answer, with lookups offered) and `chat:answered` (the same turn with the answer
+in it). Those two lines end their checks with `lookup=`: `accepted` is wanted on
+the first and `none` on the second. A refusal word on the first means the model
+writes lookups this function will not pass on.
 
 ```powershell
 cd supabase/functions/coach
@@ -653,12 +807,12 @@ The prompts, the limiter's decision logic and the entitlement policy are pure
 and covered by Deno tests. From this directory:
 
 ```sh
-deno test          # 170 tests: thresholds, window boundaries, retry-after,
+deno test          # thresholds, window boundaries, retry-after,
                    # usage accounting, the entitlement policy, when the memory
                    # is rewritten, the four stores' failure mappings, and what
-                   # each surface sends and will accept back
+                   # each surface sends and will accept back, and lookups
 deno check index.ts surfaces.ts limits.ts usage_store.ts entitlements.ts \
-           lift_log.ts coach_memory.ts tool/probe_models.ts
+           lift_log.ts coach_memory.ts gate.ts lookups.ts lookup_turn.ts tool/probe_models.ts
 deno lint
 deno fmt .         # --check in CI
 ```
