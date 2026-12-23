@@ -85,6 +85,8 @@ This is 2.0.0: a redesign, which is what moves the first number
 
 ### Fixed
 
+- **A week you change on its own page is changed on Today too.** Today went on
+  showing the week, and the day's session, as they were.
 - **Opening a week of your plan no longer waits for its backup.** With backup
   on and a poor connection, Today and Plan could sit loading over a week that
   was already on the phone. The upload now finishes behind the screen, or is

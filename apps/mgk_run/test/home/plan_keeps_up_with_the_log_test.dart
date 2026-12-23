@@ -13,11 +13,13 @@ import 'package:mgk_run/src/features/coaching/domain/ai_consent.dart';
 import 'package:mgk_run/src/features/coaching/domain/coach_access.dart';
 import 'package:mgk_run/src/features/coaching/domain/runner_profile.dart';
 import 'package:mgk_run/src/features/coaching/domain/training_plan.dart';
+import 'package:mgk_run/src/features/coaching/presentation/plan_screen.dart';
 import 'package:mgk_run/src/features/coaching/presentation/week_list.dart';
 import 'package:mgk_run/src/features/history/data/drift_run_repository.dart';
 import 'package:mgk_run/src/features/history/data/run_editor.dart';
 import 'package:mgk_run/src/features/history/domain/run_draft.dart';
 import 'package:mgk_run/src/features/home/presentation/home_shell.dart';
+import 'package:mgk_run/src/features/home/presentation/home_tab.dart';
 import 'package:mgk_run/src/features/legal/domain/disclaimer_store.dart';
 import 'package:mgk_run/src/features/recording/data/location_source.dart';
 import 'package:mgk_run/src/features/recording/data/recording_run_recorder.dart';
@@ -137,6 +139,8 @@ void main() {
           longestRecentMeters: 18000,
           daysPerWeek: 7,
           availableWeekdays: const <int>{1, 2, 3, 4, 5, 6, 7},
+          timeTrialDistanceMeters: 5000,
+          timeTrialDuration: const Duration(minutes: 22),
         ),
       );
       if (ranToday != null) {
@@ -288,5 +292,38 @@ void main() {
 
     await goTo(tester, 'Plan');
     expect(planned(), before - 1000);
+  });
+
+  testWidgets('and one changed on its own screen is the week on Today', (
+    tester,
+  ) async {
+    await open(tester);
+    HomeTab today() =>
+        tester.widget<HomeTab>(find.byType(HomeTab, skipOffstage: false));
+    final before = today().thisWeek!.volumeMeters;
+
+    // As a day in the calendar opens it.
+    final screen = tester.widget<PlanScreen>(find.byType(PlanScreen));
+    final weekday = DateTime.now().weekday;
+    screen.onOpenWeek!(screen.plan!.weekOn(DateTime.now()), weekday);
+    await settle(tester);
+    await tester.tap(find.byTooltip('Adjust week'));
+    await settle(tester);
+    await tester.enterText(find.byType(TextField), 'Make it a bit shorter');
+    await tester.tap(find.text('Ask the coach'));
+    await settle(tester);
+    await tester.tap(find.text('Apply'));
+    await settle(tester);
+    expect(find.text('Week updated.'), findsOneWidget);
+    await tester.pageBack();
+    // Long enough for the line saying so to clear the tabs.
+    await settle(tester, 20);
+
+    await goTo(tester, 'Today');
+    expect(today().thisWeek!.volumeMeters, before - 1000);
+    expect(
+      today().today!.session?.distanceMeters,
+      today().thisWeek!.runOn(weekday)?.distanceMeters,
+    );
   });
 }
