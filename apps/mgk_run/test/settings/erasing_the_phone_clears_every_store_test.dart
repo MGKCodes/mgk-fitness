@@ -162,6 +162,17 @@ void main() {
       CoachSummariesCompanion.insert(summary: 'Tight left calf.'),
     );
 
+    await db.saveScreenWords(
+      CoachScreenWordsCompanion.insert(
+        accountId: 'alex',
+        surface: 'run_review',
+        subject: 'run-1',
+        about: '5 km in 30:00',
+        body: const Value('You held an even pace.'),
+        askedAt: at,
+      ),
+    );
+
     final source = File('${dir.path}${Platform.pathSeparator}picked.jpg');
     await source.writeAsBytes(<int>[0xFF, 0xD8, 0xFF]);
     await photo.write(source);
@@ -216,7 +227,10 @@ void main() {
     for (final table in db.allTables) {
       final name = table.actualTableName;
       expect(await rowsIn(name), switch (name) {
-        'coach_turns' || 'coach_conversations' || 'coach_summaries' => 0,
+        'coach_turns' ||
+        'coach_conversations' ||
+        'coach_summaries' ||
+        'coach_screen_words' => 0,
         // The mark. The summary's is gone.
         _ => 1,
       }, reason: name);

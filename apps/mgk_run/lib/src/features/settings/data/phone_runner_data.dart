@@ -69,6 +69,7 @@ class PhoneRunnerData implements LocalTrainingData, PhoneCoachMemory {
       await _db.delete(_db.coachTurns).go();
       await _db.delete(_db.coachConversations).go();
       await _db.delete(_db.coachSummaries).go();
+      await _db.delete(_db.coachScreenWords).go();
       await (_db.delete(
         _db.unsentChanges,
       )..where((c) => c.what.equals(unsentSummary))).go();
