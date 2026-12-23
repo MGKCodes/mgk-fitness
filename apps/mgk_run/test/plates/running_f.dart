@@ -256,6 +256,18 @@ void main() {
     everySize: true,
   );
   running(
+    'rep-skipped-to',
+    (tester, run) async {
+      run.beat(const HeartReading(151));
+      await run.run(tester, const Duration(minutes: 15, seconds: 54));
+      await tester.tap(find.text('Skip jog'));
+      await run.run(tester, const Duration(seconds: 1));
+    },
+    session: threshold,
+    as: atRepPace,
+    everySize: true,
+  );
+  running(
     'cool-down',
     ranFor(const Duration(minutes: 37), bpm: 139),
     session: threshold,
@@ -433,13 +445,25 @@ void main() {
     'panel-open-reps',
     (tester, run) async {
       await run.run(tester, const Duration(minutes: 12));
+      await tester.drag(find.text('Pace /km'), const Offset(0, -420));
+      await run.run(tester, const Duration(seconds: 9));
+      // Skip is at the foot, so Lap is on the panel.
+      await tester.ensureVisible(find.text('Lap'));
+      await tester.pump();
       await tester.tap(find.text('Lap'));
       await run.run(tester, const Duration(minutes: 9));
-      await tester.drag(find.text('Pace /km'), const Offset(0, -420));
       await run.run(tester, const Duration(seconds: 90));
+      // On a small phone with large text it has gone off the top.
+      for (int i = 0; i < 9 && find.text('Lap').evaluate().isEmpty; i++) {
+        await tester.dragFrom(const Offset(160, 350), const Offset(0, 120));
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+      await tester.ensureVisible(find.text('Lap'));
+      await tester.pump();
     },
     session: threshold,
     as: atRepPace,
+    everySize: true,
   );
   running('panel-open-laps', (tester, run) async {
     await run.run(tester, const Duration(minutes: 7));

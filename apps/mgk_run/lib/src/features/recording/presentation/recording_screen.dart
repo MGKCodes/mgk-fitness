@@ -46,6 +46,13 @@ import 'step_follower.dart';
 const double kVerdictWarmUpMeters = 400;
 const Duration kVerdictWarmUpTime = Duration(minutes: 3);
 
+/// How long a skip can be taken back for.
+const Duration kUndoSkipFor = Duration(seconds: 6);
+
+/// How long after a skip a press does nothing. The button that takes a skip
+/// back is where the one that made it was, so a double tap would undo itself.
+const Duration kSkipSettles = Duration(milliseconds: 700);
+
 /// The least map worth showing. Under this the route is a scribble, so the
 /// room is left empty: the figures are what the screen is for.
 const double kLeastMapHeight = 150;
@@ -239,6 +246,47 @@ class _RecordingScreenState extends State<RecordingScreen> {
       ? null
       : StepFollower(widget.plannedSession!.steps);
 
+  /// Running while a skip can still be taken back.
+  Timer? _undoSkip;
+
+  /// Running just after a skip. See [kSkipSettles].
+  Timer? _skipSettling;
+
+  /// The runner is on the next step, whatever the distance says.
+  ///
+  /// **It changes what the screen says and nothing that is recorded.** The
+  /// recorder is not told, and the distance, the clock, the splits and the laps
+  /// go on as they were.
+  void _skipStep() {
+    if (!(_follower?.skip(_distanceM, _elapsed) ?? false)) return;
+    unawaited(AppHaptics.commit());
+    setState(() {
+      _standing = PaceStanding.unknown;
+      _undoSkip?.cancel();
+      _undoSkip = Timer(kUndoSkipFor, () {
+        if (mounted) setState(() => _undoSkip = null);
+      });
+      _skipSettling?.cancel();
+      _skipSettling = Timer(kSkipSettles, () => _skipSettling = null);
+    });
+  }
+
+  void _unskipStep() {
+    if (_skipSettling != null) return;
+    if (!(_follower?.unskip() ?? false)) return;
+    unawaited(AppHaptics.commit());
+    setState(() {
+      _standing = PaceStanding.unknown;
+      _undoSkip?.cancel();
+      _undoSkip = null;
+    });
+  }
+
+  /// Whether Skip, or the Undo that follows it, is at the foot of the screen in
+  /// place of Lap.
+  bool get _skipShown =>
+      _recording && _stepped && (_undoSkip != null || _follower!.canSkip);
+
   /// Whether a heart rate has been shown on this run.
   ///
   /// **Nothing about the heart is drawn until there is a reading.** Most runs
@@ -367,6 +415,8 @@ class _RecordingScreenState extends State<RecordingScreen> {
     _problemSub?.cancel();
     _heartSub?.cancel();
     _ticker?.cancel();
+    _undoSkip?.cancel();
+    _skipSettling?.cancel();
     super.dispose();
   }
 
@@ -967,6 +1017,7 @@ class _RecordingScreenState extends State<RecordingScreen> {
         : widget.plannedSession;
     final double? climb = climbMeters(_points);
     return <Widget>[
+      if (_skipShown) LapButton(onPressed: _markLap),
       if (band != null && _problem == null)
         // Where in the range the pace is, for somebody who has stopped to look.
         // The sentence under the figure is what is read while running.
@@ -1124,6 +1175,13 @@ class _RecordingScreenState extends State<RecordingScreen> {
       onLap: _markLap,
       onTogglePause: _togglePause,
       onFinish: _finish,
+      onSkip: _skipShown ? _skipStep : null,
+      skipLabel: switch (_follower?.current?.step.role) {
+        StepRole.work when _follower!.current!.rep != null => 'Skip rep',
+        StepRole.recovery => 'Skip jog',
+        _ => 'Skip',
+      },
+      onUndoSkip: _skipShown && _undoSkip != null ? _unskipStep : null,
       onLeave: _neverStarted && widget.onCancel != null
           ? _leaveUnstarted
           : null,

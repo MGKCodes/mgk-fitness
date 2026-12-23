@@ -178,14 +178,14 @@ void main() {
           null,
           LiveRun.new,
           (t, r) => ran(t, r, 60),
-          <String>['Pause', 'Lap'],
+          <String>['Pause', 'Skip'],
         ),
         'a rep': (
           reps,
           null,
           LiveRun.new,
           (t, r) => ran(t, r, 1500),
-          <String>['Pause', 'Lap'],
+          <String>['Pause', 'Skip rep'],
         ),
         'a free run': (
           null,
