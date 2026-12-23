@@ -84,7 +84,7 @@ class DriftPlanStore implements PlanStore {
           weeks: rows[i].weeks,
           isActive: rows[i].status == planStatusActive,
           goalDistanceMeters: rows[i].goalDistanceM,
-          eventDate: _storedDay(rows[i].eventDate),
+          eventDate: _raceDay(rows[i]),
           // The next plan's creation is this plan's end. Null for the last row,
           // which is either the current plan or the newest a history has.
           endedAt: i + 1 < rows.length ? rows[i + 1].createdAt : null,
@@ -301,7 +301,7 @@ class DriftPlanStore implements PlanStore {
 
   RunnerProfile _profileFrom(PlanRow row) => RunnerProfile(
     goalDistanceMeters: row.goalDistanceM,
-    eventDate: _storedDay(row.eventDate),
+    eventDate: _raceDay(row),
     currentWeeklyMeters: row.currentWeeklyM,
     longestRecentMeters: row.longestRecentM,
     daysPerWeek: row.daysPerWeek,
@@ -437,8 +437,9 @@ class DriftPlanStore implements PlanStore {
   static String _weekdaysToCsv(Set<int> days) =>
       (days.toList()..sort()).join(',');
 
-  static DateTime? _storedDay(DateTime? moment) =>
-      moment == null ? null : storedDay(moment);
+  static DateTime? _raceDay(PlanRow row) => row.eventDate == null
+      ? null
+      : storedRaceDay(row.eventDate!, start: row.startDate);
 
   static DateTime _dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 

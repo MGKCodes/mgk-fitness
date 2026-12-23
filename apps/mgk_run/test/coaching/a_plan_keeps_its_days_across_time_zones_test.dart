@@ -102,6 +102,72 @@ void main() {
       }
     }
 
+    // A race day saved with the time of day it was set, before 2.0.0.
+    for (final (String zone, double hours, int hour) in <(String, double, int)>[
+      ('London in winter', 0, 11),
+      ('UTC-5', -5, 6),
+      ('UTC-8', -8, 3),
+    ]) {
+      DateTime at(int minute, [int second = 0]) => midnight(
+        start,
+        hours,
+      ).add(Duration(hours: hour, minutes: minute, seconds: second));
+
+      test('a time no midnight has is the day here, at $hour in $zone', () {
+        for (final moment in <DateTime>[at(7), at(0, 20), at(15, 1), at(59)]) {
+          expect(storedDay(moment, offset: ahead(hours)), start);
+        }
+      });
+
+      test('one on the quarter hour needs the plan to tell, at $hour in '
+          '$zone', () {
+        for (final minute in <int>[0, 15, 30, 45]) {
+          // By itself it is midnight in a zone ahead, and nothing says not.
+          expect(
+            storedDay(at(minute), offset: ahead(hours)),
+            addDays(start, 1),
+          );
+          expect(
+            storedRaceDay(
+              at(minute),
+              start: midnight(start, hours),
+              offset: ahead(hours),
+            ),
+            start,
+          );
+        }
+      });
+    }
+
+    for (final first in <DateTime>[start, DateTime(2027, 7, 5)]) {
+      for (final MapEntry(key: made, value: from) in zones.entries) {
+        test('a race set in $made is its day in every zone, in a plan from '
+            '${first.month}/${first.year}', () {
+          final began = midnightIn(from, first);
+          for (final MapEntry(key: read, value: to) in zones.entries) {
+            for (var i = 0; i < 400; i++) {
+              final day = addDays(first, i);
+              final moment = midnightIn(from, day);
+              for (final into in <Duration>[
+                Duration.zero,
+                const Duration(hours: 4),
+                const Duration(hours: 11),
+                const Duration(hours: 18, minutes: 30),
+                const Duration(hours: 20, minutes: 7),
+              ]) {
+                final race = moment.add(into);
+                expect(
+                  storedRaceDay(race, start: began, offset: ahead(to(race))),
+                  day,
+                  reason: '$race read in $read',
+                );
+              }
+            }
+          }
+        });
+      }
+    }
+
     test('made where it is read is that day, however far round it is', () {
       for (final hours in <double>[-11, -9.5, 5.75, 13.75, 14]) {
         expect(
@@ -201,6 +267,27 @@ void main() {
         ),
       );
       expect((await store.loadActivePlan())!.profile.eventDate, race);
+    });
+
+    test('and one already stored with a time is read as its day', () async {
+      await madeAt(0);
+      for (final (int hour, int minute) in <(int, int)>[
+        (3, 0),
+        (11, 0),
+        (11, 7),
+        (18, 30),
+      ]) {
+        await db
+            .update(db.plans)
+            .write(
+              PlansCompanion(
+                startDate: Value(start),
+                eventDate: Value(DateTime(2027, 2, 28, hour, minute)),
+              ),
+            );
+        expect((await store.loadActivePlan())!.profile.eventDate, race);
+        expect((await store.loadHistory()).single.eventDate, race);
+      }
     });
   });
 

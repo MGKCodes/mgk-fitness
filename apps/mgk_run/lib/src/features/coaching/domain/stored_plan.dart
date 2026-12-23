@@ -178,12 +178,14 @@ DateTime addDays(DateTime date, int days) =>
 /// - One read exactly 24 hours of offset from where it was made. Midnight there
 ///   is midnight here too, on another day: made at UTC+13 and read at UTC-11 it
 ///   is a day early, and the other way about a day late.
-/// - A race day stored with a time of day on it, as some were before 2.0.0. It
-///   is midnight nowhere the phone knows of, so it is read as if from another
-///   zone, and from 11:00 UTC onwards, mid-morning or so in Britain, that is
-///   the day after.
+/// - One stored with a time of day on it, on a quarter hour. Off the quarter
+///   hour it is nobody's midnight and is read as the day it is here, but 11:00
+///   in London in winter is midnight in Auckland, and by itself nothing says
+///   which was meant. From 11:00 UTC onwards it reads as the day after. Only a
+///   race day was ever stored so, before 2.0.0, and a race day has its plan to
+///   tell by: see [storedRaceDay].
 ///
-/// Settling all three would need the day stored as a day, which is a change to
+/// Settling the first two would need the day stored as a day, which is a change to
 /// the database.
 ///
 /// [offset] is how far ahead of UTC the phone is at that moment. Its own when
@@ -191,10 +193,46 @@ DateTime addDays(DateTime date, int days) =>
 DateTime storedDay(DateTime moment, {Duration? offset}) {
   final utc = moment.toUtc();
   final here = utc.add(offset ?? moment.toLocal().timeZoneOffset);
-  final day = here == DateTime.utc(here.year, here.month, here.day)
+  // Every zone is a whole number of quarter hours from UTC.
+  final midnightSomewhere =
+      utc.microsecondsSinceEpoch % const Duration(minutes: 15).inMicroseconds ==
+      0;
+  final day =
+      !midnightSomewhere ||
+          here == DateTime.utc(here.year, here.month, here.day)
       ? here
       : utc.add(const Duration(hours: 13));
   return DateTime(day.year, day.month, day.day);
+}
+
+/// The calendar day a stored [race] stands for, in the plan stored as starting
+/// on [start].
+///
+/// Before 2.0.0 a race day could be stored with a time of day on it, and
+/// [storedDay] cannot always tell that from a midnight in another zone. The
+/// plan can. Its start was written with it, on the same phone, and is always a
+/// midnight, so it says how far ahead of UTC the plan was made.
+///
+/// Within two hours of midnight there, the race is taken for a midnight whose
+/// clocks have changed since the plan began, and is left to [storedDay].
+DateTime storedRaceDay(
+  DateTime race, {
+  required DateTime start,
+  Duration? offset,
+}) {
+  final first = storedDay(start, offset: offset);
+  final ahead = DateTime.utc(
+    first.year,
+    first.month,
+    first.day,
+  ).difference(start.toUtc());
+  final there = race.toUtc().add(ahead);
+  final day = DateTime.utc(there.year, there.month, there.day);
+  final sinceMidnight = there.difference(day);
+  return sinceMidnight > const Duration(hours: 2) &&
+          sinceMidnight < const Duration(hours: 22)
+      ? DateTime(day.year, day.month, day.day)
+      : storedDay(race, offset: offset);
 }
 
 /// Whole calendar days from [from] to [to], both taken date-only.
