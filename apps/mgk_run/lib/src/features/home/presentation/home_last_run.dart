@@ -8,6 +8,7 @@ import '../../coaching/domain/training_plan.dart';
 import '../../coaching/presentation/session_labels.dart';
 import '../../history/presentation/run_tile.dart' show shortRunDate;
 import '../../recording/domain/run_summary.dart';
+import 'home_section.dart';
 
 /// What the coach asked for on the day of a run, so the run can be read against
 /// it.
@@ -64,68 +65,23 @@ class LastRunCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final last = run;
-
-    return HomeTile(
-      label: 'Last run',
+    return HomeSection(
+      title: 'Last run',
       onTap: last == null || onOpenRun == null ? null : () => onOpenRun!(last),
       child: last == null
-          ? Text(
-              'Your latest run lands here, with how it went.',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: AppColors.textSecondary,
-              ),
+          ? RuledTable(
+              inset: AppSpacing.screen,
+              rows: <RuledRow>[
+                wordsRow('Your latest run lands here, with how it went.'),
+              ],
             )
           : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                Text(
-                  // Named the way a run is named once it has happened and its
-                  // hour is known — "Morning run" — which is the half of the
-                  // naming rule a planned Thursday cannot have.
-                  runName(last.startedAt),
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  shortRunDate(last.startedAt),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: AppColors.textTertiary,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    _Figure(
-                      label: 'Distance',
-                      // Earned precision. A distance somebody actually covered
-                      // keeps its decimal — prescriptions round, achievements
-                      // do not.
-                      value: Distance.meters(
-                        last.distanceMeters,
-                      ).format(unit, fractionDigits: 1),
-                    ),
-                    _Figure(
-                      label: 'Pace',
-                      value: last.avgPaceSecondsPerKm == null
-                          ? '—'
-                          : Pace.secondsPerKilometer(
-                              last.avgPaceSecondsPerKm!,
-                            ).format(unit),
-                    ),
-                    _Figure(
-                      label: 'Time',
-                      value: last.duration.hoursMinutesSeconds,
-                    ),
-                  ],
-                ),
+                _figures(last),
                 if (against != null) ...<Widget>[
-                  const SizedBox(height: AppSpacing.lg),
-                  Divider(color: AppColors.elevated, height: 1),
                   const SizedBox(height: AppSpacing.md),
                   if (access.isSubscribed)
                     _AgainstThePlan(against: against!, run: last, unit: unit)
@@ -136,54 +92,57 @@ class LastRunCard extends StatelessWidget {
             ),
     );
   }
-}
 
-/// One figure in the row: label over value, sharing the width evenly.
-class _Figure extends StatelessWidget {
-  const _Figure({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Expanded(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text(
-            label.toUpperCase(),
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: AppColors.textTertiary,
-              letterSpacing: 0.8,
-              fontWeight: FontWeight.w700,
+  Widget _figures(RunSummary last) => RuledTable(
+    inset: AppSpacing.screen,
+    rows: <RuledRow>[
+      // Named the way a run is named once it has happened and its hour is
+      // known — "Morning run" — which is the half of the naming rule a
+      // planned Thursday cannot have.
+      RuledRow(
+        height: 44,
+        cells: <RuledCell>[
+          RuledCell(
+            Text(
+              runName(last.startedAt),
+              style: AppType.text(16, weight: FontWeight.w600),
             ),
           ),
-          const SizedBox(height: 2),
-          Text(
-            value,
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w700,
+          RuledCell.fit(
+            Text(
+              shortRunDate(last.startedAt),
+              style: AppType.text(15, color: AppColors.textQuiet),
             ),
           ),
         ],
       ),
-    );
-  }
+      // Earned precision. A distance somebody actually covered keeps its
+      // decimal — prescriptions round, achievements do not.
+      factRow(
+        'Distance',
+        Distance.meters(last.distanceMeters).format(unit, fractionDigits: 1),
+      ),
+      factRow(
+        'Pace',
+        last.avgPaceSecondsPerKm == null
+            ? '—'
+            : Pace.secondsPerKilometer(last.avgPaceSecondsPerKm!).format(unit),
+      ),
+      factRow('Time', last.duration.hoursMinutesSeconds),
+    ],
+  );
 }
 
 /// What was asked for, beside what was done.
 ///
-/// Two rows rather than a verdict, and the ordering is deliberate: the ask
-/// first, then the run. A runner reading their own effort should meet the
-/// standard before the mark, or the mark reads as a grade.
+/// The ask first, then the run. A runner reading their own effort should meet
+/// the standard before the mark, or the mark reads as a grade.
 ///
 /// **Nothing here calls a run good or bad.** `fulfils` already knows whether a
 /// session was answered — a ±12% band with a floor — and that is used to say
-/// *done* or *not quite*, which is a fact about the session rather than a
-/// judgement of the runner. The interpretation is the coach's job and it has a
-/// conversation to do it in.
+/// *done* or *off the session*, which is a fact about the session rather than
+/// a judgement of the runner. The interpretation is the coach's job and it has
+/// a conversation to do it in.
 class _AgainstThePlan extends StatelessWidget {
   const _AgainstThePlan({
     required this.against,
@@ -197,37 +156,21 @@ class _AgainstThePlan extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final session = against.session;
     final done = fulfils(session, run.distanceMeters, unit: unit);
-    final pace = against.targetPace;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Row(
-          children: <Widget>[
-            const SectionLabel('Against the plan'),
-            const Spacer(),
-            Text(
-              done ? 'Session done' : 'Off the session',
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: done ? AppColors.textSecondary : AppColors.textTertiary,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        _CompareRow(
+    return RuledTable(
+      inset: AppSpacing.screen,
+      header: _header(done ? 'Session done' : 'Off the session'),
+      rows: <RuledRow>[
+        _row(
           what: 'Asked',
           detail: sessionName(session),
           distance: formatPrescribed(session.distanceMeters, unit),
-          pace: pace?.format(unit),
-          muted: true,
+          pace: against.targetPace?.format(unit),
+          weight: FontWeight.w400,
         ),
-        const SizedBox(height: 6),
-        _CompareRow(
+        _row(
           what: 'Ran',
           detail: runName(run.startedAt),
           distance: Distance.meters(
@@ -236,147 +179,170 @@ class _AgainstThePlan extends StatelessWidget {
           pace: run.avgPaceSecondsPerKm == null
               ? null
               : Pace.secondsPerKilometer(run.avgPaceSecondsPerKm!).format(unit),
-          muted: false,
+          weight: FontWeight.w600,
         ),
       ],
     );
   }
-}
 
-class _CompareRow extends StatelessWidget {
-  const _CompareRow({
-    required this.what,
-    required this.detail,
-    required this.distance,
-    required this.pace,
-    required this.muted,
-  });
-
-  final String what;
-  final String detail;
-  final String distance;
-  final String? pace;
-  final bool muted;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colour = muted ? AppColors.textSecondary : AppColors.textPrimary;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        SizedBox(
-          width: 52,
-          child: Text(
-            what,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: AppColors.textTertiary,
+  static RuledRow _row({
+    required String what,
+    required String detail,
+    required String distance,
+    required String? pace,
+    required FontWeight weight,
+  }) => RuledRow(
+    height: 56,
+    semanticsLabel: <String>[what, detail, distance, ?pace].join(', '),
+    cells: <RuledCell>[
+      RuledCell.label(
+        58,
+        Text(what, style: AppType.text(15, color: AppColors.textLabel)),
+      ),
+      RuledCell(Text(detail, style: AppType.text(16, weight: weight))),
+      // Two lines, so a mile pace beside a long name still fits the narrowest
+      // phone.
+      RuledCell.end(
+        92,
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Text(
+              distance,
+              style: AppType.text(16, weight: weight, tabular: true),
             ),
-          ),
+            if (pace != null)
+              Text(
+                pace,
+                style: AppType.text(
+                  14,
+                  color: AppColors.textQuiet,
+                  tabular: true,
+                ),
+              ),
+          ],
         ),
-        Expanded(
-          child: Text(
-            detail,
-            style: theme.textTheme.bodyMedium?.copyWith(color: colour),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-        Text(
-          pace == null ? distance : '$distance  ·  $pace',
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: colour,
-            fontWeight: muted ? FontWeight.w400 : FontWeight.w700,
-          ),
-        ),
-      ],
-    );
-  }
+      ),
+    ],
+  );
 }
+
+RuledHeader _header([String? verdict]) => RuledHeader(
+  height: 36,
+  cells: <RuledCell>[
+    RuledCell(
+      Text(
+        'Against the plan',
+        style: AppType.text(
+          14,
+          weight: FontWeight.w500,
+          color: AppColors.textBody,
+        ),
+      ),
+    ),
+    if (verdict != null)
+      RuledCell.fit(
+        Text(
+          verdict,
+          style: AppType.text(
+            14,
+            weight: FontWeight.w500,
+            color: AppColors.textBody,
+          ),
+        ),
+      ),
+  ],
+);
 
 /// The paid comparison, not shown.
 ///
-/// **It says what is behind it rather than only that something is.** A blurred
-/// rectangle with a padlock tells a runner they are missing out without telling
-/// them what of, which is a worse offer and a ruder one. The rows are drawn in
-/// the shape they will take, dimmed, so the upgrade is a proposition rather
-/// than a mystery.
+/// **It says what is behind it rather than only that something is.** The rows
+/// are drawn in the shape they will take, dimmed, so the upgrade is a
+/// proposition rather than a mystery.
 class _Locked extends StatelessWidget {
   const _Locked({this.onUpgrade});
 
   final VoidCallback? onUpgrade;
 
+  static const Widget _bar = SizedBox(
+    height: 9,
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        color: AppColors.elevated,
+        borderRadius: BorderRadius.all(Radius.circular(AppRadius.pill)),
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        const SectionLabel('Against the plan'),
-        const SizedBox(height: AppSpacing.sm),
-        // The shape of the thing, at a weight that cannot be mistaken for data.
-        Opacity(
-          opacity: 0.28,
-          child: Column(
-            children: <Widget>[
-              for (final what in const <String>['Asked', 'Ran'])
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: Row(
-                    children: <Widget>[
-                      SizedBox(
-                        width: 52,
-                        child: Text(
-                          what,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: AppColors.textTertiary,
-                          ),
-                        ),
+        // The shape of the thing, at a weight that cannot be mistaken for
+        // data. Only the heading is read out.
+        RuledTable(
+          inset: AppSpacing.screen,
+          header: _header(),
+          rows: <RuledRow>[
+            for (final what in const <String>['Asked', 'Ran'])
+              RuledRow(
+                height: 36,
+                cells: <RuledCell>[
+                  RuledCell.label(
+                    58,
+                    ExcludeSemantics(
+                      child: Text(
+                        what,
+                        style: AppType.text(15, color: AppColors.textTertiary),
                       ),
-                      Expanded(
-                        child: Container(
-                          height: 9,
-                          decoration: BoxDecoration(
-                            color: AppColors.elevated,
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.lg),
-                      Container(
-                        width: 64,
-                        height: 9,
-                        decoration: BoxDecoration(
-                          color: AppColors.elevated,
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
+                  const RuledCell.drawing(_bar),
+                  const RuledCell.fit(
+                    Padding(
+                      padding: EdgeInsets.only(left: AppSpacing.lg),
+                      child: SizedBox(width: 64, child: _bar),
+                    ),
+                  ),
+                ],
+              ),
+          ],
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.screen,
+            AppSpacing.lg,
+            AppSpacing.screen,
+            0,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                'Upgrade to see this stat',
+                style: AppType.text(16, weight: FontWeight.w600),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                'Your own numbers are always yours. A coach reads them '
+                'against the session you were set.',
+                style: AppType.body,
+              ),
+              if (onUpgrade != null) ...<Widget>[
+                const SizedBox(height: AppSpacing.lg),
+                PillButton(
+                  label: 'See what a coach adds',
+                  kind: PillButtonKind.quiet,
+                  size: PillButtonSize.compact,
+                  onPressed: onUpgrade,
                 ),
+              ],
             ],
           ),
         ),
-        const SizedBox(height: AppSpacing.sm),
-        Text(
-          'Upgrade to see this stat',
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: AppColors.textSecondary,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          'Your own numbers are always yours. A coach reads them against the '
-          'session you were set.',
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: AppColors.textTertiary,
-          ),
-        ),
-        if (onUpgrade != null) ...<Widget>[
-          const SizedBox(height: AppSpacing.sm),
-          AppTextButton(label: 'See what a coach adds', onPressed: onUpgrade),
-        ],
       ],
     );
   }

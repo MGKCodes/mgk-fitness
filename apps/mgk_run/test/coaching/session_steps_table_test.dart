@@ -160,6 +160,29 @@ void main() {
     }
   });
 
+  testWidgets('large text on a narrow phone is stacked, not shrunk', (
+    tester,
+  ) async {
+    final threshold = session(SessionKind.threshold, 8000);
+    await pump(tester, threshold, width: 272, textScale: 1.6);
+    final String range = formatPaceRange(
+      repeatIn(threshold)!.work.pace!,
+      UnitSystem.metric,
+    );
+    for (final (String name, String how) in <(String, String)>[
+      ('4 \u00D7 1 km', range),
+      ('Jog after each', '90 seconds'),
+    ]) {
+      final Rect label = tester.getRect(find.text(name));
+      final Rect manner = tester.getRect(find.text(how));
+      expect(manner.top, greaterThanOrEqualTo(label.bottom), reason: how);
+      expect(manner.left, label.left, reason: how);
+      // 15pt text at 1.6, as drawn. (It may wrap here: the test font is far
+      // wider than the app's.)
+      expect(manner.height, greaterThanOrEqualTo(24), reason: how);
+    }
+  });
+
   test('step distances are said the way a runner would', () {
     String km(double m) => formatStepDistance(m, UnitSystem.metric);
     String mi(double m) => formatStepDistance(m, UnitSystem.imperial);

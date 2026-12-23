@@ -567,7 +567,7 @@ class _HomeShellState extends _ShellBase
             left: 0,
             right: 0,
             bottom: 0,
-            child: _ShellTabs(
+            child: ShellTabs(
               selectedIndex: _index,
               onSelected: _selectTab,
               hasCoach: _chat != null,
@@ -581,8 +581,12 @@ class _HomeShellState extends _ShellBase
 }
 
 /// The four tabs, and the ground they stand on.
-class _ShellTabs extends StatelessWidget {
-  const _ShellTabs({
+///
+/// Public so a plate of one tab can be drawn on a fixed day under the shell's
+/// own tabs, and not a copy of them.
+class ShellTabs extends StatelessWidget {
+  const ShellTabs({
+    super.key,
     required this.selectedIndex,
     required this.onSelected,
     required this.hasCoach,
@@ -601,6 +605,9 @@ class _ShellTabs extends StatelessWidget {
 
   /// How far above the tabs a page starts to fade.
   static const double _fade = 28;
+
+  /// The same over Today, whose first screen ends this far above them.
+  static const double _fadeToday = 18;
 
   @override
   Widget build(BuildContext context) {
@@ -645,6 +652,9 @@ class _ShellTabs extends StatelessWidget {
 
     // The other pages scroll behind the tabs, which have nothing of their own
     // behind them, so the page fades out before it reaches them.
+    final bool today = selectedIndex == HomeTabs.today;
+    final Color ground = today ? AppColors.groundPhoto : AppColors.bg;
+    final double fade = today ? _fadeToday : _fade;
     return Stack(
       children: <Widget>[
         Positioned.fill(
@@ -654,14 +664,10 @@ class _ShellTabs extends StatelessWidget {
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: <Color>[
-                    AppColors.bg.withValues(alpha: 0),
-                    AppColors.bg,
-                    AppColors.bg,
-                  ],
+                  colors: <Color>[ground.withValues(alpha: 0), ground, ground],
                   stops: <double>[
                     0,
-                    _fade / (_fade + IconTabBar.heightOf(context)),
+                    fade / (fade + IconTabBar.heightOf(context)),
                     1,
                   ],
                 ),
@@ -670,7 +676,7 @@ class _ShellTabs extends StatelessWidget {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.only(top: _fade),
+          padding: EdgeInsets.only(top: fade),
           child: bar,
         ),
       ],

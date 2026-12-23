@@ -42,6 +42,9 @@ class SessionStepsTable extends StatelessWidget {
   Widget build(BuildContext context) {
     final List<SessionStep> steps = session.steps;
     if (steps.isEmpty) return const SizedBox.shrink();
+    // Past this the three columns do not fit side by side, so how a step is
+    // run goes under its name.
+    final bool stacked = MediaQuery.textScalerOf(context).scale(16) > 16 * 1.3;
 
     return RuledTable(
       inset: inset,
@@ -61,7 +64,7 @@ class SessionStepsTable extends StatelessWidget {
           ),
         for (final SessionStep step in steps)
           ...switch (step) {
-            SingleStep() => <RuledRow>[_single(step)],
+            SingleStep() => <RuledRow>[_single(step, stacked)],
             RepeatStep() => <RuledRow>[
               _row(
                 label: repeatLabel(step, unit),
@@ -76,6 +79,7 @@ class SessionStepsTable extends StatelessWidget {
                     '${formatStepDistance(step.count * step.work.countedMeters, unit)}'
                     ' in all',
                 main: true,
+                stacked: stacked,
               ),
               _row(
                 // After each, not between: the last rep has its jog too.
@@ -87,6 +91,7 @@ class SessionStepsTable extends StatelessWidget {
                         unit,
                       )
                     : _formatTime(step.recovery.duration! * step.count),
+                stacked: stacked,
               ),
             ],
           },
@@ -104,7 +109,7 @@ class SessionStepsTable extends StatelessWidget {
         RepeatStep() => false,
       };
 
-  RuledRow _single(SingleStep step) {
+  RuledRow _single(SingleStep step, bool stacked) {
     final String label = switch (step.role) {
       StepRole.warmUp => 'Warm up',
       StepRole.coolDown => 'Cool down',
@@ -120,6 +125,7 @@ class SessionStepsTable extends StatelessWidget {
       amount: _amount(step),
       said: easyEnd ? null : '$label, ${_sayPace(step)}, ${_amount(step)}',
       main: !easyEnd,
+      stacked: stacked,
     );
   }
 
@@ -127,49 +133,56 @@ class SessionStepsTable extends StatelessWidget {
     required String label,
     required String how,
     required String amount,
+    required bool stacked,
     String? said,
     bool main = false,
-  }) => RuledRow(
-    height: _rowHeight,
-    semanticsLabel: said ?? '$label, $how, $amount',
-    cells: <RuledCell>[
-      RuledCell.label(
-        128,
-        Text(
-          label,
-          style: AppType.text(
-            16,
-            weight: main ? FontWeight.w600 : FontWeight.w400,
-          ),
-        ),
+  }) {
+    final Widget name = Text(
+      label,
+      style: AppType.text(16, weight: main ? FontWeight.w600 : FontWeight.w400),
+    );
+    final Widget manner = Text(
+      how,
+      style: AppType.text(
+        15,
+        color: main ? AppColors.textPrimary : AppColors.textQuiet,
+        tabular: true,
       ),
-      RuledCell(
-        Text(
-          how,
-          style: AppType.text(
-            15,
-            color: main ? AppColors.textPrimary : AppColors.textQuiet,
-            tabular: true,
-          ),
-        ),
-      ),
-      RuledCell.fit(
+    );
+    return RuledRow(
+      height: _rowHeight,
+      semanticsLabel: said ?? '$label, $how, $amount',
+      cells: <RuledCell>[
+        if (stacked)
+          RuledCell(
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[name, manner],
+              ),
+            ),
+          )
+        else ...<RuledCell>[RuledCell.label(128, name), RuledCell(manner)],
         // As wide as the figure, up to a ceiling, so large text shrinks the
         // figure and not the words beside it.
-        Container(
-          constraints: const BoxConstraints(maxWidth: _amountMax),
-          padding: const EdgeInsets.only(left: AppSpacing.sm),
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              amount,
-              style: AppType.text(17, weight: FontWeight.w300, tabular: true),
+        RuledCell.fit(
+          Container(
+            constraints: const BoxConstraints(maxWidth: _amountMax),
+            padding: const EdgeInsets.only(left: AppSpacing.sm),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                amount,
+                style: AppType.text(17, weight: FontWeight.w300, tabular: true),
+              ),
             ),
           ),
         ),
-      ),
-    ],
-  );
+      ],
+    );
+  }
 
   String _amount(SingleStep step) => step.duration == null
       ? formatStepDistance(step.distanceMeters!, unit)

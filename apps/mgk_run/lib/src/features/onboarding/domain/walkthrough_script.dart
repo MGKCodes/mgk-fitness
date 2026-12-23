@@ -55,10 +55,10 @@ const String kShowMeAround = 'Show me around';
 /// at this text size; and a control that is not drawn is a step that is not
 /// shown.
 enum TourSpot {
-  /// Home's Today card: today's session, or the day with no plan.
+  /// The day, on the Today tab: today's session, or the day with no plan.
   today,
 
-  /// Home's week card, under it.
+  /// Today's week strip, under it.
   week,
 
   /// The Plan tab, on the bar.

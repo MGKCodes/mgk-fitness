@@ -132,7 +132,6 @@ void main() {
                 today: today,
                 onFreeRun: () {},
                 onStartSession: () {},
-                onOpenPlan: () {},
               ),
             ),
           ),

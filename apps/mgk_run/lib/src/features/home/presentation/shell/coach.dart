@@ -133,8 +133,6 @@ mixin _ShellCoach on _ShellBase, _ShellTour, _ShellAccess {
     unawaited(chat.ask(opener));
   }
 
-  void _openCoach() => _selectTab(HomeTabs.coach);
-
   /// What the Coach tab shows. Kept while the runner is elsewhere, so coming
   /// back does not blink, and decided again each time they arrive.
   CoachTabView _coachView = CoachTabView.checking;

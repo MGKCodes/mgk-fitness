@@ -25,6 +25,13 @@ This is 2.0.0: a redesign, which is what moves the first number
 
 ### Changed
 
+- **Home is now Today, and it opens on the session.** The date and the days
+  left to your race are at the top. Under them is what to run, as a runner
+  would say it (*4 × 1 km*), with every step: the warm-up, the reps and their
+  pace, the jog after each and the cool-down. *Start* is under that, then a
+  line from the coach about the session, which opens the Coach tab when you
+  press it, and the week on one line. The week's figures, the treadmill run,
+  your last run and the weekly chart are further down the same page.
 - **The coach has its own tab.** The tabs are Today, Plan, Coach and You, and
   the C that floated over the other three is gone, with the line it said on
   Home. The conversation keeps its place and a half-written message while you

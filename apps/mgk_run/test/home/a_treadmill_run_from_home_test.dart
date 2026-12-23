@@ -92,6 +92,9 @@ void main() {
   ) async {
     final writer = await pumpHome(tester);
 
+    // Below the first screen.
+    await tester.ensureVisible(find.text('Add a treadmill run'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Add a treadmill run'));
     await tester.pumpAndSettle();
 
