@@ -48,7 +48,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.open() : this(_openConnection());
 
   @override
-  int get schemaVersion => 14;
+  int get schemaVersion => 15;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -203,6 +203,15 @@ class AppDatabase extends _$AppDatabase {
         // starts empty: nothing on the phone says which of its uploads failed
         // before this. Whatever the server has no row for is found without it.
         await m.createTable(unsentChanges);
+      }
+      if (from < 15) {
+        // Heart rate and active energy from the workout beside a run. Nullable,
+        // additive and **not backfilled**: nothing measured the runs already
+        // here, so they go on having no figures.
+        await m.addColumn(runs, runs.heartAvgBpm);
+        await m.addColumn(runs, runs.heartMaxBpm);
+        await m.addColumn(runs, runs.activeEnergyKcal);
+        await m.addColumn(runSplits, runSplits.heartAvgBpm);
       }
     }),
   );
@@ -437,6 +446,29 @@ class AppDatabase extends _$AppDatabase {
       (update(runs)..where((r) => r.id.equals(runId))).write(
         RunsCompanion(steps: Value(steps)),
       );
+
+  /// Stores what the workout beside a finished run measured. Its own write, for
+  /// [recordRunSteps]' reasons, and called only with something to store.
+  Future<void> recordRunHeart({
+    required String runId,
+    int? averageBpm,
+    int? maximumBpm,
+    double? activeKilocalories,
+    Map<int, int> splitBpm = const <int, int>{},
+  }) => transaction(() async {
+    await (update(runs)..where((r) => r.id.equals(runId))).write(
+      RunsCompanion(
+        heartAvgBpm: Value(averageBpm),
+        heartMaxBpm: Value(maximumBpm),
+        activeEnergyKcal: Value(activeKilocalories),
+      ),
+    );
+    for (final MapEntry(key: seq, value: bpm) in splitBpm.entries) {
+      await (update(runSplits)
+            ..where((s) => s.runId.equals(runId) & s.seq.equals(seq)))
+          .write(RunSplitsCompanion(heartAvgBpm: Value(bpm)));
+    }
+  });
 
   // --- Points (persisted as they arrive) -------------------------------------
 

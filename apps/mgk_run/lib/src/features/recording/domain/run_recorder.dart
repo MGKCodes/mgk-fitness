@@ -1,3 +1,4 @@
+import '../../health/domain/run_heart.dart';
 import 'run_point.dart';
 
 /// The lifecycle state of a [RunRecorder].
@@ -111,6 +112,13 @@ abstract interface class RunRecorder {
   /// is throttled and then suspended when iOS backgrounds the app, so a run
   /// with the screen locked came back having "lost" the minutes it was away.
   Duration get elapsed;
+
+  /// The runner's heart rate now, or why there is none. Judged as it is read,
+  /// so a screen that redraws every second never shows a stale figure.
+  LiveHeart get heart;
+
+  /// Every change of [heart].
+  Stream<LiveHeart> get heartChanges;
 
   Future<void> start();
 

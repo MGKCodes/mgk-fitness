@@ -107,6 +107,9 @@ void main() {
         steps: Value(7654),
         elevationGainM: Value(88),
         elevationMaxM: Value(299),
+        heartAvgBpm: Value(163),
+        heartMaxBpm: Value(184),
+        activeEnergyKcal: Value(391),
         source: Value('healthkit'),
         externalId: Value('secret-device-id'),
       ),
@@ -119,6 +122,7 @@ void main() {
           distanceM: 1000,
           durationS: 302 - i,
           avgHr: Value(140 + i),
+          heartAvgBpm: Value(170 + i),
         ),
     ]);
     await db.addRunPoint(
@@ -195,6 +199,11 @@ void main() {
         '178',
         '141',
         '145',
+        '163', // what the live workout measured, and its splits
+        '184',
+        '171',
+        '175',
+        '391',
         'heart',
         'bpm',
         '433', // calories

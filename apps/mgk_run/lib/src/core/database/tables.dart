@@ -91,6 +91,16 @@ class Runs extends Table {
   /// What the runner calls the race. Optional, and only on a race.
   TextColumn get raceName => text().nullable()();
 
+  /// Heart rate and active energy measured by the workout that ran beside this
+  /// run (`RunHeart`). Null is "not measured", never 0.
+  ///
+  /// **On the phone only.** Not [avgHr], [maxHr] or [caloriesEst], which the
+  /// backup sends: these stay here until the runner has been told what is
+  /// backed up (docs/run-2.0.0.md, package R1).
+  IntColumn get heartAvgBpm => integer().nullable()();
+  IntColumn get heartMaxBpm => integer().nullable()();
+  RealColumn get activeEnergyKcal => real().nullable()();
+
   @override
   Set<Column<Object>> get primaryKey => {id};
 }
@@ -124,6 +134,10 @@ class RunSplits extends Table {
   RealColumn get distanceM => real()();
   IntColumn get durationS => integer()();
   IntColumn get avgHr => integer().nullable()();
+
+  /// The split's average from the live workout. On the phone only, for the
+  /// reason given on [Runs.heartAvgBpm].
+  IntColumn get heartAvgBpm => integer().nullable()();
 
   @override
   Set<Column<Object>> get primaryKey => {runId, seq};

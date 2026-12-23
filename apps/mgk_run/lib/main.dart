@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'src/core/brand.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -18,6 +20,8 @@ import 'src/features/coaching/data/coach_service.dart';
 import 'src/features/coaching/data/drift_plan_store.dart';
 import 'src/features/coaching/data/supabase_plan_backup.dart';
 import 'src/features/coaching/data/consented_backups.dart';
+import 'src/features/health/data/channel_run_workout.dart';
+import 'src/features/health/data/health_warm_up.dart';
 import 'src/features/history/data/consented_run_backup.dart';
 import 'src/features/settings/data/backup_consent_factory.dart';
 import 'src/features/settings/data/backup_eraser.dart';
@@ -60,6 +64,9 @@ Future<void> main() async {
   // and every persona, rather than depending on which shell happens to build.
   final db = configured ? AppDatabase.open() : null;
   if (db != null) await recoverInterruptedRun(db);
+  // iOS keeps a workout session going after its app is killed. The run it was
+  // for has just been settled above. Never waited for.
+  unawaited(endLeftoverWorkout());
   runApp(
     RunioApp(
       isConfigured: configured,
@@ -294,6 +301,7 @@ class _AppRootState extends State<_AppRoot> {
       recorderFactory: () => RecordingRunRecorder(
         source: GeolocatorLocationSource(),
         db: db,
+        workout: ChannelRunWorkout(),
         // Same persona rule as the plan below: invented runs never reach the
         // shared project.
         backup: runBackup,
@@ -301,6 +309,11 @@ class _AppRootState extends State<_AppRoot> {
       // The run's distance, time and pace on the lock screen: a Live Activity
       // on the iPhone, a notification on Android.
       liveReadout: const PlatformLiveReadout(),
+      // iPhone only: elsewhere there is nothing to ask, and Start must not wait
+      // to find that out.
+      workoutWarmUp: defaultTargetPlatform == TargetPlatform.iOS
+          ? HealthWarmUp()
+          : null,
       // **The log is read from the phone** (ADR-0023). This was Supabase, which
       // meant a recorded run appeared only if it had been mirrored — so
       // declining backup, or losing a push, made a runner's own runs invisible

@@ -28,8 +28,8 @@ class _Health implements WorkoutSource {
   }
 }
 
-/// **Every sentence about Health now says what the app does with it: steps
-/// over a run recorded here, and nothing else.**
+/// **Every sentence about Health says what the app does with it, for a run
+/// recorded here, and nothing else.**
 ///
 /// The purpose string promised runs from a watch "appear in your training log
 /// and your coach sees the whole picture". The intro promised "runs you have
@@ -48,22 +48,30 @@ void main() {
   }
 
   group('the purpose strings', () {
-    test('the read names steps, and nothing imported or shared', () {
+    test('the read names what is read, and nothing imported or shared', () {
       final read = plistString('NSHealthShareUsageDescription').toLowerCase();
 
-      expect(read, contains('step count'));
-      for (final claim in <String>['workout', 'training log', 'coach']) {
+      for (final kind in <String>[
+        'steps',
+        'heart rate',
+        'active energy',
+        'workouts',
+      ]) {
+        expect(read, contains(kind));
+      }
+      expect(read, contains('for the runs you record in run'));
+      for (final claim in <String>['watch', 'training log', 'coach']) {
         expect(read, isNot(contains(claim)), reason: 'still claims "$claim"');
       }
     });
 
-    test('the write says the app never writes', () {
-      // The key has to stay: Apple's upload scan wants it because the Health
-      // library links write APIs (error 90683). What it says is ours.
-      final write = plistString('NSHealthUpdateUsageDescription');
-
-      expect(write, isNot(startsWith('Save')));
-      expect(write, contains('does not save anything to Health'));
+    test('the write says what is saved, now that something is', () {
+      // Until 2.0.0 this had to say the app never writes. A recorded run is now
+      // saved as a workout, on iOS 26 and later.
+      expect(
+        plistString('NSHealthUpdateUsageDescription'),
+        'Save the runs you record in Run to Health as workouts.',
+      );
     });
   });
 

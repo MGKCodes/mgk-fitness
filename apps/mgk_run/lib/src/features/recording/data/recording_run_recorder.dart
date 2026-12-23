@@ -6,6 +6,8 @@ import '../../../core/database/app_database.dart';
 import '../../../core/ids.dart';
 import '../../health/data/health_kit_run_metrics.dart';
 import '../../health/domain/run_health_metrics.dart';
+import '../../health/domain/run_heart.dart';
+import '../../health/domain/run_workout.dart';
 import '../../history/data/run_backup.dart';
 import '../domain/best_effort.dart';
 import '../domain/live_metrics.dart';
@@ -29,6 +31,7 @@ class RecordingRunRecorder implements RunRecorder {
     required AppDatabase db,
     RunBackup? backup,
     RunHealthSource? health,
+    RunWorkout? workout,
     String Function()? newId,
     DateTime Function()? now,
     double recordAccuracyMeters = kMaxRecordableAccuracyMeters,
@@ -37,6 +40,7 @@ class RecordingRunRecorder implements RunRecorder {
        _db = db,
        _runBackup = backup,
        _health = health ?? HealthKitRunMetrics(),
+       _workout = workout,
        _newId = newId ?? _defaultId,
        _now = now ?? DateTime.now,
        _recordAccuracyM = recordAccuracyMeters,
@@ -60,6 +64,13 @@ class RecordingRunRecorder implements RunRecorder {
   /// a test host and a preview get the same absence a runner who declined does,
   /// with no wiring required at the composition root to make that true.
   final RunHealthSource _health;
+
+  /// The workout session beside this run, which measures heart rate. Null
+  /// records with none.
+  ///
+  /// Told what the run is doing and never asked for permission to do it: every
+  /// call but the last is not waited for, and none of them throws.
+  final RunWorkout? _workout;
   final String Function() _newId;
   final DateTime Function() _now;
 
@@ -133,6 +144,36 @@ class RecordingRunRecorder implements RunRecorder {
     await _db.recordRunSteps(runId: runId, steps: steps);
   }
 
+  /// Stores what the workout measured, or does nothing at all.
+  Future<void> _recordHeart({
+    required String runId,
+    required List<RunPoint> trace,
+    required Future<WorkoutFigures?>? from,
+  }) async {
+    try {
+      final figures = await from;
+      if (figures == null) return;
+      final splitBpm = splitHeartRates(trace, figures.samples);
+      final heart = RunHeart(
+        averageBpm: figures.averageBpm,
+        maximumBpm: figures.maximumBpm,
+        activeKilocalories: figures.activeKilocalories,
+        splitBpm: splitBpm,
+      );
+      if (heart.isEmpty) return;
+      await _db.recordRunHeart(
+        runId: runId,
+        averageBpm: heart.averageBpm,
+        maximumBpm: heart.maximumBpm,
+        activeKilocalories: heart.activeKilocalories,
+        splitBpm: splitBpm,
+      );
+    } on Object {
+      // The run is finished and in the log. It has no figures, and what went
+      // wrong is not written down: it could carry one.
+    }
+  }
+
   final StreamController<RunPoint> _points =
       StreamController<RunPoint>.broadcast();
   final StreamController<RecorderStatus> _statuses =
@@ -182,6 +223,13 @@ class RecordingRunRecorder implements RunRecorder {
 
   @override
   RunPoint? get lastFix => _lastFix;
+
+  @override
+  LiveHeart get heart => _workout?.heart ?? const HeartOff();
+
+  @override
+  Stream<LiveHeart> get heartChanges =>
+      _workout?.heartChanges ?? const Stream<LiveHeart>.empty();
 
   @override
   Duration? get sinceLastFix {
@@ -307,6 +355,7 @@ class RecordingRunRecorder implements RunRecorder {
     _pausedTotal = Duration.zero;
     _notCountingSince = null;
     _endedAt = null;
+    _ending = false;
     _setProblem(null);
 
     await _db.upsertRun(
@@ -329,6 +378,14 @@ class RecordingRunRecorder implements RunRecorder {
 
     try {
       await _source.start();
+      // Only once the run is being recorded, and only if it still is: the
+      // runner may have finished or paused while iOS was asking about location.
+      // The id alone does not say so, because it is kept until the run is
+      // saved, and a workout started in that time has nothing to end it.
+      if (_runId == id && !_ending) {
+        unawaited(_workout?.start());
+        if (_status == RecorderStatus.paused) unawaited(_workout?.pause());
+      }
     } on LocationUnavailable catch (e) {
       // Deliberately not rethrown: `start` is called from `initState`, so a
       // throw here has nobody to catch it and becomes an unhandled async error
@@ -355,6 +412,9 @@ class RecordingRunRecorder implements RunRecorder {
     _syncCounting();
     try {
       await _source.start();
+      if (_status == RecorderStatus.recording && !_ending) {
+        unawaited(_workout?.resume());
+      }
     } on LocationUnavailable catch (e) {
       // Refused again — back to paused, not idle: the run is still there,
       // only the retry failed.
@@ -376,6 +436,8 @@ class RecordingRunRecorder implements RunRecorder {
     if (runId != null) await _db.deleteRun(runId);
     _runId = null;
     _startedAt = null;
+    // The count-in may have warmed a session up for it.
+    unawaited(_workout?.discard());
   }
 
   void _onSourceError(Object error, StackTrace stack) {
@@ -442,6 +504,7 @@ class RecordingRunRecorder implements RunRecorder {
     // the way back to wherever the runner stood when they paused, so a coffee
     // stop two streets away was silently added to the run.
     _syncCounting();
+    unawaited(_workout?.pause());
     await _persistPauseState();
   }
 
@@ -450,6 +513,7 @@ class RecordingRunRecorder implements RunRecorder {
     if (_status != RecorderStatus.paused) return;
     _setStatus(RecorderStatus.recording);
     _syncCounting();
+    unawaited(_workout?.resume());
     await _persistPauseState();
   }
 
@@ -484,10 +548,14 @@ class RecordingRunRecorder implements RunRecorder {
   /// allowed to repeat.
   Future<void>? _stopping;
 
+  /// Finish or discard has begun, which is before [_runId] is cleared.
+  bool _ending = false;
+
   @override
   Future<void> stop() {
     final runId = _runId;
     if (runId == null) return _stopping ?? Future<void>.value();
+    _ending = true;
     return _stopping ??= _finishRun(runId).whenComplete(() => _stopping = null);
   }
 
@@ -590,10 +658,14 @@ class RecordingRunRecorder implements RunRecorder {
           durationS: effort.duration.inSeconds,
         ),
     ]);
+    // The run is whole and in the log from here. Now, and not before, the
+    // workout beside it is ended and saved. Asked for alongside the steps, so
+    // the two limits on the Finish button do not add up.
+    final measured = _workout?.finish();
     // **What the phone counted while the GPS was watching the road.**
     //
-    // Last of the local writes and deliberately so: it is the only one that
-    // depends on anything outside this app, and the run is already complete and
+    // Among the last of the local writes and deliberately so: it
+    // depends on something outside this app, and the run is already complete and
     // correct without it. A Health store that is slow, locked or refusing costs
     // a bounded pause on the Finish button and nothing else — every one of
     // those outcomes reaches [_recordSteps] as an absence rather than as a
@@ -609,6 +681,9 @@ class RecordingRunRecorder implements RunRecorder {
     // together — so the fallback is unreachable, and it collapses the window to
     // nothing rather than inventing one if that ever stops being true.
     await _recordSteps(runId: runId, from: _startedAt ?? ended, to: ended);
+    // On the phone only: `pushRun` names its columns and these are not among
+    // them.
+    await _recordHeart(runId: runId, trace: trace, from: measured);
     // The run is safe on the phone at this point, and that is now the whole of
     // what "safe" requires (rule 1): the log is read from Drift, so the run is
     // in it the moment the line above returns. Mirroring is a mirror.
@@ -652,12 +727,14 @@ class RecordingRunRecorder implements RunRecorder {
 
   @override
   Future<void> discard() async {
+    _ending = true;
     final runId = _runId;
     await _sub?.cancel();
     _sub = null;
     await _source.stop();
     if (runId != null) {
       await _db.deleteRun(runId);
+      unawaited(_workout?.discard());
       // A discarded run must not survive in the backup, or the next read of
       // the log would bring it back.
       await _backup((backup) => backup.deleteRun(runId));

@@ -6,6 +6,7 @@ import '../domain/health_workout.dart';
 import '../domain/workout_dedup.dart';
 import '../domain/workout_source.dart';
 import 'health_read_types.dart';
+import 'workout_channel.dart';
 
 /// Workouts read from Apple Health (and Health Connect on Android).
 ///
@@ -21,10 +22,13 @@ import 'health_read_types.dart';
 class HealthKitWorkouts implements WorkoutSource {
   HealthKitWorkouts({
     Health? health,
+    WorkoutChannel channel = const WorkoutChannel(),
     this.timeout = const Duration(seconds: 20),
-  }) : _health = health ?? Health();
+  }) : _health = health ?? Health(),
+       _channel = channel;
 
   final Health _health;
+  final WorkoutChannel _channel;
 
   /// Health can block indefinitely on a device with a large store or a stalled
   /// daemon. Same reasoning as the coach's deadline: a call with no bound is a
@@ -37,9 +41,9 @@ class HealthKitWorkouts implements WorkoutSource {
   /// energy ride on the workout itself, so asking for those quantity types
   /// separately would be reading data twice.
   ///
-  /// **Not asked for any more** (see [kHealthReadTypes]). Nothing calls
-  /// [since]; an import that wants it has to add `WORKOUT` to that list first,
-  /// or this query returns nothing for the life of the install.
+  /// Nothing calls [since]. `WORKOUT` is asked for so Run can save its own (see
+  /// [kHealthReadTypes]), and an import would have to say so to the runner
+  /// first.
   ///
   /// Deliberately not the same list as [kHealthReadTypes], which is what
   /// [requestAccess] asks *permission* for. The app now also reads steps, from
@@ -62,21 +66,28 @@ class HealthKitWorkouts implements WorkoutSource {
   /// the end of a first run, to ask for steps — would be a permission prompt
   /// arriving at the worst possible moment, in front of somebody who has just
   /// stopped running and wants to see their numbers. One ask, in onboarding,
-  /// covering everything (ADR-0019).
+  /// covering everything (ADR-0019). A runner from before 2.0.0 is asked once
+  /// more for what is new, on the start screen (`HealthWarmUp`).
   @override
   Future<bool> requestAccess() async {
     try {
       await _configure();
+      final types = healthTypesToAsk(liveWorkouts: await _liveWorkouts());
       return await _health
-          .requestAuthorization(
-            kHealthReadTypes,
-            permissions: kHealthReadAccess,
-          )
+          .requestAuthorization(types, permissions: healthAccessFor(types))
           .timeout(timeout);
     } on Object {
       // Includes the platform simply not having Health. Not an error worth
       // showing: the screen that asked will carry on with no workouts.
       return false;
+    }
+  }
+
+  Future<bool> _liveWorkouts() async {
+    try {
+      return await _channel.isAvailable().timeout(const Duration(seconds: 2));
+    } on Object {
+      return false; // Android, or a build with no iPhone half.
     }
   }
 

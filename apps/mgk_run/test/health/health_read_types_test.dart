@@ -18,32 +18,43 @@ void main() {
     expect(kHealthReadTypes, contains(HealthDataType.STEPS));
   });
 
-  test('workouts are not asked for, because nothing imports them', () {
-    // They were, until 2026-09-29, so runs recorded on a watch could be
-    // imported into the log. The import was never built; the only reader was
-    // a count on the Settings row, while the sheet, the purpose string and
-    // the intro all promised the import. Asking for a type to print a number
-    // is not a use. Put it back in the same change as an import that uses it.
-    expect(kHealthReadTypes, isNot(contains(HealthDataType.WORKOUT)));
+  test('what a live workout needs is asked for only where one can run', () {
+    // Apple's page for AirPods asks an app to read heart rate and to read and
+    // record workouts. A phone below iOS 26, and every Android phone, does none
+    // of it yet, so it is not asked to agree to it.
+    expect(healthTypesToAsk(liveWorkouts: true), <HealthDataType>[
+      HealthDataType.STEPS,
+      HealthDataType.HEART_RATE,
+      HealthDataType.ACTIVE_ENERGY_BURNED,
+      HealthDataType.WORKOUT,
+    ]);
+    expect(healthTypesToAsk(liveWorkouts: false), <HealthDataType>[
+      HealthDataType.STEPS,
+    ]);
   });
 
-  test('the request is read-only and matches the types one for one', () {
-    // The plugin throws ArgumentError when the two lists differ in length, so
-    // a type added to one and forgotten in the other turns the app's only
-    // Health permission moment into a crash during onboarding.
-    expect(kHealthReadAccess, hasLength(kHealthReadTypes.length));
-    expect(
-      kHealthReadAccess.every((a) => a == HealthDataAccess.READ),
-      isTrue,
-      reason: 'this app reads Health and never writes to it',
-    );
+  test('the only thing Run may write is the workout', () {
+    // One for one with the types: the plugin throws ArgumentError when the two
+    // lists differ in length, which would turn the permission moment into a
+    // crash.
+    final types = healthTypesToAsk(liveWorkouts: true);
+    final access = healthAccessFor(types);
+    expect(access, hasLength(types.length));
+    for (var i = 0; i < types.length; i++) {
+      expect(
+        access[i],
+        types[i] == HealthDataType.WORKOUT
+            ? HealthDataAccess.READ_WRITE
+            : HealthDataAccess.READ,
+        reason: types[i].name,
+      );
+    }
   });
 
   test('nothing is requested that no screen shows', () {
-    // The sheet a runner is shown is a product surface, not a convenience. The
-    // rule is that a type earns its place by appearing somewhere; heart rate,
-    // energy and flights climbed are all readable and all deliberately absent
-    // until something draws them (see the Phase 2 audit).
-    expect(kHealthReadTypes, hasLength(1));
+    // The sheet a runner is shown is a product surface, not a convenience. A
+    // type earns its place by appearing somewhere: steps, heart rate and
+    // energy on a run, and the workout Run itself saves.
+    expect(kHealthReadTypes, hasLength(4));
   });
 }

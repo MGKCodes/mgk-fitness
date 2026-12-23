@@ -104,6 +104,14 @@ This is 2.0.0: a redesign, which is what moves the first number
   own unit, where the form was always in kilometres. What a plan is built from
   has not changed.
 - **Your new plan arrives in the new look**, its weeks as one large figure.
+- **On an iPhone with iOS 26 or later, a run also measures heart rate and active
+  energy.** Heart rate needs a sensor that Apple Health takes it from, such as
+  AirPods Pro 3 or a watch. The average, the maximum, the average of each split
+  and the energy are kept with the run. They are not backed up to your
+  MGKFitness account and not sent to the coach. The run is also sent to Apple
+  Health to be saved as a workout. Health is asked for this once, on the way to
+  the start screen, and a run records exactly as before if you say no or nothing
+  is worn.
 - **The tour points at the four tabs**, and says plainly that a day's run comes
   with a plan and that asking the coach needs the subscription.
 

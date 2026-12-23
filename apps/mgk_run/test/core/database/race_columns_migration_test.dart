@@ -7,6 +7,8 @@ import 'package:mgk_run/src/core/database/app_database.dart';
 import 'package:mgk_run/src/features/history/data/drift_run_repository.dart';
 import 'package:sqlite3/sqlite3.dart' as sqlite3;
 
+import '../../support/before_schema_15.dart';
+
 /// Schema 13 adds the race to the run (ADR-0049). A phone upgrading from 12
 /// has runs written before the columns existed: they must open, read back as
 /// the training runs they were recorded as, and nothing may be filed as a race
@@ -29,6 +31,7 @@ void main() {
     ]) {
       await db.customStatement('ALTER TABLE runs DROP COLUMN $column');
     }
+    await dropSchema15(db);
     await db.customStatement('PRAGMA user_version = 12');
     await db.close();
     final raw = sqlite3.sqlite3.open(file.path);

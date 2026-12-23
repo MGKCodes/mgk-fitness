@@ -118,11 +118,12 @@
 	<string>Choose a photo for your profile. It is never uploaded to us and never sent to your coach.</string>
 	<!-- What Health is read for, and only that. This said workouts recorded on
 	     a watch would "appear in your training log and your coach sees the
-	     whole picture"; nothing ever imported a workout, and steps never reach
-	     the coach. The one read is the step count over a run recorded here
-	     (health_read_types.dart). -->
+	     whole picture"; nothing ever imported a workout, and nothing read here
+	     reaches the coach. What is read is the list in health_read_types.dart.
+	     Workouts are asked for because Apple says an app needs to
+	     read and record them before AirPods measure heart rate. -->
 	<key>NSHealthShareUsageDescription</key>
-	<string>Read your step count from Health for the runs you record in Run, to show your steps and cadence on each run.</string>
+	<string>Read your steps, heart rate, active energy and workouts from Health for the runs you record in Run, to show your steps, cadence, heart rate and calories on each run.</string>
 	<!-- NSHealthUpdateUsageDescription IS REQUIRED, and removing it fails the
 	     UPLOAD, not the review. 6f71c3c took it out on the reasoning that
 	     health_read_types.dart requests HealthDataAccess.READ (then for WORKOUT
@@ -137,9 +138,9 @@
 
 	     health 13.2.0 links HKHealthStore's write methods and
 	     com.apple.developer.healthkit is in Runner.entitlements, so the static
-	     scan sees write access whatever our code asks for. The string below is
-	     never shown to anybody: the prompt only appears when an app requests
-	     write authorisation, and this one never does.
+	     scan sees write access whatever our code asks for. Until 2.0.0 the
+	     string was never shown. It is now, on iOS 26 and later, where Run
+	     asks to save the workout a recorded run was.
 
 	     That also disposes of the Guideline 5.1.1 worry that motivated the
 	     removal - a purpose string is not a request. This key can go when the
@@ -149,10 +150,10 @@
 	     repo can catch it; 1,501 of them passed on the commit that broke it.
 
 	     And say what is true in it. It promised to "save the runs you record
-	     here into Health", which the app has never done; a reviewer reading
-	     the strings finds a feature that does not exist. -->
+	     here into Health" long before the app did; a reviewer reading the
+	     strings found a feature that did not exist. -->
 	<key>NSHealthUpdateUsageDescription</key>
-	<string>Run does not save anything to Health. This is listed only because the Health library it uses can write, which Run never asks to do.</string>
+	<string>Save the runs you record in Run to Health as workouts.</string>
 	<!-- The run's distance, time and pace on the lock screen while it records.
 	     Drawn by the RunLiveActivity extension. Without this key the request
 	     to start one is refused. -->

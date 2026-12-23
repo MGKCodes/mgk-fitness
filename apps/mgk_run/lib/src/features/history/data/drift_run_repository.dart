@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import '../../../core/database/app_database.dart';
+import '../../health/domain/run_heart.dart';
 import '../../recording/domain/best_effort.dart';
 import '../../recording/domain/run_point.dart';
 import '../../recording/domain/run_race.dart';
@@ -129,12 +130,13 @@ class DriftRunRepository implements RunDetailSource {
 
   Future<RunSummary> _withTrace(RunRow row) async {
     final points = await _db.pointsForRun(row.id);
-    final splits = await splitsOf(row.id);
+    final splitRows = await _db.splitsForRun(row.id);
     final efforts = await _db.bestEffortsForRun(row.id);
     return runSummaryFromLocal(
       row,
       points: <RunPoint>[for (final p in points) runPointFromLocal(p)],
-      splits: splits,
+      splits: <RunSplit>[for (final s in splitRows) runSplitFromLocal(s)],
+      splitBpm: <int, int>{for (final s in splitRows) s.seq: ?s.heartAvgBpm},
       bestEfforts: <BestEffort>[
         for (final e in efforts) runBestEffortFromLocal(e),
       ],
@@ -151,6 +153,7 @@ RunSummary runSummaryFromLocal(
   List<RunPoint> points = const <RunPoint>[],
   List<RunSplit> splits = const <RunSplit>[],
   List<BestEffort> bestEfforts = const <BestEffort>[],
+  Map<int, int> splitBpm = const <int, int>{},
 }) => RunSummary(
   id: row.id,
   startedAt: row.startedAt,
@@ -172,7 +175,22 @@ RunSummary runSummaryFromLocal(
   splits: splits,
   bestEfforts: bestEfforts,
   race: runRaceFromLocal(row),
+  heart: runHeartFromLocal(row, splitBpm: splitBpm),
 );
+
+/// What was measured on a stored run, or null when nothing was.
+RunHeart? runHeartFromLocal(
+  RunRow row, {
+  Map<int, int> splitBpm = const <int, int>{},
+}) {
+  final heart = RunHeart(
+    averageBpm: row.heartAvgBpm,
+    maximumBpm: row.heartMaxBpm,
+    activeKilocalories: row.activeEnergyKcal,
+    splitBpm: splitBpm,
+  );
+  return heart.isEmpty ? null : heart;
+}
 
 /// A stored run's race, or null for a training run.
 ///

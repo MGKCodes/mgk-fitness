@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_run/src/core/database/app_database.dart';
 import 'package:sqlite3/sqlite3.dart' as sqlite3;
 
+import '../../support/before_schema_15.dart';
+
 /// Schema 12 adds `plan_sessions.with_strength`, so a week keeps its strength
 /// days on disk. A phone upgrading from schema 11 has weeks written before the
 /// column existed, with their strength days already dropped: they must open,
@@ -32,6 +34,7 @@ void main() {
     ]) {
       await db.customStatement('ALTER TABLE runs DROP COLUMN $column');
     }
+    await dropSchema15(db);
     await db.customStatement('PRAGMA user_version = 11');
     await db.close();
     final raw = sqlite3.sqlite3.open(file.path);

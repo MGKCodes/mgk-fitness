@@ -51,6 +51,38 @@ HealthKit. Cadence/steps via `pedometer` can back out treadmill distance. The
 plan and coaching layers must tolerate a session with **no route and no
 splits**.
 
+## Heart rate and energy, live
+
+From iOS 26 a workout session runs beside a recorded run
+(`WorkoutChannel.swift`, `ChannelRunWorkout`). `RecordingRunRecorder` tells it
+what the run is doing and never depends on it:
+
+- **It starts once location has started, and ends once the run is finalised on
+  the phone.** The iPhone half answers within 4 seconds and is waited for up to
+  6, at the same time as the steps. It answers before the workout is saved.
+- **The figures do not depend on the save.** Health's own are used when it gives
+  them. When it does not (an error, no answer, a session lost), the average and
+  maximum come from the live readings taken while the run was running, and the
+  energy is the last total sent. A lost session gives no energy, because a
+  total that stopped part way is too low. Fewer than 3 readings is no average.
+- **Whether Health saved the workout is not known and not stored**, so no screen
+  may say that it did.
+- **The count-in waits for the Health sheet**, for 45 seconds from the screen
+  opening at most. Only on an iPhone, and only until iOS answers.
+- **The count-in warms the sensor up** (`prepare`). A session nobody starts
+  within 15 seconds ends itself. Preparing earlier, when the start screen opens,
+  could end a workout another app is running.
+- **After a crash** `recoverInterruptedRun` settles the run from its trace, then
+  `endLeftoverWorkout` ends any session iOS kept alive, saving nothing.
+- **A screen reads `RunRecorder.heart`**: `HeartOff`, `HeartWaiting`,
+  `HeartReading` or `HeartLost`. A reading is lost 15 seconds after it was
+  measured, so a stale number cannot be shown.
+- **Stored on the phone only**, in columns of their own (schema 15). `avg_hr`,
+  `max_hr` and `calories_est` are mirrored by the backup and `avg_hr` is read by
+  the run's note, so these figures are kept out of all three.
+- **The saved workout** carries what Health collects for it. Run's route and
+  Run's distance are not added, so the distance in Health may differ from Run's.
+
 ## Deduplication
 
 **The highest-risk area in the app.** One run can arrive three times: from the
