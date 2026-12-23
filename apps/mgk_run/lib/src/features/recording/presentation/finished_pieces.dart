@@ -185,7 +185,12 @@ class FinishedCoach extends StatelessWidget {
     required this.detail,
     required this.askLabel,
     required this.onAsk,
+    this.isNews = false,
   });
+
+  /// Whether this took the place of other words while the page was open. A
+  /// screen reader says so when it next has nothing to say.
+  final bool isNews;
 
   final String? headline;
   final String? detail;
@@ -210,10 +215,13 @@ class FinishedCoach extends StatelessWidget {
           ),
         if (detail case final String detail) ...<Widget>[
           const SizedBox(height: AppSpacing.md),
-          Text(
-            keepPacesWhole(detail),
-            semanticsLabel: detail,
-            style: AppType.body,
+          Semantics(
+            liveRegion: isNews,
+            child: Text(
+              keepPacesWhole(detail),
+              semanticsLabel: detail,
+              style: AppType.body,
+            ),
           ),
         ],
       ],

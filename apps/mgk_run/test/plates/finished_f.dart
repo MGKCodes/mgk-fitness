@@ -19,6 +19,8 @@ import 'package:mgk_run/src/features/coaching/domain/race_day.dart';
 import 'package:mgk_run/src/features/coaching/domain/runner_profile.dart';
 import 'package:mgk_run/src/features/coaching/domain/stored_plan.dart';
 import 'package:mgk_run/src/features/coaching/domain/training_plan.dart';
+import 'package:mgk_run/src/features/coaching/domain/coach_report.dart';
+import 'package:mgk_run/src/features/coaching/presentation/coach_reportable.dart';
 import 'package:mgk_run/src/features/coaching/presentation/plan_finish_screen.dart';
 import 'package:mgk_run/src/features/coaching/presentation/race_result_sheet.dart';
 import 'package:mgk_run/src/features/health/domain/run_heart.dart';
@@ -28,6 +30,7 @@ import 'package:mgk_run/src/features/coaching/domain/screen_words.dart';
 import 'package:mgk_run/src/features/recording/presentation/finished_feel.dart';
 import 'package:mgk_run/src/features/recording/presentation/finished_review.dart';
 import 'package:mgk_run/src/features/recording/presentation/run_summary_screen.dart';
+import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
 
 import 'arrival_f.dart' show kSideways, notchAtBothSides;
@@ -223,6 +226,44 @@ void main() {
       ),
     ),
     size: const Size(393, 1100),
+  );
+
+  // A long press on it opens the sheet the conversation's replies open, and what
+  // was reported says so under it. The note is drawn round the coach's bar.
+  everySize(
+    'review-report',
+    () => finished(
+      easyRun(heart: measured),
+      planned: eightEasy,
+      review: written,
+    ),
+    then: (tester) async {
+      await middle(tester, written.headline!);
+      await tester.longPress(find.text(written.headline!));
+      await rest(tester);
+    },
+  );
+  one(
+    'review-reported',
+    () => Scaffold(
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          child: CoachReportable(
+            reply: written.text,
+            reporter: _Accepts(),
+            child: CoachBar(line: written.text, onTap: () {}),
+          ),
+        ),
+      ),
+    ),
+    size: kSmallPhone,
+    then: (tester) async {
+      await tester.longPress(find.text(written.text));
+      await rest(tester);
+      await press(tester, 'Wrong or misleading');
+      await press(tester, 'Send report');
+    },
   );
 
   // --- How it felt ------------------------------------------------------------
@@ -554,4 +595,9 @@ void main() {
     () => asked(null),
     then: (tester) => press(tester, 'Add your result'),
   );
+}
+
+class _Accepts implements CoachReporter {
+  @override
+  Future<void> report(CoachReport report) async {}
 }

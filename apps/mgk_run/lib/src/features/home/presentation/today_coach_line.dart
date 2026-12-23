@@ -3,6 +3,7 @@ import 'package:mgk_ui/mgk_ui.dart';
 
 import '../../coaching/domain/session_effort.dart';
 import '../../coaching/domain/training_plan.dart';
+import '../../coaching/presentation/coach_reportable.dart';
 import '../../coaching/presentation/session_labels.dart';
 
 /// What the coach says about today's session, in one line.
@@ -37,13 +38,16 @@ class TodayCoachLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final PlannedSession? session = this.session;
-    return CoachBar(
-      line: written ?? todayCoachLine(session!),
-      onTap: () => onTap(
-        session == null
-            ? 'Is there anything I should do today?'
-            : 'Tell me more about this '
-                  '${kindLabel(session.kind).toLowerCase()}.',
+    return CoachReportable(
+      reply: written,
+      child: CoachBar(
+        line: written ?? todayCoachLine(session!),
+        onTap: () => onTap(
+          session == null
+              ? 'Is there anything I should do today?'
+              : 'Tell me more about this '
+                    '${kindLabel(session.kind).toLowerCase()}.',
+        ),
       ),
     );
   }

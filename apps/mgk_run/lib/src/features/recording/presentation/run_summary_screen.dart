@@ -10,6 +10,7 @@ import '../../coaching/domain/race_finish.dart';
 import '../../coaching/domain/run_note.dart';
 import '../../coaching/domain/screen_words.dart';
 import '../../coaching/domain/training_plan.dart';
+import '../../coaching/presentation/coach_reportable.dart';
 import '../data/run_recovery.dart' show kRecoveredRunNote;
 import '../domain/best_effort.dart';
 import '../domain/race_breakdown.dart';
@@ -259,12 +260,21 @@ class _RunSummaryScreenState extends State<RunSummaryScreen> {
     required String? detail,
     required String askLabel,
   }) {
-    Widget says(ScreenWords? written) => FinishedCoach(
-      headline: written?.headline ?? headline,
-      detail: written?.text ?? detail,
-      askLabel: askLabel,
-      onAsk: onAskCoach,
-    );
+    Widget says(ScreenWords? written) {
+      final said = FinishedCoach(
+        headline: written?.headline ?? headline,
+        detail: written?.text ?? detail,
+        askLabel: askLabel,
+        onAsk: onAskCoach,
+        isNews: written != null,
+      );
+      // A model wrote it, so it can be reported where it is read.
+      return CoachReportable(
+        reply: written == null ? null : '${written.headline}\n${written.text}',
+        child: said,
+      );
+    }
+
     final review = widget.review;
     if (review == null) {
       return headline == null && onAskCoach == null ? null : says(null);

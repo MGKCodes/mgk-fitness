@@ -229,7 +229,13 @@ class PlanScreen extends StatelessWidget {
         const SizedBox(height: 18),
         Entrance(
           index: 2,
-          child: _inset(PlanCoachLine(says: says, onTap: onPutToCoach!)),
+          child: _inset(
+            PlanCoachLine(
+              says: says,
+              onTap: onPutToCoach!,
+              isWritten: coachLine != null,
+            ),
+          ),
         ),
       ],
       if (adjust != null || onOpenCalendar != null) ...<Widget>[

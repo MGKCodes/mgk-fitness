@@ -13,6 +13,7 @@ import 'coach_check_in.dart';
 import 'coach_history_sheet.dart';
 import 'coach_page.dart';
 import 'coach_report_sheet.dart';
+import 'coach_reportable.dart';
 import 'lookup_words.dart';
 
 /// The conversation with the coach: the Coach tab, once the coach may answer.
@@ -451,22 +452,11 @@ class CoachAnswer extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: <Widget>[
-      Semantics(
-        onLongPressHint: 'Report this reply',
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onLongPress: onReport,
-          child: Text(text, style: AppType.answer),
-        ),
+      LongPressToReport(
+        onReport: onReport,
+        child: Text(text, style: AppType.answer),
       ),
-      if (reported)
-        Padding(
-          padding: const EdgeInsets.only(top: AppSpacing.sm),
-          child: Text(
-            "Reported. Thanks, we'll take a look.",
-            style: AppType.text(14, color: AppColors.textLabel, line: 20),
-          ),
-        ),
+      if (reported) const ReportedNote(),
     ],
   );
 }

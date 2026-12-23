@@ -11,6 +11,7 @@ import '../domain/race_day.dart';
 import '../domain/stored_plan.dart';
 import '../domain/training_plan.dart';
 import 'session_labels.dart';
+import 'coach_reportable.dart';
 
 /// What the coach says about this week on Plan, and the question pressing it
 /// writes.
@@ -217,12 +218,21 @@ bool _wasLongestYet(StoredPlan plan, List<RunSummary> runs, DateTime today) {
 /// [planCoachLine] as the coach's bar. Pressing it opens the Coach tab with
 /// the question written and **not sent**.
 class PlanCoachLine extends StatelessWidget {
-  const PlanCoachLine({super.key, required this.says, required this.onTap});
+  const PlanCoachLine({
+    super.key,
+    required this.says,
+    required this.onTap,
+    this.isWritten = false,
+  });
 
+  /// Whether the coach wrote the line, and not the app.
+  final bool isWritten;
   final ({String line, String question}) says;
   final void Function(String question) onTap;
 
   @override
-  Widget build(BuildContext context) =>
-      CoachBar(line: says.line, onTap: () => onTap(says.question));
+  Widget build(BuildContext context) => CoachReportable(
+    reply: isWritten ? says.line : null,
+    child: CoachBar(line: says.line, onTap: () => onTap(says.question)),
+  );
 }
