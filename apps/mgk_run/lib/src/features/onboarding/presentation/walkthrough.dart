@@ -130,7 +130,7 @@ class RunTour {
     if (!found && !last) return _show(index + 1);
 
     _frame.value = WalkthroughFrame(
-      line: step.lineFor(signedIn: isSignedIn()),
+      line: step.lineFor(signedIn: isSignedIn(), lit: found),
       target: found ? step.spot : null,
       next: last ? kTourDone : kTourNext,
       skip: last ? null : kTourSkip,
@@ -157,15 +157,15 @@ class RunTour {
     final context = targets.contextOf(spot);
     final rect = targets.rectOf(spot);
     if (context == null || rect == null || !context.mounted) return;
-    final size = MediaQuery.sizeOf(context);
-    final inset = MediaQuery.paddingOf(context);
-    final clear = Rect.fromLTRB(
-      0,
-      inset.top,
-      size.width,
-      size.height - inset.bottom - MediaQuery.viewPaddingOf(context).bottom,
-    );
-    if (clear.contains(rect.topLeft) && clear.contains(rect.bottomRight)) {
+    // The tab bar floats over the end of every page, and says nothing of
+    // itself to the page's padding, so its own top is where the clear part
+    // stops. Without this the week was lit behind the bar on a small phone.
+    final double bar =
+        targets.rectOf(TourSpot.planTab)?.top ??
+        MediaQuery.sizeOf(context).height;
+    // Up and down only: a tab still sliding in is off to one side for a few
+    // frames, and scrolling its page would not bring it in any sooner.
+    if (rect.top >= MediaQuery.paddingOf(context).top && rect.bottom <= bar) {
       return;
     }
     final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;

@@ -91,7 +91,8 @@ enum TourStep {
   today(
     TourPlace.home,
     TourSpot.today,
-    "This is Today, so you can see what's on at a glance.",
+    "This is Today. With a plan, the day's run is here. Without one, start a "
+    'run whenever you like.',
   ),
 
   week(
@@ -127,8 +128,8 @@ enum TourStep {
   coach(
     null,
     TourSpot.coach,
-    'And this is me. Tap Coach any time to ask about your running. Coaching '
-    'is a subscription. Recording your runs never is.',
+    'And this is me, in the Coach tab. Subscribe and you can ask me about your '
+    'running any time. Recording your runs never needs a subscription.',
   ),
 
   /// The last step: [kTourDone], and no Skip, since the button is the way
@@ -154,9 +155,11 @@ enum TourStep {
   final String line;
 
   /// What the coach says to this runner: [line], or the variant for somebody
-  /// it would not be true for.
-  String lineFor({required bool signedIn}) => switch (this) {
+  /// it would not be true for. [lit] is whether the step's control is on
+  /// screen: only the last step is ever said without it.
+  String lineFor({required bool signedIn, bool lit = true}) => switch (this) {
     settings when signedIn => kSettingsLineSignedIn,
+    start when !lit => kStartLineUnlit,
     _ => line,
   };
 }
@@ -165,3 +168,9 @@ enum TourStep {
 /// backup is its own answer in Settings.
 const String kSettingsLineSignedIn =
     'Settings is where you choose whether your runs back up to your account.';
+
+/// [TourStep.start], on a day whose Today card has no button to light. The
+/// usual line says to press "this", which would point at nothing.
+const String kStartLineUnlit =
+    "That's it. When you head out, start a run from Today and your route, pace "
+    'and splits are recorded as you go.';

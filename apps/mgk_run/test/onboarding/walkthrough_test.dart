@@ -1,18 +1,26 @@
+import 'package:drift/native.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_run/preview/fake_auth_repository.dart';
 import 'package:mgk_run/preview/fake_coach_service.dart';
 import 'package:mgk_run/src/core/config/app_config.dart';
+import 'package:mgk_run/src/core/database/app_database.dart';
 import 'package:mgk_run/src/features/auth/presentation/auth_gate.dart';
+import 'package:mgk_run/src/features/coaching/data/drift_plan_store.dart';
+import 'package:mgk_run/src/features/coaching/domain/coach_access.dart';
 import 'package:mgk_run/src/features/home/presentation/home_shell.dart';
 import 'package:mgk_run/src/features/home/presentation/home_tab.dart';
 import 'package:mgk_run/src/features/onboarding/domain/intro_permission.dart';
 import 'package:mgk_run/src/features/onboarding/domain/intro_store.dart';
 import 'package:mgk_run/src/features/onboarding/domain/walkthrough_script.dart';
 import 'package:mgk_run/src/features/recording/domain/run_recorder.dart';
+import 'package:mgk_run/src/features/recording/domain/run_summary.dart';
 import 'package:mgk_run/src/features/settings/presentation/settings_screen.dart';
 import 'package:mgk_ui/mgk_ui.dart';
+
+import '../plates/fixture.dart' show plateLog, seedPlan;
+import '../plates/plate.dart' show loadInter;
 
 /// The tour over the real app (ADR-0050): after the intro on *Get started*,
 /// one control lit at a time, the tabs changing as it goes, ending on the
@@ -314,10 +322,134 @@ void main() {
     expect(ended, 1);
   });
 
+  // --- On every phone ---------------------------------------------------------
+
+  for (final (Size size, double text) in const <(Size, double)>[
+    (Size(320, 568), 1),
+    (Size(320, 568), 1.5),
+    (Size(393, 852), 1.5),
+    (Size(430, 932), 1),
+  ]) {
+    for (final bool onAPlan in <bool>[false, true]) {
+      testWidgets('${size.width.toInt()} wide at $text, '
+          '${onAPlan ? 'on a plan' : 'with no plan'}: every step lights its '
+          'own control, clear of the tab bar and of the card', (tester) async {
+        await loadInter();
+        final AppDatabase db = AppDatabase(NativeDatabase.memory());
+        addTearDown(db.close);
+        final DriftPlanStore store = DriftPlanStore(db);
+        if (onAPlan) await seedPlan(store);
+        tester.view
+          ..devicePixelRatio = 1
+          ..physicalSize = size;
+        addTearDown(tester.view.reset);
+        tester.platformDispatcher.textScaleFactorTestValue = text;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.dark,
+            home: HomeShell(
+              auth: FakeAuthRepository(),
+              historySource: () async => onAPlan ? plateLog() : const [],
+              planStore: store,
+              coach: FakeCoachService(),
+              access: onAPlan ? CoachAccess.subscribed : CoachAccess.free,
+              walkthroughOnOpen: true,
+            ),
+          ),
+        );
+        await frames(tester, 40);
+
+        for (final TourStep step in TourStep.values) {
+          expect(said(step), findsOneWidget);
+          expect(lit(tester), step.spot);
+
+          final WalkthroughTargets targets = tester
+              .widget<WalkthroughOverlay>(overlay())
+              .targets;
+          final Rect control = targets.rectOf(step.spot)!;
+          final Rect bar = targets.rectOf(TourSpot.planTab)!;
+          final Rect card = tester.getRect(
+            find
+                .ancestor(of: said(step), matching: find.byType(Material))
+                .first,
+          );
+          const Set<TourSpot> tabs = <TourSpot>{
+            TourSpot.planTab,
+            TourSpot.profileTab,
+            TourSpot.coach,
+          };
+          // Today's whole day and the card are together taller than the
+          // smallest phone at large text, so there the card covers its foot.
+          final bool tooTall =
+              step == TourStep.today && size.width == 320 && text > 1;
+          if (tooTall) {
+            expect(control.top, greaterThanOrEqualTo(0));
+            expect(control.top, lessThan(card.top));
+          } else {
+            if (!tabs.contains(step.spot)) {
+              expect(control.bottom, lessThanOrEqualTo(bar.top));
+            }
+            expect(card.overlaps(control), isFalse, reason: step.name);
+          }
+          expect((Offset.zero & size).contains(card.bottomRight), isTrue);
+
+          if (step != TourStep.values.last) {
+            await tester.tap(onCard(kTourNext));
+            await frames(tester);
+          }
+        }
+        expect(tester.takeException(), isNull);
+        await tester.tap(onCard(kTourDone));
+        await frames(tester);
+      });
+    }
+  }
+
+  testWidgets('with no button to light, the last step does not say to press '
+      'one', (tester) async {
+    final AppDatabase db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final DriftPlanStore store = DriftPlanStore(db);
+    await seedPlan(store);
+    phone(tester);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark,
+        home: HomeShell(
+          auth: FakeAuthRepository(signedIn: true, email: 'sam@example.com'),
+          planStore: store,
+          // Today's run is done, so Today offers another rather than a start.
+          historySource: () async => <RunSummary>[
+            RunSummary(
+              id: 'today',
+              startedAt: DateTime.now(),
+              duration: const Duration(minutes: 31),
+              distanceMeters: 5600,
+            ),
+          ],
+          coach: FakeCoachService(),
+          access: CoachAccess.subscribed,
+          walkthroughOnOpen: true,
+          walkthroughFrom: TourStep.start,
+        ),
+      ),
+    );
+    await frames(tester, 40);
+
+    expect(lit(tester), isNull);
+    expect(said(TourStep.start), findsNothing);
+    expect(onCard(kStartLineUnlit), findsOneWidget);
+    expect(onCard(kTourDone), findsOneWidget);
+    await tester.tap(onCard(kTourDone));
+    await frames(tester);
+  });
+
   group('the lines', () {
     final lines = <String>[
       for (final step in TourStep.values) step.line,
       kSettingsLineSignedIn,
+      kStartLineUnlit,
     ];
 
     test('keep the coach\'s voice: no em dashes', () {
