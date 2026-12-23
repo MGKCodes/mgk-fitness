@@ -30,7 +30,8 @@ enum IntroPermissionKind {
   /// Foreground location. What run recording needs.
   location,
 
-  /// HealthKit reads: the step count over runs recorded here.
+  /// HealthKit: the step count over runs recorded here, and from iOS 26 heart
+  /// rate, active energy and saving the run as a workout.
   healthKit,
 }
 
@@ -104,20 +105,23 @@ const List<IntroPermission> introPermissions = <IntroPermission>[
     kind: IntroPermissionKind.healthKit,
     // What the app does with Health, and nothing it does not. This promised
     // runs "you have already done and anything you record on a watch", and
-    // nothing has ever imported a workout: the one thing read is the step
-    // count over a run recorded here.
+    // nothing has ever imported a workout. Says which iPhones the second half
+    // is for, because the sheet on an older one asks for steps alone
+    // (`healthTypesToAsk`).
     explain:
-        'And Health. If you let me, I will read your step count for the runs '
-        'you record here, so each one shows your steps and cadence.',
+        'And Health. If you let me, I will read your steps for the runs you '
+        'record here. On iOS 26 or later I will also read your heart rate and '
+        'calories while you run, and save each run to Health as a workout.',
     cta: 'Continue',
     // **Deliberately conditional.** iOS does not tell an app which health reads
     // were granted, so "granted" here only means the sheet was answered. A
-    // runner who ticked nothing would otherwise be promised steps that never
+    // runner who ticked nothing would otherwise be promised figures that never
     // arrive.
-    granted: 'Thanks. If Health has your steps, they will show on your runs.',
+    granted: 'Thanks. What Health lets me read will show on your runs.',
     denied:
-        'That is fine. Your runs record just the same, without steps. You '
-        'can change it later in Settings if you want them.',
+        'That is fine. Your runs record just the same, without steps, heart '
+        'rate or calories. You can change it later in Settings if you want '
+        'them.',
   ),
 ];
 

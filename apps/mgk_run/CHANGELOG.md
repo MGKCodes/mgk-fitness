@@ -169,6 +169,13 @@ This is 2.0.0: a redesign, which is what moves the first number
   Health to be saved as a workout. Health is asked for this once, on the way to
   the start screen, and a run records exactly as before if you say no or nothing
   is worn.
+- **The privacy policy, the terms and the Health questions say what 2.0.0
+  does.** What the coach is sent, asked and unasked, has a part of its own.
+  Heart rate and calories from Apple Health stay on your phone, a finished run
+  is saved to Health as a workout, and turning backup off turns it off for your
+  account. Settings and the first conversation name everything Health is asked
+  for, where they named steps alone. The medical disclaimer says the app does
+  not watch your heart rate for signs of a problem.
 - **The tour points at the four tabs**, and says plainly that a day's run comes
   with a plan and that asking the coach needs the subscription.
 - **The Android app is built with newer tools:** Gradle 9.5.0, the Android

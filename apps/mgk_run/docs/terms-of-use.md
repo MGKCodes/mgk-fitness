@@ -18,7 +18,7 @@
 > the two disagree about an App Store purchase, Apple's wins; these terms govern
 > everything else.
 
-**Last updated:** 30 September 2026 · **Provider:** MGKCodes Ltd (England and Wales) ·
+**Last updated:** 23 December 2026 · **Provider:** MGKCodes Ltd (England and Wales) ·
 **Contact:** run@mgkfitness.mgkcodes.com
 
 ## 1. Who we are, and what this covers
@@ -35,9 +35,10 @@ of these terms.
 
 ## 2. What the app does
 
-The app records your runs, keeps a training log on your device, and — if you
-subscribe — provides an AI coach that builds and adjusts a training plan and
-answers questions about your training.
+The app records your runs, keeps a training log on your device, and, if you
+subscribe, provides an AI coach. The coach builds and adjusts a training plan,
+answers questions about your training and, if you agree to it, writes short
+remarks about your runs and your plan on the app's screens.
 
 **Recording and reviewing your own runs is free and always will be.** What a
 subscription buys is the coach's reading of them.
@@ -65,7 +66,8 @@ pain, severe breathlessness, dizziness, or pain that is sharp rather than
 muscular.
 
 The app cannot see you. It does not know how you slept, what else you did today,
-or that something hurts unless you tell it. **Your judgement overrides the plan,
+or that something hurts unless you tell it. It may show your heart rate, and it
+does not watch it for signs of a problem or warn you. **Your judgement overrides the plan,
 always.**
 
 ## 4. Your account
@@ -150,6 +152,9 @@ and tell you.
 **GPS is approximate.** Distance, pace and route come from your phone's
 positioning hardware and are not measurement-grade. Do not rely on them where
 accuracy matters materially.
+
+**Heart rate and calories are approximate too.** They come from what you wear
+and from Apple Health, not from us, and they are not medical readings.
 
 We are responsible for loss caused by our breaking these terms or failing to
 use reasonable care, where that loss is a foreseeable result. We are not

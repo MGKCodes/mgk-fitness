@@ -87,7 +87,8 @@ class _PermissionsSectionState extends State<PermissionsSection> {
     LocationPermission.unableToDetermine || null => 'Not set yet',
   };
 
-  /// Asks for what the app reads, which is steps, and says what follows.
+  /// Asks for what the app reads and saves (`kHealthReadTypes`), and says what
+  /// follows.
   ///
   /// It used to read 90 days of workouts to print how many there were, which
   /// was the only thing workouts were ever read for. The permission went and
@@ -104,8 +105,8 @@ class _PermissionsSectionState extends State<PermissionsSection> {
     setState(() {
       _healthBusy = false;
       _healthResult = asked
-          ? 'Asked. If Health allows it, steps show on the runs you record. '
-                'Health does not tell apps what you chose.'
+          ? 'Asked. What Health lets Run read shows on the runs you record. '
+                'Health does not tell apps which readings you allowed.'
           : 'Health could not be asked on this phone.';
     });
   }
@@ -156,7 +157,9 @@ class _PermissionsSectionState extends State<PermissionsSection> {
               'Apple Health',
               note: _healthBusy
                   ? 'Reading…'
-                  : 'Steps and cadence for the runs you record here',
+                  : 'Steps for the runs you record here. On iOS 26 or later, '
+                        'heart rate and calories too, and each run saved as a '
+                        'workout',
               icon: settingsIcon(Icons.favorite_border),
               mark: false,
               onTap: _healthBusy ? null : _readHealth,

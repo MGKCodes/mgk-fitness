@@ -22,6 +22,8 @@ professional medical care.**
   principles. They **cannot account for your full medical history** and may not
   be appropriate for you.
 - Metrics such as calories and effort are **estimates**, not measurements.
+- Heart rate comes from what you wear and can be wrong. The app shows it and
+  **does not watch it for signs of a problem**.
 - You are responsible for training within your own limits and for your own
   safety.
 

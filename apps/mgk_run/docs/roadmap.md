@@ -30,12 +30,12 @@ Save run → local → Supabase → write `HKWorkout` back to HealthKit.
 Read workouts/HR/energy. **Deduplication** on `HKSource` bundle id + time-window
 overlap — the highest-risk area in the app. Manual and treadmill entry.
 
-> **As built, steps 4 and 5 are narrower, on purpose.** Run writes nothing to
-> Health, and since 2026-09-29 it reads one thing: the step count over a run
-> recorded in the app (`health_read_types.dart`). Workouts, heart rate and
-> energy are not read; heart rate and calories are specified for 1.0.1 in
-> [after-1.0.0.md](after-1.0.0.md). Do not build from the two lines above
-> without reading that first.
+> **As built, steps 4 and 5 are narrower, on purpose.** Run reads the step
+> count over a run recorded in the app (`health_read_types.dart`). Since 2.0.0,
+> on iOS 26 or later, it also reads heart rate and active energy during the run
+> and saves the run to Health as a workout, without its route or distance. No
+> workout is imported. Do not build from the two lines above without reading
+> section 5.5 of [run-2.0.0.md](run-2.0.0.md) first.
 
 ### 6. History
 History list with **pre-rendered static route thumbnails** (not live map

@@ -106,8 +106,8 @@ class BackupScreen extends StatelessWidget {
 
       // Named plainly. A runner deciding whether to upload their injury notes
       // and their conversations with the coach is entitled to know that is what
-      // the switch covers, rather than "your activity". Not "heart rate", which
-      // the app does not record (ADR-0024); one typed into a run by hand goes
+      // the switch covers, rather than "your activity". Not "heart rate": what
+      // Health measures stays on the phone; one typed into a run by hand goes
       // with the run.
       const Statement(
         'Runs, routes, your plan and what the coach remembers about you. '

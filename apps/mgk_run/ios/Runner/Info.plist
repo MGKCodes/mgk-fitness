@@ -123,7 +123,7 @@
 	     Workouts are asked for because Apple says an app needs to
 	     read and record them before AirPods measure heart rate. -->
 	<key>NSHealthShareUsageDescription</key>
-	<string>Read your steps, heart rate, active energy and workouts from Health for the runs you record in Run, to show your steps, cadence, heart rate and calories on each run.</string>
+	<string>Read your steps, heart rate and active energy from Health for the runs you record in Run, to show your steps, cadence, heart rate and calories on each run. Workouts are asked for because heart rate is measured during one. Run does not import your other workouts.</string>
 	<!-- NSHealthUpdateUsageDescription IS REQUIRED, and removing it fails the
 	     UPLOAD, not the review. 6f71c3c took it out on the reasoning that
 	     health_read_types.dart requests HealthDataAccess.READ (then for WORKOUT
@@ -153,7 +153,7 @@
 	     here into Health" long before the app did; a reviewer reading the
 	     strings found a feature that did not exist. -->
 	<key>NSHealthUpdateUsageDescription</key>
-	<string>Save the runs you record in Run to Health as workouts.</string>
+	<string>Save each run you record in Run to Health as a workout, with the time it took and what Health measured during it, so your runs are in Health too.</string>
 	<!-- The run's distance, time and pace on the lock screen while it records.
 	     Drawn by the RunLiveActivity extension. Without this key the request
 	     to start one is refused. -->

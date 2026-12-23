@@ -463,7 +463,7 @@ passes it, and for a screen, Matthew has seen its plates.
 
 | | Package | Agent | Needs |
 |---|---|---|---|
-| R1 **P** | The consent sheet, privacy policy and `compliance.md` say what is now sent, read and written. Health purpose strings. Generated pages rebuilt. The website copy goes to `main` first | `run-coach-app` | C1 to C7, H1, H2 |
+| R1 **P** | **Wording half done 23 December**, on `run/r1-words`, not yet reviewed or read by Matthew: the policy, terms, disclaimer, `compliance.md`, the in-app policy, the Health step of the intro, the Settings row, both Health purpose strings, and the generated pages. The version 2 question is drafted below. **The consent agent still owes:** the new sheet, `kAiConsentVersion` to 2 (after the paid probe), the Settings row and the withdraw dialog, and their tests. Until that version is raised the policy's "it asks you again" is false, and a yes to version 1 lets the conversation send splits and effort. **R2 still owes** the listings, review notes, App Privacy, Data safety and website answers. **H2 and C7** each change the policy again, as noted at its top. The package: the consent sheet, privacy policy and `compliance.md` say what is now sent, read and written. Health purpose strings. Generated pages rebuilt. The website copy goes to `main` first | `run-coach-app` | C1 to C7, H1, H2 |
 | V1 | **Built and merged 23 December.** *Skip rep*, *Skip jog* or *Skip* stands where *Lap* was while a session has a step to go to, and *Lap* is then on the opened panel. It starts the next step from where the runner is; for 6 seconds the same button is *Undo*. Nothing recorded changes: a test records the same run with and without skips and compares every stored row. Spoken cues: each step as it starts, 100 m to go in a rep, the last ten seconds of a jog, pace outside the range for 20 seconds (at most every 2 minutes, never in a jog), each kilometre or mile on any other run, and the time a race is on for. Every line is in `voice/domain/cue_words.dart`. **Off until the runner turns them on**, on the start screen, on the running screen's opened panel (running or paused, where turning them off stops the line being spoken) or in Settings, which are one switch; kept on the phone and not backed up. Heart rate is never spoken. The voice is the phone's own, through `flutter_tts`, imported by one file. iOS needs the `audio` background mode for it, which App Review looks at (below). **Not heard on any phone yet, and not compiled for iOS.** The owner's rulings of the day are below | `run-screen` | S3 |
 | R2 | Store pictures, listings, App Privacy and Data safety answers, and the screen board, from the new plates | lead | all S, R1 |
 | R3 | `develop` merged in, Lift reconciled by Matthew, `run/2.0.0` merged to `develop`. A release build on a phone, every paid path once against production, then submit | Matthew and lead | everything |
@@ -532,6 +532,73 @@ passes it, and for a screen, Matthew has seen its plates.
     Our server keeps what it keeps for any call: when, which screen, and the cost.
     - *Taking it back:* what the coach wrote on these screens is deleted from the
       phone, and nothing more is asked.
+
+#### The version 2 question
+
+Drafted 23 December, for Matthew to approve. It takes the place of the words in
+`ai_consent_sheet.dart` and keeps that sheet's shape.
+
+> **Before your coach answers**
+>
+> Your coach is an AI model. If you agree, Run sends your training to
+> OpenRouter, a service that passes it to the AI provider that writes the reply.
+> Some of it is health information.
+>
+> **What is sent**
+>
+> - Your runs: distances, times, paces, splits and how hard they felt
+> - Your goal, your plan and past plans, and injury notes if you gave any
+> - Your messages, and what the coach remembers from them
+>
+> **When**
+>
+> - When you ask. It can look up older runs to answer you.
+> - Without you asking, to write your plan's next week, a review of each run, a
+>   line on Today and Plan, and a weekly check-in.
+>
+> **Never sent**
+>
+> - Your name, email, account ID, GPS routes, heart rate, calories, run notes or
+>   photo. A message goes as you wrote it.
+>
+> We ask for providers that do not keep or train on what we send. That is a
+> control we apply, not a promise we can make for them.
+>
+> You can take this back in Settings › Privacy & legal. That also deletes what
+> the coach wrote on your screens.
+>
+> *Read the privacy policy*
+>
+> **Agree** / **Not now**
+
+- **The row in Settings**, *Coach and AI*, once agreed: "Your training goes to
+  the AI provider, also when you have not asked. Tap to withdraw." Not agreed:
+  "Not agreed. Your coach asks before it sends anything.", as now.
+- **The withdraw dialog's body:** "Nothing more goes to the AI provider, and
+  what the coach wrote on your screens is deleted from this phone. Your plan,
+  runs and conversations stay. Your coach asks again before it next sends
+  anything." Today's leaves the deletion out.
+- **If they say no**, the sheet closes and nothing is sent or deleted. The Coach
+  tab says: "Your coach is off until you agree. Recording, your log and the plan
+  you have all work without it." To a subscriber it adds: "Your subscription
+  carries on. You can cancel it in your store."
+- **A runner who agreed to version 1** sees the same sheet with one line above
+  the first: "Your coach now sends more than when you agreed, so we are asking
+  again." Until they answer, the coach sends nothing.
+
+**What this covers, as the policy has it** (the paragraph "What your yes
+covers", the same in `privacy-policy.md` and `legal_copy.dart`):
+
+> Sending your training to OpenRouter, with your splits, how hard your runs
+> felt, your plan and your injury notes, and your messages; the coach looking up
+> earlier runs, plan weeks and best times on your phone to answer you; and the
+> app sending training without you asking, to write your plan's next week, a
+> review of a finished run, a line on Today, a line on Plan and a check-in when
+> a week ends. If you say no, the coach stays off and everything else works.
+
+Change the two together. One yes covers the conversation and the unasked words,
+which is how the version number is built; a separate switch for the unasked ones
+would be new work.
 
 **Run's consent version must not be raised to 2 until the paid probe has been run
 on all four and has counted how many replies the app's number check drops**
