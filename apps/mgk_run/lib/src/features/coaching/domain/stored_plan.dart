@@ -134,6 +134,19 @@ DateTime comingMondayFrom(DateTime date) {
       : thisMonday;
 }
 
+/// How many weeks a plan that starts on [startMonday] has when its last week is
+/// the one holding [race].
+///
+/// **The only place this is counted** (ADR-0052). The builder, the validator
+/// and the "is this race too close" check all ask here. The builder used to
+/// count from today while the plan started on the coming Monday, so many plans
+/// ended the week before their race.
+///
+/// Calendar days, so neither the time of day nor a clock change moves it. Zero
+/// or less for a race before the plan would start.
+int planWeeksTo(DateTime startMonday, DateTime race) =>
+    (daysBetweenDates(startMonday, race) / 7).floor() + 1;
+
 /// [date] shifted by [days], as a **date-only** local midnight.
 ///
 /// Not `add(Duration(days:))`: a duration is absolute time, so crossing a

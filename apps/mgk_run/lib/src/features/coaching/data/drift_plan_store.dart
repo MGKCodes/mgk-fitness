@@ -2,6 +2,7 @@ import 'package:drift/drift.dart' show Value;
 
 import '../../../core/database/app_database.dart';
 import '../domain/pace_model.dart';
+import '../domain/plan_builder.dart' show markBaseWeeks;
 import '../domain/plan_history.dart';
 import '../domain/plan_shape.dart';
 import '../domain/plan_validator.dart';
@@ -46,13 +47,14 @@ class DriftPlanStore implements PlanStore {
       );
     }
 
+    final profile = _profileFrom(row);
     return StoredPlan(
       id: row.id,
-      profile: _profileFrom(row),
+      profile: profile,
       skeleton: PlanSkeleton(
-        weeks: <SkeletonWeek>[
+        weeks: markBaseWeeks(<SkeletonWeek>[
           for (final w in weekRows) _skeletonWeekFrom(w, row.id),
-        ],
+        ], profile),
       ),
       startDate: _dateOnly(row.startDate),
     );

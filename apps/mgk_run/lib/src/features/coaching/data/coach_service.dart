@@ -9,6 +9,7 @@ import '../domain/ai_consent.dart';
 import '../domain/intake_conversation.dart';
 import '../domain/intake_slots.dart';
 import '../domain/runner_profile.dart';
+import '../domain/stored_plan.dart';
 import '../domain/training_plan.dart';
 import '../domain/week_progress.dart';
 import 'ai_consent_factory.dart';
@@ -280,7 +281,12 @@ class CoachService
     List<String> violations = const <String>[],
   }) async {
     final data = await _invokeSurface('skeleton', <String, dynamic>{
-      'profile': runnerProfileToJson(profile),
+      'profile': <String, dynamic>{
+        ...runnerProfileToJson(profile),
+        // The function puts the whole profile in front of the model, so the
+        // length the validator will insist on goes with it.
+        ...planLengthToJson(profile, comingMondayFrom(_now())),
+      },
       'violations': violations,
     });
     return data == null ? null : planSkeletonFromJson(data);

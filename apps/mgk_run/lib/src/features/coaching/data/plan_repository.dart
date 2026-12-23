@@ -90,20 +90,18 @@ class PlanRepository {
   /// exists rather than from the next time the tab happens to build.
   Future<StoredPlan> create(RunnerProfile profile) async {
     final now = _now();
+    // The coming Monday, not this one (ADR-0034). A plan built on a Friday
+    // used to open with Monday to Thursday already behind it. Computed once,
+    // first, so the weeks are counted from, and checked against, the exact date
+    // the plan will be stored against.
+    final start = comingMondayFrom(now);
+
     // The one place a wait is honest: the runner has just tapped "Build my
     // plan" and is watching a spinner that says so. Every other path into this
     // file is a screen already on screen, which is why they stay local.
     final generator = _generator;
-    final skeleton = generator == null
-        ? buildSkeleton(profile, now: now)
-        : (await generator.generateSkeleton(profile)).plan;
-
-    // The coming Monday, not this one (ADR-0034). A plan built on a Friday
-    // used to open with Monday to Thursday already behind it. Computed once,
-    // ahead of validation, so the skeleton is checked against the exact date
-    // it will actually be stored against rather than a second calculation of
-    // the same thing.
-    final start = comingMondayFrom(now);
+    final arc = await generator?.generateSkeleton(profile, startDate: start);
+    final skeleton = arc?.plan ?? buildSkeleton(profile, now: start);
 
     // Judged by its own shape's rules. A repository holding one rule set
     // rejects every plan that is not a block — which is how a parkrun runner's
@@ -122,8 +120,25 @@ class PlanRepository {
       skeleton: skeleton,
       startDate: start,
     );
+
+    // **An arc laid out by rule has not been near the server**, which is what
+    // refuses a runner with no subscription (ADR-0030). So its first week is
+    // asked for before anything is saved. Asked for after, the refusal would
+    // leave the plan behind on the phone.
+    final opening = generator != null && arc?.source == PlanSource.rule
+        ? (await generator.generateWeek(
+            skeleton.weeks.first,
+            profile,
+            weekStart: start,
+          )).plan
+        : null;
+
     await _store.savePlan(plan);
     await _pushPlan(plan);
+    if (opening != null) {
+      await _store.saveWeek(plan, opening);
+      await _pushWeek(plan, opening);
+    }
 
     // Materialise this week and the next, under the same spinner. One week
     // ahead is what plan-generation.md specifies, and doing it here rather than

@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'plan_builder.dart' show kMinPlanWeeks;
 import 'plan_shape.dart';
 import 'prescribed_distance.dart';
 import 'runner_profile.dart';
@@ -48,7 +49,15 @@ class PlanRules {
     this.requireTaper = true,
     this.requireDeloadCadence = true,
     this.rejectPastDays = true,
+    this.keepBaseWeeksEasy = true,
   });
+
+  /// Whether a base week ahead of the build ([SkeletonWeek.easyOnly]) must be
+  /// easy running only.
+  ///
+  /// True for a week being generated. False for one being adjusted: a runner
+  /// who asks for something quicker in one is allowed it.
+  final bool keepBaseWeeksEasy;
 
   /// Whether a session may fall on a day that has already gone.
   ///
@@ -89,7 +98,8 @@ class PlanRules {
       // on Thursday is holding a week that already contains Monday, and telling
       // them Monday is in the past would refuse every mid-week change they
       // could possibly make.
-      rejectPastDays = false;
+      rejectPastDays = false,
+      keepBaseWeeksEasy = false;
 
   /// The rules for a plan that **holds a level** rather than climbing to one —
   /// a [PlanShape.rhythm].
@@ -112,7 +122,8 @@ class PlanRules {
       requireExactSessionCount = false,
       requireTaper = false,
       requireDeloadCadence = false,
-      rejectPastDays = true;
+      rejectPastDays = true,
+      keepBaseWeeksEasy = true;
 
   /// The rules for a [PlanShape.horizon] — ramps like a block, with nothing to
   /// taper into.
@@ -128,7 +139,8 @@ class PlanRules {
       requireExactSessionCount = true,
       requireTaper = false,
       requireDeloadCadence = true,
-      rejectPastDays = true;
+      rejectPastDays = true,
+      keepBaseWeeksEasy = true;
 
   /// The rule set for [shape]. The one place the mapping lives, so a new shape
   /// is a compile error here rather than a silently-wrong validation.
@@ -291,48 +303,39 @@ ValidationResult validateSkeleton(
 
   _checkLongRuns(weeks, rules, v);
 
-  // Race day must fall at or near the final week (EDGE-18). The taper's
-  // whole job is to sit before the event; a block whose race lands much
-  // earlier ends with build or peak weeks and a taper scheduled for after
-  // race day already happened — which `total`'s clamp to at least
-  // [kMinPlanWeeks] used to produce silently for any race 7-41 days out.
-  // `GoalDraft.issues` now refuses a date that close, so this checks the
-  // skeleton's own work rather than trusting the door stayed shut, the way
-  // every other invariant in this function does.
+  // Race day must fall in the final week (EDGE-18, ADR-0052). A plan that ends
+  // the week before leaves the runner a long run on race day; one that ends
+  // after it schedules the taper for when the race is over.
   //
-  // **A one-week tolerance, not exact equality.** `buildSkeleton`'s own
-  // week count is derived from `now`, not from this [startDate] (the coming
-  // Monday) — a pre-existing, separate rounding gap of up to a week between
-  // the two reference points, unrelated to EDGE-18 and out of scope to
-  // close here. Requiring the two to agree exactly would flag a large share
-  // of entirely ordinary plans over a rounding difference of one week,
-  // which is not the defect this exists to catch; requiring them to agree
-  // within a week still catches a block built far too short to be safe.
+  // Asked only where a new plan is made, because only those callers pass a
+  // [startDate]. A plan already on the phone may end a week early, from when
+  // one week was allowed, and nothing that loads, adapts or restores it comes
+  // through here.
   if (startDate != null && profile.eventDate != null) {
-    final DateTime start = DateTime(
-      startDate.year,
-      startDate.month,
-      startDate.day,
-    );
-    final DateTime race = DateTime(
-      profile.eventDate!.year,
-      profile.eventDate!.month,
-      profile.eventDate!.day,
-    );
+    final int raceWeek = planWeeksTo(startDate, profile.eventDate!);
     // A race already behind the plan's own start is a stale profile, not a
     // short block — a different question, and not this function's to ask
     // (GoalDraft.issues refuses it long before a skeleton is built from
     // one). Asking it here as well would turn a profile carrying last
     // year's race into a skeleton failure instead of the plan simply
     // ignoring a date that is not its concern.
-    if (!race.isBefore(start)) {
-      final int raceWeek = (daysBetweenDates(start, race) / 7).floor() + 1;
-      if ((raceWeek - weeks.length).abs() > 1) {
+    if (raceWeek >= 1 && raceWeek != weeks.length) {
+      v.add(
+        Violation(
+          'race_day_outside_final_week',
+          'race day falls in week $raceWeek of ${weeks.length}, not the '
+              'final week',
+        ),
+      );
+      // Said as well when the race left room for a plan, so the fault is the
+      // plan's length and not the date. It tells the model what to fix, and
+      // stops a screen calling a far race too close.
+      if (raceWeek >= kMinPlanWeeks) {
         v.add(
           Violation(
-            'race_day_outside_final_week',
-            'race day falls in week $raceWeek of ${weeks.length}, not the '
-                'final week',
+            'plan_length',
+            'the plan must have exactly $raceWeek weeks to end in race week, '
+                'and has ${weeks.length}',
           ),
         );
       }
@@ -573,6 +576,20 @@ ValidationResult validateWeek(
   // so it is never refused for, or told about, something it did not write.
   for (final s in week.sessions) {
     v.addAll(stepFaults(s));
+  }
+
+  // The weeks ahead of the build are easy running (ADR-0053).
+  if (rules.keepBaseWeeksEasy && slot.easyOnly) {
+    for (final s in runs) {
+      if (!s.kind.isHard && s.kind != SessionKind.marathonPace) continue;
+      v.add(
+        Violation(
+          'quality_in_base_week',
+          'a ${s.kind.name} session on weekday ${s.weekday}, in a base week, '
+              'which has only easy, recovery and long runs',
+        ),
+      );
+    }
   }
 
   // Never two hard sessions on consecutive days.

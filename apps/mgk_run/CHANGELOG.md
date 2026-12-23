@@ -66,12 +66,19 @@ This is 2.0.0: a redesign, which is what moves the first number
   give it again before closing the app, the coach catches up.
 - **Opening the Coach tab and typing nothing no longer uses up the coach's
   allowance.**
-
-### Fixed
-
 - **Asking the coach something while it is still answering no longer loses the
   question.** The conversation stays as it was and the new question waits in
   the message box.
+- **A race plan reaches race day**
+  ([ADR-0052](docs/decisions/0052-a-race-plan-ends-in-race-week.md)). Many race
+  plans ended the week before the race, every one built on a Monday among them,
+  and race day showed a long run. The last week is now always the week of the
+  race. Plans already saved stay as they are.
+- **A race more than 24 weeks off can be planned**
+  ([ADR-0053](docs/decisions/0053-a-far-race-gets-base-weeks-first.md)). It was
+  refused, with a message saying the race was too close. The plan now opens with
+  easy base weeks at the distance you already run, then builds for 24 weeks to
+  race day.
 
 ## [1.1.0] — released 2026-10-30, build 33
 

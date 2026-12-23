@@ -67,7 +67,8 @@ void main() {
     daysPerWeek: 5,
     availableWeekdays: const <int>{1, 2, 4, 6, 7},
   );
-  final skeleton = buildSkeleton(profile, now: now, weeks: 12);
+  // Starts Mon 27 Jul, so race day, Sun 1 Nov, is in week 14.
+  final skeleton = buildSkeleton(profile, now: now, weeks: 14);
   final slot = skeleton.weeks[5];
 
   PlanSkeleton badSkeleton() {

@@ -156,6 +156,7 @@ class _CoachFlowState extends State<CoachFlow> {
     setState(() {
       _controller = OnboardingController(
         coach: widget.coach,
+        now: widget.now,
         initialSlots: widget.initialSlots.merge(IntakeSlots(shape: shape)),
       );
       _step = _Step.conversation;

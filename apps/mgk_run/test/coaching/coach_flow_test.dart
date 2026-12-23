@@ -48,13 +48,11 @@ class _InstantCoach implements CoachClient {
 }
 
 void main() {
-  // Today, whichever day that is, because the conversation inside the flow
-  // judges the race date by the real clock and not by the `now` handed to
-  // [CoachFlow]. The race is a fixed distance ahead of it, so it never becomes
-  // a date in the past.
-  final clock = DateTime.now();
-  final now = DateTime(clock.year, clock.month, clock.day);
-  final race = DateTime(now.year, now.month, now.day + 99);
+  // Fixed, and well behind the real date, as is the race. The conversation
+  // judged the race by the real clock and not by the one handed to [CoachFlow],
+  // so by that clock this race has been and the review was never offered.
+  final now = DateTime(2026, 3, 2); // a Monday
+  final race = DateTime(2026, 6, 7);
 
   /// What the flow builds at the end. The flow owns plan creation now, so a
   /// test has to supply something for it to create (ADR-0019).

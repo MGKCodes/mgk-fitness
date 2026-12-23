@@ -75,7 +75,7 @@ void main() {
       tester,
     ) async {
       // 42 days from today is only 37 from the start: too close.
-      await pump(tester, now.add(const Duration(days: 42)));
+      await pump(tester, addDays(now, 42));
       expect(find.text(kRaceTooCloseMessage), findsOneWidget);
     });
 

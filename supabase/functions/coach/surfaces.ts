@@ -742,7 +742,9 @@ function intakeMessages(body: Body): Message[] {
 
 const SKELETON_INSTRUCTIONS = `You are designing the training block skeleton —
 the week-by-week arc, shown to the runner in full. Produce one entry per week
-from now until the event date in the profile (typically 8 to 20 weeks).
+from now until the event date in the profile (typically 8 to 20 weeks). When the
+profile gives plan_weeks and plan_start_date, produce exactly plan_weeks entries:
+week 1 starts on plan_start_date and the last week holds the event.
 
 Rules the skeleton MUST follow (a validator rejects violations):
 - Week 1 volume within ~15% of the runner's current weekly volume.
@@ -809,6 +811,8 @@ Rules the week MUST follow (a validator rejects violations):
   week's volume, never over 37000 meters, close to the slot's long run.
 - Never two hard sessions (threshold or interval) on consecutive days.
 - A deload week is all easy or recovery — no threshold or interval.
+- If the slot gives quality_sessions as 0, the week is easy running only: easy
+  and recovery runs and the long run, with no quality session.
 - Otherwise include one quality session (threshold or interval) plus easy runs.
 - Vary the easy runs. A week of identical easy runs is a number divided by
   four, not a training week: give it a medium-long aerobic run mid-week, a
