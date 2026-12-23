@@ -370,6 +370,21 @@ void main() {
     );
   });
 
+  testWidgets('its log, slow runs on the smallest phone', (tester) async {
+    await draw(
+      tester,
+      'you-log-small-slow',
+      _tab(<RunSummary>[
+        _run(DateTime(2026, 8, 22, 9), 10000, 770, shape: 3),
+        _run(DateTime(2026, 8, 19, 9), 5000, 402, shape: 4),
+        _run(DateTime(2026, 8, 16, 9), 21097.5, 655, shape: 5),
+        _run(DateTime(2026, 8, 12, 9), 5000, 318, shape: 6),
+      ]),
+      size: kSmallPhone,
+      then: (t) => bring(t, 'Add a run'),
+    );
+  });
+
   testWidgets('its records and year with large text', (tester) async {
     await draw(
       tester,
@@ -699,6 +714,18 @@ void main() {
       'you-delete-large-text',
       pushed(_form(edit: true)),
       textScale: 2,
+      size: kSmallPhone,
+      then: (tester) => tester.tap(find.byTooltip('Delete this run')),
+    );
+  });
+
+  // Past the size at which the whole question fits, so it says there is more.
+  testWidgets('asked with the largest text', (tester) async {
+    await draw(
+      tester,
+      'you-delete-largest-text',
+      pushed(_form(edit: true)),
+      textScale: 3,
       size: kSmallPhone,
       then: (tester) => tester.tap(find.byTooltip('Delete this run')),
     );
