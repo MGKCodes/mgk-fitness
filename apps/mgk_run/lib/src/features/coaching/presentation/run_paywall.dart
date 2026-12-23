@@ -342,15 +342,24 @@ class _RunPaywallState extends State<RunPaywall> {
     ),
     Padding(
       padding: _side,
-      child: PillButton(
-        // The price again, on the thing that charges it.
-        label: tier == null
-            ? 'Subscribe'
-            : 'Subscribe · ${tier.price}/${tier.period}',
-        busy: tier != null && widget.busyTierId == tier.id,
-        onPressed: tier == null || _busy || widget.onSubscribe == null
-            ? null
-            : () => widget.onSubscribe!(tier),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final (String label, double scale) = _subscribe(
+            context,
+            tier,
+            box.maxWidth,
+          );
+          return MediaQuery.withClampedTextScaling(
+            maxScaleFactor: scale,
+            child: PillButton(
+              label: label,
+              busy: tier != null && widget.busyTierId == tier.id,
+              onPressed: tier == null || _busy || widget.onSubscribe == null
+                  ? null
+                  : () => widget.onSubscribe!(tier),
+            ),
+          );
+        },
       ),
     ),
     SizedBox(height: tight ? AppSpacing.sm : AppSpacing.md),
@@ -406,6 +415,41 @@ class _RunPaywallState extends State<RunPaywall> {
   static const double _longest = 100;
   static const double _shortest = 74;
 
+  /// What the button says, and the most its text may grow.
+  ///
+  /// The price again, on the thing that charges it. With no room for all of it
+  /// on one line the price takes the second, whole: broken where the line ran
+  /// out, *Rp 19.000,00/* and *month* came apart. Text grown past what that
+  /// line holds is held at what it does.
+  static (String, double) _subscribe(
+    BuildContext context,
+    PaywallTier? tier,
+    double width,
+  ) {
+    if (tier == null) return ('Subscribe', double.infinity);
+    final TextStyle style = AppType.text(17, weight: FontWeight.w600);
+    final TextScaler scaler = MediaQuery.textScalerOf(context);
+    final double room = width - 2 * AppSpacing.lg;
+    final String price = '${tier.price}/${tier.period}';
+    final String line = 'Subscribe · $price';
+    if (_wide(line, style, scaler) <= room) return (line, double.infinity);
+    return (
+      'Subscribe\n$price',
+      math.max(1, (room - 1) / _wide(price, style, TextScaler.noScaling)),
+    );
+  }
+
+  static double _wide(String words, TextStyle style, TextScaler scaler) {
+    final TextPainter painter = TextPainter(
+      text: TextSpan(text: words, style: style),
+      textDirection: TextDirection.ltr,
+      textScaler: scaler,
+    )..layout();
+    final double width = painter.width;
+    painter.dispose();
+    return width;
+  }
+
   /// How wide the column of prices is, or null when each price goes under its
   /// tier's name instead.
   ///
@@ -415,30 +459,26 @@ class _RunPaywallState extends State<RunPaywall> {
   /// set the same way, so the two prices can be compared.
   double? _priceBeside(BuildContext context, double width) {
     final TextScaler scaler = MediaQuery.textScalerOf(context);
-    double wide(String words, TextStyle style, [TextScaler? scaler]) {
-      final TextPainter painter = TextPainter(
-        text: TextSpan(text: words, style: style),
-        textDirection: TextDirection.ltr,
-        textScaler: scaler ?? TextScaler.noScaling,
-      )..layout();
-      final double width = painter.width;
-      painter.dispose();
-      return width;
-    }
-
     double price = _shortest;
     double words = 0;
     for (final PaywallTier tier in widget.tiers) {
       // At its ordinary size: larger text is shrunk back to its column.
-      price = math.max(price, wide(tier.price, _price).ceilToDouble());
+      price = math.max(
+        price,
+        _wide(tier.price, _price, TextScaler.noScaling).ceilToDouble(),
+      );
       for (final String word in tier.name.split(' ')) {
-        words = math.max(words, wide(word, _name, scaler));
+        words = math.max(words, _wide(word, _name, scaler));
       }
       for (final String word in tier.line.split(' ')) {
-        words = math.max(words, wide(word, _line, scaler));
+        words = math.max(words, _wide(word, _line, scaler));
       }
       if (tier.recommended) {
-        words = math.max(words, _Recommended.widthOf(wide, scaler));
+        words = math.max(
+          words,
+          _wide(_Recommended._word, _Recommended._style, scaler) +
+              2 * AppSpacing.sm,
+        );
       }
     }
     final double left =
@@ -558,11 +598,6 @@ class _Recommended extends StatelessWidget {
     line: 20,
   );
 
-  static double widthOf(
-    double Function(String, TextStyle, [TextScaler?]) wide,
-    TextScaler scaler,
-  ) => wide(_word, _style, scaler) + 2 * AppSpacing.sm;
-
   @override
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
@@ -604,7 +639,8 @@ class StatementSheet extends StatelessWidget {
     required this.title,
     required this.detail,
     this.aside,
-    required this.actions,
+    this.child,
+    this.actions = const <Widget>[],
   });
 
   final String title;
@@ -612,6 +648,9 @@ class StatementSheet extends StatelessWidget {
 
   /// A quieter line under [detail].
   final String? aside;
+
+  /// The answers, when they are more than buttons.
+  final Widget? child;
 
   /// Top to bottom, the one to press first.
   final List<Widget> actions;
@@ -667,7 +706,11 @@ class StatementSheet extends StatelessWidget {
                     const SizedBox(height: AppSpacing.md),
                     Text(aside, style: AppType.body),
                   ],
-                  const SizedBox(height: AppSpacing.xl),
+                  if (child case final Widget child) ...<Widget>[
+                    const SizedBox(height: AppSpacing.lg),
+                    child,
+                  ],
+                  if (actions.isNotEmpty) const SizedBox(height: AppSpacing.xl),
                   for (int i = 0; i < actions.length; i++) ...<Widget>[
                     if (i > 0) const SizedBox(height: 10),
                     actions[i],

@@ -38,6 +38,8 @@ void main() {
     addTearDown(tester.view.reset);
     tester.platformDispatcher.textScaleFactorTestValue = text;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    // Real letters: how the page is set depends on what fits.
+    await loadInter();
     await tester.pumpWidget(MaterialApp(theme: AppTheme.dark, home: screen));
     await tester.pumpAndSettle();
   }
@@ -150,8 +152,6 @@ void main() {
   });
 
   testWidgets('a long price keeps its month readable', (tester) async {
-    // The real letters, because this is about how wide they are.
-    await loadInter();
     await pump(
       tester,
       paywall(
@@ -197,7 +197,6 @@ void main() {
       for (final double text in <double>[1, 1.5]) {
         testWidgets('$price, ${width.toInt()} wide at $text: every word whole, '
             'and nothing under 13 points', (tester) async {
-          await loadInter();
           await pump(
             tester,
             paywall(priced(price)),
@@ -215,8 +214,6 @@ void main() {
                 ))
                   box.top,
               };
-              // The button's own label may turn at its slash.
-              if (words.startsWith('Subscribe')) continue;
               expect(lines, hasLength(1), reason: '"${word[0]}" in "$words"');
             }
             final double size = drawn.text.style?.fontSize ?? 14;
@@ -229,6 +226,27 @@ void main() {
               reason: words,
             );
           }
+          // And the button's price is whole, with its period beside it: on the
+          // same line as *Subscribe*, or on one of its own.
+          final RenderParagraph button = tester.renderObject<RenderParagraph>(
+            find.descendant(
+              of: find.byType(PillButton),
+              matching: find.byType(RichText),
+            ),
+          );
+          final String label = button.text.toPlainText();
+          final int at = label.indexOf('$price/month');
+          expect(at, isNot(-1), reason: label);
+          expect(
+            <double>{
+              for (final TextBox box in button.getBoxesForSelection(
+                TextSelection(baseOffset: at, extentOffset: label.length),
+              ))
+                box.top,
+            },
+            hasLength(1),
+            reason: label,
+          );
         });
       }
     }
@@ -256,7 +274,6 @@ void main() {
   testWidgets('Restore, Terms and Privacy show on opening on a 375 by 667', (
     tester,
   ) async {
-    await loadInter();
     await pump(
       tester,
       paywall(),
@@ -270,7 +287,6 @@ void main() {
     testWidgets('and on a 393 by 852 when "$press" says to sign in first', (
       tester,
     ) async {
-      await loadInter();
       await pump(
         tester,
         paywall(
