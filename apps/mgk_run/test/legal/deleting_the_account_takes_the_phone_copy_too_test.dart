@@ -135,11 +135,9 @@ void main() {
     await pumpScreen(tester);
     await deleteIt(tester);
 
-    expect(
-      auth.runMetadataClears,
-      <bool>[true],
-      reason: 'once, and before signing out -- it needs the session',
-    );
+    expect(auth.runMetadataClears, <bool>[
+      true,
+    ], reason: 'once, and before signing out -- it needs the session');
     expect(auth.isSignedIn, isFalse);
   });
 

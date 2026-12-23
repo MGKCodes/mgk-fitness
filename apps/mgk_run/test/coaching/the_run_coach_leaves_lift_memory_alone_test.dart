@@ -205,11 +205,9 @@ void main() {
       final turns = server.calls.where((c) => c.table == 'turns').toList();
       expect(turns, isNotEmpty);
       for (final read in turns) {
-        expect(
-          idsIn(read.filter('conversation_id')),
-          <String>['run-a'],
-          reason: 'turns only for the conversations this app restored',
-        );
+        expect(idsIn(read.filter('conversation_id')), <String>[
+          'run-a',
+        ], reason: 'turns only for the conversations this app restored');
       }
     });
 
