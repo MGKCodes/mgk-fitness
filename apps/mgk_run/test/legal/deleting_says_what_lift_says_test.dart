@@ -91,7 +91,9 @@ void main() {
 }
 
 const String _keeping =
-    'Your runs stay on this phone, and nothing on it is backed up any more.';
+    'Your runs and plan stay on this phone. Your name, your photo, your coach '
+    'conversations, what the coach remembered from them and the injuries in '
+    'your profile are removed from it. Nothing on it is backed up any more.';
 
 class _Never implements AccountDeleter {
   @override

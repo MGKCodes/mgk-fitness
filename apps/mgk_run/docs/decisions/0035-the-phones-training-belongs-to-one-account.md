@@ -1,6 +1,7 @@
 # 0035 — The phone's training belongs to one account
 
 **Status:** Accepted
+**Superseded in part by:** [0055](0055-a-kept-copy-passes-on-the-training-not-the-coach.md), for a copy whose account has been deleted
 **Amends:** [0012](0012-backup-is-consented-restore-only-adds.md), [0032](0032-identity-is-an-event-and-the-tier-is-re-read.md) in part
 
 ## Context

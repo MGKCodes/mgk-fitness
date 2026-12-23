@@ -8,6 +8,10 @@ mixin _ShellBackup on _ShellBase, _ShellAccess {
   BackupHealth _backupHealth = const BackupHealth();
   BackupConsent _backupConsent = BackupConsent.unknown;
 
+  /// Backup is off here because another phone turned it off, and that has not
+  /// been read yet (ADR-0054).
+  bool _backupOffElsewhere = false;
+
   /// Runs the last backfill pushed. Zero is the ordinary state and says
   /// nothing; a positive number is the only line on the card that reports an
   /// event rather than a condition.
@@ -25,12 +29,46 @@ mixin _ShellBackup on _ShellBase, _ShellAccess {
   /// been, so keeping the read where the line is keeps the proof honest.
   Future<void> _loadBackupState() async {
     final health = await widget.backupHealth?.read();
-    final consent = await widget.consentStore?.read();
+    final store = widget.consentStore;
+    final consent = await store?.read();
+    final off =
+        store is AccountBackupConsent && await store.turnedOffElsewhere();
     if (!mounted) return;
     setState(() {
+      _backupOffElsewhere = off;
       if (health != null) _backupHealth = health;
       if (consent != null) _backupConsent = consent;
     });
+  }
+
+  /// Learns whether backup was turned off on another phone, and stops here if
+  /// it was (ADR-0054). One small read, and none for a phone with no yes.
+  ///
+  /// Not before we know whose phone this is (ADR-0035). Never throws, and with
+  /// no signal changes nothing.
+  Future<void> _checkBackupAnswer() async {
+    final store = widget.consentStore;
+    if (store is! AccountBackupConsent || !widget.auth.isSignedIn) return;
+    final account = widget.auth.currentUserId;
+    if (!await _mayUseLocalData()) return;
+    if (widget.auth.currentUserId != account) return;
+    switch (await store.check()) {
+      case BackupAnswerCheck.nothing:
+        return;
+      case BackupAnswerCheck.turnedOff:
+        await _loadBackupState();
+      case BackupAnswerCheck.deleteOwed:
+        // Turned off here, and what is stored may still be there. Asked for
+        // again at the next look if it does not work this time.
+        await _loadBackupState();
+        final eraser = widget.eraser;
+        if (eraser == null || widget.auth.currentUserId != account) return;
+        await store.deleteStored(eraser.eraseAll);
+        // Turned on again meanwhile, when nothing could go up.
+        if (mounted && (await store.read()).allowsBackup) {
+          unawaited(_backfillAndReport());
+        }
+    }
   }
 
   /// Pushes whatever the server is missing, and **keeps the count**.
@@ -75,7 +113,7 @@ mixin _ShellBackup on _ShellBase, _ShellAccess {
   ProfileBackupState? get _backupState {
     final bool signedIn = widget.auth.isSignedIn;
     final bool consented = _backupConsent.allowsBackup;
-    if (!signedIn || !consented) return null;
+    if (!signedIn || !(consented || _backupOffElsewhere)) return null;
     return ProfileBackupState(
       signedIn: signedIn,
       consented: consented,
@@ -83,6 +121,7 @@ mixin _ShellBackup on _ShellBase, _ShellAccess {
       // `_restoring` is already the flag for one of them.
       syncing: _restoring != null,
       justSent: _justSent,
+      offElsewhere: _backupOffElsewhere && !consented,
       health: _backupHealth,
     );
   }
@@ -163,6 +202,8 @@ mixin _ShellBackup on _ShellBase, _ShellAccess {
     // at all, and asking afterwards would mean either uploading first and
     // apologising, or restoring nothing and never saying why.
     if (askConsent) await _askConsentIfNeeded();
+    await _checkBackupAnswer();
+    if (widget.auth.currentUserId != account) return;
 
     final RestoreResult? restored = await widget.restore?.restoreAll();
     // Somebody else's by now, and they have a restore of their own.

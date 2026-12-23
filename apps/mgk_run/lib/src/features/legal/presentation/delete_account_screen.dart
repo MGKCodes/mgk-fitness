@@ -12,8 +12,10 @@ import '../../coaching/data/purchase_client.dart';
 import '../../coaching/domain/coach_subscription.dart';
 import '../../coaching/domain/manage_subscription.dart';
 import '../../coaching/presentation/manage_subscription_link.dart';
+import '../../settings/domain/account_backup.dart';
 import '../../settings/domain/backup_consent.dart';
 import 'package:mgk_auth/mgk_auth.dart';
+import '../../settings/domain/phone_coach_memory.dart';
 import '../../settings/presentation/phone_scope.dart';
 import '../../settings/presentation/settings_pieces.dart';
 import '../data/account_deletion_service.dart';
@@ -65,6 +67,7 @@ class DeleteAccountScreen extends StatefulWidget {
     this.onSignedOut,
     this.consentStore,
     this.localData,
+    this.coachMemory,
     this.entitlements = const SupabaseEntitlements(),
     this.purchases,
     this.openUrl,
@@ -96,6 +99,10 @@ class DeleteAccountScreen extends StatefulWidget {
   /// Whose training is on this phone, and the eraser for it. Null looks in
   /// [PhoneScope]; with neither, the phone is not mentioned at all.
   final LocalDataGuard? localData;
+
+  /// What the coach knows of the runner on this phone, removed from a copy that
+  /// is kept. Null looks in [PhoneScope].
+  final PhoneCoachMemory? coachMemory;
 
   @override
   State<DeleteAccountScreen> createState() => _DeleteAccountScreenState();
@@ -152,6 +159,9 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
   LocalDataGuard? get _localData =>
       widget.localData ?? PhoneScope.maybeOf(context)?.localData;
 
+  PhoneCoachMemory? get _coachMemory =>
+      widget.coachMemory ?? PhoneScope.maybeOf(context)?.coachMemory;
+
   bool get _wide => _scope == DeletionScope.everything;
 
   @override
@@ -175,6 +185,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
     // happen whether or not this screen is still there to see it.
     final consent = _consentStore;
     final localData = _localData;
+    final coachMemory = _coachMemory;
     final erasePhone = _erasePhone;
     final scope = _scope;
     setState(() {
@@ -191,6 +202,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
         result,
         consent: consent,
         localData: localData,
+        coachMemory: coachMemory,
         erasePhone: erasePhone,
       );
       if (!mounted) return;
@@ -222,11 +234,18 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
     AccountDeletionResult result, {
     required BackupConsentStore? consent,
     required LocalDataGuard? localData,
+    required PhoneCoachMemory? coachMemory,
     required bool erasePhone,
   }) async {
     // First, so nothing on the phone can be sent anywhere again on the
     // strength of a yes given to an account that is gone.
+    final account = widget.auth.currentUserId;
     await consent?.write(BackupConsent.unknown);
+    if (consent is AccountBackupConsent &&
+        result.accountDeleted &&
+        account != null) {
+      await consent.forgetAccount(account);
+    }
     // A login kept for Lift still carries this app's keys, and clearing them
     // needs the session, so before signing out. Best-effort: the data is
     // already gone, which is what the runner asked for.
@@ -245,19 +264,39 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
     }
     if (localData == null) return _PhoneCopy.notMentioned;
     if (!erasePhone) {
-      // Kept, and nobody's: the account it belonged to has gone, so the next
-      // account to sign in -- this runner's own, if they make one again --
-      // claims it rather than being told it is somebody else's.
-      await localData.release();
-      return _PhoneCopy.kept;
+      return await _handOver(localData, coachMemory)
+          ? _PhoneCopy.kept
+          : _PhoneCopy.eraseFailed;
     }
     try {
       await localData.erase();
       return _PhoneCopy.erased;
     } on Object {
-      await localData.release();
+      await _handOver(localData, coachMemory);
       return _PhoneCopy.eraseFailed;
     }
+  }
+
+  /// Leaves the training on the phone and nobody's: the account it belonged to
+  /// has gone, so the next account to sign in -- this runner's own, if they
+  /// make one again -- claims it rather than being told it is somebody else's.
+  ///
+  /// **The training, and not what they told the coach** (ADR-0055), which goes
+  /// first. If it will not go the phone stays theirs, so the next account is
+  /// asked to erase it all rather than handed it.
+  Future<bool> _handOver(
+    LocalDataGuard localData,
+    PhoneCoachMemory? coachMemory,
+  ) async {
+    try {
+      await coachMemory?.forget();
+    } on Object {
+      return false;
+    }
+    await localData.release();
+    // Whatever holds a copy in memory starts again from what is on disk.
+    localData.erasures.value++;
+    return true;
   }
 
   void _manageSubscription() => unawaited(
@@ -368,8 +407,11 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
           _erasePhone
               ? 'Your runs, plan, coach conversations, name and photo are '
                     'removed from this phone as well.'
-              : 'Your runs stay on this phone, and nothing on it is backed '
-                    'up any more.',
+              : 'Your runs and plan stay on this phone. Your name, your '
+                    'photo, your coach conversations, what the coach '
+                    'remembered from them and the injuries in your profile '
+                    'are removed from it. Nothing on it is backed up any '
+                    'more.',
         ),
       ],
       const SizedBox(height: AppSpacing.xxl),
@@ -493,8 +535,10 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
     _PhoneCopy.notMentioned => null,
     _PhoneCopy.erased => "This phone's copy has been erased too.",
     _PhoneCopy.kept =>
-      'Your runs are still on this phone, and nothing on it is backed up any '
-          'more.',
+      'Your runs and plan are still on this phone. Your name, your photo, your '
+          'coach conversations, what the coach remembered from them and the '
+          'injuries in your profile have been removed from it. Nothing on it '
+          'is backed up any more.',
     _PhoneCopy.eraseFailed =>
       "This phone's copy could not be erased, so your runs are still on it. "
           'Deleting the app removes them.',

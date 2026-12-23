@@ -4,11 +4,13 @@ import 'package:mgk_run/src/features/auth/presentation/form_pieces.dart';
 import 'package:mgk_run/preview/fake_auth_repository.dart';
 import 'package:mgk_run/src/features/legal/domain/account_deleter.dart';
 import 'package:mgk_run/src/features/legal/presentation/delete_account_screen.dart';
+import 'package:mgk_run/src/features/settings/domain/account_backup.dart';
 import 'package:mgk_run/src/features/settings/domain/backup_consent.dart';
 import 'package:mgk_auth/mgk_auth.dart';
 import 'package:mgk_run/src/features/settings/presentation/phone_scope.dart';
 import 'package:mgk_run/src/features/onboarding/domain/intro_store.dart';
 import 'package:mgk_run/src/features/settings/domain/backup_health.dart';
+import 'package:mgk_run/src/features/settings/domain/phone_coach_memory.dart';
 
 /// **Deleting the account left the phone ready to put it all back.**
 ///
@@ -24,12 +26,14 @@ void main() {
   late InMemoryLocalDataOwner owner;
   late _Training training;
   late LocalDataGuard guard;
+  late _CoachMemory coach;
 
   setUp(() {
     auth = FakeAuthRepository(signedIn: true, email: 'alex@example.com');
     consent = InMemoryBackupConsent(BackupConsent.granted);
     owner = InMemoryLocalDataOwner('alex');
     training = _Training();
+    coach = _CoachMemory();
     guard = LocalDataGuard(owner: owner, data: training);
   });
 
@@ -40,6 +44,7 @@ void main() {
       retainedReason: 'other_app_data',
     ),
     AccountDeletionException? failure,
+    BackupConsentStore? asked,
   }) async {
     await tester.binding.setSurfaceSize(const Size(420, 1600));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -48,8 +53,9 @@ void main() {
         home: DeleteAccountScreen(
           auth: auth,
           deleter: _Deleter(result: result, failure: failure),
-          consentStore: consent,
+          consentStore: asked ?? consent,
           localData: guard,
+          coachMemory: coach,
         ),
       ),
     );
@@ -71,6 +77,41 @@ void main() {
 
     expect(await consent.read(), BackupConsent.unknown);
   });
+
+  for (final bool deleted in <bool>[true, false]) {
+    testWidgets('what the phone knew of the account '
+        '${deleted ? 'goes with its login' : 'stays while its login does'}', (
+      tester,
+    ) async {
+      auth.userId = 'alex';
+      // An off, and a delete, that never got through.
+      const BackupAnswerNote owed = (
+        seen: 'stamp 1',
+        unsent: false,
+        deleteOwed: true,
+        offUnheard: false,
+        offElsewhere: false,
+      );
+      final notes = InMemoryBackupAnswerNotes();
+      await notes.write(<String, BackupAnswerNote>{'alex': owed, 'sam': owed});
+      await pumpScreen(
+        tester,
+        result: AccountDeletionResult(
+          accountDeleted: deleted,
+          retainedReason: deleted ? null : 'other_app_data',
+        ),
+        asked: AccountBackupConsent(
+          phone: consent,
+          account: _NoSignal(),
+          notes: notes,
+          signedIn: () => auth.currentUserId,
+        ),
+      );
+      await deleteIt(tester);
+
+      expect((await notes.read()).keys, <String>[if (!deleted) 'alex', 'sam']);
+    });
+  }
 
   testWidgets("the phone's copy goes too unless the runner keeps it", (
     tester,
@@ -95,11 +136,15 @@ void main() {
     await pumpScreen(tester);
     await tester.tap(find.byType(Switch));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Your runs stay on this phone'), findsOneWidget);
+    expect(
+      find.textContaining('Your runs and plan stay on this phone'),
+      findsOneWidget,
+    );
 
     await deleteIt(tester);
 
     expect(training.erased, 0);
+    expect(coach.forgotten, 1);
     expect(
       await owner.read(),
       isNull,
@@ -110,7 +155,7 @@ void main() {
     expect(find.text('Your data is deleted'), findsNothing);
     expect(find.text('Deleted from our servers'), findsOneWidget);
     expect(
-      find.textContaining('Your runs are still on this phone'),
+      find.textContaining('Your runs and plan are still on this phone'),
       findsOneWidget,
     );
     expect(await consent.read(), BackupConsent.unknown);
@@ -126,7 +171,35 @@ void main() {
       find.textContaining("This phone's copy could not be erased"),
       findsOneWidget,
     );
+    // Nobody's now, so what the coach knew does not wait for the next account.
+    expect(coach.forgotten, 1);
+    expect(await owner.read(), isNull);
   });
+
+  for (final bool erase in <bool>[false, true]) {
+    testWidgets(
+      "what the coach knew will not go${erase ? ', nor the rest' : ''}"
+      ': the phone is not handed on',
+      (tester) async {
+        coach.fails = true;
+        training.failErase = erase;
+        await pumpScreen(tester);
+        if (!erase) {
+          await tester.tap(find.byType(Switch));
+          await tester.pumpAndSettle();
+        }
+        await deleteIt(tester);
+
+        expect(await owner.read(), 'alex');
+        expect(await guard.mayUse('sam'), isFalse, reason: 'asked to erase it');
+        expect(
+          find.textContaining("This phone's copy could not be erased"),
+          findsOneWidget,
+        );
+        expect(find.textContaining('have been removed from it'), findsNothing);
+      },
+    );
+  }
 
   testWidgets("this app's keys leave a login that stays, while it is there", (
     tester,
@@ -184,6 +257,7 @@ void main() {
             backupHealth: InMemoryBackupHealth(),
             intro: InMemoryIntroStore(done: true),
             localData: guard,
+            coachMemory: coach,
           ),
           child: child!,
         ),
@@ -216,6 +290,19 @@ class _Deleter implements AccountDeleter {
     final failure = this.failure;
     if (failure != null) throw failure;
     return result;
+  }
+}
+
+class _NoSignal extends Fake implements AccountBackupStore {}
+
+class _CoachMemory implements PhoneCoachMemory {
+  int forgotten = 0;
+  bool fails = false;
+
+  @override
+  Future<void> forget() async {
+    if (fails) throw StateError('disk');
+    forgotten++;
   }
 }
 

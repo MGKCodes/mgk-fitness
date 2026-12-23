@@ -13,12 +13,17 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// One phone: a database, and the coaching half of the app over it.
 class CoachedPhone {
-  CoachedPhone(this.client, this.now, {String made = 'plan-1000'}) {
+  CoachedPhone(
+    this.client,
+    this.now, {
+    String made = 'plan-1000',
+    BackupConsentStore? consent,
+  }) : consent = consent ?? InMemoryBackupConsent(BackupConsent.granted) {
     plans = PlanRepository(
       store: DriftPlanStore(db),
       backup: ConsentedPlanBackup(
         inner: SupabasePlanBackup(client: client),
-        consent: consent,
+        consent: this.consent,
       ),
       now: () => now,
       newId: () => made,
@@ -27,7 +32,7 @@ class CoachedPhone {
       store: DriftCoachMemoryStore(db),
       mirror: ConsentedMemoryMirror(
         inner: SupabaseCoachMemoryMirror(client: client),
-        consent: consent,
+        consent: this.consent,
       ),
       now: () => now,
     );
@@ -35,9 +40,7 @@ class CoachedPhone {
 
   final SupabaseClient client;
   final AppDatabase db = AppDatabase(NativeDatabase.memory());
-  final InMemoryBackupConsent consent = InMemoryBackupConsent(
-    BackupConsent.granted,
-  );
+  final BackupConsentStore consent;
   DateTime now;
   late final PlanRepository plans;
   late final CoachMemoryRepository memory;

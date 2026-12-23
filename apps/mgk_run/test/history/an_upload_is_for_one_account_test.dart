@@ -372,6 +372,20 @@ void main() {
       expect(await backup.pushRun('run-1'), isTrue);
     });
 
+    test('never deletes the account that signed in while it waited', () async {
+      final landed = Completer<void>();
+      final upload = Uploads.of(client).begin()!;
+      unawaited(settle(upload.send(() => landed.future)));
+      final deleting = expectLater(
+        deleter().deleteAccount(scope: DeletionScope.everything),
+        throwsA(isA<AccountDeletionException>()),
+      );
+      await alexTakesOver();
+      landed.complete();
+      await deleting;
+      expect(server.calls.where((c) => c.method == 'DELETE'), isEmpty);
+    });
+
     test('and one that failed leaves the backup working', () async {
       await run('run-1');
       await expectLater(

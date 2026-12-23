@@ -1,6 +1,7 @@
 # 0012 — Backup is consented, and restore only ever adds
 
 **Status:** Accepted
+**Superseded in part by:** [0054](0054-backup-off-is-off-for-the-account.md): consent is no longer only per phone
 
 ## Context
 
@@ -220,6 +221,9 @@ version stays until the same thing is next changed.
 on one phone deletes the copy on the server. Another phone on the same account
 that has its own yes sends its copy up again at its next launch, because the
 server then has none of it. Runs already behaved this way.
+
+> Superseded, 2026-12-23. Backup turned off on one phone is now off for the
+> account ([ADR-0054](0054-backup-off-is-off-for-the-account.md)).
 
 ## Consequences
 

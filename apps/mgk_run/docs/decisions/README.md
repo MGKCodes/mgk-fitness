@@ -23,7 +23,7 @@ Each record uses: **Status · Context · Decision · Consequences.**
 | [0009](0009-greyscale-design-language.md) | Greyscale design language (unified with Liftio) | Accepted |
 | [0010](0010-strength-sessions-not-prescribed.md) | Strength sessions are scheduled, not prescribed | Accepted |
 | [0011](0011-a-plan-has-a-shape.md) | A plan has a shape (block / rhythm / horizon / log) | Accepted |
-| [0012](0012-backup-is-consented-restore-only-adds.md) | Backup is consented, and restore only ever adds | Amended in part by [0032](0032-identity-is-an-event-and-the-tier-is-re-read.md), [0035](0035-the-phones-training-belongs-to-one-account.md) |
+| [0012](0012-backup-is-consented-restore-only-adds.md) | Backup is consented, and restore only ever adds | Amended in part by [0032](0032-identity-is-an-event-and-the-tier-is-re-read.md), [0035](0035-the-phones-training-belongs-to-one-account.md); superseded in part by [0054](0054-backup-off-is-off-for-the-account.md) |
 | [0013](0013-page-every-postgrest-read.md) | Page every PostgREST read | Accepted |
 | [0014](0014-model-is-chosen-per-surface-and-per-tier.md) | The model is chosen per surface, and per tier | Amended by [0030](0030-the-coach-is-the-paid-half.md) |
 | [0015](0015-spend-is-capped-over-three-windows.md) | Spend is capped over three windows, not one | Accepted |
@@ -46,7 +46,7 @@ Each record uses: **Status · Context · Decision · Consequences.**
 | [0032](0032-identity-is-an-event-and-the-tier-is-re-read.md) | Identity is an event, and the tier is re-read on resume | Amended in part by [0035](0035-the-phones-training-belongs-to-one-account.md) |
 | [0033](0033-the-bottom-chrome-floats.md) | The bottom chrome floats, and every surface pads for it | Superseded in part by [0051](0051-the-coach-is-a-tab.md), in Run |
 | [0034](0034-a-plan-starts-on-the-coming-monday.md) | A plan starts on the coming Monday | Superseded in part by [0052](0052-a-race-plan-ends-in-race-week.md) |
-| [0035](0035-the-phones-training-belongs-to-one-account.md) | The phone's training belongs to one account | Accepted |
+| [0035](0035-the-phones-training-belongs-to-one-account.md) | The phone's training belongs to one account | Superseded in part by [0055](0055-a-kept-copy-passes-on-the-training-not-the-coach.md) |
 | [0036](0036-the-coach-asks-before-it-sends.md) | The coach asks before it sends | Accepted |
 | [0037](0037-the-sandbox-stays-open-in-production.md) | The sandbox stays open in production | Accepted |
 | [0038](0038-premium-buys-more-coaching-not-a-different-model.md) | Premium buys more coaching, not a different model | Superseded by [0041](0041-premium-is-a-better-model-and-a-bigger-allowance.md) |
@@ -65,4 +65,6 @@ Each record uses: **Status · Context · Decision · Consequences.**
 | [0051](0051-the-coach-is-a-tab.md) | The coach is a tab | Accepted |
 | [0052](0052-a-race-plan-ends-in-race-week.md) | A race plan ends in race week | Accepted |
 | [0053](0053-a-far-race-gets-base-weeks-first.md) | A far race gets base weeks first | Accepted |
+| [0054](0054-backup-off-is-off-for-the-account.md) | Backup turned off is off for the account | Accepted |
+| [0055](0055-a-kept-copy-passes-on-the-training-not-the-coach.md) | A kept copy passes on the training, not the coach | Accepted |
 | [0056](0056-a-plan-is-set-up-in-one-pass.md) | A plan is set up in one pass | Accepted |

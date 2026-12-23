@@ -1,8 +1,10 @@
 import 'dart:io';
 
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_run/src/core/database/app_database.dart';
+import 'package:mgk_run/src/core/database/tables.dart' show unsentMark;
 import 'package:mgk_run/src/features/onboarding/data/file_intro_store.dart';
 import 'package:mgk_run/src/features/settings/data/file_backup_consent.dart';
 import 'package:mgk_run/src/features/settings/data/file_backup_health.dart';
@@ -10,6 +12,11 @@ import 'package:mgk_run/src/features/settings/data/file_profile_photo.dart';
 import 'package:mgk_run/src/features/settings/data/phone_runner_data.dart';
 import 'package:mgk_run/src/features/settings/domain/backup_consent.dart';
 import 'package:mgk_run/src/features/settings/domain/backup_health.dart';
+
+class _BadDirectory extends Fake implements Directory {
+  @override
+  String get path => throw const FileSystemException('disk');
+}
 
 /// **Erasing the phone has to reach everything a runner left on it.**
 ///
@@ -26,6 +33,7 @@ void main() {
   late AppDatabase db;
   late FileProfilePhoto photo;
   late FileIntroStore intro;
+  late bool introFails;
   late FileBackupConsent consent;
   late FileBackupHealth health;
   late PhoneRunnerData phone;
@@ -34,7 +42,11 @@ void main() {
     dir = await Directory.systemTemp.createTemp('phone');
     db = AppDatabase(NativeDatabase.memory());
     photo = FileProfilePhoto(directory: dir);
-    intro = FileIntroStore(directory: () async => dir);
+    introFails = false;
+    intro = FileIntroStore(
+      directory: () async =>
+          introFails ? throw const FileSystemException('disk') : dir,
+    );
     consent = FileBackupConsent(
       directory: () async => dir,
       signedInUserId: () => 'alex',
@@ -189,6 +201,64 @@ void main() {
     expect(after.lastFailedAt, isNull);
     expect(await phone.isEmpty(), isTrue);
   });
+
+  test('forgetting the coach leaves the training, and nothing said', () async {
+    await fill();
+    await db.saveCoachSummary(
+      CoachSummariesCompanion.insert(summary: 'Tight left calf again.'),
+    );
+    await (db.update(
+      db.plans,
+    )).write(const PlansCompanion(injuryNotes: Value('left calf')));
+
+    await phone.forget();
+
+    for (final table in db.allTables) {
+      final name = table.actualTableName;
+      expect(await rowsIn(name), switch (name) {
+        'coach_turns' || 'coach_conversations' || 'coach_summaries' => 0,
+        // The mark. The summary's is gone.
+        _ => 1,
+      }, reason: name);
+    }
+    expect((await db.select(db.unsentChanges).get()).single.what, unsentMark);
+    expect((await db.select(db.plans).get()).single.injuryNotes, isNull);
+    expect(await intro.readName(), isNull);
+    expect(await photo.read(), isNull);
+    expect(await intro.isDone(), isTrue);
+  });
+
+  for (final bool erasing in <bool>[false, true]) {
+    test('a name that will not go is not passed over in silence, '
+        '${erasing ? 'erasing' : 'forgetting the coach'}', () async {
+      await intro.markDone(name: 'Alex');
+      introFails = true;
+      await expectLater(
+        erasing ? phone.eraseAll() : phone.forget(),
+        throwsA(isA<FileSystemException>()),
+      );
+      introFails = false;
+      expect(await intro.readName(), 'Alex');
+      expect(await phone.isEmpty(), isFalse, reason: 'so the next is asked');
+    });
+  }
+
+  for (final bool erasing in <bool>[false, true]) {
+    test('nor is a photo that will not go, '
+        '${erasing ? 'erasing' : 'forgetting the coach'}', () async {
+      final stuck = PhoneRunnerData(
+        db: db,
+        photo: FileProfilePhoto(directory: _BadDirectory()),
+        intro: intro,
+        consent: consent,
+        backupHealth: health,
+      );
+      await expectLater(
+        erasing ? stuck.eraseAll() : stuck.forget(),
+        throwsA(isA<FileSystemException>()),
+      );
+    });
+  }
 
   test('what describes the install rather than the runner stays', () async {
     await fill();

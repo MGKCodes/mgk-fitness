@@ -116,6 +116,9 @@ state because the device owns the data (CLAUDE.md rule 1).
   remembering to check.
 - **Withdrawal deletes.** Turning it off runs `BackupEraser` over the stored
   rows, so withdrawing consent is not merely prospective.
+- **It is withdrawn for the account, not one phone.** The server keeps the answer
+  and refuses backup rows while it is off, so another phone cannot put the copy
+  back ([ADR-0054](decisions/0054-backup-off-is-off-for-the-account.md)).
 - Restoring is one-way and insert-or-ignore: a pull can only add, never
   overwrite. Verified end to end against the live project by
   `test/live/restore_round_trip_test.dart`.

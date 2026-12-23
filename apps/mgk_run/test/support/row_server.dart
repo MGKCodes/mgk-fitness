@@ -13,7 +13,9 @@ import 'fake_postgrest.dart';
 /// `FakePostgrest` writes down each request; this one answers it as the
 /// project would. It holds the rules that decide whether a row lands: the
 /// policies (`user_id = auth.uid()`), the primary keys, the foreign keys and
-/// their cascades. And what Postgres does to a value on the way through: a
+/// their cascades. It holds a runner's answer about backing up as
+/// `20261223150000_run_backup_answer.sql` does: none means allowed, and while
+/// it is off no row of a backup is added or changed. And what Postgres does to a value on the way through: a
 /// `real` column rounds, and `jsonb` puts its keys in an order of its own.
 ///
 /// Plain `test()` only, for the reason `FakePostgrest` gives.
@@ -31,11 +33,19 @@ class RowServer {
   /// Each write a rule turned down, and why.
   final List<String> refused = <String>[];
 
+  /// Whether the project has the migration that keeps the answer.
+  bool keepsAnswers = true;
+
+  int _stamps = 0;
+
   /// Called with each request before its rows are touched.
   Future<void> Function(PostgrestCall call)? onCall;
 
   /// Whether the connection goes before [PostgrestCall] is acted on.
   bool Function(PostgrestCall call)? lost;
+
+  /// Whether it goes after the call is acted on, so nobody hears the answer.
+  bool Function(PostgrestCall call)? unheard;
 
   static const Map<String, List<String>> _keys = <String, List<String>>{
     'runs': <String>['id'],
@@ -48,7 +58,37 @@ class RowServer {
     'conversations': <String>['id'],
     'turns': <String>['id'],
     'summaries': <String>['user_id', 'app'],
+    'backup_answers': <String>['user_id', 'app'],
   };
+
+  /// Whether [user] has turned backup off for Run.
+  bool _isOff(String? user) =>
+      keepsAnswers &&
+      rows('backup_answers').any(
+        (r) => r['user_id'] == user && r['app'] == 'run' && r['is_on'] == false,
+      );
+
+  /// Whether the answer decides about [row]. Lift's rows in the coach's tables
+  /// are never its business.
+  bool _isBackup(String table, Map<String, dynamic> row) => switch (table) {
+    'backup_answers' => false,
+    'conversations' || 'summaries' => (row['app'] ?? 'run') == 'run',
+    'turns' => rows('conversations').any(
+      (c) => c['id'] == row['conversation_id'] && (c['app'] ?? 'run') == 'run',
+    ),
+    _ => _keys.containsKey(table),
+  };
+
+  (int, Object?) _refuse(PostgrestCall call) {
+    refused.add('$call: backup is off');
+    return (
+      403,
+      <String, Object?>{
+        'message': 'new row violates row-level security policy',
+        'code': '42501',
+      },
+    );
+  }
 
   /// Each child table, with its parent and the column that names it.
   static const Map<String, (String, String)> _parents =
@@ -131,7 +171,17 @@ class RowServer {
     }
     final (int status, Object? body) = request.uri.path.startsWith('/auth/')
         ? (204, null)
-        : _act(call, request.headers['prefer']?.join(',') ?? '');
+        : _act(
+            call,
+            request.headers['prefer']?.join(',') ?? '',
+            one:
+                request.headers.value('accept')?.contains('vnd.pgrst.object') ??
+                false,
+          );
+    if (unheard?.call(call) ?? false) {
+      (await request.response.detachSocket(writeHeaders: false)).destroy();
+      return;
+    }
     request.response
       ..statusCode = status
       ..headers.contentType = ContentType.json;
@@ -143,7 +193,13 @@ class RowServer {
     }
   }
 
-  (int, Object?) _act(PostgrestCall call, String prefer) {
+  (int, Object?) _act(PostgrestCall call, String prefer, {bool one = false}) {
+    if (call.table == 'backup_answers' && !keepsAnswers) {
+      return (
+        404,
+        <String, Object?>{'message': 'no such table', 'code': 'PGRST205'},
+      );
+    }
     final table = rows(call.table);
     final mine = <Map<String, dynamic>>[
       for (final row in table)
@@ -161,6 +217,9 @@ class RowServer {
         };
         // One statement: every row of it lands, or none does.
         for (final row in sent) {
+          if (_isOff(call.sentBy) && _isBackup(call.table, row)) {
+            return _refuse(call);
+          }
           if (_fault(call, row) case final String why) {
             refused.add('$call: $why');
             return (403, <String, Object?>{'message': why, 'code': why});
@@ -169,8 +228,16 @@ class RowServer {
         for (final row in sent) {
           _put(call.table, row, ignore: prefer.contains('ignore-duplicates'));
         }
-        return (201, null);
+        if (!prefer.contains('representation')) return (201, null);
+        final landed = <Map<String, dynamic>>[
+          for (final row in sent) _existing(call.table, row)!,
+        ];
+        return (201, one ? landed.single : landed);
       case 'PATCH':
+        if (_isOff(call.sentBy) &&
+            mine.any((row) => _isBackup(call.table, row))) {
+          return _refuse(call);
+        }
         for (final row in mine) {
           row.addAll(_stored(call.body! as Map<String, dynamic>));
         }
@@ -220,6 +287,10 @@ class RowServer {
 
   void _put(String table, Map<String, dynamic> row, {required bool ignore}) {
     final had = _existing(table, row);
+    if (table == 'backup_answers') {
+      // The server's stamp, whatever was sent.
+      row = <String, dynamic>{...row, 'set_at': 'stamp ${++_stamps}'};
+    }
     if (had == null) {
       final now = DateTime.now().toUtc().toIso8601String();
       rows(table).add(<String, dynamic>{

@@ -14,8 +14,8 @@ mixin _ShellProfile
   late final IntroStore _introStore =
       widget.introStore ?? InMemoryIntroStore(done: true);
 
-  void _openSettings() {
-    Navigator.of(context).push(
+  Future<void> _openSettings() async {
+    await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => SettingsScreen(
           unit: _unit,
@@ -60,6 +60,8 @@ mixin _ShellProfile
         ),
       ),
     );
+    // Backup is turned on and off in there.
+    if (mounted && _index == HomeTabs.you) await _loadBackupState();
   }
 
   /// The runner and their record, on one page: totals, bests, the goal,
