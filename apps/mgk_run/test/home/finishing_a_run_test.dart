@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +9,7 @@ import 'package:mgk_run/src/core/database/app_database.dart';
 import 'package:mgk_run/src/features/coaching/data/coach_client.dart';
 import 'package:mgk_run/src/features/history/data/drift_run_repository.dart';
 import 'package:mgk_run/src/features/history/data/run_editor.dart';
+import 'package:mgk_run/src/features/history/domain/run_draft.dart';
 import 'package:mgk_run/src/features/coaching/domain/coach_access.dart';
 import 'package:mgk_run/src/features/coaching/presentation/coach_conversation.dart';
 import 'package:mgk_run/src/features/coaching/presentation/coach_gate_sheet.dart';
@@ -73,7 +75,12 @@ void main() {
   late AppDatabase db;
   late _FakeLocationSource source;
 
+  /// How far ahead of the real clock the recorder's is, for a run that has to
+  /// have taken as long as a run does.
+  late Duration ahead;
+
   setUp(() {
+    ahead = Duration.zero;
     db = AppDatabase(NativeDatabase.memory());
     source = _FakeLocationSource();
   });
@@ -106,7 +113,11 @@ void main() {
       ),
       historySource: DriftRunRepository(db).fetchRuns,
       runEditor: RunEditor(db: db),
-      recorderFactory: () => RecordingRunRecorder(source: source, db: db),
+      recorderFactory: () => RecordingRunRecorder(
+        source: source,
+        db: db,
+        now: () => DateTime.now().add(ahead),
+      ),
       chatClient: chat,
     ),
   );
@@ -133,6 +144,7 @@ void main() {
     WidgetTester tester, {
     CoachChatClient? chat,
     CoachAccess access = CoachAccess.subscribed,
+    Duration lasting = Duration.zero,
   }) async {
     await tester.pumpWidget(shell(chat: chat, access: access));
     await settle(tester);
@@ -164,6 +176,7 @@ void main() {
       );
     }
     await settle(tester);
+    ahead = lasting;
 
     // Two acts, which is the point of the control model: a run cannot end from
     // the running state at all.
@@ -210,6 +223,71 @@ void main() {
     // And the same run is in the log behind it.
     expect(await DriftRunRepository(db).fetchRuns(), hasLength(1));
   });
+
+  testWidgets('and asks how it felt, which is saved to that run', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(420, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await recordAndFinish(tester, lasting: const Duration(minutes: 7));
+
+    final before = (await db.select(db.runs).get()).single;
+    expect(before.rpe, isNull);
+    await tester.tap(find.text('Hard'));
+    await settle(tester);
+
+    final after = (await db.select(db.runs).get()).single;
+    // The effort and nothing else.
+    expect(after, before.copyWith(rpe: const Value<int?>(8)));
+
+    await tester.tap(find.text('Hard'));
+    await settle(tester);
+    expect((await db.select(db.runs).get()).single, before);
+  });
+
+  testWidgets('but not of a run the log would refuse to correct', (
+    tester,
+  ) async {
+    // Over a kilometre in no time at all. Every answer would fail.
+    await tester.binding.setSurfaceSize(const Size(420, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await recordAndFinish(tester);
+    expect(find.text('How did it feel?'), findsNothing);
+  });
+
+  testWidgets(
+    'a run from the log says how it felt, and the pencil changes it',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(420, 2400));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final id = await RunEditor(db: db).add(
+        RunDraft(
+          startedAt: DateTime.now().subtract(const Duration(hours: 5)),
+          duration: const Duration(minutes: 28),
+          distanceMeters: 5230,
+          rpe: 6,
+        ),
+      );
+      await tester.pumpWidget(shell());
+      await settle(tester);
+      await tester.tap(find.text('You'));
+      await settle(tester);
+      await tester.tap(find.text('5.23 km').last);
+      await settle(tester);
+      expect(find.byType(RunSummaryScreen), findsOneWidget);
+      expect(find.bySemanticsLabel('How it felt, Fine'), findsOneWidget);
+      expect(find.text('How did it feel?'), findsNothing);
+
+      await tester.tap(find.byTooltip('Edit run'));
+      await settle(tester);
+      await tester.tap(find.text('All out'));
+      await settle(tester);
+      await tester.tap(find.text('Save changes'));
+      await settle(tester);
+      expect((await RunEditor(db: db).draftOf(id))!.rpe, 10);
+      expect(find.bySemanticsLabel('How it felt, All out'), findsOneWidget);
+    },
+  );
 
   testWidgets('and Done closes it, leaving the runner on Home', (tester) async {
     await tester.binding.setSurfaceSize(const Size(420, 1600));

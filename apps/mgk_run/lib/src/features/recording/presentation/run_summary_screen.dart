@@ -14,6 +14,7 @@ import '../domain/live_metrics.dart';
 import '../domain/race_breakdown.dart';
 import '../domain/run_race.dart';
 import '../domain/run_summary.dart';
+import 'finished_feel.dart';
 import 'finished_page.dart';
 import 'finished_pieces.dart';
 import 'finished_words.dart';
@@ -72,6 +73,7 @@ class RunSummaryScreen extends StatefulWidget {
     this.onSaveRace,
     this.racePlan,
     this.planFinished = false,
+    this.feel,
   });
 
   final RunSummary summary;
@@ -88,6 +90,10 @@ class RunSummaryScreen extends StatefulWidget {
   /// The plan behind this race closed on the way here (Home's card), so the
   /// training section says the Plan tab is now clear.
   final bool planFinished;
+
+  /// How the run felt: asked on a run just finished, and a row on any other
+  /// that has it. Null where nobody could say, as on seeded data.
+  final RunFeelAnswer? feel;
 
   /// Corrects this run's numbers. Null hides the action. The route is never
   /// touched — see `AppDatabase.updateRunDetails`.
@@ -164,10 +170,25 @@ class _RunSummaryScreenState extends State<RunSummaryScreen> {
     });
   }
 
+  /// Only where there is a row to answer into.
+  bool get _asksHowItFelt => justFinished && widget.feel?.save != null;
+
+  /// The word for how it felt, on a run that is not asking.
+  String? get _felt => _asksHowItFelt ? null : widget.feel?.feel?.word;
+
   @override
   Widget build(BuildContext context) {
-    final race = summary.race;
-    return race == null ? _buildRun() : _buildRace(race);
+    Widget page() {
+      final race = summary.race;
+      return race == null ? _buildRun() : _buildRace(race);
+    }
+
+    final feel = widget.feel;
+    // The question draws its own answer. The row is part of the page, and
+    // changes when the run is edited from it.
+    return feel == null || _asksHowItFelt
+        ? page()
+        : ListenableBuilder(listenable: feel, builder: (_, _) => page());
   }
 
   /// Between one section and the next.
@@ -264,6 +285,7 @@ class _RunSummaryScreenState extends State<RunSummaryScreen> {
             askLabel: 'Ask your coach about this run',
             onAsk: onAskCoach,
           ),
+        if (_asksHowItFelt) FinishedFeel(widget.feel!),
         // A record set, said once. Not saying it meant a runner could set
         // their fastest 10K and find out by opening a different tab.
         ?_RecordSection.of(_records()),
@@ -361,6 +383,7 @@ class _RunSummaryScreenState extends State<RunSummaryScreen> {
             askLabel: 'Ask your coach about this race',
             onAsk: onAskCoach,
           ),
+        if (_asksHowItFelt) FinishedFeel(widget.feel!),
         if (standing != null)
           FinishedFinding(headline: standing.headline, detail: standing.detail),
         ?_RecordSection.of(recordsInsideRace(_records(), race)),
@@ -500,6 +523,8 @@ class _RunSummaryScreenState extends State<RunSummaryScreen> {
         ? null
         : (steps / (summary.duration.inSeconds / 60)).round();
     return <Figure>[
+      if (_felt case final String felt)
+        (name: 'How it felt', shown: felt, said: 'How it felt, $felt'),
       if (maximum != null)
         (
           name: 'Max heart rate',

@@ -7,6 +7,8 @@ import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
 import '../domain/run_writer.dart';
 import '../domain/run_draft.dart';
+import '../domain/run_feel.dart';
+import 'feel_pills.dart';
 
 /// Adding a run by hand, and correcting one that already exists.
 ///
@@ -317,11 +319,11 @@ class _RunFormScreenState extends State<RunFormScreen> {
                       field: _typeField(),
                     ),
                     _FieldRow(
-                      label: 'Effort',
+                      label: FeelPills.question,
                       optional: true,
                       issue: _issue('rpe', issues),
                       wide: true,
-                      field: _rpeField(),
+                      field: _feelField(),
                     ),
                     _FieldRow(
                       label: 'Average heart rate',
@@ -342,7 +344,7 @@ class _RunFormScreenState extends State<RunFormScreen> {
                         cursorColor: AppColors.textPrimary,
                         scrollPadding: _clear,
                         style: _entry,
-                        decoration: _decoration(hint: 'How did it feel?'),
+                        decoration: _decoration(hint: 'Anything to remember?'),
                       ),
                     ),
                     if (_failure case final String failure)
@@ -501,29 +503,18 @@ class _RunFormScreenState extends State<RunFormScreen> {
     onSelected: (i) => setState(() => _type = kRunTypes[i]),
   );
 
-  /// One to ten, in two rows of five. Ten across is 27 points each on a small
-  /// phone, which is a target nobody hits.
-  Widget _rpeField() => Column(
-    children: <Widget>[
-      for (final int from in const <int>[1, 6]) ...<Widget>[
-        if (from > 1) const SizedBox(height: AppSpacing.sm),
-        ChoicePills(
-          labels: <String>[for (int e = from; e < from + 5; e++) '$e'],
-          selectedIndex: switch (_rpe) {
-            final int e when e >= from && e < from + 5 => e - from,
-            _ => null,
-          },
-          // Tapping the chosen effort again clears it, because it is optional
-          // and there would otherwise be no way back to "I would rather not
-          // say".
-          onSelected: (i) => setState(() {
-            _rpe = _rpe == from + i ? null : from + i;
-            _touched.add('rpe');
-          }),
-        ),
-      ],
-    ],
-  );
+  /// A stored effort the pills would not have given, a 6, shows as its word and
+  /// is kept as it is until one of them is pressed.
+  Widget _feelField() {
+    final RunFeel? chosen = RunFeel.of(_rpe);
+    return FeelPills(
+      chosen: chosen,
+      onPressed: (feel) => setState(() {
+        _rpe = feel == chosen ? null : feel.effort;
+        _touched.add('rpe');
+      }),
+    );
+  }
 
   // ---- display <-> stored --------------------------------------------------
 

@@ -52,6 +52,12 @@ This is 2.0.0: a redesign, which is what moves the first number
   measured, the page also shows your average and highest heart rate, your
   active energy in kcal, and the average heart rate of each split. Pressing the
   coach's line writes a question for you in the Coach tab and sends nothing.
+- **"How did it feel?"** A run just finished asks, with four answers: *Easy*,
+  *Fine*, *Hard* and *All out*. A press saves it and a second press takes it
+  back. The form for adding or correcting a run asks the same question where it
+  had a scale of 1 to 10. A number you gave before stays as it was until you
+  press an answer. A run opened from your log says how it felt when it has an
+  answer.
 - **The coach has its own tab.** The tabs are Today, Plan, Coach and You, and
   the C that floated over the other three is gone, with the line it said on
   Home. The conversation keeps its place and a half-written message while you

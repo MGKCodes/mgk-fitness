@@ -18,6 +18,7 @@ import 'package:mgk_run/src/features/coaching/domain/training_plan.dart';
 import 'package:mgk_run/src/features/health/domain/run_heart.dart';
 import 'package:mgk_run/src/features/recording/domain/run_race.dart';
 import 'package:mgk_run/src/features/recording/domain/run_summary.dart';
+import 'package:mgk_run/src/features/recording/presentation/finished_feel.dart';
 import 'package:mgk_run/src/features/recording/presentation/run_summary_screen.dart';
 import 'package:mgk_units/mgk_units.dart';
 
@@ -80,6 +81,8 @@ void main() {
     LabelledPlan? plan,
     UnitSystem unit = UnitSystem.metric,
     Future<RaceSaveOutcome?> Function(RunRace?)? save,
+    int? effort,
+    bool feelSaves = true,
   }) => RunSummaryScreen(
     summary: run,
     unit: unit,
@@ -91,6 +94,7 @@ void main() {
     onEdit: () {},
     onAskCoach: coach ? () {} : null,
     onSaveRace: save ?? (_) async => RaceSaveOutcome.saved,
+    feel: RunFeelAnswer(effort: effort, save: (_) async => feelSaves),
   );
 
   Future<void> press(WidgetTester tester, String words) async {
@@ -99,6 +103,15 @@ void main() {
     await settle(tester);
     await tester.tap(target);
     await rest(tester);
+  }
+
+  /// Scrolls [words] to the middle of the page, clear of the bar.
+  Future<void> middle(WidgetTester tester, String words) async {
+    await Scrollable.ensureVisible(
+      tester.element(find.text(words)),
+      alignment: 0.5,
+    );
+    await settle(tester);
   }
 
   _Drive down(double by) => (tester) async {
@@ -158,6 +171,45 @@ void main() {
     size: const Size(393, 1500),
   );
   one('no-route', () => finished(easyRun(heart: measured, route: false)));
+
+  // --- How it felt ------------------------------------------------------------
+
+  everySize(
+    'feel',
+    () => finished(easyRun(heart: measured), planned: eightEasy, effort: 8),
+    then: (tester) => middle(tester, 'All out'),
+  );
+  one(
+    'feel-not-saved',
+    () => finished(easyRun(heart: measured), feelSaves: false),
+    then: (tester) async {
+      await middle(tester, 'Hard');
+      await tester.tap(find.text('Hard'));
+    },
+  );
+  one(
+    'feel-race',
+    () => finished(
+      halfMarathon(race: unofficial),
+      history: halfBlock,
+      plan: halfPlan,
+      effort: 10,
+    ),
+    size: const Size(393, 1100),
+  );
+  one('feel-manual', () => finished(manual, effort: 5));
+  one(
+    'feel-log',
+    () => finished(easyRun(heart: measured), just: false, effort: 8),
+    size: const Size(393, 1100),
+  );
+  one(
+    'feel-log-320-large',
+    () => finished(easyRun(heart: measured), just: false, effort: 10),
+    size: kSmallPhone,
+    text: 1.5,
+    then: (tester) => middle(tester, 'How it felt'),
+  );
 
   // --- What was measured, and what was not ------------------------------------
 
