@@ -1,6 +1,7 @@
 import '../domain/pace_model.dart';
 import '../domain/plan_builder.dart';
 import '../domain/plan_validator.dart';
+import '../domain/prescribed_distance.dart';
 import '../domain/runner_profile.dart';
 import '../domain/session_steps.dart';
 import '../domain/training_plan.dart';
@@ -194,12 +195,10 @@ class AdaptationService {
     );
     if (!verdict.isValid) throw AdaptationRefused(verdict.violations);
 
-    final changes = diffWeek(week, revised);
+    final accepted = _stepped(revised, week, profile, soFar);
+    final changes = diffWeek(week, accepted);
     if (changes.isEmpty) return null; // nothing actually changed
-    return AdaptationProposal(
-      week: _stepped(revised, week, profile, soFar),
-      changes: changes,
-    );
+    return AdaptationProposal(week: accepted, changes: changes);
   }
 
   /// An accepted [revised] with its steps, which the model does not write.
@@ -228,10 +227,14 @@ class AdaptationService {
     );
   }
 
+  /// [stored] when [s] is the same session, by the tolerance the validator
+  /// passes a done day on ([prescribedGridSlackMeters]). A model that rounds
+  /// 8,047 m to 8,000 m has not changed the day, so nothing about it changes.
   static PlannedSession _asStored(PlannedSession s, PlannedSession? stored) =>
       stored != null &&
           stored.kind == s.kind &&
-          (stored.distanceMeters - s.distanceMeters).abs() < 1
+          (stored.distanceMeters - s.distanceMeters).abs() <=
+              prescribedGridSlackMeters
       ? stored
       : s;
 

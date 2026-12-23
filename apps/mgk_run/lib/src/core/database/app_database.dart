@@ -214,6 +214,18 @@ class AppDatabase extends _$AppDatabase {
   Stream<List<RunRow>> watchRuns() =>
       (select(runs)..orderBy([(r) => OrderingTerm.desc(r.startedAt)])).watch();
 
+  /// The finished runs that started from [from] up to, not including, [to] and
+  /// covered some ground.
+  Future<List<RunRow>> finishedRunsBetween(DateTime from, DateTime to) =>
+      (select(runs)..where(
+            (r) =>
+                r.endedAt.isNotNull() &
+                r.distanceM.isBiggerThanValue(0) &
+                r.startedAt.isBiggerOrEqualValue(from) &
+                r.startedAt.isSmallerThanValue(to),
+          ))
+          .get();
+
   /// A single run by id, or null.
   Future<RunRow?> runById(String id) =>
       (select(runs)..where((r) => r.id.equals(id))).getSingleOrNull();
