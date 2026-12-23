@@ -289,11 +289,15 @@ void main() {
     BackupConsent consent = BackupConsent.granted,
     BackupHealth health = const BackupHealth(),
     bool busy = false,
+    bool offElsewhere = false,
+    bool deleteOwed = false,
   }) => pushed(
     BackupScreen(
       consent: consent,
       health: health,
       busy: busy,
+      offElsewhere: offElsewhere,
+      deleteOwed: deleteOwed,
       onChanged: (_) {},
     ),
   );
@@ -305,6 +309,14 @@ void main() {
 
   everySize('backup-f', () => backup(health: worked));
   everySize('backup-f-failed', () => backup(health: failed));
+  everySize(
+    'backup-f-off-elsewhere',
+    () => backup(consent: BackupConsent.declined, offElsewhere: true),
+  );
+  everySize(
+    'backup-f-delete-owed',
+    () => backup(consent: BackupConsent.declined, deleteOwed: true),
+  );
   for (final (String name, Widget Function() screen)
       in <(String, Widget Function())>[
         ('off', () => backup(consent: BackupConsent.declined)),
@@ -512,6 +524,25 @@ void main() {
 
   everySize('delete-f', deleting);
   everySize('delete-f-armed', deleting, then: armed);
+  // The switch the other way, with the longer sentence under it.
+  everySize(
+    'delete-f-keeping',
+    deleting,
+    then: (tester) async {
+      await into(tester, find.byType(Switch));
+      await tester.tap(find.byType(Switch));
+      await settle(tester);
+      await into(tester, find.textContaining('stay on this phone'));
+    },
+  );
+  everySize(
+    'delete-f-kept',
+    () => deleting(subscription: CoachSubscription.none),
+    then: (tester) async {
+      await deleteIt(tester, keepPhone: true);
+      await into(tester, find.textContaining('still on this phone'));
+    },
+  );
   everySize(
     'delete-f-everything',
     deleting,

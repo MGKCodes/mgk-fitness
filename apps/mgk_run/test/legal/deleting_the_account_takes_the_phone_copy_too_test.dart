@@ -100,7 +100,7 @@ void main() {
     await tester.tap(find.byType(Switch));
     await tester.pumpAndSettle();
     expect(
-      find.textContaining('Your runs and plan stay on this phone'),
+      find.textContaining('Your runs, plan and photo stay on this phone'),
       findsOneWidget,
     );
 
@@ -118,7 +118,7 @@ void main() {
     expect(find.text('Your data is deleted'), findsNothing);
     expect(find.text('Deleted from our servers'), findsOneWidget);
     expect(
-      find.textContaining('Your runs and plan are still on this phone'),
+      find.textContaining('Your runs, plan and photo are still on this phone'),
       findsOneWidget,
     );
     expect(await consent.read(), BackupConsent.unknown);
