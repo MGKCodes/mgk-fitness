@@ -14,6 +14,9 @@ import 'package:mgk_run/src/features/legal/domain/disclaimer_store.dart';
 /// Greets instantly, then completes on the first answer — enough to reach the
 /// confirmation step without timers.
 class _InstantCoach implements CoachClient {
+  _InstantCoach({required this.race});
+
+  final DateTime race;
   int _n = 0;
 
   @override
@@ -32,7 +35,7 @@ class _InstantCoach implements CoachClient {
       reply: "That's everything.",
       extracted: IntakeSlots(
         goalDistanceMeters: 42000,
-        eventDate: DateTime(2026, 11, 1),
+        eventDate: race,
         currentWeeklyMeters: 40000,
         longestRecentMeters: 18000,
         daysPerWeek: 5,
@@ -45,7 +48,13 @@ class _InstantCoach implements CoachClient {
 }
 
 void main() {
-  final now = DateTime(2026, 7, 25);
+  // Today, whichever day that is, because the conversation inside the flow
+  // judges the race date by the real clock and not by the `now` handed to
+  // [CoachFlow]. The race is a fixed distance ahead of it, so it never becomes
+  // a date in the past.
+  final clock = DateTime.now();
+  final now = DateTime(clock.year, clock.month, clock.day);
+  final race = DateTime(now.year, now.month, now.day + 99);
 
   /// What the flow builds at the end. The flow owns plan creation now, so a
   /// test has to supply something for it to create (ADR-0019).
@@ -71,7 +80,7 @@ void main() {
                   await Navigator.of(context).push(
                     MaterialPageRoute<void>(
                       builder: (_) => CoachFlow(
-                        coach: _InstantCoach(),
+                        coach: _InstantCoach(race: race),
                         buildPlan: buildPlan ?? aPlan,
                         now: () => now,
                         // These tests are about navigation between the
@@ -251,7 +260,14 @@ void main() {
       await tester.tap(find.text('Change the race'));
       await tester.pumpAndSettle();
       expect(find.text('Confirm your details'), findsOneWidget);
-      expect(find.text('1 Nov 2026'), findsOneWidget);
+      const months = <String>[
+        'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
+        'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+      ];
+      expect(
+        find.text('${race.day} ${months[race.month - 1]} ${race.year}'),
+        findsOneWidget,
+      );
       expect(find.text('40.0'), findsOneWidget);
     });
   });

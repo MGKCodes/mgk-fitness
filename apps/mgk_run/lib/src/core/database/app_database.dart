@@ -812,6 +812,28 @@ class AppDatabase extends _$AppDatabase {
             ..limit(1))
           .getSingleOrNull();
 
+  /// Gives the sessions in [steps], keyed by the row as it was read, the steps
+  /// worked out for them. Nothing else on a row is written.
+  ///
+  /// A row is only changed while it still has none and still holds the session
+  /// that was read, so a week saved in between keeps what it was saved with.
+  Future<void> fillSessionSteps(Map<PlanSessionRow, String> steps) =>
+      batch((b) {
+        for (final MapEntry(key: row, value: json) in steps.entries) {
+          b.update(
+            planSessions,
+            PlanSessionsCompanion(structureJson: Value(json)),
+            where: (s) =>
+                s.planId.equals(row.planId) &
+                s.weekNumber.equals(row.weekNumber) &
+                s.weekday.equals(row.weekday) &
+                s.kind.equals(row.kind) &
+                s.targetDistanceM.equals(row.targetDistanceM) &
+                s.structureJson.isNull(),
+          );
+        }
+      });
+
   /// Marks a session done / skipped / planned again. A single row write that the
   /// caller awaits, so the mark is on disk before the UI shows it — not deferred
   /// to a later flush.

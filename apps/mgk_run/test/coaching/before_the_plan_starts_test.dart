@@ -35,9 +35,9 @@ void main() {
   ];
   final monday = DateTime(2026, 10, 5);
 
-  RunnerProfile block() => RunnerProfile(
+  RunnerProfile block({DateTime? race}) => RunnerProfile(
     goalDistanceMeters: 10000,
-    eventDate: DateTime(2027, 1, 17),
+    eventDate: race ?? DateTime(2027, 1, 17),
     currentWeeklyMeters: 30000,
     longestRecentMeters: 12000,
     daysPerWeek: 5,
@@ -267,12 +267,17 @@ void main() {
 
     testWidgets('Home and Plan agree the plan has not started', (tester) async {
       // Built "tomorrow", so its first Monday is still ahead whichever day
-      // the suite runs on, including a Monday.
+      // the suite runs on, including a Monday. The race is counted from the
+      // same day: the shell reads the real clock, and a fixed race date comes
+      // too close to build a plan for.
+      final now = DateTime.now();
+      final builtOn = DateTime(now.year, now.month, now.day + 1);
+      final race = DateTime(builtOn.year, builtOn.month, builtOn.day + 110);
       final store = DriftPlanStore(db);
       final plan = await PlanRepository(
         store: store,
-        now: () => DateTime.now().add(const Duration(days: 1)),
-      ).create(block());
+        now: () => builtOn,
+      ).create(block(race: race));
       final starts = plan.startDate;
       const days = <String>[
         'Monday',

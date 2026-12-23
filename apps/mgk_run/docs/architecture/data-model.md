@@ -162,7 +162,7 @@ it were a fact.
   2.0.0. The shape is in `session_step_json.dart`. Steps are derived in Dart and
   never come from the model. Null means no steps: strength, or a row older than
   2.0.0. An older row whose day has no run in the log yet gets its steps when the
-  week is loaded; a day already run keeps none. Steps that cannot be read, or do
+  week is first loaded, and they are saved then; a day already run keeps none. Steps that cannot be read, or do
   not fit their session, are derived again by `DriftPlanStore` when the week is
   loaded.
 - A **treadmill/manual** run has no `run_points` and may have no `run_splits`.

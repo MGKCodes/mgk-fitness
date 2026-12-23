@@ -271,11 +271,15 @@ void main() {
 
     test('the live conversation is not one of them', () async {
       final store = InMemoryCoachMemoryStore();
-      final memory = CoachMemoryRepository(store: store);
+      // A week after the old conversation, or it ages out of the coach's
+      // 180 days and the test starts failing in February 2027.
+      DateTime now() => DateTime(2026, 8, 17, 9);
+      final memory = CoachMemoryRepository(store: store, now: now);
       final controller = ChatController(
         client: _Chat(),
         brief: (_) async => '',
         memory: memory,
+        now: now,
         newConversationId: () => 'live',
       );
 
