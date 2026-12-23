@@ -12,13 +12,15 @@ import '../domain/training_plan.dart';
 /// **The one drawing of a session's steps.** Today and Plan both use it, so a
 /// session cannot read one way on one screen and another on the next.
 ///
-/// It decides three things the steps themselves do not say:
+/// It decides four things the steps themselves do not say:
 ///
 /// - **One pace range to a step, its own.** Never the session's wider zone as
 ///   well. An easy warm-up or cool-down says "easy", because a range there is
 ///   a target nobody should be chasing.
 /// - **A time trial says to warm up first**, since its steps have no warm-up
 ///   in them.
+/// - **A session that is one step has one figure**, the whole number its
+///   headline says ([formatPrescribed]), and not the step's own.
 /// - **A jog is a time.** The ground it covers is only an estimate
 ///   ([SingleStep.estimatedMeters]), so its total is given in minutes.
 ///
@@ -64,32 +66,27 @@ class SessionStepsTable extends StatelessWidget {
           ),
         for (final SessionStep step in steps)
           ...switch (step) {
-            SingleStep() => <RuledRow>[_single(step, stacked)],
+            SingleStep() => <RuledRow>[
+              _single(step, stacked, isWholeSession: steps.length == 1),
+            ],
             RepeatStep() => <RuledRow>[
               _row(
                 label: repeatLabel(step, unit),
                 how: _paceOrEffort(step.work),
-                amount: formatStepDistance(
-                  step.count * step.work.countedMeters,
-                  unit,
-                ),
+                amount: formatRepeatTotal(step, unit),
                 said:
-                    '${step.count} times ${_amount(step.work)}, '
+                    '${step.count} times ${_repLength(step.work, unit)}, '
                     '${_sayPace(step.work)}, '
-                    '${formatStepDistance(step.count * step.work.countedMeters, unit)}'
-                    ' in all',
+                    '${formatRepeatTotal(step, unit)} in all',
                 main: true,
                 stacked: stacked,
               ),
               _row(
                 // After each, not between: the last rep has its jog too.
                 label: 'Jog after each',
-                how: _amount(step.recovery),
+                how: _repLength(step.recovery, unit),
                 amount: step.recovery.duration == null
-                    ? formatStepDistance(
-                        step.count * step.recovery.countedMeters,
-                        unit,
-                      )
+                    ? _repsCome(step.count, step.recovery, unit)
                     : _formatTime(step.recovery.duration! * step.count),
                 stacked: stacked,
               ),
@@ -109,7 +106,11 @@ class SessionStepsTable extends StatelessWidget {
         RepeatStep() => false,
       };
 
-  RuledRow _single(SingleStep step, bool stacked) {
+  RuledRow _single(
+    SingleStep step,
+    bool stacked, {
+    required bool isWholeSession,
+  }) {
     final String label = switch (step.role) {
       StepRole.warmUp => 'Warm up',
       StepRole.coolDown => 'Cool down',
@@ -119,11 +120,16 @@ class SessionStepsTable extends StatelessWidget {
     };
     final bool easyEnd =
         step.role == StepRole.warmUp || step.role == StepRole.coolDown;
+    final String amount = step.duration != null
+        ? _formatTime(step.duration!)
+        : isWholeSession
+        ? formatPrescribed(session.distanceMeters, unit)
+        : formatStepDistance(step.distanceMeters!, unit);
     return _row(
       label: label,
       how: easyEnd ? _effortWord(step) : _paceOrEffort(step),
-      amount: _amount(step),
-      said: easyEnd ? null : '$label, ${_sayPace(step)}, ${_amount(step)}',
+      amount: amount,
+      said: easyEnd ? null : '$label, ${_sayPace(step)}, $amount',
       main: !easyEnd,
       stacked: stacked,
     );
@@ -184,10 +190,6 @@ class SessionStepsTable extends StatelessWidget {
     );
   }
 
-  String _amount(SingleStep step) => step.duration == null
-      ? formatStepDistance(step.distanceMeters!, unit)
-      : _formatTime(step.duration!);
-
   String _paceOrEffort(SingleStep step) {
     final PaceBand? pace = step.pace;
     return pace == null ? _effortWord(step) : formatPaceRange(pace, unit);
@@ -208,9 +210,39 @@ class SessionStepsTable extends StatelessWidget {
 RepeatStep? repeatIn(PlannedSession session) =>
     session.steps.whereType<RepeatStep>().firstOrNull;
 
-/// "4 × 1 km".
+/// "4 × 1 km", "4 × 0.62 mi".
 String repeatLabel(RepeatStep step, UnitSystem unit) =>
-    '${step.count} \u00D7 ${step.work.duration == null ? formatStepDistance(step.work.distanceMeters!, unit) : _formatTime(step.work.duration!)}';
+    '${step.count} \u00D7 ${_repLength(step.work, unit)}';
+
+/// How far the reps of [step] come to: "4 km", "2.5 mi".
+String formatRepeatTotal(RepeatStep step, UnitSystem unit) =>
+    _repsCome(step.count, step.work, unit);
+
+/// One rep. In miles it keeps two decimals, because 1 km is 0.62 of a mile and
+/// four of "0.6" are not the 2.5 beside them.
+String _repLength(SingleStep rep, UnitSystem unit) {
+  if (rep.duration != null) return _formatTime(rep.duration!);
+  if (unit.isMetric) return formatStepDistance(rep.distanceMeters!, unit);
+  return '${_figure(_shownMiles(rep), 2)} ${unit.distanceSuffix}';
+}
+
+/// [count] of [rep]. In miles it is worked out from the length the runner is
+/// shown, so the two always agree, and a quarter-mile rep keeps the quarters.
+String _repsCome(int count, SingleStep rep, UnitSystem unit) {
+  if (unit.isMetric || rep.duration != null) {
+    return formatStepDistance(count * rep.countedMeters, unit);
+  }
+  final double each = _shownMiles(rep);
+  return '${_figure(count * each, each < 0.3 ? 2 : 1)} ${unit.distanceSuffix}';
+}
+
+/// A rep's length in miles as it is printed, to two decimals.
+double _shownMiles(SingleStep rep) =>
+    (Distance.meters(rep.distanceMeters!).miles * 100).round() / 100;
+
+/// [value] to [decimals], without the zeros at the end.
+String _figure(double value, int decimals) =>
+    value.toStringAsFixed(decimals).replaceFirst(RegExp(r'\.?0+$'), '');
 
 /// "4:45 to 4:55", fastest first and with no unit.
 String formatPaceRange(PaceBand band, UnitSystem unit) {

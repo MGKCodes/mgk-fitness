@@ -341,6 +341,26 @@ void main() {
     );
   }
 
+  for (final (String name, PlannedSession session)
+      in <(String, PlannedSession)>[
+        ('easy', _session(SessionKind.easy, 6)),
+        ('time-trial', _session(SessionKind.timeTrial, 5)),
+      ]) {
+    testWidgets(
+      '$name, in miles',
+      (t) => draw(
+        t,
+        'today-session-$name-miles',
+        _today(
+          view: _view(session),
+          week: _week(session),
+          daysToRace: 45,
+          unit: UnitSystem.imperial,
+        ),
+      ),
+    );
+  }
+
   testWidgets(
     'no coach in the build',
     (t) => draw(

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_run/src/features/coaching/domain/pace_model.dart';
+import 'package:mgk_run/src/features/coaching/domain/prescribed_distance.dart';
 import 'package:mgk_run/src/features/coaching/domain/runner_profile.dart';
 import 'package:mgk_run/src/features/coaching/domain/session_effort.dart';
 import 'package:mgk_run/src/features/coaching/domain/session_steps.dart';
@@ -181,6 +182,82 @@ void main() {
       // wider than the app's.)
       expect(manner.height, greaterThanOrEqualTo(24), reason: how);
     }
+  });
+
+  group('one figure to a session', () {
+    // The headline and the note over the table both say formatPrescribed, and
+    // `fulfils` judges the run on it.
+    for (final (SessionKind kind, double meters, String km, String mi)
+        in <(SessionKind, double, String, String)>[
+          (SessionKind.easy, 4000, '4 km', '2 mi'),
+          (SessionKind.easy, 6000, '6 km', '4 mi'),
+          (SessionKind.recovery, 4000, '4 km', '2 mi'),
+          (SessionKind.long, 16000, '16 km', '10 mi'),
+          (SessionKind.timeTrial, 5000, '5 km', '3 mi'),
+          (SessionKind.marathonPace, 2000, '2 km', '1 mi'),
+        ]) {
+      for (final unit in UnitSystem.values) {
+        testWidgets('$kind of $meters m in $unit', (tester) async {
+          final one = session(kind, meters);
+          expect(one.steps, hasLength(1));
+          final said = unit.isMetric ? km : mi;
+          expect(formatPrescribed(meters, unit), said);
+          await pump(tester, one, unit: unit);
+          expect(find.text(said), findsOneWidget);
+        });
+      }
+    }
+
+    testWidgets('steps that share a session keep their own', (tester) async {
+      await pump(
+        tester,
+        session(SessionKind.threshold, 8000),
+        unit: UnitSystem.imperial,
+      );
+      expect(find.text('1.2 mi'), findsOneWidget, reason: 'the warm-up');
+    });
+  });
+
+  group('reps in miles', () {
+    for (final (SessionKind kind, double meters, String rep, String total)
+        in <(SessionKind, double, String, String)>[
+          (SessionKind.threshold, 8000, '4 \u00D7 0.62 mi', '2.5 mi'),
+          (SessionKind.threshold, 12000, '3 \u00D7 1.24 mi', '3.7 mi'),
+          (SessionKind.interval, 5000, '5 \u00D7 0.25 mi', '1.25 mi'),
+          (SessionKind.interval, 7000, '3 \u00D7 0.5 mi', '1.5 mi'),
+        ]) {
+      testWidgets('$rep come to $total', (tester) async {
+        await pump(tester, session(kind, meters), unit: UnitSystem.imperial);
+        expect(find.text(rep), findsOneWidget);
+        expect(find.text(total), findsOneWidget);
+      });
+    }
+
+    test('the total is the product of what is shown, in both units', () {
+      for (final unit in UnitSystem.values) {
+        for (final kind in <SessionKind>[
+          SessionKind.threshold,
+          SessionKind.interval,
+        ]) {
+          for (var km = 3; km <= 25; km++) {
+            final reps = repeatIn(session(kind, km * 1000.0));
+            if (reps == null) continue;
+            final label = repeatLabel(reps, unit);
+            double figure(String said) {
+              final parts = said.split(' ');
+              final value = double.parse(parts[parts.length - 2]);
+              return parts.last == 'm' ? value / 1000 : value;
+            }
+
+            expect(
+              figure(formatRepeatTotal(reps, unit)),
+              closeTo(reps.count * figure(label), 0.0501),
+              reason: '$label in a $km km $kind',
+            );
+          }
+        }
+      }
+    });
   });
 
   test('step distances are said the way a runner would', () {

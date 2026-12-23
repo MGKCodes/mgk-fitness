@@ -32,6 +32,9 @@ This is 2.0.0: a redesign, which is what moves the first number
   line from the coach about the session, which opens the Coach tab when you
   press it, and the week on one line. The week's figures, the treadmill run,
   your last run and the weekly chart are further down the same page.
+- **In miles, a session has one distance.** An easy run that says 4 mi says it
+  again in its steps, and reps are given closely enough to add up: *4 × 0.62 mi*
+  is 2.5 mi.
 - **The coach has its own tab.** The tabs are Today, Plan, Coach and You, and
   the C that floated over the other three is gone, with the line it said on
   Home. The conversation keeps its place and a half-written message while you
