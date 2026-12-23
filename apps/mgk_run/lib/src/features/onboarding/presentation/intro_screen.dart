@@ -1,10 +1,13 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'package:mgk_ui/mgk_ui.dart';
-import '../../coaching/presentation/scripted_conversation.dart';
+import '../../auth/presentation/form_pieces.dart';
+import '../../auth/presentation/photo_page.dart';
+import '../../home/presentation/tab_photo_ground.dart';
 import '../data/intro_permission_requester.dart';
 import '../domain/intro_permission.dart';
 import '../domain/intro_script.dart';
@@ -28,8 +31,8 @@ class IntroAnswers {
 
 /// Runio's first conversation, before there is an account.
 ///
-/// It looks like the coach because it is the coach — the same voice, the same
-/// left-aligned bubbles, the same mark beside them. It is scripted underneath
+/// It looks like the Coach tab because it is the coach: the same page, the same
+/// title, the same way of setting who said what. It is scripted underneath
 /// (see [introPrompt] for why), and the runner is never told a model answered.
 ///
 /// The point is pedagogical: a runner's first act in Runio is talking to their
@@ -188,11 +191,11 @@ class _IntroScreenState extends State<IntroScreen> {
 
   /// The height the answer area holds even while it is empty.
   ///
-  /// Matches the primary button's minimum height in `AppTheme`. Without it the
+  /// Matches [PillButton]'s standard height. Without it the
   /// transcript lurches upward the moment the input arrives, and the gate ends
   /// up reading as the screen resizing rather than as the coach finishing
   /// their sentence.
-  static const double _answerSlotHeight = 52;
+  static const double _answerSlotHeight = 56;
 
   /// The last thing that went wrong, in the coach's voice.
   ///
@@ -210,7 +213,19 @@ class _IntroScreenState extends State<IntroScreen> {
     // to cover them too — a cold screen whose reveal never starts is the one
     // place a stranded runner could not even go back.
     _armFailsafe();
+    // The keyboard takes half the room, and what it covers is the question it
+    // came up to answer.
+    final double keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    if (keyboard != _keyboard) {
+      _keyboard = keyboard;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!_scroll.hasClients) return;
+        _scroll.jumpTo(_scroll.position.maxScrollExtent);
+      });
+    }
   }
+
+  double _keyboard = 0;
 
   @override
   void dispose() {
@@ -337,107 +352,121 @@ class _IntroScreenState extends State<IntroScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Scaffold(
-      extendBodyBehindAppBar: true,
-      appBar: widget.onBack == null
-          ? null
-          : AppBar(
-              backgroundColor: Colors.transparent,
-              leading: BackButton(onPressed: widget.onBack),
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: AppColors.ground,
+    // The Coach tab's own ground, title and words, because this is the same
+    // conversation starting: the runner should know the tab when they get to
+    // it.
+    body: TabPhotoGround(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          PageBar(
+            child: Padding(
+              padding: EdgeInsets.only(
+                left: widget.onBack == null ? AppSpacing.screen : 12,
+                right: AppSpacing.screen,
+              ),
+              child: Row(
+                children: <Widget>[
+                  if (widget.onBack case final VoidCallback back) ...<Widget>[
+                    BackButton(color: AppColors.textPrimary, onPressed: back),
+                    const SizedBox(width: AppSpacing.xs),
+                  ],
+                  const CoachBadge(size: 30),
+                  const SizedBox(width: 11),
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      child: Text(
+                        'Coach',
+                        style: AppType.text(18, weight: FontWeight.w600),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-      body: PhotoBackdrop(
-        image: 'assets/images/backgrounds/onboarding.jpg',
-        opacity: 0.34,
-        scrim: ScrimStrength.grounded,
-        child: SafeArea(
-          child: Column(
-            children: <Widget>[
-              // **Grows from the bottom.** A `ListView` anchors its children to
-              // the top, which meant the first three screens of the app were a
-              // short exchange stranded under the app bar with a button pinned
-              // half a phone away and nothing in between. A conversation
-              // accumulates upward from where you are typing, so a scroll view
-              // whose column is bottom-aligned when it underfills reads right
-              // at every length: the newest line always sits just above the
-              // answer, and once the transcript outgrows the screen this
-              // behaves exactly like the list it replaced.
-              Expanded(
-                child: LayoutBuilder(
-                  builder: (context, constraints) => SingleChildScrollView(
-                    controller: _scroll,
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.xl,
-                      AppSpacing.xl,
-                      AppSpacing.xl,
-                      AppSpacing.lg,
-                    ),
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        // Minus the padding this view already adds, or the
-                        // column is taller than the space it is measuring
-                        // against and the view scrolls when it has no need to.
-                        minHeight:
-                            constraints.maxHeight -
-                            AppSpacing.xl -
-                            AppSpacing.lg,
-                      ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: <Widget>[
-                          // **The pacing is the content.** These five bubbles
-                          // used to paint in a single frame, so the first
-                          // screen of the app — the one whose whole job is to
-                          // feel like meeting a coach — read as a form that had
-                          // already filled itself in. A conversation arrives a
-                          // line at a time, with somebody composing in between.
-                          SequencedReveal(
-                            onRevealed: _onRevealed,
-                            children: _transcript(),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.xl,
-                  0,
-                  AppSpacing.xl,
-                  AppSpacing.xl,
-                ),
-                // **The whole conversation is one autofill context.** The
-                // address and the password are asked a step apart, so without
-                // a group spanning both the platform sees two unrelated fields
-                // and offers to save neither.
-                child: AutofillGroup(
-                  // **Nothing at all until the question has been asked.** Not
-                  // a disabled control and not a hidden one: a `TextField`
-                  // that is merely invisible still takes `autofocus`, and the
-                  // keyboard rising ahead of the question is the whole defect.
-                  // The slot keeps its height either way so the transcript
-                  // does not jump when the input turns up.
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      minHeight: _answerSlotHeight,
-                    ),
-                    child: _canAnswer
-                        ? _answer(theme)
-                        : const SizedBox.shrink(),
-                  ),
-                ),
-              ),
-            ],
           ),
-        ),
+          // **Grows from the bottom.** A `ListView` anchors its children to the
+          // top, which meant the first three screens of the app were a short
+          // exchange stranded under the app bar with a button pinned half a
+          // phone away and nothing in between. A conversation accumulates
+          // upward from where you are typing, so a scroll view whose column is
+          // bottom-aligned when it underfills reads right at every length: the
+          // newest line always sits just above the answer, and once the
+          // transcript outgrows the screen this behaves exactly like the list
+          // it replaced.
+          Expanded(
+            child: FadeUnderBar(
+              child: LayoutBuilder(
+                builder: (context, constraints) => SingleChildScrollView(
+                  controller: _scroll,
+                  padding: _aroundTheTurns,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      // Minus the padding this view already adds, or the column
+                      // is taller than the space it is measuring against and
+                      // the view scrolls when it has no need to.
+                      minHeight: math.max(
+                        0,
+                        constraints.maxHeight - _aroundTheTurns.vertical,
+                      ),
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        // **The pacing is the content.** These turns used to
+                        // paint in a single frame, so the first screen of the
+                        // app, whose whole job is to feel like meeting a coach,
+                        // read as a form that had already filled itself in. A
+                        // conversation arrives a line at a time, with somebody
+                        // composing in between.
+                        SequencedReveal(
+                          onRevealed: _onRevealed,
+                          children: _transcript(),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              AppSpacing.screen,
+              0,
+              AppSpacing.screen,
+              MediaQuery.viewInsetsOf(context).bottom > 0
+                  ? AppSpacing.md
+                  : screenFoot(context),
+            ),
+            // **Nothing at all until the question has been asked.** Not a
+            // disabled control and not a hidden one: a `TextField` that is
+            // merely invisible still takes `autofocus`, and the keyboard rising
+            // ahead of the question is the whole defect. The slot keeps its
+            // height either way so the transcript does not jump when the input
+            // turns up.
+            child: AutofillGroup(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: _answerSlotHeight),
+                child: _canAnswer ? _answer() : const SizedBox.shrink(),
+              ),
+            ),
+          ),
+        ],
       ),
-    );
-  }
+    ),
+  );
+
+  static const EdgeInsets _aroundTheTurns = EdgeInsets.fromLTRB(
+    AppSpacing.screen,
+    FadeUnderBar.extent,
+    AppSpacing.screen,
+    AppSpacing.md,
+  );
 
   /// The conversation so far, oldest turn first.
   ///
@@ -449,17 +478,17 @@ class _IntroScreenState extends State<IntroScreen> {
   List<Widget> _transcript() {
     final reached = _step.index;
     return <Widget>[
-      Said(introPrompt(IntroStep.greeting)),
-      Said(introWhoIAm),
-      Said(introHowItWorks),
+      _CoachTurn(introPrompt(IntroStep.greeting)),
+      _CoachTurn(introWhoIAm),
+      _CoachTurn(introHowItWorks),
       if (!_skipsName && reached >= IntroStep.name.index)
-        Said(introPrompt(IntroStep.name)),
-      if (!_skipsName && _answeredName != null) Replied(_answeredName!),
+        _CoachTurn(introPrompt(IntroStep.name)),
+      if (!_skipsName && _answeredName != null) _RunnerTurn(_answeredName!),
       if (reached >= IntroStep.permissions.index) ...<Widget>[
-        Said(introPrompt(IntroStep.permissions, name: _answeredName)),
+        _CoachTurn(introPrompt(IntroStep.permissions, name: _answeredName)),
         ..._permissionTranscript(),
       ],
-      if (_trouble != null) Said(_trouble!),
+      if (_trouble != null) _CoachTurn(_trouble!),
     ];
   }
 
@@ -474,13 +503,13 @@ class _IntroScreenState extends State<IntroScreen> {
         : _permissionIndex;
     return <Widget>[
       for (var i = 0; i <= last && i < _permissions.length; i++) ...<Widget>[
-        Said(_permissions[i].explain),
+        _CoachTurn(_permissions[i].explain),
         if (_outcomes[i] != null) ...<Widget>[
           // The runner did not type this, they answered a system dialog — but
           // showing it as their turn keeps the screen a conversation rather
           // than a form with a log stapled underneath.
-          Replied(_outcomes[i]! ? 'Allowed' : 'Not now'),
-          Said(
+          _RunnerTurn(_outcomes[i]! ? 'Allowed' : 'Not now'),
+          _CoachTurn(
             _outcomes[i]! ? _permissions[i].granted : _permissions[i].denied,
           ),
         ],
@@ -488,8 +517,8 @@ class _IntroScreenState extends State<IntroScreen> {
     ];
   }
 
-  Widget _answer(ThemeData theme) => switch (_step) {
-    IntroStep.greeting => PrimaryButton(
+  Widget _answer() => switch (_step) {
+    IntroStep.greeting => PillButton(
       label: 'Sounds good',
       onPressed: _skipsName ? _afterName : () => _advance(IntroStep.name),
     ),
@@ -503,28 +532,62 @@ class _IntroScreenState extends State<IntroScreen> {
             textCapitalization: TextCapitalization.words,
             textInputAction: TextInputAction.done,
             onSubmitted: (_) => _submitName(),
-            decoration: const InputDecoration(
-              hintText: 'Your name',
-              border: OutlineInputBorder(),
-            ),
+            cursorColor: AppColors.textPrimary,
+            style: AppType.text(17, line: 22),
+            decoration: pillDecoration(hint: 'Your name'),
           ),
         ),
-        const SizedBox(width: AppSpacing.md),
+        const SizedBox(width: 10),
         IconButton.filled(
           onPressed: _submitName,
-          icon: const Icon(Icons.arrow_forward),
+          icon: const Icon(Icons.arrow_forward, size: 22),
           tooltip: 'Continue',
+          style: IconButton.styleFrom(
+            backgroundColor: AppColors.textPrimary,
+            foregroundColor: AppColors.onPrimary,
+            fixedSize: const Size.square(PillField.height),
+          ),
         ),
       ],
     ),
 
     IntroStep.permissions =>
       _outcomes[_permissionIndex] == null
-          ? PrimaryButton(
+          ? PillButton(
               label: _permissions[_permissionIndex].cta,
               busy: _asking,
               onPressed: _ask,
             )
-          : PrimaryButton(label: 'Continue', onPressed: _afterPermission),
+          : PillButton(label: 'Continue', onPressed: _afterPermission),
   };
+}
+
+/// Something the coach said: plain text across the page, as the Coach tab sets
+/// its answers. The title above says whose words they are.
+///
+/// Not `Said`, which plan setup still draws its question with and which that
+/// package restyles.
+class _CoachTurn extends StatelessWidget {
+  const _CoachTurn(this.words);
+
+  final String words;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 7),
+    child: Text(words, style: AppType.answer),
+  );
+}
+
+/// Something the runner said.
+class _RunnerTurn extends StatelessWidget {
+  const _RunnerTurn(this.words);
+
+  final String words;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 11),
+    child: QuestionBubble(words),
+  );
 }

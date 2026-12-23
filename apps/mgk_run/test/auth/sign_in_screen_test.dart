@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_run/preview/fake_auth_repository.dart';
 import 'package:mgk_run/src/core/config/app_config.dart';
 import 'package:mgk_run/src/features/auth/data/auth_repository.dart';
+import 'package:mgk_run/src/features/auth/presentation/form_pieces.dart';
 import 'package:mgk_run/src/features/auth/presentation/sign_in_screen.dart';
 import 'package:mgk_auth/mgk_auth.dart';
 import 'package:mgk_ui/mgk_ui.dart';
@@ -225,7 +226,7 @@ void main() {
       await submitAddress(tester, FakeAuthRepository.passwordAddress);
       expect(find.text('Welcome back'), findsOneWidget);
       expect(find.byKey(EmailSignInSteps.passwordFieldKey), findsOneWidget);
-      expect(find.widgetWithText(PrimaryButton, 'Sign in'), findsOneWidget);
+      expect(find.widgetWithText(PillButton, 'Sign in'), findsOneWidget);
       expect(find.text('Forgot your password?'), findsOneWidget);
       // The address stays, with Change, on every later step.
       expect(find.text(FakeAuthRepository.passwordAddress), findsOneWidget);
@@ -257,7 +258,7 @@ void main() {
         expect(find.text('Create your account'), findsOneWidget);
         expect(find.text('Choose a password'), findsOneWidget);
         expect(
-          find.widgetWithText(PrimaryButton, 'Create account'),
+          find.widgetWithText(PillButton, 'Create account'),
           findsOneWidget,
         );
         expect(find.text('Forgot your password?'), findsNothing);
@@ -341,14 +342,14 @@ void main() {
       expect(find.byKey(EmailSignInSteps.passwordFieldKey), findsNothing);
       expect(find.text('Create your account'), findsNothing);
       expect(
-        tester.widget<PrimaryButton>(find.byType(PrimaryButton)).busy,
+        tester.widget<PillButton>(find.byType(PillButton)).busy,
         isFalse,
         reason: 'ready to try again the moment the signal is back',
       );
 
       // The signal comes back, and the same Continue goes through.
       auth.emailFailure = null;
-      await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Continue'));
+      await tapVisible(tester, find.widgetWithText(PillButton, 'Continue'));
       expect(find.text('Welcome back'), findsOneWidget);
     });
 
@@ -375,10 +376,21 @@ void main() {
 
         await submitPassword(tester, 'not-it-1');
 
-        final error = tester.widget<Text>(
-          find.text('Wrong password. Try again, or set a new one.'),
+        // The mark is red and the words are not: red words on this ground come
+        // to 4 to 1, under the 4.5 that text needs.
+        final error = find.widgetWithText(
+          ProblemLine,
+          'Wrong password. Try again, or set a new one.',
         );
-        expect(error.style?.color, AppColors.danger);
+        expect(error, findsOneWidget);
+        expect(
+          tester
+              .widget<Icon>(
+                find.descendant(of: error, matching: find.byType(Icon)),
+              )
+              .color,
+          AppColors.danger,
+        );
         expect(find.text('Welcome back'), findsOneWidget);
         expect(find.text(FakeAuthRepository.passwordAddress), findsOneWidget);
         expect(auth.isSignedIn, isFalse);
@@ -686,11 +698,11 @@ void main() {
         find.byKey(EmailSignInSteps.emailFieldKey),
         newAddress,
       );
-      await tester.tap(find.widgetWithText(PrimaryButton, 'Continue'));
+      await tester.tap(find.widgetWithText(PillButton, 'Continue'));
       await tester.pumpAndSettle();
       expect(find.text('a symbol'), findsOneWidget);
       expect(
-        bottomOf(find.widgetWithText(PrimaryButton, 'Create account')),
+        bottomOf(find.widgetWithText(PillButton, 'Create account')),
         lessThanOrEqualTo(818),
       );
       expect(
@@ -702,7 +714,7 @@ void main() {
         find.byKey(EmailSignInSteps.passwordFieldKey),
         goodNewPassword,
       );
-      await tester.tap(find.widgetWithText(PrimaryButton, 'Create account'));
+      await tester.tap(find.widgetWithText(PillButton, 'Create account'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       expect(

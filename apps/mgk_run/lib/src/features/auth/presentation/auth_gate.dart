@@ -29,6 +29,7 @@ import '../../onboarding/presentation/intro_screen.dart';
 import '../../settings/data/backup_eraser.dart';
 import 'package:mgk_auth/mgk_auth.dart';
 import 'package:mgk_ui/mgk_ui.dart';
+import 'other_account_screen.dart';
 import 'sign_in_screen.dart';
 
 /// Routes between the sign-in flow and the app shell based on auth state.
@@ -376,7 +377,7 @@ class _AuthGateState extends State<AuthGate> {
             // One or two frames while the marker is read. Blank rather than a
             // spinner, for the reason `CoachFlow` gives about the disclaimer: a
             // loader that flashes before a first impression looks like a fault.
-            return const Scaffold(body: SizedBox.shrink());
+            return _blank;
           }
           if (_introDone == false) {
             return _SignedOutFlow(
@@ -407,8 +408,7 @@ class _AuthGateState extends State<AuthGate> {
           }
           if (_mayUse == false) {
             _drewShell = false;
-            return AnotherAccountScreen(
-              whatIsHere: 'The runs, plan and coach conversations',
+            return OtherAccountScreen(
               email: auth.currentEmail,
               onErase: () async {
                 await guard.eraseFor(userId);
@@ -421,7 +421,7 @@ class _AuthGateState extends State<AuthGate> {
           if (_mayUse == null && !_drewShell) {
             // A frame or two at launch, for the reason the intro marker's
             // blank frame gives: better than painting another account's log.
-            return const Scaffold(body: SizedBox.shrink());
+            return _blank;
           }
         }
         // **Signed in is not the same as onboarded.**
@@ -450,7 +450,7 @@ class _AuthGateState extends State<AuthGate> {
           if (_introDone == null) {
             // A frame or two at launch while the marker is read, for the
             // reason the signed-out branch gives.
-            return const Scaffold(body: SizedBox.shrink());
+            return _blank;
           }
           if (_introDone == true) {
             // **This install has already had the conversation.** The runner
@@ -484,6 +484,12 @@ class _AuthGateState extends State<AuthGate> {
       },
     );
   }
+
+  /// A frame or two of nothing, on the ground every screen after it stands on.
+  static const Widget _blank = Scaffold(
+    backgroundColor: AppColors.ground,
+    body: SizedBox.shrink(),
+  );
 
   Widget _shell(AuthRepository auth) => HomeShell(
     // Constant until the phone is erased, so every other rebuild reuses the

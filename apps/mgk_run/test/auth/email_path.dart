@@ -5,7 +5,7 @@
 /// a change to the steps is mended here once rather than in each of them. Not
 /// a `_test.dart` file, so it is not a suite of its own.
 ///
-/// **Fixed pumps after every press.** A submitting `PrimaryButton` draws an
+/// **Fixed pumps after every press.** A submitting `PillButton` draws an
 /// indeterminate spinner, and `pumpAndSettle` never returns on a screen
 /// showing one. The fake answers at once, so a frame and a second are plenty.
 library;
@@ -39,7 +39,7 @@ Future<void> openEmail(WidgetTester tester) async {
 Future<void> submitAddress(WidgetTester tester, String address) async {
   await tester.enterText(find.byKey(EmailSignInSteps.emailFieldKey), address);
   await tester.pump();
-  await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Continue'));
+  await tapVisible(tester, find.widgetWithText(PillButton, 'Continue'));
 }
 
 /// Types [password] into the password field and presses [label]: *Sign in* on
@@ -54,7 +54,7 @@ Future<void> submitPassword(
     password,
   );
   await tester.pump();
-  await tapVisible(tester, find.widgetWithText(PrimaryButton, label));
+  await tapVisible(tester, find.widgetWithText(PillButton, label));
 }
 
 /// Types [code] into the code step. The sixth digit sends it, as Mail's
