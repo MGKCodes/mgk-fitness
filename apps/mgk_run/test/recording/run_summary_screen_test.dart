@@ -47,15 +47,19 @@ void main() {
       ),
     );
 
-    expect(find.text('5.23 km'), findsOneWidget);
-    expect(find.text('TIME'), findsOneWidget);
-    expect(find.text('AVG HR'), findsOneWidget);
-    expect(find.text('CALORIES (EST)'), findsOneWidget);
-    expect(find.text('SPLITS'), findsOneWidget);
+    // The figures arrive one after another, and are said once they have.
+    await tester.pumpAndSettle();
+
+    expect(find.bySemanticsLabel('Distance, 5.23 kilometres'), findsOneWidget);
+    expect(find.text('27:45'), findsOneWidget);
+    expect(find.text('148 bpm'), findsOneWidget);
+    expect(find.text('Calories (estimate)'), findsOneWidget);
+    expect(find.text('358 kcal'), findsOneWidget);
+    expect(find.text('Splits'), findsOneWidget);
     // No "Done" without an [onDone]: this summary was opened from the log and
     // is dismissed with back, so the button had nothing to do and rendered
     // permanently disabled.
-    expect(find.widgetWithText(FilledButton, 'Done'), findsNothing);
+    expect(find.widgetWithText(PillButton, 'Done'), findsNothing);
   });
 
   // Board F7, test sheet C21: a run the app finished itself after it was
@@ -78,7 +82,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('NOTES'), findsOneWidget);
+    expect(find.text('Notes'), findsOneWidget);
     expect(find.text(kRecoveredRunNote), findsOneWidget);
   });
 
@@ -101,7 +105,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('NOTES'), findsNothing, reason: '"$notes"');
+      expect(find.text('Notes'), findsNothing, reason: '"$notes"');
     }
   });
 
@@ -117,10 +121,10 @@ void main() {
       ),
     );
 
-    final button = find.widgetWithText(FilledButton, 'Done');
+    final button = find.widgetWithText(PillButton, 'Done');
     expect(button, findsOneWidget);
     expect(
-      tester.widget<FilledButton>(button).onPressed,
+      tester.widget<PillButton>(button).onPressed,
       isNotNull,
       reason: 'a shown Done must be live, never greyed out',
     );
@@ -146,8 +150,10 @@ void main() {
     );
 
     // No HR, no calories, no splits section — designed for absence.
-    expect(find.text('AVG HR'), findsNothing);
-    expect(find.text('SPLITS'), findsNothing);
+    expect(find.textContaining('bpm'), findsNothing);
+    expect(find.textContaining('kcal'), findsNothing);
+    expect(find.text('Splits'), findsNothing);
+    expect(find.text('Route'), findsNothing);
     expect(find.textContaining('Manual entry'), findsOneWidget);
   });
 
@@ -267,15 +273,15 @@ void main() {
         ),
       );
 
-      expect(find.text('STEPS'), findsOneWidget);
+      expect(find.text('Steps'), findsOneWidget);
       // Grouped, because a step count is the one figure here that runs to five
       // digits and `8468` is not a number anybody reads at a glance.
       expect(find.text('8,468'), findsOneWidget);
-      // Named apart. A bare "ELEVATION" was unambiguous while gain was the only
+      // Named apart. A bare "Elevation" was unambiguous while gain was the only
       // elevation figure on the screen; beside a high point it is not.
-      expect(find.text('ELEVATION GAIN'), findsOneWidget);
+      expect(find.text('Elevation gain'), findsOneWidget);
       expect(find.text('167 m'), findsOneWidget);
-      expect(find.text('MAX ELEVATION'), findsOneWidget);
+      expect(find.text('Max elevation'), findsOneWidget);
       expect(find.text('111 m'), findsOneWidget);
     });
 
@@ -297,8 +303,8 @@ void main() {
         ),
       );
 
-      expect(find.text('ELEVATION GAIN'), findsNothing);
-      expect(find.text('MAX ELEVATION'), findsOneWidget);
+      expect(find.text('Elevation gain'), findsNothing);
+      expect(find.text('Max elevation'), findsOneWidget);
       expect(find.text('18 m'), findsOneWidget);
     });
 
@@ -322,9 +328,9 @@ void main() {
         ),
       );
 
-      expect(find.text('STEPS'), findsNothing);
-      expect(find.text('ELEVATION GAIN'), findsNothing);
-      expect(find.text('MAX ELEVATION'), findsNothing);
+      expect(find.text('Steps'), findsNothing);
+      expect(find.text('Elevation gain'), findsNothing);
+      expect(find.text('Max elevation'), findsNothing);
       expect(find.text('0'), findsNothing);
       expect(find.text('0 m'), findsNothing);
     });

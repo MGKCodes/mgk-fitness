@@ -395,10 +395,14 @@ mixin _ShellRuns on _ShellBase, _ShellCoach {
   /// week-old 10 km by placing it yesterday. Naming the date in the question is
   /// the cheap half of that fix, and it costs nothing while the other half —
   /// conversations with ends, Phase 4 of the 1.0.0 plan — is unbuilt.
+  ///
+  /// **Written, not sent.** The coach's line on a finished run reads like a
+  /// remark, and pressing a remark should not spend a request. The same as its
+  /// line on Today and on Plan.
   void _askAboutRun(RunSummary run, {required bool justFinished}) {
     final distance = Distance.meters(run.distanceMeters).format(_unit);
     final time = run.duration.hoursMinutesSeconds;
-    _askCoach(
+    _putToCoach(
       justFinished
           ? 'I have just finished a run: $distance in $time. '
                 'What do you make of it?'

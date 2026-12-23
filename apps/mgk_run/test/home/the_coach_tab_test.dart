@@ -277,7 +277,12 @@ void main() {
     await tester.tap(ask.last);
     await tester.pumpAndSettle();
 
-    expect(chat.asked.single, contains('About my run on'));
+    // In the box for the runner to send, as from the coach's other lines.
+    expect(chat.asked, isEmpty);
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      contains('About my run on'),
+    );
     expect(find.byType(RunSummaryScreen), findsNothing);
     expect(find.byType(CoachConversation), findsOneWidget);
     expect(find.byType(IconTabBar), findsOneWidget);
