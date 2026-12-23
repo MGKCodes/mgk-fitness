@@ -2,14 +2,22 @@ import 'package:flutter/material.dart';
 
 import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
-import '../domain/pace_model.dart';
+import '../domain/plan_shape.dart';
+import '../domain/race_day.dart';
 import '../domain/runner_profile.dart';
 import '../domain/training_plan.dart';
-import 'session_labels.dart';
+import 'plan_page_bar.dart';
+import 'plan_volume_line.dart';
+import 'plan_weeks_table.dart';
 
 /// The plan **arc**, shown in full so the runner sees what they've committed to
-/// (plan-generation.md): every week's phase, volume, and long run, with the
-/// deloads and taper visible at a glance. Tapping a week opens its sessions.
+/// (plan-generation.md): every week's phase, distance and long run, with the
+/// easier weeks and the taper visible at a glance. Tapping a week opens its
+/// sessions.
+///
+/// Weeks go by number here and not by date: this takes a skeleton, which is a
+/// plan before it has a day to start on. `PlanBlockScreen` is the same weeks
+/// once it has.
 class PlanArcScreen extends StatelessWidget {
   const PlanArcScreen({
     super.key,
@@ -35,218 +43,84 @@ class PlanArcScreen extends StatelessWidget {
 
   final UnitSystem unit;
 
-  double get _peak =>
-      skeleton.weeks.map((w) => w.volumeMeters).reduce((a, b) => a > b ? a : b);
-
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Your plan'),
-        actions: onReplacePlan == null
-            ? null
-            : <Widget>[
-                AppIconButton(
-                  icon: Icons.autorenew,
-                  tooltip: 'Start a new plan',
-                  onPressed: onReplacePlan,
-                ),
-              ],
-      ),
-      body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            _Header(skeleton: skeleton, profile: profile, unit: unit),
-            ?todayCard,
-            const Divider(height: 1, color: AppColors.elevated),
-            Expanded(
-              child: ListView.separated(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 8,
-                ),
-                itemCount: skeleton.weeks.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 4),
-                itemBuilder: (context, i) => Entrance(
-                  index: i,
-                  child: _WeekRow(
-                    week: skeleton.weeks[i],
-                    peak: _peak,
-                    unit: unit,
-                    onTap: onOpenWeek == null
-                        ? null
-                        : () => onOpenWeek!(skeleton.weeks[i]),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
+    final List<SkeletonWeek> weeks = skeleton.weeks;
+    final List<PlanWeekGroup> groups = PlanWeekGroup.of(
+      weeks,
+      progresses: shapeOf(profile).progresses,
     );
-  }
-}
+    final double? goalMeters = profile.goalDistanceMeters;
+    final Distance? goal = goalMeters == null
+        ? null
+        : Distance.meters(goalMeters);
+    // Null for a profile with no time trial, or a zero in one: the prediction
+    // divides by both.
+    final Duration? projected = expectedRaceTime(profile);
 
-class _Header extends StatelessWidget {
-  const _Header({
-    required this.skeleton,
-    required this.profile,
-    required this.unit,
-  });
-
-  final PlanSkeleton skeleton;
-  final RunnerProfile profile;
-  final UnitSystem unit;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final goalMeters = profile.goalDistanceMeters;
-    final goal = goalMeters == null ? null : Distance.meters(goalMeters);
-    final ttDistance = profile.timeTrialDistanceMeters;
-    final ttTime = profile.timeTrialDuration;
-    final projected = (goal != null && ttDistance != null && ttTime != null)
-        ? riegelPredict(Distance.meters(ttDistance), ttTime, goal)
-        : null;
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text(
-            goal == null
-                ? 'Your plan'
-                : '${goal.format(unit, fractionDigits: goal.kilometers >= 10 ? 0 : 1)} goal',
-            style: theme.textTheme.titleLarge?.copyWith(
-              fontWeight: FontWeight.w700,
+    return Scaffold(
+      backgroundColor: AppColors.ground,
+      appBar: planPageBar(
+        'Your plan',
+        actions: <Widget>[
+          if (onReplacePlan != null)
+            AppIconButton(
+              icon: Icons.autorenew,
+              tooltip: 'Start a new plan',
+              onPressed: onReplacePlan,
             ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            projected == null
-                ? '${skeleton.weeks.length} weeks to go'
-                : '${skeleton.weeks.length} weeks · projected ${_hms(projected)}',
-            style: const TextStyle(color: AppColors.textSecondary),
-          ),
         ],
       ),
-    );
-  }
-}
-
-class _WeekRow extends StatelessWidget {
-  const _WeekRow({
-    required this.week,
-    required this.peak,
-    required this.unit,
-    this.onTap,
-  });
-
-  final SkeletonWeek week;
-  final double peak;
-  final UnitSystem unit;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final fillFraction = peak <= 0 ? 0.0 : (week.volumeMeters / peak);
-    final fillColor = week.isDeload
-        ? AppColors.textTertiary
-        : AppColors.primary;
-    final volume = Distance.meters(week.volumeMeters);
-    final longRun = Distance.meters(week.longRunMeters);
-
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-        child: Row(
+      body: SafeArea(
+        bottom: false,
+        child: ListView(
+          padding: EdgeInsets.only(
+            top: AppSpacing.sm,
+            bottom: AppSpacing.xxl + MediaQuery.paddingOf(context).bottom,
+          ),
           children: <Widget>[
-            SizedBox(
-              width: 34,
-              child: Text(
-                'W${week.index}',
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
-                  fontWeight: FontWeight.w600,
-                ),
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.screen,
               ),
-            ),
-            SizedBox(width: 56, child: _PhaseTag(week: week)),
-            const SizedBox(width: 8),
-            Expanded(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: Stack(
-                  children: <Widget>[
-                    Container(height: 10, color: AppColors.elevated),
-                    FractionallySizedBox(
-                      widthFactor: fillFraction.clamp(0.04, 1.0),
-                      child: Container(height: 10, color: fillColor),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            SizedBox(
-              width: 96,
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  Text(
-                    volume.format(unit, fractionDigits: 0),
-                    style: const TextStyle(
-                      color: AppColors.textPrimary,
-                      fontWeight: FontWeight.w600,
+                  if (goal != null)
+                    Text(
+                      '${goal.format(unit, fractionDigits: goal.kilometers >= 10 ? 0 : 1)} goal',
+                      style: AppType.title,
                     ),
-                  ),
+                  const SizedBox(height: 2),
                   Text(
-                    'long ${longRun.format(unit, fractionDigits: 0)}',
-                    style: const TextStyle(
-                      color: AppColors.textTertiary,
-                      fontSize: 12,
-                    ),
+                    projected == null
+                        ? '${weeks.length} weeks.'
+                        : '${weeks.length} weeks. Projected '
+                              '${projected.hoursMinutesSeconds}.',
+                    style: AppType.text(16, color: AppColors.textSoft),
                   ),
+                  const SizedBox(height: 18),
+                  PlanVolumeLine(weeks: weeks, unit: unit),
                 ],
               ),
             ),
+            ?todayCard,
+            for (final (int i, PlanWeekGroup group)
+                in groups.indexed) ...<Widget>[
+              const SizedBox(height: 28),
+              Entrance(
+                index: i + 1,
+                child: PlanWeeksTable(
+                  group: group,
+                  unit: unit,
+                  kindOf: (week) => week.isDeload ? 'Deload' : null,
+                  onOpenWeek: onOpenWeek,
+                ),
+              ),
+            ],
           ],
         ),
       ),
     );
   }
-}
-
-class _PhaseTag extends StatelessWidget {
-  const _PhaseTag({required this.week});
-
-  final SkeletonWeek week;
-
-  @override
-  Widget build(BuildContext context) {
-    final label = week.isDeload ? 'Deload' : phaseLabel(week.phase);
-    return Text(
-      label,
-      style: TextStyle(
-        color: week.isDeload ? AppColors.textTertiary : AppColors.textSecondary,
-        fontSize: 12,
-        fontWeight: FontWeight.w600,
-        letterSpacing: 0.2,
-      ),
-    );
-  }
-}
-
-/// `h:mm:ss` (or `m:ss` under an hour) for a projected finish time.
-String _hms(Duration d) {
-  final h = d.inHours;
-  final m = d.inMinutes % 60;
-  final s = d.inSeconds % 60;
-  final two = s.toString().padLeft(2, '0');
-  if (h > 0) return '$h:${m.toString().padLeft(2, '0')}:$two';
-  return '$m:$two';
 }

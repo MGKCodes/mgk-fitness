@@ -2,42 +2,46 @@ import 'package:flutter/material.dart';
 
 import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
-import '../domain/pace_model.dart';
+import '../../recording/domain/run_summary.dart';
 import '../domain/prescribed_distance.dart';
 import '../domain/race_day.dart';
 import '../domain/session_effort.dart';
 import '../domain/session_status.dart';
+import '../domain/stored_plan.dart';
 import '../domain/training_plan.dart';
+import 'plan_words.dart';
 import 'session_labels.dart';
+import 'session_steps_table.dart';
 
-/// One week as seven rows, Monday to Sunday.
+/// One week as a ruled table, Monday to Sunday: what the plan asked for, and
+/// beside it what was run.
 ///
-/// **A list, not a grid.** A seven-column grid gives each day about 48px, which
-/// holds roughly two facts — which is why an earlier version had to render the
-/// session *kind* as a bar rather than the word "Threshold". The bar was a
-/// workaround for the container, and it read as a chart nobody could decode.
+/// **A list, not a grid.** A seven-column grid gives each day about 48 points,
+/// which holds a mark and a figure and no more. A row holds the day, the
+/// session by name and both distances. The grid is [WeekCalendar], where weeks
+/// are stacked and the job is comparing them.
 ///
-/// A row holds the day, the session, its target pace and its distance without
-/// abbreviating any of them. Mobile favours the list for exactly this reason,
-/// and it is what the training apps that do this well use for the week you are
-/// actually in.
-///
-/// The grid still earns its place in the calendar, where several weeks are
-/// stacked and the job is comparing shapes rather than reading one week.
+/// **The two columns are not the same kind of number.** A plan is a round
+/// figure somebody would say, and a run is what the phone measured, to a
+/// decimal. The unit is said once, beside the total, so that the figures line
+/// up.
 class WeekList extends StatelessWidget {
   const WeekList({
     super.key,
     required this.week,
     required this.weekStart,
-    this.paces,
-    this.today,
+    this.now,
+    this.runs = const <RunSummary>[],
     this.statusFor,
     this.onTapDay,
     this.unit = UnitSystem.metric,
     this.raceDay,
+    this.heading,
   });
 
-  final TrainingWeek week;
+  /// Null while the week is still being read, which draws the days and no
+  /// sessions.
+  final TrainingWeek? week;
 
   /// The race, when it falls in this week. Its row is the race, whatever the
   /// week holds for that day.
@@ -46,249 +50,283 @@ class WeekList extends StatelessWidget {
   /// The Monday this week begins on, so the dates are real.
   final DateTime weekStart;
 
-  /// Target paces, when the profile supports deriving them.
-  final TrainingPaces? paces;
+  /// The clock, once the plan has started. Null before that: nothing has been
+  /// asked for yet, so there is no today and no second column.
+  final DateTime? now;
 
-  /// Today, when it falls in this week.
-  final DateTime? today;
+  /// The run log. What was run on a day is every run on that day.
+  final List<RunSummary> runs;
 
+  /// A status recorded by hand, for a day the log has nothing on.
   final SessionStatus? Function(int weekday)? statusFor;
   final void Function(int weekday)? onTapDay;
   final UnitSystem unit;
 
+  /// What stands over the table's first two columns. The week's dates when
+  /// this is null.
+  final String? heading;
+
+  /// Today, when it falls in this week.
+  ///
+  /// By the date and not by the weekday. A plan that stopped the week before
+  /// its race still shows its last week in race week, and matching weekdays
+  /// lit a day in it that was a week ago.
+  DateTime? get today {
+    final DateTime? at = now;
+    return at != null && isInWeekOf(weekStart, at) ? at : null;
+  }
+
+  static const double _day = 66;
+  static const double _plan = 44;
+  static const double _ran = 52;
+
+  double _ranOn(int weekday) {
+    final DateTime date = addDays(weekStart, weekday - 1);
+    return runs
+        .where((run) => daysBetweenDates(run.startedAt, date) == 0)
+        .fold<double>(0, (sum, run) => sum + run.distanceMeters);
+  }
+
+  String _exact(double meters) =>
+      Distance.meters(meters).inDisplayUnit(unit).toStringAsFixed(1);
+
+  /// The race's own figure, without the unit the column does not carry.
+  String get _raceFigure => raceDay!.distanceLabel(unit).split(' ').first;
+
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: <Widget>[
-        for (var weekday = 1; weekday <= 7; weekday++)
-          _DayRow(
-            weekday: weekday,
-            date: DateTime(
-              weekStart.year,
-              weekStart.month,
-              weekStart.day + (weekday - 1),
-            ),
-            session: week.sessionOn(weekday),
-            race: raceDay?.weekday == weekday ? raceDay : null,
-            paces: paces,
-            status: statusFor?.call(weekday),
-            isToday: today != null && today!.weekday == weekday,
-            isPast: today != null && weekday < today!.weekday,
-            unit: unit,
-            // The race has no session brief: there is nothing to prescribe.
-            onTap: onTapDay == null || raceDay?.weekday == weekday
-                ? null
-                : () => onTapDay!(weekday),
-          ),
+    final bool begun = now != null;
+    return RuledTable(
+      inset: AppSpacing.screen,
+      header: RuledHeader(
+        cells: <RuledCell>[
+          RuledCell(_columnName(heading ?? weekSpan(weekStart))),
+          RuledCell.end(_plan, _columnName('Plan')),
+          if (begun) RuledCell.end(_ran, _columnName('Ran')),
+        ],
+      ),
+      rows: <RuledRow>[
+        for (int weekday = 1; weekday <= 7; weekday++) _row(weekday),
+        if (week != null) _total(),
       ],
     );
   }
-}
 
-class _DayRow extends StatelessWidget {
-  const _DayRow({
-    required this.weekday,
-    required this.date,
-    required this.session,
-    required this.paces,
-    required this.status,
-    required this.isToday,
-    required this.isPast,
-    required this.unit,
-    this.race,
-    this.onTap,
-  });
+  static Widget _columnName(String text) => Text(
+    text,
+    style: AppType.text(13, weight: FontWeight.w500, color: AppColors.textBody),
+  );
 
-  final int weekday;
-  final DateTime date;
-  final RaceDayEntry? race;
-  final PlannedSession? session;
-  final TrainingPaces? paces;
-  final SessionStatus? status;
-  final bool isToday;
-  final bool isPast;
-  final UnitSystem unit;
-  final VoidCallback? onTap;
+  static Widget _figure(
+    String text, {
+    FontWeight weight = FontWeight.w300,
+    Color color = AppColors.textPrimary,
+  }) => Text(
+    text,
+    style: AppType.text(16, weight: weight, color: color, tabular: true),
+  );
 
-  @override
-  Widget build(BuildContext context) {
-    final race = this.race;
+  RuledRow _row(int weekday) {
+    final DateTime date = addDays(weekStart, weekday - 1);
+    final RaceDayEntry? race = raceDay?.weekday == weekday ? raceDay : null;
     // On race day the row is the race. A session the week still holds for the
     // day, from a plan written before race day was kept clear, is not drawn.
-    final run = race == null ? session : null;
-    final isRest = run == null && race == null;
-    // Strength occupies the day but adds no distance and has no pace, so the
-    // row carries the word and nothing else — which is the whole point of the
-    // kind. See [SessionKind.strength].
-    final isSupport = run != null && run.kind.isSupport;
-    final done = status == SessionStatus.completed;
-    final skipped = status == SessionStatus.skipped;
+    final PlannedSession? session = race == null
+        ? week?.sessionOn(weekday)
+        : null;
+    final bool isToday = today != null && daysBetweenDates(today!, date) == 0;
+    final bool isPast = now != null && daysBetweenDates(now!, date) < 0;
+    final bool isRest = session == null && race == null;
+    // Strength takes the day but has no distance and no pace, so the row
+    // carries the word and nothing else ([SessionKind.strength]).
+    final bool isRun = race != null || (session?.kind.isRun ?? false);
 
-    // Today is the only filled row. Days already gone recede; days ahead sit
-    // between the two, so the week reads top to bottom as behind you and ahead.
-    final ink = isToday
-        ? AppColors.onPrimary
-        : (isRest || isPast
-              ? AppColors.textTertiary
-              : (isSupport ? AppColors.textSecondary : AppColors.textPrimary));
-    final quiet = isToday
-        ? AppColors.onPrimary.withValues(alpha: 0.75)
-        : AppColors.textTertiary;
+    final double ran = now == null ? 0 : _ranOn(weekday);
+    final SessionStatus? status = statusFor?.call(weekday);
+    // Gone by with nothing on the log and nothing said about it.
+    final bool missed =
+        isPast && isRun && ran == 0 && status != SessionStatus.completed;
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 2),
-      child: Material(
-        color: isToday
-            ? AppColors.primary
-            : (isRest
-                  ? Colors.transparent
-                  : AppColors.textPrimary.withValues(
-                      alpha: isSupport ? 0.03 : 0.05,
-                    )),
-        borderRadius: AppRadius.chipAll,
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.md,
-              vertical: AppSpacing.md,
+    final String name = race != null
+        ? 'Race day'
+        : session != null
+        ? sessionName(session)
+        : week == null
+        ? ''
+        : 'Rest';
+    final String planned = race != null
+        ? _raceFigure
+        : isRun
+        ? prescribedValue(session!.distanceMeters, unit).toStringAsFixed(0)
+        : '';
+    final String? under = race != null
+        ? (race.detail().isEmpty ? null : race.detail())
+        : isToday && session != null
+        ? _howToday(session)
+        : null;
+
+    return RuledRow(
+      height: isToday
+          ? 62
+          : isRest
+          ? 40
+          : 48,
+      highlighted: isToday,
+      // The race has no session brief: there is nothing to prescribe.
+      onTap: onTapDay == null || race != null || week == null
+          ? null
+          : () => onTapDay!(weekday),
+      semanticsLabel: <String>[
+        '${weekdayLongName(weekday)} ${date.day}',
+        if (isToday) 'today',
+        if (name.isNotEmpty) name,
+        ?under,
+        if (planned.isNotEmpty) 'planned ${sayDistance(planned, unit)}',
+        if (ran > 0)
+          'ran ${sayDistance(_exact(ran), unit)}'
+        else if (status == SessionStatus.completed)
+          'completed'
+        else if (status == SessionStatus.skipped)
+          'skipped'
+        else if (missed)
+          'not run',
+      ].join(', '),
+      cells: <RuledCell>[
+        RuledCell.label(
+          _day,
+          Text(
+            '${weekdayName(weekday)} ${date.day}',
+            style: AppType.text(
+              15,
+              weight: isToday ? FontWeight.w600 : FontWeight.w500,
+              color: isToday ? AppColors.textPrimary : AppColors.textLabel,
+              tabular: true,
             ),
-            child: Row(
+          ),
+        ),
+        RuledCell(
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                // The day, as a word and a number. No abbreviation games and no
-                // single letters, so Thursday cannot be mistaken for Tuesday.
-                SizedBox(
-                  width: 62,
-                  child: Row(
-                    children: <Widget>[
-                      Text(
-                        weekdayName(weekday),
-                        style: TextStyle(
-                          color: isToday ? AppColors.onPrimary : quiet,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.xs),
-                      // Flexible, not fixed: the column is sized for the widest
-                      // real weekday, and a narrower text scale must clip the
-                      // date rather than overflow the row.
-                      Flexible(
-                        child: Text(
-                          '${date.day}',
-                          overflow: TextOverflow.clip,
-                          softWrap: false,
-                          style: TextStyle(
-                            color: isToday
-                                ? AppColors.onPrimary.withValues(alpha: 0.7)
-                                : AppColors.textTertiary,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                    ],
+                Text(
+                  name,
+                  style: AppType.text(
+                    17,
+                    weight: isToday || ran > 0 || race != null
+                        ? FontWeight.w600
+                        : FontWeight.w500,
+                    color: isRest || missed
+                        ? AppColors.textLabel
+                        : AppColors.textPrimary,
                   ),
                 ),
-                const SizedBox(width: AppSpacing.sm),
-
-                Expanded(
-                  child: race != null
-                      ? Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            Text(
-                              'Race day',
-                              style: TextStyle(
-                                color: ink,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            if (race.detail().isNotEmpty) ...<Widget>[
-                              const SizedBox(height: 1),
-                              Text(
-                                race.detail(),
-                                style: TextStyle(color: quiet, fontSize: 11),
-                              ),
-                            ],
-                          ],
-                        )
-                      : isRest
-                      ? Text(
-                          'Rest',
-                          style: TextStyle(color: quiet, fontSize: 14),
-                        )
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            Text(
-                              sessionName(run!),
-                              style: TextStyle(
-                                color: ink,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                                decoration: skipped
-                                    ? TextDecoration.lineThrough
-                                    : null,
-                              ),
-                            ),
-                            // The effort, not the pace. "target 4:39 /km" told
-                            // a runner what to chase and nothing about whether
-                            // they were doing the session right — and chasing a
-                            // number on an easy day is how a block stalls. The
-                            // pace band lives one tap away, in the brief.
-                            //
-                            // Suppressed where it would only repeat the kind:
-                            // strength's effort *is* "strength", and a row
-                            // reading "Strength / strength" is a line of type
-                            // spent saying nothing.
-                            const SizedBox(height: 1),
-                            Text(
-                              effortFor(run.kind).cue,
-                              style: TextStyle(color: quiet, fontSize: 11),
-                            ),
-                          ],
-                        ),
-                ),
-
-                if (race != null)
+                if (under != null) ...<Widget>[
+                  const SizedBox(height: 1),
                   Text(
-                    race.distanceLabel(unit),
-                    style: TextStyle(
-                      color: ink,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                if (run != null && !isSupport) ...<Widget>[
-                  // Done and skipped both get a mark. The strikethrough alone
-                  // is easy to miss at 14px, and a skipped session is exactly
-                  // the thing a runner scans the week for.
-                  if (done || skipped)
-                    Padding(
-                      padding: const EdgeInsets.only(right: AppSpacing.sm),
-                      child: Icon(
-                        done ? Icons.check : Icons.close,
-                        size: 15,
-                        color: quiet,
-                      ),
-                    ),
-                  Text(
-                    formatPrescribed(run.distanceMeters, unit),
-                    style: TextStyle(
-                      color: ink,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      decoration: skipped ? TextDecoration.lineThrough : null,
-                    ),
+                    under,
+                    style: AppType.text(14, color: AppColors.textBody),
                   ),
                 ],
               ],
             ),
           ),
         ),
+        RuledCell.end(
+          _plan,
+          _figure(
+            planned,
+            weight: race != null ? FontWeight.w600 : FontWeight.w300,
+            color: ran > 0 || missed
+                ? AppColors.textLabel
+                : AppColors.textPrimary,
+          ),
+        ),
+        if (now != null)
+          RuledCell.end(_ran, _outcome(ran, status, missed: missed)),
+      ],
+    );
+  }
+
+  /// What a day came to: the distance, or a mark where there is none to give.
+  Widget _outcome(double ran, SessionStatus? status, {required bool missed}) {
+    if (ran > 0) return _figure(_exact(ran), weight: FontWeight.w600);
+    return switch (status) {
+      SessionStatus.completed => const Icon(
+        Icons.check,
+        size: 18,
+        color: AppColors.textPrimary,
       ),
+      // Greyscale, not red: a skipped session is a normal event in a block and
+      // not an error.
+      SessionStatus.skipped => const Icon(
+        Icons.close,
+        size: 18,
+        color: AppColors.textLabel,
+      ),
+      _ => _figure(missed ? '–' : '', color: AppColors.textLabel),
+    };
+  }
+
+  /// Today's session in a line: its reps and their own pace, or how it should
+  /// feel. The whole of it is one tap away.
+  String _howToday(PlannedSession session) {
+    final RepeatStep? reps = repeatIn(session);
+    final String cue = effortFor(session.kind).cue;
+    if (reps == null) return cue;
+    final pace = reps.work.pace;
+    return pace == null
+        ? '${repeatLabel(reps, unit)}, $cue'
+        : '${repeatLabel(reps, unit)} at ${formatPaceRange(pace, unit)}';
+  }
+
+  /// The sum of the figures above it, not of what they were rounded from: a
+  /// runner who adds up seven rows and gets another number has found a bug.
+  RuledRow _total() {
+    final Iterable<PlannedSession> counted = week!.runs.where(
+      (s) => s.weekday != raceDay?.weekday,
+    );
+    double planned = counted.fold<double>(
+      0,
+      (sum, s) => sum + prescribedValue(s.distanceMeters, unit),
+    );
+    if (raceDay != null) planned += double.parse(_raceFigure);
+    final bool whole = planned == planned.roundToDouble();
+    double ran = 0;
+    if (now != null) {
+      for (int weekday = 1; weekday <= 7; weekday++) {
+        final double on = _ranOn(weekday);
+        if (on > 0) ran += double.parse(_exact(on));
+      }
+    }
+    final String plannedFigure = planned.toStringAsFixed(whole ? 0 : 1);
+    final String ranFigure = ran > 0 ? ran.toStringAsFixed(1) : '';
+    return RuledRow(
+      height: 44,
+      semanticsLabel:
+          'Total, planned ${sayDistance(plannedFigure, unit)}'
+          '${ran > 0 ? ', ran ${sayDistance(ranFigure, unit)}' : ''}',
+      cells: <RuledCell>[
+        RuledCell(
+          Text.rich(
+            TextSpan(
+              text: 'Total',
+              children: <InlineSpan>[
+                TextSpan(
+                  text: ' ${unit.distanceSuffix}',
+                  style: AppType.text(14, color: AppColors.textLabel),
+                ),
+              ],
+            ),
+            style: AppType.text(16, weight: FontWeight.w600),
+          ),
+        ),
+        RuledCell.end(_plan, _figure(plannedFigure)),
+        if (now != null)
+          RuledCell.end(_ran, _figure(ranFigure, weight: FontWeight.w600)),
+      ],
     );
   }
 }

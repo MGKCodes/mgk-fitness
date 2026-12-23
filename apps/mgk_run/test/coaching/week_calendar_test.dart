@@ -114,16 +114,20 @@ void main() {
       statusFor: (w) => w == 2 ? SessionStatus.skipped : null,
     );
 
-    final filled = tester.widgetList<Material>(
-      find.descendant(
-        of: find.byType(WeekCalendar),
-        matching: find.byType(Material),
+    final filled = find.descendant(
+      of: find.byType(WeekCalendar),
+      matching: find.byWidgetPredicate(
+        (w) =>
+            w is Container &&
+            w.decoration is BoxDecoration &&
+            (w.decoration! as BoxDecoration).color == AppColors.rowHighlight,
       ),
     );
+    expect(filled, findsOneWidget, reason: 'exactly one day is filled');
     expect(
-      filled.where((m) => m.color == AppColors.primary),
-      hasLength(1),
-      reason: 'exactly one cell is silver, and it is today',
+      find.descendant(of: filled, matching: find.text('22')),
+      findsOneWidget,
+      reason: 'and it is today',
     );
   });
 }

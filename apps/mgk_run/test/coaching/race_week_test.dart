@@ -508,14 +508,14 @@ void main() {
         WeekList(
           week: old,
           weekStart: mondayOf(race),
-          paces: pacesFor(plan.profile)!,
           raceDay: raceDayIn(plan, slot),
         ),
       );
 
       expect(find.text('Race day'), findsOneWidget);
       expect(find.text('Half marathon · about 1 h 41 min'), findsOneWidget);
-      expect(find.text('21.1 km'), findsOneWidget);
+      // On its row, and in the week's total: the days before it are whole.
+      expect(find.text('21.1'), findsOneWidget);
       expect(find.text('Long run'), findsNothing);
     });
 

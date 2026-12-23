@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 
 import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
@@ -9,7 +8,9 @@ import '../domain/race_day.dart';
 import '../domain/session_status.dart';
 import '../domain/stored_plan.dart';
 import '../domain/training_plan.dart';
+import 'plan_page_bar.dart';
 import 'plan_screen.dart' show kPlannedWeekHorizon;
+import 'plan_words.dart';
 import 'session_labels.dart';
 import 'week_calendar.dart';
 
@@ -23,7 +24,14 @@ import 'week_calendar.dart';
 /// about a week ahead, so week nine's Tuesday is a projection — the runner can
 /// see it, and can see that it is provisional, which is more honest than either
 /// hiding it or presenting it as settled.
-class PlanCalendarScreen extends StatefulWidget {
+///
+/// **This week is where the list starts, and not somewhere it is scrolled to.**
+/// The weeks already run are laid out upwards from it ([CustomScrollView]'s
+/// center), so it is at the top whatever the height of a week, which changes
+/// with the size of the text. It used to be guessed at 208 points, and from
+/// week 13 at larger text, or week 81 at the default, the calendar opened
+/// somewhere else.
+class PlanCalendarScreen extends StatelessWidget {
   const PlanCalendarScreen({
     super.key,
     required this.plan,
@@ -48,155 +56,114 @@ class PlanCalendarScreen extends StatefulWidget {
   final void Function(SkeletonWeek slot, int weekday)? onOpenWeek;
   final UnitSystem unit;
 
-  @override
-  State<PlanCalendarScreen> createState() => _PlanCalendarScreenState();
-}
-
-class _PlanCalendarScreenState extends State<PlanCalendarScreen> {
-  late final ScrollController _scroll;
-
-  /// Roughly one pane plus its gap. Only used to jump near the current week on
-  /// open, so that it is built; [_landOnCurrent] then puts it exactly.
-  static const double _paneExtent = 208;
-
-  /// The current week's pane, so the first frame can be corrected onto it.
-  final GlobalKey _currentWeek = GlobalKey();
-
-  /// The day the calendar is read from: today once the plan has started, its
-  /// first day before then (ADR-0034), so a rhythm does not open on the last
-  /// week of a cycle it has not begun.
-  DateTime _anchor(DateTime today) =>
-      widget.plan.hasStartedBy(today) ? today : widget.plan.startDate;
-
-  @override
-  void initState() {
-    super.initState();
-    final today = widget.now ?? DateTime.now();
-    final current = widget.plan.weekIndexOn(_anchor(today));
-    _scroll = ScrollController(
-      initialScrollOffset: (current - 1) * _paneExtent,
-    );
-    WidgetsBinding.instance.addPostFrameCallback((_) => _landOnCurrent());
-  }
-
-  /// Puts the current week's title at the top of the list, with the list's own
-  /// top gap above it.
-  ///
-  /// **The estimate alone overshot.** Panes are not all [_paneExtent] tall, so
-  /// "(week - 1) × 208" landed a runner three weeks in with "This week" and
-  /// its dates tucked under the app bar and the first card starting half way
-  /// down (screen board P4). The estimate still runs first, because a pane has
-  /// to be built before it can be measured; this corrects it before anybody
-  /// has seen it.
-  void _landOnCurrent() {
-    if (!mounted || !_scroll.hasClients) return;
-    final pane = _currentWeek.currentContext?.findRenderObject();
-    if (pane == null) return;
-    final position = _scroll.position;
-    final reveal = RenderAbstractViewport.of(
-      pane,
-    ).getOffsetToReveal(pane, 0).offset;
-    _scroll.jumpTo(
-      (reveal - AppSpacing.md).clamp(
-        position.minScrollExtent,
-        position.maxScrollExtent,
-      ),
-    );
-  }
-
-  @override
-  void dispose() {
-    _scroll.dispose();
-    super.dispose();
-  }
+  static const Key _fromThisWeek = ValueKey<String>('from this week');
 
   @override
   Widget build(BuildContext context) {
-    final today = widget.now ?? DateTime.now();
-    final started = widget.plan.hasStartedBy(today);
-    final anchor = _anchor(today);
-    final current = widget.plan.weekIndexOn(anchor);
-    final weeks = widget.plan.skeleton.weeks;
+    final DateTime today = now ?? DateTime.now();
+    final bool started = plan.hasStartedBy(today);
+    // The day the calendar is read from: today once the plan has started, its
+    // first day before then (ADR-0034), so a rhythm does not open on the last
+    // week of a cycle it has not begun.
+    final DateTime anchor = started ? today : plan.startDate;
+    final int current = plan.weekIndexOn(anchor);
+    final int total = plan.skeleton.weeks.length;
+    final DateTime? race = raceAfterPlan(plan);
+
+    Widget week(int index, {required int arrives}) => Entrance(
+      index: arrives,
+      child: _week(
+        plan.skeleton.weeks[index - 1],
+        current: current,
+        started: started,
+        anchor: anchor,
+        today: today,
+      ),
+    );
 
     return Scaffold(
-      // The themed bar, not a transparent one. Overriding it to transparent
-      // over a transparent Scaffold took the title and the back arrow with it,
-      // and cost a back route the runner needs more than they need the
-      // photograph running the last 56px to the top of the screen.
-      appBar: AppBar(title: const Text('Your calendar')),
-      body: PhotoBackdrop(
-        image: 'assets/images/backgrounds/in-run.jpg',
-        scrim: ScrimStrength.grounded,
-        opacity: 0.34,
-        alignment: Alignment.topCenter,
-        child: SafeArea(
-          child: ListView.separated(
-            controller: _scroll,
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              AppSpacing.md,
-              AppSpacing.lg,
-              AppSpacing.xxl,
+      backgroundColor: AppColors.ground,
+      appBar: planPageBar('Your calendar'),
+      body: SafeArea(
+        bottom: false,
+        child: CustomScrollView(
+          center: _fromThisWeek,
+          slivers: <Widget>[
+            // Upwards from this week: the first of these is last week.
+            SliverList.builder(
+              itemCount: current - 1,
+              itemBuilder: (context, i) => week(current - 1 - i, arrives: 0),
             ),
-            itemCount: weeks.length,
-            separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
-            itemBuilder: (context, i) {
-              final slot = weeks[i];
-              final isCurrent = slot.index == current;
-              final beyondHorizon =
-                  slot.index > current + kPlannedWeekHorizon - 1;
-
-              return Entrance(
-                key: isCurrent ? _currentWeek : null,
-                index: i,
-                child: WeekCalendar(
-                  week:
-                      widget.weeks[slot.index] ??
-                      // Not yet materialised: draw the deterministic fill so a
-                      // future week is a shape rather than a blank pane. It is
-                      // marked provisional above, which is what makes showing
-                      // it honest. Race week as race week, which the
-                      // plain fill does not know it is.
-                      draftWeekFor(widget.plan, slot),
-                  raceWeekday: raceWeekdayIn(widget.plan, slot),
-                  weekStart: widget.plan.dateFor(
-                    weekIndex: slot.index,
-                    weekday: 1,
-                    on: anchor,
-                  ),
-                  // Nothing is today before the plan starts.
-                  today: isCurrent && started ? today : null,
-                  statusFor: isCurrent && started ? widget.statusFor : null,
-                  dimmed: beyondHorizon,
-                  title: isCurrent && !started
-                      ? planStartsLabel(widget.plan.startDate)
-                      : (isCurrent ? 'This week · ' : '') +
-                            weekRangeLabel(
-                              widget.plan.dateFor(
-                                weekIndex: slot.index,
-                                weekday: 1,
-                                on: anchor,
-                              ),
-                            ),
-                  subtitle: _subtitle(slot, beyondHorizon),
-                  unit: widget.unit,
-                  onTapDay: widget.onOpenWeek == null
-                      ? null
-                      : (weekday) => widget.onOpenWeek!(slot, weekday),
+            SliverList.builder(
+              key: _fromThisWeek,
+              itemCount: total - current + 1,
+              itemBuilder: (context, i) => week(current + i, arrives: i),
+            ),
+            SliverToBoxAdapter(
+              child: Container(
+                decoration: const BoxDecoration(
+                  border: Border(top: BorderSide(color: AppColors.hairline)),
                 ),
-              );
-            },
-          ),
+                padding: EdgeInsets.fromLTRB(
+                  AppSpacing.screen,
+                  AppSpacing.md,
+                  AppSpacing.screen,
+                  AppSpacing.xxl + MediaQuery.paddingOf(context).bottom,
+                ),
+                child: race == null
+                    ? null
+                    : Text(raceAfterPlanLine(race, today), style: AppType.body),
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 
-  String _subtitle(SkeletonWeek slot, bool provisional) => weekSubtitle(
-    widget.plan,
-    slot,
-    unit: widget.unit,
-    provisional: provisional,
-    week: widget.weeks[slot.index],
-  );
+  Widget _week(
+    SkeletonWeek slot, {
+    required int current,
+    required bool started,
+    required DateTime anchor,
+    required DateTime today,
+  }) {
+    final DateTime monday = plan.dateFor(
+      weekIndex: slot.index,
+      weekday: 1,
+      on: anchor,
+    );
+    final bool isCurrent = slot.index == current;
+    // By the date: a plan that stopped the week before its race is still on
+    // its last week in race week, and that week is not this one.
+    final bool isThisWeek = isCurrent && started && isInWeekOf(monday, today);
+    final bool beyondHorizon = slot.index > current + kPlannedWeekHorizon - 1;
+
+    return WeekCalendar(
+      // Not yet materialised: draw the deterministic fill so a future week is
+      // a shape rather than a blank. It is marked provisional, which is what
+      // makes showing it honest. Race week as race week, which the plain fill
+      // does not know it is.
+      week: weeks[slot.index] ?? draftWeekFor(plan, slot),
+      raceWeekday: raceWeekdayIn(plan, slot),
+      weekStart: monday,
+      today: isThisWeek ? today : null,
+      statusFor: isThisWeek ? statusFor : null,
+      dimmed: beyondHorizon,
+      title: isCurrent && !started
+          ? planStartsLabel(plan.startDate)
+          : '${isThisWeek ? 'This week, ' : ''}${weekSpan(monday)}',
+      subtitle: weekSubtitle(
+        plan,
+        slot,
+        unit: unit,
+        provisional: beyondHorizon,
+        week: weeks[slot.index],
+      ),
+      unit: unit,
+      onTapDay: onOpenWeek == null
+          ? null
+          : (weekday) => onOpenWeek!(slot, weekday),
+    );
+  }
 }

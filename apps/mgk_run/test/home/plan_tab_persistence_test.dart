@@ -141,7 +141,7 @@ void main() {
       openPlanTab: true,
     );
 
-    expect(find.text('No plan — that’s fine'), findsOneWidget);
+    expect(find.text('No plan, and that is fine'), findsOneWidget);
     expect(find.text('Build a plan'), findsOneWidget);
     // The Coach tab itself, there to be pressed, and not only its name.
     final tab = find.descendant(
@@ -227,7 +227,7 @@ void main() {
     expect(find.text("Couldn't open your plan"), findsOneWidget);
     expect(find.text('Try again'), findsOneWidget);
     // Crucially NOT the empty state — the plan may still be recoverable.
-    expect(find.text('No plan — that’s fine'), findsNothing);
+    expect(find.text('No plan, and that is fine'), findsNothing);
   });
 
   testWidgets('the plan tab does not disturb Home', (tester) async {
@@ -261,7 +261,7 @@ void main() {
     await tester.tap(find.text('Plan'));
     await tester.pumpAndSettle();
 
-    expect(find.text('No plan — that’s fine'), findsOneWidget);
+    expect(find.text('No plan, and that is fine'), findsOneWidget);
 
     // No coach and no store: the Coach tab says so, and offers nothing to type
     // into or to buy.

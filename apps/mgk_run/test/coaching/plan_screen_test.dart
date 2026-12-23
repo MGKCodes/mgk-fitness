@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_units/mgk_units.dart';
+import 'package:mgk_ui/mgk_ui.dart';
+import 'package:mgk_run/src/features/coaching/domain/pace_model.dart';
 import 'package:mgk_run/src/features/coaching/domain/plan_builder.dart';
 import 'package:mgk_run/src/features/coaching/domain/runner_profile.dart';
 import 'package:mgk_run/src/features/coaching/domain/session_status.dart';
 import 'package:mgk_run/src/features/coaching/domain/stored_plan.dart';
 import 'package:mgk_run/src/features/coaching/domain/training_plan.dart';
 import 'package:mgk_run/src/features/coaching/presentation/plan_screen.dart';
+import 'package:mgk_run/src/features/recording/domain/run_summary.dart';
 
 void main() {
   // A Saturday, so "today" sits mid-week and the week's Monday is the 20th.
@@ -37,9 +40,15 @@ void main() {
     2: buildFallbackWeek(skeleton.weeks[1], profile),
   };
 
+  final week1 = weeks[1]!;
+
   Future<void> pumpCoach(
     WidgetTester tester, {
     void Function(SkeletonWeek slot, int weekday)? onOpenWeek,
+    void Function(String question)? onPutToCoach,
+    List<RunSummary> runs = const <RunSummary>[],
+    UnitSystem unit = UnitSystem.metric,
+    TrainingPaces? paces,
     VoidCallback? onOpenCalendar,
     VoidCallback? onOpenBlock,
     SessionStatus? Function(int weekday)? statusFor,
@@ -56,6 +65,10 @@ void main() {
           now: now,
           statusFor: statusFor,
           onOpenWeek: onOpenWeek,
+          onPutToCoach: onPutToCoach,
+          runs: runs,
+          unit: unit,
+          paces: paces,
         ),
       ),
     );
@@ -73,11 +86,11 @@ void main() {
     var openedCalendar = 0;
     await pumpCoach(tester, onOpenCalendar: () => openedCalendar++);
 
-    await tester.tap(find.text('Thu')); // a session day this week
+    await tester.tap(find.text('Thu 23')); // a session day this week
     await tester.pumpAndSettle();
 
-    expect(find.text('HOW IT SHOULD FEEL'), findsOneWidget);
-    expect(find.text('WHY IT IS HERE'), findsOneWidget);
+    expect(find.text('How it should feel'), findsOneWidget);
+    expect(find.text('Why it is here'), findsOneWidget);
     expect(openedCalendar, 0);
   });
 
@@ -86,27 +99,29 @@ void main() {
   testWidgets('the week says the effort; the pace is one tap away', (
     tester,
   ) async {
-    await pumpCoach(tester);
+    await pumpCoach(tester, paces: pacesFor(profile));
 
     expect(find.textContaining('target'), findsNothing);
-    expect(find.text('conversational the whole way'), findsWidgets);
+    expect(find.textContaining('/km'), findsNothing);
+    // Said of today, which is the one being run.
+    expect(find.text('conversational the whole way'), findsOneWidget);
 
-    await tester.tap(find.text('Thu'));
+    await tester.tap(find.text('Thu 23'));
     await tester.pumpAndSettle();
 
     // And behind the tap, a band rather than a number to miss.
-    expect(find.textContaining('–'), findsWidgets);
+    expect(find.textContaining(RegExp(r'\d:\d\d to \d:\d\d')), findsWidgets);
   });
 
   testWidgets('a rest day is explained, not left blank', (tester) async {
     await pumpCoach(tester);
 
     // Friday is not an available day for this profile.
-    await tester.tap(find.text('Fri'));
+    await tester.tap(find.text('Fri 24'));
     await tester.pumpAndSettle();
 
     expect(find.text('Rest'), findsWidgets);
-    expect(find.text('WHY IT IS HERE'), findsOneWidget);
+    expect(find.text('Why it is here'), findsOneWidget);
   });
 
   testWidgets('the header opens the whole calendar', (tester) async {
@@ -119,39 +134,79 @@ void main() {
     expect(openedCalendar, 1);
   });
 
-  // P3: the volume shared an eye-line with the section label, so a horizontal
-  // scan hit a heading and a number at once.
-  testWidgets('the week volume sits under the label, not beside it', (
+  // Dates, not an index. "W1" is the plan's internal numbering, and a runner
+  // cannot match it against a calendar or a race entry.
+  testWidgets('the week is headed by its dates and totalled under its days', (
     tester,
   ) async {
     await pumpCoach(tester);
 
-    final volume = Distance.meters(
-      skeleton.weeks[0].volumeMeters,
-    ).format(UnitSystem.metric, fractionDigits: 0);
-
-    // Dates, not an index. "W1" is the plan's internal numbering leaking onto
-    // the screen — a runner cannot match it against a calendar or a race entry.
-    final label = find.text('THIS WEEK · 20 – 26 JUL');
-    // No "· week 1": the goal strip above already reads "week 1 of 16", and
-    // this line repeating the ordinal without the denominator was the third
-    // "where am I" indicator stacked in one card.
-    final value = find.text('Base · $volume planned');
-    expect(label, findsOneWidget);
-    expect(value, findsOneWidget);
-
-    final labelBox = tester.getRect(label);
-    final valueBox = tester.getRect(value);
+    final heading = find.textContaining('20 to 26 July');
+    expect(heading, findsOneWidget);
+    final total = find.textContaining(RegExp('^Total'));
+    expect(total, findsOneWidget);
     expect(
-      valueBox.top,
-      greaterThanOrEqualTo(labelBox.bottom),
-      reason: 'the volume is a subtitle, not a second heading',
+      tester.getRect(total).top,
+      greaterThan(tester.getRect(find.text('Sun 26')).bottom),
     );
+  });
+
+  RunSummary run(int day, double meters) => RunSummary(
+    id: '$day-$meters',
+    startedAt: DateTime(2026, 7, day, 7),
+    duration: const Duration(minutes: 40),
+    distanceMeters: meters,
+    avgPaceSecondsPerKm: 340,
+  );
+
+  testWidgets('what was run stands on the row of what was planned', (
+    tester,
+  ) async {
+    // Two runs on the Monday are one day's running. Tuesday was missed.
+    await pumpCoach(tester, runs: [run(20, 5120), run(20, 3030)]);
+
+    final ran = find.text('8.2'); // 8.15 km
+    // On Monday's row, and in the total beneath it.
+    expect(ran, findsNWidgets(2));
     expect(
-      valueBox.left,
-      closeTo(labelBox.left, 0.5),
-      reason: 'and it reads down one column rather than across the row',
+      tester.getCenter(ran.first).dy,
+      closeTo(tester.getCenter(find.text('Mon 20')).dy, 6),
     );
+    // A missed day has a dash, and a day still to come has nothing.
+    final dash = find.text('–');
+    expect(
+      tester.widgetList(dash).length,
+      week1.runs.where((s) => s.weekday > 1 && s.weekday < 6).length,
+    );
+  });
+
+  testWidgets('both columns are in the runner\'s own unit', (tester) async {
+    await pumpCoach(
+      tester,
+      runs: [run(20, 8046.72)],
+      unit: UnitSystem.imperial,
+    );
+    expect(find.text('5.0'), findsNWidgets(2));
+    expect(find.textContaining('Total mi'), findsOneWidget);
+    expect(find.textContaining('km'), findsNothing);
+  });
+
+  testWidgets('the coach\'s line hands over a question and nothing else', (
+    tester,
+  ) async {
+    final asked = <String>[];
+    await pumpCoach(tester, onPutToCoach: asked.add);
+
+    await tester.tap(find.byType(CoachBar));
+    await tester.pump();
+
+    expect(asked, hasLength(1));
+    expect(asked.single, endsWith('?'));
+  });
+
+  testWidgets('and with no coach there is no line', (tester) async {
+    await pumpCoach(tester);
+    expect(find.byType(CoachBar), findsNothing);
   });
 
   // A status recorded against this week must survive the trip through the
@@ -188,9 +243,9 @@ void main() {
     var opened = 0;
     await pumpCoach(tester, onOpenBlock: () => opened++);
 
-    // The position line — "99 days · week 1 of N" — is what a runner is
+    // The position line, "Sunday 1 November. Week 1 of N.", is what a runner is
     // reading at the moment they wonder about the other N-1.
-    await tester.tap(find.textContaining('· week 1 of'));
+    await tester.tap(find.textContaining('Week 1 of'));
     await tester.pump();
 
     expect(opened, 1);
@@ -222,7 +277,7 @@ void main() {
     await pumpCoach(tester);
 
     // `now` is the Saturday at midnight, so the occasion is a morning one.
-    await tester.tap(find.text('Sat'));
+    await tester.tap(find.text('Sat 25'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Morning '), findsOneWidget);
   });
@@ -230,7 +285,7 @@ void main() {
   testWidgets('and a brief opened on any other day has none', (tester) async {
     await pumpCoach(tester);
 
-    await tester.tap(find.text('Thu'));
+    await tester.tap(find.text('Thu 23'));
     await tester.pumpAndSettle();
     for (final word in <String>['Morning', 'Afternoon', 'Evening']) {
       expect(find.textContaining(word), findsNothing);

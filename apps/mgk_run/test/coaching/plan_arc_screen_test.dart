@@ -5,6 +5,7 @@ import 'package:mgk_run/src/features/coaching/domain/pace_model.dart';
 import 'package:mgk_run/src/features/coaching/domain/plan_builder.dart';
 import 'package:mgk_run/src/features/coaching/domain/runner_profile.dart';
 import 'package:mgk_run/src/features/coaching/presentation/plan_arc_screen.dart';
+import 'package:mgk_run/src/features/coaching/presentation/session_steps_table.dart';
 import 'package:mgk_run/src/features/coaching/presentation/week_detail_screen.dart';
 
 void main() {
@@ -47,13 +48,13 @@ void main() {
 
     expect(find.text('Your plan'), findsOneWidget);
     expect(find.text('42 km goal'), findsOneWidget);
-    expect(find.textContaining('projected'), findsOneWidget);
+    expect(find.textContaining('Projected'), findsOneWidget);
     // A row per week — check the first and last labels exist.
-    expect(find.text('W1'), findsOneWidget);
-    expect(find.text('W${skeleton.weeks.length}'), findsOneWidget);
+    expect(find.text('Week 1'), findsOneWidget);
+    expect(find.text('Week ${skeleton.weeks.length}'), findsOneWidget);
     expect(find.text('Taper'), findsWidgets);
 
-    await tester.tap(find.text('W1'));
+    await tester.tap(find.text('Week 1'));
     await tester.pump();
     expect(tapped?.index, 1);
   });
@@ -79,7 +80,9 @@ void main() {
     // An activity, not a zone: the week screen names the thing the runner is
     // doing, and "Threshold" on its own names only how hard it is.
     expect(find.text('Threshold run'), findsOneWidget);
-    expect(find.textContaining('target'), findsWidgets);
+    // Each run says its pace on its own steps, and nowhere as one target.
+    expect(find.byType(SessionStepsTable), findsWidgets);
+    expect(find.textContaining('target'), findsNothing);
     // Wednesday and Friday aren't in the available set -> rest.
     expect(find.text('Rest'), findsWidgets);
   });
@@ -124,6 +127,41 @@ void main() {
     );
 
     expect(find.byTooltip('Start a new plan'), findsNothing);
+  });
+
+  // A zero got in from a profile saved with a half-filled time trial, and the
+  // prediction divides by it.
+  testWidgets('a time trial of zero is no prediction, not a crash', (
+    tester,
+  ) async {
+    for (final (double? meters, Duration? time) in <(double?, Duration?)>[
+      (0, const Duration(minutes: 22)),
+      (5000, Duration.zero),
+      (0, Duration.zero),
+      (null, null),
+    ]) {
+      final p = RunnerProfile(
+        goalDistanceMeters: 42195,
+        eventDate: DateTime(2026, 11, 1),
+        currentWeeklyMeters: 40000,
+        longestRecentMeters: 18000,
+        daysPerWeek: 5,
+        availableWeekdays: const <int>{1, 2, 4, 6, 7},
+        timeTrialDistanceMeters: meters,
+        timeTrialDuration: time,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PlanArcScreen(
+            key: ValueKey<Object>((meters, time)),
+            skeleton: buildSkeleton(profile(), now: now),
+            profile: p,
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      expect(find.textContaining('rojected'), findsNothing);
+    }
   });
 }
 

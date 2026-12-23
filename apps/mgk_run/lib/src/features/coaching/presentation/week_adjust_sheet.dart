@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -116,29 +117,33 @@ class _WeekAdjustSheetState extends State<WeekAdjustSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final proposal = _proposal;
-    return Padding(
+    final AdaptationProposal? proposal = _proposal;
+    return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
-        20,
-        20,
-        20,
-        20 + MediaQuery.of(context).viewInsets.bottom,
+        AppSpacing.screen,
+        AppSpacing.md,
+        AppSpacing.screen,
+        AppSpacing.screen +
+            math.max(
+              MediaQuery.viewInsetsOf(context).bottom,
+              MediaQuery.paddingOf(context).bottom,
+            ),
       ),
       // The handle is this sheet's only way out. Its "Back" resets the
       // proposal and is not a dismiss, and it appears in one state of three.
       child: Column(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          const SheetHandle(),
-          Text(
-            'Adjust this week',
-            style: theme.textTheme.titleLarge?.copyWith(
-              fontWeight: FontWeight.w700,
+          const SheetHandle(bottomSpacing: AppSpacing.lg),
+          Semantics(
+            header: true,
+            child: Text(
+              'Adjust this week',
+              style: AppType.text(19, weight: FontWeight.w600),
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpacing.md),
           if (proposal == null) ..._askView() else ..._reviewView(proposal),
         ],
       ),
@@ -156,111 +161,88 @@ class _WeekAdjustSheetState extends State<WeekAdjustSheet> {
       autofocus: widget.initialRequest == null,
       textInputAction: TextInputAction.send,
       onSubmitted: (_) => _ask(),
-      decoration: const InputDecoration(
+      style: AppType.text(16),
+      decoration: InputDecoration(
         hintText: "What needs to change? e.g. can't run Tuesday",
+        hintStyle: AppType.text(16, color: AppColors.textLabel),
+        hintMaxLines: 2,
+        fillColor: AppColors.fieldVeil,
       ),
     ),
     if (_failure != null)
       Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: Text(
-          _failure!,
-          style: const TextStyle(color: AppColors.danger, fontSize: 13),
+        padding: const EdgeInsets.only(top: AppSpacing.md),
+        child: Semantics(
+          liveRegion: true,
+          child: Text(_failure!, style: AppType.text(15, line: 22)),
         ),
       ),
-    const SizedBox(height: 12),
-    SizedBox(
-      width: double.infinity,
-      child: FilledButton(
-        onPressed: _busy ? null : _ask,
-        child: _busy
-            ? const SizedBox(
-                height: 20,
-                width: 20,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: AppColors.onPrimary,
-                ),
-              )
-            : const Text('Ask the coach'),
-      ),
-    ),
+    const SizedBox(height: AppSpacing.lg),
+    PillButton(label: 'Ask the coach', busy: _busy, onPressed: _ask),
   ];
 
   List<Widget> _reviewView(AdaptationProposal proposal) => <Widget>[
-    const Text(
-      "Here's what I'd change:",
-      style: TextStyle(color: AppColors.textSecondary),
+    Text("Here's what I'd change:", style: AppType.body),
+    const SizedBox(height: AppSpacing.md),
+    RuledTable(
+      rows: <RuledRow>[
+        for (final SessionChange change in proposal.changes)
+          _changeRow(change, widget.unit),
+      ],
+    ),
+    const SizedBox(height: 18),
+    PillButton(
+      label: 'Apply',
+      onPressed: () => Navigator.of(context).pop(proposal.week),
     ),
     const SizedBox(height: 10),
-    for (final change in proposal.changes)
-      _ChangeRow(change: change, unit: widget.unit),
-    const SizedBox(height: 18),
-    Row(
-      children: <Widget>[
-        Expanded(
-          child: FilledButton(
-            onPressed: () => Navigator.of(context).pop(proposal.week),
-            child: const Text('Apply'),
-          ),
-        ),
-        const SizedBox(width: 12),
-        AppTextButton(
-          label: 'Back',
-          onPressed: () => setState(() => _proposal = null),
-        ),
-      ],
+    PillButton(
+      label: 'Back',
+      kind: PillButtonKind.quietOnPhoto,
+      size: PillButtonSize.compact,
+      onPressed: () => setState(() => _proposal = null),
     ),
   ];
 }
 
-class _ChangeRow extends StatelessWidget {
-  const _ChangeRow({required this.change, required this.unit});
-
-  final SessionChange change;
-  final UnitSystem unit;
-
-  String _label(PlannedSession? s) => s == null
+RuledRow _changeRow(SessionChange change, UnitSystem unit) {
+  String label(PlannedSession? s) => s == null
       ? 'Rest'
       : '${kindLabel(s.kind)} ${formatPrescribed(s.distanceMeters, unit)}';
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          SizedBox(
-            width: 44,
-            child: Text(
-              weekdayName(change.weekday),
-              style: const TextStyle(
-                color: AppColors.textSecondary,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
+  return RuledRow(
+    semanticsLabel:
+        '${weekdayLongName(change.weekday)}, now ${label(change.before)}, '
+        'instead ${label(change.after)}',
+    cells: <RuledCell>[
+      RuledCell.label(
+        48,
+        Text(
+          weekdayName(change.weekday),
+          style: AppType.text(
+            15,
+            weight: FontWeight.w500,
+            color: AppColors.textLabel,
           ),
-          Expanded(
-            child: Text.rich(
-              TextSpan(
-                children: <TextSpan>[
-                  TextSpan(text: _label(change.before)),
-                  const TextSpan(
-                    text: '  →  ',
-                    style: TextStyle(color: AppColors.textTertiary),
-                  ),
-                  TextSpan(
-                    text: _label(change.after),
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                ],
-                style: const TextStyle(color: AppColors.textPrimary),
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
-    );
-  }
+      RuledCell(
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Text.rich(
+            TextSpan(
+              children: <TextSpan>[
+                TextSpan(text: label(change.before)),
+                const TextSpan(text: '  →  '),
+                TextSpan(
+                  text: label(change.after),
+                  style: AppType.text(16, weight: FontWeight.w600),
+                ),
+              ],
+              style: AppType.text(16, color: AppColors.textBody),
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
 }

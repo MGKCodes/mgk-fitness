@@ -7,6 +7,7 @@ import '../domain/prescribed_distance.dart';
 import '../domain/session_effort.dart';
 import '../domain/training_plan.dart';
 import 'session_labels.dart';
+import 'session_steps_table.dart';
 
 /// The coach on one session: what it is, what it should feel like, what pace
 /// that works out to for this runner, and why it is in the week at all.
@@ -89,13 +90,25 @@ class SessionBriefSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final effort = effortFor(_kind);
-    final band = paces == null ? null : bandFor(_kind, paces!);
-    final run = session;
+    final SessionEffort effort = effortFor(_kind);
+    final PlannedSession? run = session;
+    final bool hasDistance = run != null && run.distanceMeters > 0;
+    final bool hasSteps = run?.steps.isNotEmpty ?? false;
+    // **One pace, and the closer one.** A step says its own range, so the
+    // session's wider zone is given only where there are no steps to say it: a
+    // day already run before sessions had them.
+    final PaceBand? zone = hasSteps || paces == null
+        ? null
+        : bandFor(_kind, paces!);
+    final bool saysPace = zone != null || (run != null && _stepsHavePace(run));
+    final RepeatStep? reps = run == null ? null : repeatIn(run);
+    final String distance = hasDistance
+        ? formatPrescribed(run.distanceMeters, unit)
+        : '';
 
     return DraggableScrollableSheet(
       expand: false,
-      initialChildSize: 0.62,
+      initialChildSize: 0.72,
       minChildSize: 0.4,
       maxChildSize: 0.92,
       builder: (context, scroll) => DecoratedBox(
@@ -105,92 +118,103 @@ class SessionBriefSheet extends StatelessWidget {
         ),
         child: ListView(
           controller: scroll,
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.xl,
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.screen,
             AppSpacing.md,
-            AppSpacing.xl,
-            AppSpacing.xxl,
+            AppSpacing.screen,
+            AppSpacing.xxl + MediaQuery.paddingOf(context).bottom,
           ),
           children: <Widget>[
             const SheetHandle(bottomSpacing: AppSpacing.lg),
-
-            SectionLabel(_dateLine()),
+            Text(
+              dayAndLongDate(date),
+              style: AppType.text(15, color: AppColors.textBody),
+            ),
             const SizedBox(height: AppSpacing.xs),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
-              children: <Widget>[
-                Expanded(
-                  child: Text(
-                    _title(),
-                    style: const TextStyle(
-                      color: AppColors.textPrimary,
-                      fontSize: 26,
-                      fontWeight: FontWeight.w700,
-                      height: 1.1,
-                    ),
-                  ),
+
+            // As Today says it: the session by name, and what to do at size.
+            if (hasDistance) ...<Widget>[
+              Semantics(
+                header: true,
+                child: Text(
+                  reps == null ? _title() : '${_title()}, $distance',
+                  style: AppType.text(17, weight: FontWeight.w600),
                 ),
-                if (run != null && run.distanceMeters > 0)
-                  Text(
-                    formatPrescribed(run.distanceMeters, unit),
-                    style: const TextStyle(
-                      color: AppColors.textPrimary,
-                      fontSize: 22,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.lg),
-
-            // Effort first, pace second — deliberately. The effort is the
-            // instruction; the pace is what it happens to look like today.
-            //
-            // Skipped where the card would hold nothing: rest and strength have
-            // no pace band and no RPE, so all it could show is the word already
-            // set in 26pt directly above it.
-            if (band != null || effort.rpeHigh > 0) ...<Widget>[
-              Entrance(
-                child: _EffortCard(effort: effort, band: band, unit: unit),
               ),
-              const SizedBox(height: AppSpacing.lg),
-            ],
+              ThinNumeral(reps == null ? distance : repeatLabel(reps, unit)),
+            ] else
+              Semantics(
+                header: true,
+                child: Text(_title(), style: AppType.title),
+              ),
 
-            Entrance(
-              index: 1,
-              child: _Note(title: 'How it should feel', body: effort.feel),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            Entrance(
-              index: 2,
-              child: _Note(title: 'Why it is here', body: effort.purpose),
-            ),
-
-            if (band != null) ...<Widget>[
+            // Skipped where it would only repeat the title: rest and strength
+            // have no effort to state.
+            if (effort.rpeHigh > 0) ...<Widget>[
+              const SizedBox(height: 6),
+              Text(
+                'Effort ${_rpe(effort)} out of 10, ${effort.cue}',
+                style: AppType.text(16, color: AppColors.textBody, line: 23),
+              ),
               const SizedBox(height: AppSpacing.md),
-              Entrance(
-                index: 3,
-                child: _PaceNote(band: band, unit: unit),
+            ],
+            if (hasSteps)
+              SessionStepsTable(session: run!, unit: unit)
+            else if (zone != null)
+              RuledTable(
+                rows: <RuledRow>[
+                  RuledRow(
+                    height: 44,
+                    cells: <RuledCell>[
+                      RuledCell(
+                        Text(
+                          'Pace for you',
+                          style: AppType.text(16, color: AppColors.textBody),
+                        ),
+                      ),
+                      RuledCell.fit(
+                        Text(
+                          '${formatPaceRange(zone, unit)} ${unit.paceSuffix}',
+                          style: AppType.text(
+                            17,
+                            weight: FontWeight.w600,
+                            tabular: true,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+
+            const SizedBox(height: 22),
+            _Note(title: 'How it should feel', body: effort.feel),
+            const SizedBox(height: 18),
+            _Note(title: 'Why it is here', body: effort.purpose),
+            if (saysPace) ...<Widget>[
+              const SizedBox(height: 18),
+              // Said out loud, because a runner given a range will still treat
+              // it as a target unless told not to.
+              const _Note(
+                title: 'About that pace',
+                body:
+                    'It is a range, not a target to hit: anywhere in it is '
+                    'this session run correctly. It comes from your time '
+                    'trial, so it moves as you do. Hills, heat and a bad '
+                    "night's sleep all cost you time without costing you "
+                    'effort, and on those days the effort is the one to '
+                    'trust.',
               ),
             ],
 
             if (onAskCoach != null) ...<Widget>[
-              const SizedBox(height: AppSpacing.xl),
-              Entrance(
-                index: 4,
-                child: FilledButton.icon(
-                  onPressed: () {
-                    Navigator.of(context).pop();
-                    onAskCoach!(_opener());
-                  },
-                  icon: const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: Center(child: CoachLetter(size: 15)),
-                  ),
-                  label: const Text('Ask your coach about this'),
-                ),
+              const SizedBox(height: 26),
+              PillButton(
+                label: 'Ask your coach about this',
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  onAskCoach!(_opener());
+                },
               ),
             ],
           ],
@@ -199,23 +223,16 @@ class SessionBriefSheet extends StatelessWidget {
     );
   }
 
-  String _dateLine() {
-    const months = <String>[
-      'January',
-      'February',
-      'March',
-      'April',
-      'May',
-      'June',
-      'July',
-      'August',
-      'September',
-      'October',
-      'November',
-      'December',
-    ];
-    return '${weekdayName(date.weekday)} ${date.day} ${months[date.month - 1]}';
-  }
+  static bool _stepsHavePace(PlannedSession session) => session.steps.any(
+    (step) => switch (step) {
+      SingleStep(:final pace) => pace != null,
+      RepeatStep(:final work) => work.pace != null,
+    },
+  );
+
+  static String _rpe(SessionEffort effort) => effort.rpeLow == effort.rpeHigh
+      ? '${effort.rpeLow}'
+      : '${effort.rpeLow} to ${effort.rpeHigh}';
 
   /// The question a runner would actually ask, pre-written so the conversation
   /// starts somewhere rather than at an empty box.
@@ -226,69 +243,6 @@ class SessionBriefSheet extends StatelessWidget {
   };
 }
 
-/// The effort, its RPE, and the pace band it comes out at.
-class _EffortCard extends StatelessWidget {
-  const _EffortCard({
-    required this.effort,
-    required this.band,
-    required this.unit,
-  });
-
-  final SessionEffort effort;
-  final PaceBand? band;
-  final UnitSystem unit;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      decoration: BoxDecoration(
-        color: AppColors.elevated.withValues(alpha: 0.5),
-        borderRadius: AppRadius.cardAll,
-        border: Border.all(
-          color: AppColors.textPrimary.withValues(alpha: 0.08),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          // The session's name is the sheet's headline, two lines above this
-          // card. Repeating it here as the card's title said "Easy" twice
-          // within a hundred and thirty pixels, and the only new thing on the
-          // row was the number beside it — so the number is what the row is
-          // now. Principle 3: the more specific one wins.
-          if (effort.rpeHigh > 0)
-            Text(
-              'Effort ${effort.rpe}',
-              style: const TextStyle(
-                color: AppColors.textSecondary,
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          if (band != null) ...<Widget>[
-            const SizedBox(height: AppSpacing.md),
-            Text(
-              band!.format(unit),
-              style: const TextStyle(
-                color: AppColors.textPrimary,
-                fontSize: 24,
-                fontWeight: FontWeight.w700,
-                height: 1,
-              ),
-            ),
-            const SizedBox(height: 4),
-            const Text(
-              'for you, today',
-              style: TextStyle(color: AppColors.textTertiary, fontSize: 12),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
 class _Note extends StatelessWidget {
   const _Note({required this.title, required this.body});
 
@@ -296,41 +250,15 @@ class _Note extends StatelessWidget {
   final String body;
 
   @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        SectionLabel(title),
-        const SizedBox(height: AppSpacing.xs),
-        Text(
-          body,
-          style: const TextStyle(
-            color: AppColors.textSecondary,
-            fontSize: 14,
-            height: 1.45,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// Says out loud that the band is a band. A runner given a range will still
-/// treat it as a target unless told not to.
-class _PaceNote extends StatelessWidget {
-  const _PaceNote({required this.band, required this.unit});
-
-  final PaceBand band;
-  final UnitSystem unit;
-
-  @override
-  Widget build(BuildContext context) => _Note(
-    title: 'About that pace',
-    body:
-        'Anywhere in ${band.format(unit)} is this session run correctly — it '
-        'is a range, not a target to hit. It comes from your time trial, so it '
-        'moves as you do. Hills, heat and a bad night\'s sleep all cost you '
-        'time without costing you effort, and on those days the effort is the '
-        'one to trust.',
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: <Widget>[
+      Semantics(
+        header: true,
+        child: Text(title, style: AppType.text(16, weight: FontWeight.w600)),
+      ),
+      const SizedBox(height: AppSpacing.xs),
+      Text(body, style: AppType.body),
+    ],
   );
 }
