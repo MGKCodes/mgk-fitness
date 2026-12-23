@@ -57,6 +57,7 @@ class SkeletonWeek {
     required this.volumeMeters,
     required this.longRunMeters,
     this.isDeload = false,
+    this.easyOnly = false,
   });
 
   /// 1-based position in the plan.
@@ -66,6 +67,13 @@ class SkeletonWeek {
   final double longRunMeters;
   final bool isDeload;
 
+  /// Whether this is a base week ahead of the build, which holds easy running
+  /// and nothing harder (ADR-0052).
+  ///
+  /// **Not stored.** It follows from the plan's length ([baseWeeksIn]), and is
+  /// worked out again when a plan is loaded.
+  final bool easyOnly;
+
   /// What this week asks for outside its long run.
   ///
   /// The running a race week holds ahead of the race: the race takes the long
@@ -73,6 +81,17 @@ class SkeletonWeek {
   double get beforeRaceMeters =>
       volumeMeters > longRunMeters ? volumeMeters - longRunMeters : 0;
 }
+
+/// The longest build a race plan has. A race further off than this gets base
+/// weeks first (ADR-0052).
+const int kBuildWeeks = 24;
+
+/// How many of a race plan's [totalWeeks] are base weeks ahead of the build.
+///
+/// None for a plan saved before 2.0.0, because none could be longer than
+/// [kBuildWeeks].
+int baseWeeksIn(int totalWeeks) =>
+    totalWeeks > kBuildWeeks ? totalWeeks - kBuildWeeks : 0;
 
 /// The full skeleton — the sequence of weeks.
 class PlanSkeleton {

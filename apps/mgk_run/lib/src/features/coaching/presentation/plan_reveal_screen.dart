@@ -179,7 +179,12 @@ class PlanBuildFailure {
       // The confirmation screen stops a race this close before it gets here,
       // with the same words; this is the builder's copy of the same rule, for
       // anything that reaches it another way.
-      if (error.has('race_day_outside_final_week')) {
+      //
+      // `plan_length` comes with it when the race left room for a plan and the
+      // plan was the wrong length. That race is not too close, and may be too
+      // far, so it gets the plain line below.
+      if (error.has('race_day_outside_final_week') &&
+          !error.has('plan_length')) {
         return const PlanBuildFailure._(
           said: kRaceTooCloseMessage,
           canRetry: false,

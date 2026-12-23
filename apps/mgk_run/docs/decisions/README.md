@@ -63,3 +63,4 @@ Each record uses: **Status · Context · Decision · Consequences.**
 | [0049](0049-a-race-is-a-run.md) | A race is a run, with or without a plan | Accepted |
 | [0050](0050-run-tours-the-app-after-the-intro.md) | Run tours the app after the intro | Accepted |
 | [0051](0051-a-race-plan-ends-in-race-week.md) | A race plan ends in race week | Accepted |
+| [0052](0052-a-far-race-gets-base-weeks-first.md) | A far race gets base weeks first | Accepted |

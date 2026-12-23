@@ -52,6 +52,9 @@ Map<String, dynamic> skeletonWeekToJson(SkeletonWeek w) => <String, dynamic>{
   'volume_meters': w.volumeMeters,
   'long_run_meters': w.longRunMeters,
   'is_deload': w.isDeload,
+  // The function puts the whole slot in front of the model, whose instructions
+  // ask for a quality session in any week that is not a deload.
+  if (w.easyOnly) 'quality_sessions': 0,
 };
 
 /// A week's sessions as JSON — sent up so the `adapt` surface can revise them.

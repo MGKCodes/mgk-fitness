@@ -42,7 +42,13 @@ PlanSkeleton buildSkeleton(
     PlanShape.horizon => _horizonWeeks,
     PlanShape.rhythm || PlanShape.log => _rhythmWeeks,
   };
-  final total = (weeks ?? natural).clamp(kMinPlanWeeks, _maxWeeks);
+  final longest = shape == PlanShape.block ? kMaxPlanWeeks : kBuildWeeks;
+  final planned = (weeks ?? natural).clamp(kMinPlanWeeks, longest);
+
+  // A race further off than the build is long gets base weeks first, and then
+  // the same build a race 24 weeks off gets (ADR-0052).
+  final lead = baseWeeksIn(planned);
+  final total = planned - lead;
 
   // A rhythm holds a level rather than climbing to one: every week is the
   // volume the runner already runs, and the deloads and taper that shape a
@@ -85,7 +91,7 @@ PlanSkeleton buildSkeleton(
       final factor = taperWeeks == 1 ? 0.65 : (tIdx == 1 ? 0.75 : 0.60);
       v = peak * factor;
     } else if (deloads[i]) {
-      v = volumes[i - 1] * 0.70;
+      v = volumes[i - 1] * _downWeek;
     } else if (deloads[i - 1]) {
       // First week back from a deload may jump to the trajectory (the validator
       // waives the ramp cap here).
@@ -103,9 +109,10 @@ PlanSkeleton buildSkeleton(
 
   return PlanSkeleton(
     weeks: <SkeletonWeek>[
+      ..._baseWeeks(lead, profile.currentWeeklyMeters),
       for (var i = 0; i < total; i++)
         SkeletonWeek(
-          index: i + 1,
+          index: lead + i + 1,
           phase: phases[i],
           volumeMeters: volumes[i],
           longRunMeters: longRuns[i],
@@ -115,9 +122,44 @@ PlanSkeleton buildSkeleton(
   );
 }
 
+/// The [count] easy weeks ahead of the build, holding [volume], which is what
+/// the runner runs now and where the build starts (ADR-0052).
+///
+/// They hold it rather than climb. The build's first week is set to it, so a
+/// base that climbed would have to drop back before the build could begin.
+///
+/// **Down weeks are counted back from the build.** The build opens with four
+/// full weeks, the most the validator allows in a row, so the last base week is
+/// always a down one, and every fourth before it. The first week is left full,
+/// which can put four full weeks ahead of the first down week, as the build
+/// does.
+///
+/// One base week cannot be both the first and the last of those. It is a down
+/// week, and a lighter cut than the rest, because a plan's first week has to
+/// stay near what the runner runs.
+List<SkeletonWeek> _baseWeeks(int count, double volume) => <SkeletonWeek>[
+  for (var week = 1; week <= count; week++)
+    if (count == 1)
+      _baseWeek(week, volume * 0.85, isDeload: true)
+    else if (week > 1 && (count - week) % 4 == 0)
+      _baseWeek(week, volume * _downWeek, isDeload: true)
+    else
+      _baseWeek(week, volume),
+];
+
+SkeletonWeek _baseWeek(int index, double volume, {bool isDeload = false}) =>
+    SkeletonWeek(
+      index: index,
+      phase: Phase.base,
+      volumeMeters: volume,
+      longRunMeters: _longRun(volume),
+      isDeload: isDeload,
+      easyOnly: true,
+    );
+
 /// Fills a single week deterministically from its skeleton [slot] — the
 /// "provisional" fallback after two failed generations (plan-generation.md):
-/// one long run, one workout (unless deloading), the rest easy, on the runner's
+/// one long run, one workout (unless deloading or in the base), the rest easy, on the runner's
 /// available days. Built to satisfy [validateWeek] by construction for a
 /// realistic profile (three or more training days).
 /// [unusableWeekdays] are days this particular week cannot use even though the
@@ -154,7 +196,7 @@ TrainingWeek buildFallbackWeek(
       days,
       total: slot.volumeMeters,
       longRun: slot.longRunMeters,
-      isDeload: slot.isDeload,
+      isEasy: slot.isDeload || slot.easyOnly,
     ),
     for (final day in _strengthDays(
       available,
@@ -324,7 +366,7 @@ List<PlannedSession> _fillDays(
   List<int> days, {
   required double total,
   required double longRun,
-  required bool isDeload,
+  required bool isEasy,
 }) {
   if (days.isEmpty) return const <PlannedSession>[];
   final n = days.length;
@@ -332,7 +374,7 @@ List<PlannedSession> _fillDays(
   final others = hasLong ? n - 1 : n;
   final remainder = hasLong ? total - longRun : total;
   final shape = _fitUnderLongRun(
-    _weekShape(others, isDeload: isDeload),
+    _weekShape(others, isEasy: isEasy),
     remainder: remainder,
     longRun: longRun,
   );
@@ -460,7 +502,7 @@ TrainingWeek refitWeek({
           _spread(open, n),
           total: budget,
           longRun: longOwed ? _refitLongRun(slot, budget: budget, days: n) : 0,
-          isDeload: slot.isDeload,
+          isEasy: slot.isDeload || slot.easyOnly,
         );
 
   return TrainingWeek(
@@ -726,7 +768,7 @@ typedef _Slot = ({SessionKind kind, double share});
 /// size. The largest easy run sits mid-week rather than the day before the long
 /// run, and the shortest sits right after the quality session — which is where
 /// the recovery is actually needed.
-List<_Slot> _weekShape(int others, {required bool isDeload}) {
+List<_Slot> _weekShape(int others, {required bool isEasy}) {
   const shapes = <int, List<_Slot>>{
     1: <_Slot>[(kind: SessionKind.easy, share: 1.00)],
     2: <_Slot>[
@@ -771,8 +813,8 @@ List<_Slot> _weekShape(int others, {required bool isDeload}) {
 
   // A deload removes the stress, not the variety: the quality session becomes an
   // easy run of the same length rather than the week collapsing into seven
-  // identical short ones.
-  if (!isDeload) return shape;
+  // identical short ones. A base week is the same.
+  if (!isEasy) return shape;
   return <_Slot>[
     for (final s in shape)
       (kind: s.kind.isHard ? SessionKind.easy : s.kind, share: s.share),
@@ -888,7 +930,13 @@ List<int> _spread(List<int> sorted, int count) {
 /// skeleton with race day buried inside base or build and the taper left
 /// scheduled for after it.
 const int kMinPlanWeeks = 6;
-const int _maxWeeks = 24;
+
+/// The longest race plan: the furthest race the app accepts (two years,
+/// `kMaxDaysToRace`), counted from the coming Monday.
+const int kMaxPlanWeeks = 105;
+
+/// A down week's volume, as a share of the week before it.
+const double _downWeek = 0.70;
 
 /// How far ahead a horizon plan is drawn. Long enough to be a real arc, short
 /// enough that it is not pretending to know a year of someone's life — it is

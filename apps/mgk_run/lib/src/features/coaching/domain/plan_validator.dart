@@ -49,7 +49,15 @@ class PlanRules {
     this.requireTaper = true,
     this.requireDeloadCadence = true,
     this.rejectPastDays = true,
+    this.keepBaseWeeksEasy = true,
   });
+
+  /// Whether a base week ahead of the build ([SkeletonWeek.easyOnly]) must be
+  /// easy running only.
+  ///
+  /// True for a week being generated. False for one being adjusted: a runner
+  /// who asks for something quicker in one is allowed it.
+  final bool keepBaseWeeksEasy;
 
   /// Whether a session may fall on a day that has already gone.
   ///
@@ -90,7 +98,8 @@ class PlanRules {
       // on Thursday is holding a week that already contains Monday, and telling
       // them Monday is in the past would refuse every mid-week change they
       // could possibly make.
-      rejectPastDays = false;
+      rejectPastDays = false,
+      keepBaseWeeksEasy = false;
 
   /// The rules for a plan that **holds a level** rather than climbing to one —
   /// a [PlanShape.rhythm].
@@ -113,7 +122,8 @@ class PlanRules {
       requireExactSessionCount = false,
       requireTaper = false,
       requireDeloadCadence = false,
-      rejectPastDays = true;
+      rejectPastDays = true,
+      keepBaseWeeksEasy = true;
 
   /// The rules for a [PlanShape.horizon] — ramps like a block, with nothing to
   /// taper into.
@@ -129,7 +139,8 @@ class PlanRules {
       requireExactSessionCount = true,
       requireTaper = false,
       requireDeloadCadence = true,
-      rejectPastDays = true;
+      rejectPastDays = true,
+      keepBaseWeeksEasy = true;
 
   /// The rule set for [shape]. The one place the mapping lives, so a new shape
   /// is a compile error here rather than a silently-wrong validation.
@@ -565,6 +576,20 @@ ValidationResult validateWeek(
   // so it is never refused for, or told about, something it did not write.
   for (final s in week.sessions) {
     v.addAll(stepFaults(s));
+  }
+
+  // The weeks ahead of the build are easy running (ADR-0052).
+  if (rules.keepBaseWeeksEasy && slot.easyOnly) {
+    for (final s in runs) {
+      if (!s.kind.isHard && s.kind != SessionKind.marathonPace) continue;
+      v.add(
+        Violation(
+          'quality_in_base_week',
+          'a ${s.kind.name} session on weekday ${s.weekday}, in a base week, '
+              'which has only easy, recovery and long runs',
+        ),
+      );
+    }
   }
 
   // Never two hard sessions on consecutive days.

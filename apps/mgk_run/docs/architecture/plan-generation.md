@@ -57,6 +57,10 @@ Applied to the skeleton once, and to each generated week against its slot:
   counted from the Monday the plan starts on
   ([ADR-0051](../decisions/0051-a-race-plan-ends-in-race-week.md)). Asked only
   where a new plan is made: plans saved before 2.0.0 may end a week early.
+- The build is at most 24 weeks. A race further off gets base weeks ahead of it
+  at the runner's current volume, easy running only
+  ([ADR-0052](../decisions/0052-a-far-race-gets-base-weeks-first.md)). That arc
+  is laid out in Dart, not proposed by the model.
 - Never two hard sessions on consecutive days.
 - Long run within a sane fraction of weekly volume, with an absolute ceiling.
 - Week 1 volume close to the user's stated current volume.

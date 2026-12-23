@@ -30,6 +30,11 @@ This is 2.0.0: a redesign, which is what moves the first number
   plans ended the week before the race, every one built on a Monday among them,
   and race day showed a long run. The last week is now always the week of the
   race. Plans already saved stay as they are.
+- **A race more than 24 weeks off can be planned**
+  ([ADR-0052](docs/decisions/0052-a-far-race-gets-base-weeks-first.md)). It was
+  refused, with a message saying the race was too close. The plan now opens with
+  easy base weeks at the distance you already run, then builds for 24 weeks to
+  race day.
 
 ## [1.1.0] — released 2026-10-30, build 33
 

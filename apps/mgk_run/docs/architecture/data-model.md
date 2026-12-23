@@ -174,6 +174,10 @@ it were a fact.
   is counted from it too: for a race, the last week is the one that holds
   `event_date` ([ADR-0051](../decisions/0051-a-race-plan-ends-in-race-week.md)).
   A plan saved before 2.0.0 may end the week before.
+- **A plan can have up to 105 `plan_weeks` rows**, for a race two years off. In a
+  race plan longer than 24 weeks, the weeks before the last 24 are easy base
+  weeks. That is worked out from the count when the plan is loaded, and has no
+  column ([ADR-0052](../decisions/0052-a-far-race-gets-base-weeks-first.md)).
 - **`plans` snapshots the runner profile it was built for.** The validator checks
   a skeleton against a profile ([plan-generation.md](plan-generation.md)); if the
   profile were read live, editing it would retroactively invalidate a stored

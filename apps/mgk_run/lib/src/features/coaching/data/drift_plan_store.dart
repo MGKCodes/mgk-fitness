@@ -46,12 +46,17 @@ class DriftPlanStore implements PlanStore {
       );
     }
 
+    final profile = _profileFrom(row);
+    final baseWeeks = shapeOf(profile) == PlanShape.block
+        ? baseWeeksIn(weekRows.length)
+        : 0;
     return StoredPlan(
       id: row.id,
-      profile: _profileFrom(row),
+      profile: profile,
       skeleton: PlanSkeleton(
         weeks: <SkeletonWeek>[
-          for (final w in weekRows) _skeletonWeekFrom(w, row.id),
+          for (final w in weekRows)
+            _skeletonWeekFrom(w, row.id, easyOnly: w.weekNumber <= baseWeeks),
         ],
       ),
       startDate: _dateOnly(row.startDate),
@@ -305,7 +310,11 @@ class DriftPlanStore implements PlanStore {
     injuryNotes: row.injuryNotes,
   );
 
-  SkeletonWeek _skeletonWeekFrom(PlanWeekRow row, String planId) {
+  SkeletonWeek _skeletonWeekFrom(
+    PlanWeekRow row,
+    String planId, {
+    required bool easyOnly,
+  }) {
     final phase = phaseFromWire(row.phase);
     if (phase == null) {
       throw PlanStoreException(
@@ -318,6 +327,7 @@ class DriftPlanStore implements PlanStore {
       volumeMeters: row.targetVolumeM,
       longRunMeters: row.longRunM,
       isDeload: row.isDeload,
+      easyOnly: easyOnly,
     );
   }
 

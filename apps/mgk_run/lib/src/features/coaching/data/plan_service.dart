@@ -17,8 +17,9 @@ enum PlanSource {
   /// The model failed twice; built deterministically from the skeleton.
   fallback,
 
-  /// Decided by a rule in Dart, and the model was never asked: race week. Not
-  /// a second choice, so unlike [fallback] it is kept.
+  /// Decided by a rule in Dart, and the model was never asked: race week, and
+  /// the arc of a race too far off to ask about. Not a second choice, so unlike
+  /// [fallback] it is kept.
   rule,
 }
 
@@ -80,6 +81,17 @@ class PlanService {
     DateTime? startDate,
   }) async {
     final start = startDate ?? comingMondayFrom(_now());
+    // **A race further off than the build is not put to the model** (ADR-0052).
+    // Its instructions describe one block of 8 to 20 weeks, and two years of
+    // weeks do not fit in the answer it is allowed.
+    if (shapeOf(profile) == PlanShape.block &&
+        planWeeksTo(start, profile.eventDate!) > kBuildWeeks) {
+      return PlanResult(
+        buildSkeleton(profile, now: start),
+        PlanSource.rule,
+        modelAttempts: 0,
+      );
+    }
     var violations = const <String>[];
     var attempts = 0;
     for (var attempt = 1; attempt <= maxModelAttempts; attempt++) {
