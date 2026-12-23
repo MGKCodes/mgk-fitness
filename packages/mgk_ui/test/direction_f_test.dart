@@ -611,6 +611,99 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(tester.getSize(find.byType(PillButton).last).height, 64);
     });
+
+    /// How many lines [label] is drawn on, and how large its letters are.
+    (int, double) drawn(WidgetTester tester, String label) {
+      final RenderParagraph text = tester.renderObject(
+        find.descendant(of: find.text(label), matching: find.byType(RichText)),
+      );
+      final int lines = text
+          .getBoxesForSelection(
+            TextSelection(baseOffset: 0, extentOffset: label.length),
+          )
+          .map((box) => box.top)
+          .toSet()
+          .length;
+      final double scale = text.getTransformTo(null).storage[0];
+      return (lines, text.textScaler.scale(text.text.style!.fontSize!) * scale);
+    }
+
+    testWidgets('never breaks a word: it draws the label smaller', (
+      tester,
+    ) async {
+      for (final IconData? icon in <IconData?>[null, Icons.play_arrow]) {
+        for (final double textScale in <double>[1, 1.5, 2, 3]) {
+          // Half of a 320 point phone, less the margins and the gap.
+          await tester.pumpWidget(
+            _host(
+              PillButton(
+                label: 'Resume',
+                icon: icon,
+                size: PillButtonSize.live,
+                onPressed: _nothing,
+              ),
+              width: 130,
+              textScale: textScale,
+            ),
+          );
+          expect(tester.takeException(), isNull);
+          expect(drawn(tester, 'Resume').$1, 1, reason: '$icon at $textScale');
+        }
+      }
+    });
+
+    testWidgets('a long label takes one line down to 13 points, then two', (
+      tester,
+    ) async {
+      Future<(int, double)> at(double width) async {
+        await tester.pumpWidget(
+          _host(
+            const PillButton(label: 'Change the race', onPressed: _nothing),
+            width: width,
+          ),
+        );
+        return drawn(tester, 'Change the race');
+      }
+
+      expect(await at(400), (1, 17.0));
+      final double whole = tester.getSize(find.text('Change the race')).width;
+      final (int lines, double size) = await at(32 + whole * 0.9);
+      expect(lines, 1);
+      expect(size, inExclusiveRange(13, 17));
+      final (int wrapped, double least) = await at(32 + whole * 0.7);
+      expect(wrapped, 2);
+      expect(least, moreOrLessEquals(13, epsilon: 0.01));
+    });
+
+    testWidgets('an icon stands before the word and is not read out', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _host(
+          const PillButton(
+            label: 'Pause',
+            icon: Icons.pause,
+            size: PillButtonSize.live,
+            onPressed: _nothing,
+          ),
+        ),
+      );
+      expect(
+        tester.getRect(find.byIcon(Icons.pause)).right,
+        lessThan(tester.getRect(find.text('Pause')).left),
+      );
+      expect(tester.getSize(find.byType(PillButton)).height, 64);
+      expect(
+        tester.getSemantics(find.byType(PillButton)),
+        matchesSemantics(
+          label: 'Pause',
+          isButton: true,
+          hasEnabledState: true,
+          isEnabled: true,
+          hasTapAction: true,
+        ),
+      );
+    });
   });
 
   group('CoachBar', () {
