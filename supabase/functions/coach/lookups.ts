@@ -36,8 +36,8 @@ export type LookupName = "get_run" | "list_runs" | "get_week" | "get_records";
 /** Each lookup as the model is told about it. */
 const LOOKUPS: Record<LookupName, string> = {
   get_run: 'get_run, with "date": the running they did on one day (distance, ' +
-    "time, pace, splits, and the effort they gave it) and the session set for " +
-    "that day.",
+    "time, pace, splits, the effort they gave it, and whether it was a race) " +
+    "and the session set for that day.",
   list_runs: 'list_runs, with "from" and "to": the runs between two dates, ' +
     `both included, at most ${MAX_RANGE_DAYS} days in all.`,
   get_week: 'get_week, with "week": one week of their current plan and what ' +
