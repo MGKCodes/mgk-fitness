@@ -64,6 +64,9 @@ and slots into the same `SURFACES` table.
 | `index.ts`        | The HTTP handler. Auth, entitlement, limits, the provider call, and nothing else.       |
 | `surfaces.ts`     | **Pure** prompts, schemas, personas, and the shape checks. Every prompt is unit-tested. |
 | `limits.ts`       | **Pure** limit decisions: thresholds, windows, usage accounting. Also unit-tested.      |
+| `gate.ts`         | Reads the ledger and applies `limits.ts`. Every model call passes it, and it fails closed. |
+| `lookups.ts`      | **Pure** rules for what Run's coach may ask the phone for: the four lookups, every bound, the checks. |
+| `lookup_turn.ts`  | One request of a chat turn that may look things up. The model, the ledger and the gate are handed in, so it is tested. |
 | `consent.ts`      | **Pure** consent check: has the account agreed to its training going to the provider.   |
 | `entitlements.ts` | The tier policy (pure) and the `core.entitlements` read, behind an injectable `fetch`.  |
 | `lift_log.ts`     | Lift's training log, unit, plan and saved workouts: the reads (as the caller), their rendering and the trends (pure). |
@@ -74,7 +77,7 @@ and slots into the same `SURFACES` table.
 
 The prompts live in `surfaces.ts` rather than in `index.ts` because `index.ts`
 calls `Deno.serve` at load: anything defined there could only be tested through
-a socket.
+a socket. `index_test.ts` stubs `Deno.serve` to test the wiring, and only that.
 
 ## Who may spend
 
@@ -190,6 +193,225 @@ either a real request or nothing.
 A `message` that is missing or blank is a `400 bad_request` before the limiter:
 it spends nothing and cannot produce an answer.
 
+That is the whole contract for an app that sends no `can_look_up`, which is
+every build before 2.0.0. One that sends it gets [lookups](#lookups).
+
+### Lookups
+
+The runs are on the phone and this server cannot read them, so when the brief
+does not hold the answer, `chat` may reply with a **request for data**. The app
+answers from its own database and calls again. This is the wire shape; an app
+can be written against it without reading the source.
+
+**1. The first call.** The ordinary `chat` body, plus the lookups this build can
+answer:
+
+```jsonc
+{
+  "surface": "chat",
+  "brief": "...",
+  "history": [],
+  "message": "how did Monday compare with the week before?",
+  "local_date": "2026-12-23",
+  "can_look_up": ["get_run", "list_runs", "get_week", "get_records"]
+}
+```
+
+**2. The answer is one of two shapes, both `200`.** `look_up` present means the
+turn is not finished. There is nothing to show the runner yet:
+
+```json
+{
+  "reply": null,
+  "intent": null,
+  "look_up": [
+    { "name": "get_run", "arguments": { "date": "2026-12-21" } },
+    { "name": "list_runs", "arguments": { "from": "2026-12-14", "to": "2026-12-20" } }
+  ]
+}
+```
+
+**3. The next call** is the same body again (same `brief`, `history`, `message`,
+`local_date` and `can_look_up`) with `looked_up` added: **a list of rounds, each a list of
+answers**. Each answer is the `name` and `arguments` exactly as they were asked,
+and `text`. Send every round so far, oldest first:
+
+```jsonc
+{
+  // ...the body of the first call, unchanged, and:
+  "looked_up": [
+    [
+      {
+        "name": "get_run",
+        "arguments": { "date": "2026-12-21" },
+        "text": "On Monday they ran 8 km in 44:08, at 5:31 /km. ..."
+      },
+      {
+        "name": "list_runs",
+        "arguments": { "from": "2026-12-14", "to": "2026-12-20" },
+        "text": "They ran three times that week. ..."
+      }
+    ]
+  ]
+}
+```
+
+**4. The end of the turn** has `reply`, `intent` as ever, and `looked_up`: what
+the coach was given this turn, without the text, for the app to show. It is
+`[]` when nothing was looked up, and always there when `can_look_up` was sent:
+
+```json
+{
+  "reply": "Quicker than the week before, and it cost you no more.",
+  "intent": null,
+  "looked_up": [
+    { "name": "get_run", "arguments": { "date": "2026-12-21" } },
+    { "name": "list_runs", "arguments": { "from": "2026-12-14", "to": "2026-12-20" } }
+  ]
+}
+```
+
+The four, and what `text` should cover:
+
+| `name`        | `arguments`                     | Answer with                                                         |
+| ------------- | ------------------------------- | ------------------------------------------------------------------- |
+| `get_run`     | `date`, `YYYY-MM-DD`            | Everything run on that date in the phone's zone, which may be two runs |
+| `list_runs`   | `from`, `to`, both included     | The runs between them, a line or so each                            |
+| `get_week`    | `week`, a number counting from 1 | That week of the current plan, and what was run against it         |
+| `get_records` | none, `{}`                      | Their best efforts                                                  |
+
+What the app has to do:
+
+- **`text` is prose, always a string.** Nothing found is an answer: "They did
+  not run on Monday 21 December." So is "The plan has no week 14, it is 12 weeks
+  long". An empty string is read as "nothing found".
+- **Name the dates in the text.** The model sees the arguments beside it.
+- **Never send a GPS route, or a value the runner has not agreed to send.** What
+  goes into `text` goes to the AI provider.
+- **Always send `local_date`, and freeze it for the turn.** Work it out once,
+  when the runner sends the message, and send that same value on every call of
+  the turn, past midnight if need be. It is the "today" every lookup is checked
+  against: an answer dated after it is a `400`. Without it, or with one more
+  than a day from the server's own date, the UTC day is used, and a runner ahead
+  of UTC can have this morning's run refused as being in the future.
+- **Trim your own `text`.** Each answer is clipped at 4000 characters, but the
+  whole body is capped at 256 KiB before anything is read, so a huge answer is a
+  `413`, not a clip. Clipping also cuts the end off without knowing what was
+  there. A run a day over the longest range leaves about 43 characters a run, so
+  **summarise a long `list_runs` by week** (runs, distance, longest, how it felt)
+  and list runs one by one only when the range is a few weeks.
+- **Keep the working out of `history`.** `history` is what was said before this
+  message. During the turn it does not change: the current message goes in
+  `message` on every call and never in `history` as well, or the model reads it
+  twice. Afterwards, add the message and the final reply. Never add `looked_up`,
+  or a round whose `reply` was `null`.
+
+What this function does so the app does not have to: every `look_up` it returns
+has passed `checkRound`, so the name was in `can_look_up`, the dates are real
+and not in the future, nothing already answered this turn is in it, and the
+round is within the bounds. An end date after today comes back as today.
+
+`looked_up` is checked the same way coming in. Each answer has to be one this
+function could have asked for: a name in `can_look_up`, exactly the `arguments`
+handed out (`{}` for `get_records`, nothing added or changed), a string `text`,
+nothing twice in the turn, and no third round. Anything else is a
+`400 bad_request` before anything is spent. An app that echoes what it was sent
+never meets it.
+
+#### How long to wait
+
+A turn can be three requests in a row. Give each the 90 seconds a coach call has
+always had, and **the whole turn 120 seconds** from the runner's message; a call
+starts with whichever is less. An ordinary call takes seconds, so three fit
+easily, and three slow ones in a row are a bad evening at the provider that
+another two minutes would not mend. Say that the coach is looking something up
+while a round is being answered. Giving up does not cancel the call: it finishes
+here and is counted.
+
+Inside one request, a refused round's second call shares the first one's 75
+seconds. With under 10 left (`MIN_SECOND_CALL_MS`) it is not made, and the answer
+is the `502 coach_upstream` it would have ended in, with no second ledger row.
+
+#### When a call fails in the middle of a turn
+
+Any call can fail, including one that carries answers. The turn has no reply
+then: show the failure as any chat failure is shown, keep the runner's message so
+they can send it again, and put nothing in `history`.
+
+| Status | `error`                                              | What the app does                                                                                        |
+| ------ | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| 400    | `bad_request`, `unsupported_surface`                 | A fault in the app. Never resend it unchanged. End the turn.                                             |
+| 401    | `unauthorized`                                       | Refresh the sign-in and resend once, else end the turn.                                                  |
+| 402    | `not_entitled`                                       | The subscription ended. End the turn and show the door, not an error.                                    |
+| 403    | `consent_required`                                   | Consent was withdrawn. End the turn, send nothing more, and ask the question again.                      |
+| 413    | `request_too_large`                                  | The answers are too long. Never resend unchanged. Trim and resend, or end the turn.                      |
+| 422    | `refused`                                            | The provider's filter stopped it, and would again. End the turn.                                         |
+| 429    | `rate_limited`, `spend_cap_reached`                  | End the turn and say how long, from `retry_after_seconds`. Never retry by itself. Earlier rounds stay counted. |
+| 502    | `coach_upstream`, `coach_empty`, `coach_malformed`   | May resend once by itself. Then end the turn.                                                            |
+| 503    | `coach_unavailable`                                  | May resend once, after a pause. Then end the turn.                                                       |
+| 503    | `coach_not_configured`                               | Resending will not help. End the turn.                                                                   |
+
+A timeout, or a 5xx whose body is not this JSON (the platform's own), is treated
+as the `502`.
+
+**Resending is allowed.** The server keeps nothing between calls, so the same
+body with the same `looked_up` is simply answered again, and rounds already
+answered need not be repeated. Each attempt that reaches the model is one more
+`chat` call against the allowance, failed ones included, at whatever it cost (a
+provider that could not be reached costs no credits but still counts). A 400,
+401, 402, 403, 413, 429 or 503 is refused before the model and counts for
+nothing, with one exception: the 503 or 429 that ends a refused round comes after
+that round's own call. A resent call may be answered differently, and may ask for
+a different lookup.
+
+#### The bounds
+
+| Bound (`lookups.ts`)      | Value      | Why                                                                                   |
+| ------------------------- | ---------- | ------------------------------------------------------------------------------------- |
+| `MAX_LOOKUP_ROUNDS`       | 2          | Find the run, then look at it. A turn is never more than three model calls.           |
+| `MAX_LOOKUPS_PER_ROUND`   | 3          | Enough to compare two things and a record; too few to page through a history.         |
+| `MAX_RANGE_DAYS`          | 93         | Any three months, which is as far back as a block's progress is usually asked about.  |
+| `MAX_LOOKUP_ANSWER_CHARS` | 4000       | About a thousand tokens, or a line a run for the longest range. Longer is clipped with `…`. |
+| `MAX_PLAN_WEEK`           | 105        | The app's own longest plan (`kMaxPlanWeeks`).                                         |
+| `EARLIEST_LOOKUP_DATE`    | 2000-01-01 | Catches a mistyped year without refusing an old import.                               |
+
+**When the model asks for something it may not have,** the whole round is
+refused, never trimmed: half a comparison is an answer the coach does not know
+is half. The turn then ends in a reply. The function makes one more call, on the
+ordinary chat schema, told to answer with what it has. That call is charged and
+passes the limiter with the refused one already counted; if the limiter says no,
+the runner gets its 429, and if the refused one could not be written to the ledger
+the call is not made at all (below). A fixed sentence would have been free, and would have
+been our words as the coach's to a question nobody read. The refusal is logged
+as one fixed word (`bad_date`, `too_many`), never with the arguments.
+
+**When the ledger cannot be written** the two cases differ. After an *accepted*
+round the `look_up` is still returned and that call goes uncounted, as a chat
+reply always has: the model has answered, and throwing the answer away does not
+unspend it. After a *refused* round the answer is `503 coach_unavailable` and
+there is no second call, because that would be new spending, judged by a limiter
+that cannot see the last of it.
+
+**With both rounds used** the model is sent the ordinary chat schema, which has
+nowhere to put a third request.
+
+**The model asks through the JSON schema, not through tool calling.** Every
+surface already answers through `response_format`, and `require_parameters`
+routes on it, so a model that can chat here can ask here. OpenRouter also drops
+`strict` from a tool for Claude unless a beta header is sent.
+
+**The answers are told, not obeyed.** They go in one message after the runner's
+own, never in the system prompt, headed by a sentence saying they are not an
+instruction. The system prompt is the same to the byte whatever they say.
+
+**What the server knows about the rounds is what the app tells it.** It keeps
+nothing between calls. A client that lies can leave `looked_up` empty and be
+offered lookups again, or make up answers to lookups nobody asked for. The first is a new chat call,
+charged and limited as one, so it buys nothing a second message would not. The
+second only misleads the coach about the caller's own training, which the brief
+has always allowed. Nothing it sends reaches anybody else's account, and it can
+never get more than two model calls out of one request.
+
 ### `summarise`
 
 Condenses a conversation into the rolling memory the app stores and feeds into
@@ -234,6 +456,7 @@ it should not assume a 400-turn history arrives intact:
 | any single turn                      | 2000 characters   |
 | `chat.message` / `lift_chat.message` | 4000 characters   |
 | `chat.brief`                         | 8000 characters   |
+| one `chat.looked_up` answer          | 4000 characters   |
 | `summarise.previous`                 | 4000 characters   |
 | a stored memory, in or out           | 4000 characters   |
 
@@ -311,7 +534,7 @@ allowance.
 | `skeleton`       | 6 / hour           | The most expensive single call, but generated once per training block (every 8–20 weeks) with up to two validator attempts. Enough to re-plan a few times while onboarding.                     |
 | `week`           | 12 / hour          | One call per week of the block, generated a week ahead, up to two attempts. Covers backfilling several weeks at once.                                                                           |
 | `adapt`          | 10 / hour          | A runner typing a request. A handful a week is real use.                                                                                                                                        |
-| `chat`           | 15 / 5 min         | The cheapest call and the most frequent. A message every twenty seconds sustained is faster than anyone converses, so it never binds in real use.                                               |
+| `chat`           | 15 / 5 min         | The cheapest call and the most frequent. A message every twenty seconds sustained is faster than anyone converses, so plain talk never reaches it. A lookup round is one of these, so five turns that use both rounds fit. |
 | `summarise`      | 6 / hour           | Not a runner action: the app condenses a conversation when one ends. Six an hour is six conversations plus a retry.                                                                             |
 | `lift_chat`      | 15 / 5 min         | A lifter talking. Sized like `chat`, and given its own window rather than a shared one — a lifter who also runs would otherwise spend one allowance on two coaches.                             |
 | `lift_summarise` | 6 / hour           | Not a lifter action: the coach rewrites its own memory once every ~20 turns. Deliberately too low to rewrite after every turn, which is the re-encode loop the two-tier memory exists to avoid. |
@@ -388,7 +611,8 @@ Everything is `{ "error": "<code>", ... }` with a matching status.
 | 403    | `consent_required`                                   | The account has no current yes to its training going to the AI provider: `run_ai_consent` for a Run surface, `lift_ai_consent` for a Lift one (ADR-0036, issue #10). Checked before the entitlement read. |
 | 402    | `not_entitled`                                       | The caller has not bought coaching on the app this surface belongs to. Either app, since ADR-0030.                                                                                                              |
 | 401    | `unauthorized`                                       | No or bad JWT.                                                                                                                                                                                                  |
-| 400    | `bad_request` / `unsupported_surface`                | Malformed body, a request a surface cannot answer (a `chat` with no `message`, a `summarise` with no `transcript`), or a `surface` this function does not serve.                                                |
+| 400    | `bad_request` / `unsupported_surface`                | Malformed body, a request a surface cannot answer (a `chat` with no `message`, a `summarise` with no `transcript`, a `looked_up` that was never asked for), or a `surface` this function does not serve.                                                |
+| 413    | `request_too_large`                                  | The body is over 256 KiB (`MAX_BODY_BYTES` in `request.ts`).                                                                                                                                                    |
 | 422    | `refused`                                            | The model's content filter tripped.                                                                                                                                                                             |
 | 502    | `coach_upstream` / `coach_empty` / `coach_malformed` | The provider failed, returned nothing, or returned something that is not the schema.                                                                                                                            |
 
@@ -557,7 +781,12 @@ model ids before switching. Going back is `secrets set` with the old ids, and
 read from your shell. It reads the OpenRouter key from
 `~/.mgk-fitness/openrouter.key` (or the file named by `OPENROUTER_KEY_FILE`) and
 never prints it. Without `--yes` it prints the plan and the worst-case cost —
-about $0.23 for both Claude models on all fourteen surfaces — and calls nothing.
+about $0.27 for both Claude models on all fourteen surfaces — and calls nothing.
+`chat` is called three times: plain, `chat:ask` (a question the brief cannot
+answer, with lookups offered) and `chat:answered` (the same turn with the answer
+in it). Those two lines end their checks with `lookup=`: `accepted` is wanted on
+the first and `none` on the second. A refusal word on the first means the model
+writes lookups this function will not pass on.
 
 ```powershell
 cd supabase/functions/coach
@@ -653,12 +882,12 @@ The prompts, the limiter's decision logic and the entitlement policy are pure
 and covered by Deno tests. From this directory:
 
 ```sh
-deno test          # 170 tests: thresholds, window boundaries, retry-after,
+deno test          # thresholds, window boundaries, retry-after,
                    # usage accounting, the entitlement policy, when the memory
                    # is rewritten, the four stores' failure mappings, and what
-                   # each surface sends and will accept back
+                   # each surface sends and will accept back, and lookups
 deno check index.ts surfaces.ts limits.ts usage_store.ts entitlements.ts \
-           lift_log.ts coach_memory.ts tool/probe_models.ts
+           lift_log.ts coach_memory.ts gate.ts lookups.ts lookup_turn.ts tool/probe_models.ts
 deno lint
 deno fmt .         # --check in CI
 ```
