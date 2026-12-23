@@ -344,9 +344,9 @@ end on race day. Both are fixed in 2.0.0, on `run/2.0.0`.
 | F3 | Laps taken during a run are lost at Finish | `recording/` |
 | F4 | A runner at 0 km a week cannot build a plan | `coaching/domain` |
 | F5 | Plan dates shift a day when the phone moves west | `coaching/domain` |
-| F6 | **Found 23 December, reproduced, not fixed.** Many race plans end the week before the race. The builder counts weeks from today (`plan_builder.dart`, `natural`), the repository starts the plan on the coming Monday, and the validator allows a one-week gap on purpose. It hits every race plan built on a Monday, and any built on a later weekday than the race's. Built Mon 28 Dec 2026 for Sun 28 Mar 2027, the plan has 12 weeks, ends 21 March, and race day shows a long run. One test (`adjust_this_week_test.dart`, race day) fails every Monday because of it and is left failing | `coaching/domain`, `plan_repository.dart` |
-| F7 | **Found 23 December, reproduced, not fixed.** A race more than about 24 weeks away cannot be planned (`_maxWeeks = 24`), though the app accepts races up to 730 days off, and the reason shown is the opposite one: "A plan needs at least 6 weeks before race day. Pick a later race". Tested on the Dart builder only | `coaching/domain`, the reveal screen |
-| F8 | **Found 23 December.** `CoachFlow` is handed a clock and does not pass it to `OnboardingController`. No runner sees a difference; it is why five tests failed from 1 November | `coach_flow.dart` |
+| F6 | **Fixed and merged 23 December (decision 0052), reviewed.** Weeks are counted from the plan's start Monday, so the last week holds race day; the validator refuses a plan that misses it; plans already saved stay as they are. The review swept 585,600 build-day and race-day pairs with none missed. The screens ask for 42 days from the start Monday (six full weeks, then race week); the builder and validator accept 35, so a goal offered on Monday and confirmed on Tuesday still builds. As found: many race plans end the week before the race. The builder counts weeks from today (`plan_builder.dart`, `natural`), the repository starts the plan on the coming Monday, and the validator allows a one-week gap on purpose. It hits every race plan built on a Monday, and any built on a later weekday than the race's. Built Mon 28 Dec 2026 for Sun 28 Mar 2027, the plan has 12 weeks, ends 21 March, and race day shows a long run. One test (`adjust_this_week_test.dart`, race day) fails every Monday because of it and was left failing until this fix | `coaching/domain`, `plan_repository.dart` |
+| F7 | **Fixed and merged 23 December (decision 0053), reviewed.** A far race gets easy base weeks at the runner's own distance, then the 24-week build to race day, up to 105 weeks. A far plan's arc is laid out on the phone, not by the model, and its base weeks are recognised on load by matching what the builder makes, so a long plan the model made under 1.1.0 loads unchanged. The server instructions now name `plan_weeks`, `plan_start_date` and `quality_sessions: 0` (in the repo, **not deployed**); the adjust instructions still do not mention the zero, which belongs with C1. As found: a race more than about 24 weeks away cannot be planned (`_maxWeeks = 24`), though the app accepts races up to 730 days off, and the reason shown is the opposite one: "A plan needs at least 6 weeks before race day. Pick a later race". Tested on the Dart builder only | `coaching/domain`, the reveal screen |
+| F8 | **Fixed and merged 23 December.** `CoachFlow` is handed a clock and did not pass it to `OnboardingController`. No runner sees a difference; it is why five tests failed from 1 November | `coach_flow.dart` |
 | F9 | **Found 23 December by the Coach tab's review, read not run.** A conversation is summarised into the coach's memory only on leaving the tab or on returning after 30 minutes. A runner who asks, locks the phone and has the app closed gets no summary, and on the next launch `restore()` marks those turns as done. The transcript is kept. With a tab this is ordinary use, not the rare case | `chat_controller.dart` |
 | F10 | **Found 23 December by the review of F6 and F7, not fixed, needs a ruling.** The 24-week build climbs steeply from a high start: 15 km a week peaks at 45, 40 at 119, and 90 at 268. At 90 km a week some late weeks laid out on the phone break the app's own weekly-volume rule and hold a 37 km threshold run. It was already so for a race exactly 24 weeks off; F7 sends more runners into it | `coaching/domain` |
 | F11 | **Found 23 December, measured by the same review.** The plan calendar opens on the wrong week late in a long plan, and much sooner at large text: it assumes a week is 208 points tall when it is 221, and gives up when this week was never built. At normal text it goes wrong from about week 81 on a 393 wide phone and week 65 at 360; at 1.5 times text from week 13, at 2 times from week 5, so it already fails in ordinary plans on the live app. The fix must not guess a height: measure a built week and jump again, or start the list at the current week. Goes with S2 | `plan_calendar_screen.dart` |
@@ -476,20 +476,38 @@ agents are running. A stopped background run can leave its test processes
 behind; check for them by process id before starting the same run again. The
 scratchpad is shared: each agent writes to a folder of its own.
 
-**The toolchain moves to Flutter 3.50.4.** Codemagic builds on Flutter stable,
-and no one lock file resolves on both 3.41.9 and 3.50.4, so no release build
-of Run compiled from `develop`. The new SDK is at `C:\dev\flutter-3.50.4` and
-the branch `chore/flutter-3.50` (off `develop`) holds the lock file, with drift
-and its generator at 2.36. On it: Lift 1,172 passed; mgk_ui, mgk_units and
-mgk_auth pass; Run 2,074 passed with 11 failing, six of them the date-bound
-tests fixed on `run/2.0.0` and five from real fonts loading late, fixed in
-`test/plates/plate.dart`. The switch is one step, made when no agent is
-running: `C:\dev\flutter` becomes 3.50.4, the branch merges into `develop` and
-`run/2.0.0`, and `dart fix --apply --code=migrate_design_widgets` runs on Run
-and mgk_ui (Flutter has moved Material and Cupertino into packages of their
-own; analyze reports the old imports 363 times, 96 of them in Lift, which is
-left to Lift's session). After it, plates no longer match earlier ones byte
-for byte.
+**`run/2.0.0` is on Flutter 3.50.4 since 23 December.** Codemagic builds on
+Flutter stable, and no one lock file resolves on both 3.41.9 and 3.50.4, so no
+release build of Run compiled from `develop`. The branch now carries the new
+lock file, with drift and its generator at 2.36. On it Run shows 2,286 passed,
+mgk_ui 236, mgk_units 47 and mgk_auth 85, and analyze is clean. Plates no
+longer match earlier ones byte for byte.
+
+Three things are not done, and each is a step of its own:
+
+- **The machine's own Flutter is still 3.41.9.** `C:\dev\flutter` could not be
+  replaced while editors and another session were running from it, so the new
+  SDK sits beside it at `C:\dev\flutter-3.50.4`. Work on this branch puts
+  `C:\dev\flutter-3.50.4\bin` first on the path in every command; the old
+  `flutter pub get` fails on this lock file.
+- **`develop` is still on the old lock file.** The branch `chore/flutter-3.50`
+  (off `develop`) holds the same change for it and has passed Lift's suite
+  (1,172). It merges when Lift's session is ready to move, because that
+  session's `flutter pub get` stops working on 3.41.9 the moment it does.
+- **The move to `material_ui` and `cupertino_ui` is held.** Flutter 3.50 marks
+  `package:flutter/material.dart` and `cupertino.dart` as deprecated in favour
+  of those two packages, and analyze reports it 296 times in Run and mgk_ui
+  (and 96 in Lift). The new packages are separate copies of every class, so a
+  `ThemeData` from one is not a `ThemeData` to the other, and `packages/mgk_ui`
+  cannot serve a moved Run and an unmoved Lift. Both apps and the shared
+  package move in one sitting, after both revamps are on `develop`:
+  `dart fix --apply` in each, the two packages added as dependencies, and
+  `MaterialUiCompatibilityBridge` in the app's builder for the dependencies
+  that have not moved. Until then `deprecated_member_use` is set to `ignore` in
+  Run's `analysis_options.yaml` and in a new one in `packages/mgk_ui`, so
+  `flutter analyze` passes on Codemagic; when it was set, that notice was the
+  only one of its kind. The cost is that a newly deprecated call goes unseen
+  until the line is removed.
 
 A change to the database also needs `supabase db reset`, `supabase test db`
 and `supabase db diff --linked` clean, against the local stack only.
