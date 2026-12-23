@@ -25,13 +25,7 @@ class SupabaseStandingPlanStore implements StandingPlanStore {
     // phone, which may be somebody else's.
     if (_client.auth.currentUser == null) return null;
     try {
-      final rows = await _lift
-          .from('plans')
-          .select(
-            'id, split, day_order, rationale, available_weekdays, started_at',
-          )
-          .eq('status', 'active')
-          .limit(1);
+      final rows = await _activeRow();
       if (rows.isEmpty) return null;
 
       final plan = rows.first;
@@ -53,6 +47,32 @@ class SupabaseStandingPlanStore implements StandingPlanStore {
       rethrow;
     } on Object {
       throw const PlanException(PlanFailure.unavailable);
+    }
+  }
+
+  static const String _columns =
+      'id, split, day_order, rationale, available_weekdays, started_at';
+
+  /// The active plan's row, with the workout behind each day.
+  ///
+  /// `day_workouts` arrives with the migration that makes a day a saved
+  /// workout. A build that meets a database without it must still load the
+  /// plan, so an unknown column (42703) is asked for again without it: every
+  /// day then reads its own slots, as it did before.
+  Future<List<Map<String, dynamic>>> _activeRow() async {
+    try {
+      return await _lift
+          .from('plans')
+          .select('$_columns, day_workouts')
+          .eq('status', 'active')
+          .limit(1);
+    } on PostgrestException catch (e) {
+      if (e.code != '42703') rethrow;
+      return _lift
+          .from('plans')
+          .select(_columns)
+          .eq('status', 'active')
+          .limit(1);
     }
   }
 
@@ -97,7 +117,11 @@ class SupabaseStandingPlanStore implements StandingPlanStore {
             'movement': s.movement,
             'is_main': s.isMain,
             'sets': s.sets,
-            'reps': s.reps,
+            // A day that is a saved workout may name no rep target, and the
+            // table refuses a zero. Left out, the function writes its default
+            // of ten: a number only a build from before this reads, since
+            // this one reads the day from the workout.
+            if (s.reps > 0) 'reps': s.reps,
             // No history: the function writes its defaults, 0 and null, and
             // nothing reads them back (#4).
           },
@@ -111,6 +135,11 @@ class SupabaseStandingPlanStore implements StandingPlanStore {
             'id': plan.id,
             'split': plan.name,
             'day_order': plan.dayOrder,
+            // The saved workout behind each day, in the same order. A
+            // `replace_plan` from before the column ignores the key.
+            'day_workouts': <String?>[
+              for (var i = 0; i < plan.dayOrder.length; i++) plan.workoutAt(i),
+            ],
             'rationale': plan.rationale,
             'days_per_week': plan.weekdays.length,
             'available_weekdays': plan.weekdays,
@@ -184,6 +213,10 @@ class SupabaseStandingPlanStore implements StandingPlanStore {
       weekdays: <int>[
         for (final d in (plan['available_weekdays'] as List?) ?? const [])
           if (d is num) d.toInt(),
+      ],
+      workoutIds: <String?>[
+        for (final id in (plan['day_workouts'] as List?) ?? const <Object?>[])
+          id is String && id.isNotEmpty ? id : null,
       ],
       startedAt: DateTime.tryParse(plan['started_at'] as String? ?? ''),
       slots: byDay,

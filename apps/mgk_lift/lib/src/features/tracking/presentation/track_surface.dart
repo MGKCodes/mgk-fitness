@@ -311,10 +311,13 @@ class _TodayState {
 
     if (plan != null && plannedDay != null) {
       // A planned session is named for its day, which is how it is recognised
-      // as done.
+      // as done. A day that is a saved workout is also done by any session
+      // started from that workout, whatever it ended up being called.
       final planned = plannedDay.toLowerCase();
+      final workout = plan.workoutFor(plannedDay);
       for (final s in todays) {
-        if (s.name.toLowerCase() == planned) {
+        if (s.name.toLowerCase() == planned ||
+            (workout != null && s.templateId == workout)) {
           return _TodayState._(_TodayKind.done, done: s);
         }
       }

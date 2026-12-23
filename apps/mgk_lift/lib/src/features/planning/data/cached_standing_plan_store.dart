@@ -198,6 +198,9 @@ Map<String, Object?> planToJson(StandingPlan p) => <String, Object?>{
   'name': p.name,
   'dayOrder': p.dayOrder,
   'weekdays': p.weekdays,
+  // Absent from a copy saved before a day could be a saved workout, and read
+  // back as none, so it stays a format 2.
+  'workoutIds': p.workoutIds,
   'rationale': p.rationale,
   'startedAt': p.startedAt?.toIso8601String(),
   'slots': <String, Object?>{
@@ -223,6 +226,10 @@ StandingPlan planFromJson(Map<String, Object?> j) => StandingPlan(
     for (final d in j['dayOrder']! as List<Object?>) d! as String,
   ],
   weekdays: <int>[for (final d in j['weekdays']! as List<Object?>) d! as int],
+  workoutIds: <String?>[
+    for (final id in (j['workoutIds'] as List<Object?>?) ?? const <Object?>[])
+      id as String?,
+  ],
   rationale: j['rationale'] as String?,
   startedAt: switch (j['startedAt']) {
     final String at => DateTime.parse(at),

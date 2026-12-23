@@ -27,8 +27,10 @@ import '../src/features/planning/domain/standing_plan_store.dart';
 import '../src/features/planning/domain/plan_template.dart';
 import '../src/features/planning/domain/standing_plan.dart';
 import '../src/features/planning/domain/training_split.dart';
+import '../src/features/planning/domain/week_of_workouts.dart';
 import '../src/features/planning/presentation/plan_intake_screen.dart';
 import '../src/features/planning/presentation/swap_sheet.dart';
+import '../src/features/planning/presentation/week_editor_screen.dart';
 import '../src/features/home/presentation/lift_shell.dart';
 import '../src/features/legal/data/account_deletion_service.dart';
 import '../src/features/legal/domain/legal_copy.dart';
@@ -287,6 +289,11 @@ class PreviewApp extends StatelessWidget {
         coach: FakeCoach(),
         today: previewNow,
         isEntitled: true,
+        // With workouts saved and somewhere to save a plan, the second way
+        // in is offered: a week of their own workouts.
+        library: InMemoryWorkoutLibrary(_savedWorkouts()),
+        plans: InMemoryStandingPlanStore(),
+        planner: FakePlanner(),
         initialTab: 1,
       ),
       // What Track shows when a plan has something for today, when it has
@@ -905,9 +912,38 @@ class PreviewApp extends StatelessWidget {
         // A Monday: Upper.
         today: DateTime(2026, 8, 17),
         isEntitled: true,
+        library: InMemoryWorkoutLibrary(_savedWorkouts()),
         plans: FakePlanStore(_standingPlan(), checkedAt: DateTime(2026, 8, 17)),
         planner: FakePlanner(),
         initialTab: 1,
+      ),
+      // A week the lifter made from their own saved workouts: each day is a
+      // workout, edited where workouts are, and there is no coach's reason
+      // to show because nobody but them chose it.
+      'plan-week': (_) => LiftShell(
+        recorder: FakeSessionRecorder(),
+        history: FakeHistory(_planLog(previewNow)),
+        coach: FakeCoach(),
+        today: DateTime(2026, 8, 17),
+        isEntitled: true,
+        library: InMemoryWorkoutLibrary(_savedWorkouts()),
+        plans: FakePlanStore(
+          _weekOfWorkouts(),
+          checkedAt: DateTime(2026, 8, 17),
+        ),
+        planner: FakePlanner(),
+        initialTab: 1,
+      ),
+      // Where that week is set: a workout or rest for each day, one tap each.
+      'week-editor': (_) => WeekEditorScreen(
+        saved: _savedWorkouts(),
+        initial: choicesOf(_weekOfWorkouts(), _savedWorkouts()),
+      ),
+      // The same, reached from a plan a coach built: its days are on offer
+      // beside the saved workouts, so one can be moved without being lost.
+      'week-editor-coach': (_) => WeekEditorScreen(
+        saved: _savedWorkouts(),
+        initial: choicesOf(_standingPlan(), const <SavedWorkout>[]),
       ),
       // The gym with no signal (#2): the same week, from the copy saved on the
       // phone, and saying so under the name.
@@ -2196,6 +2232,21 @@ Widget _runningSessionScreen() {
 ///
 /// Enough to show the list, the movement summary line and the premade
 /// back-reference without being a wall of identical rows.
+
+/// The saved workouts on the days they are done: what a week made by hand
+/// looks like.
+StandingPlan _weekOfWorkouts() {
+  final saved = _savedWorkouts();
+  return weekOfWorkouts(
+    id: 'plan-week',
+    byWeekday: <int, SavedWorkout>{
+      DateTime.monday: saved[1],
+      DateTime.wednesday: saved[0],
+      DateTime.friday: saved[2],
+    },
+    startedAt: DateTime(2026, 8, 3),
+  );
+}
 
 List<SavedWorkout> _savedWorkouts() => <SavedWorkout>[
   SavedWorkout(
