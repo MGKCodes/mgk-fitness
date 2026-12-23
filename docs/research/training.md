@@ -63,8 +63,11 @@ them rests on a number that was not read at its source. `c17` is the one to
 keep in mind when touching `Progression`: the app's rule for moving a weight is
 a convention, and the evidence does not choose between conventions.
 
-`c3` is the weakest thing the app enforces and the first to revisit: it is
-stricter than `c2` justifies on its own, and it is what rejects a bro split.
+`c3` was the weakest thing the app enforced: stricter than `c2` justifies on
+its own, and what rejected a bro split and push / pull / legs on three days.
+Since December 2026 it refuses nothing. A plan that puts twelve or more sets
+for one muscle on a single day says so to the lifter (`PlanShape.notes`), and
+the coach is asked to give its reason when it builds one.
 
 ## Not a research claim: how a week is shaped
 

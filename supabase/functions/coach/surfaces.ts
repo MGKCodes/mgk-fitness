@@ -1640,7 +1640,7 @@ const LIFT_CHAT_SCHEMA = {
 const MAX_LIFT_HISTORY_TURNS = 20;
 
 /// Eight saved workouts of twelve movements come to about this.
-const MAX_SAVED_CHARS = 3000;
+const MAX_SAVED_CHARS = 4000;
 
 /// What the coach is told about the house guidance it is carrying.
 ///
@@ -1690,9 +1690,10 @@ export function liftChatMessages(body: Body): Message[] {
         `and where the two differ the log is their routine.\n${plan}\n\n`
       : "") +
     (saved
-      ? `Workouts they have saved for themselves, which they can start a ` +
-        `session from instead of the plan. A session started from one opens ` +
-        `with last time's sets:\n${saved}\n\n`
+      ? `Workouts they have saved for themselves. A day of their plan can ` +
+        `be one of these, and they can start a session from any of them ` +
+        `whether it is in the plan or not. A session started from one opens ` +
+        `on the app's rule for moving a weight:\n${saved}\n\n`
       : "") +
     `Recent training (most recent first):\n${
       brief || "(no sessions logged yet)"
@@ -2391,8 +2392,10 @@ export function providerRequest(opts: {
 /// It may invent the SHAPE. An upper/lower with a dedicated arm day, a week
 /// that gives a lagging body part its own session, a hybrid nobody has a name
 /// for — all fine. `PlanShape` in the app checks what a plan does rather than
-/// what it is called: every muscle trained at volume gets two exposures, nothing
-/// hard on back-to-back days, weekly sets in range, no empty day.
+/// what it is called: nothing hard on back-to-back days, weekly sets in range,
+/// no empty day. A muscle trained once a week was refused there until
+/// December 2026, which refused push / pull / legs on three days; the app
+/// now tells the lifter instead, and this prompt asks for the reason.
 ///
 /// It may not invent MOVEMENTS. Every name has to exist in the catalogue it is
 /// given, because a plan naming something that does not exist renders a
@@ -2426,7 +2429,6 @@ Rules that are checked after you answer, so getting them wrong costs a retry:
   invent, abbreviate or reword a name.
 - Give one day per training day, in the same order as the weekdays provided.
   Days may repeat.
-- Any muscle you train seriously must be trained on at least two days.
 - Do not train the same muscle hard on consecutive days.
 - Four to six movements a day. Compounds first, and mark the ones progress is
   measured in as main lifts.
@@ -2435,6 +2437,11 @@ Rules that are checked after you answer, so getting them wrong costs a retry:
 - Every movement carries its sets and reps: 1 to 10 sets, 1 to 20 reps.
 - A muscle's direct work stays under about 26 sets a week. Legs are four
   muscles under one label, so about 52 there.
+
+Training a muscle on two days is usually the better way to deliver a week's
+work, and it is a judgement, not a rule. Somebody with three days who trains
+push, pull and legs, or asks for it, can have it. When a muscle gets its whole
+week on one day, say so in the reply and say why you chose it.
 
 Sets and reps are yours to prescribe, one movement at a time. They belong to
 the movement and the person, not to the goal alone: a heavy compound takes
@@ -2445,6 +2452,47 @@ a whole day is a decision nobody made.
 
 Never a weight, anywhere, including in the reply. The app works that out from
 what this person has actually lifted.`;
+
+/// Said only when the lifter has saved workouts, which is when there is a
+/// routine to start from.
+///
+/// The builder was a blank page: it asked for days, kit and a goal and wrote
+/// a week from those, whatever the person in front of it was already doing.
+/// The plan it gave the app's busiest lifter shared one movement with the
+/// three workouts he trained from. A coach who is handed somebody's routine
+/// starts from it.
+const LIFT_PLAN_FROM_ROUTINE =
+  `Those workouts and the log are how this person already trains. Start from
+that, not from a blank page.
+
+- If the workouts they use fit the days they gave you, build that routine: keep
+  their day names exactly as they wrote them, their movements in their order,
+  and the sets and reps shown beside each movement.
+- Change only what you can give a reason for, and name each change and its
+  reason in the reply: "I moved the rows ahead of the curls, because...". A
+  changed number of sets or reps is a change and is named like any other. No
+  change at all is a good answer when the routine is sound.
+- A movement of theirs that is not in the list below cannot be used. Put the
+  closest one that is in its place and say that you did.
+- Build something different only when they have no real routine, when it
+  cannot fit their days, or when what they told you asks for a change. Say
+  which of those it was.`;
+
+/// Said instead of the above when the app sends `different`: the lifter has
+/// their own routine on the screen as one option, and asked what else there
+/// is. A flag from the client, and harmless to forge: it chooses between two
+/// instructions, both of which end in a plan that is checked.
+const LIFT_PLAN_DIFFERENT =
+  `Those workouts and the log are how this person trains now. They have that
+routine in front of them already and have asked to see something different.
+
+- Build a different arrangement for the same days and goal: another way of
+  dividing the week, not their routine with a movement swapped.
+- Give its days names of their own, not the names of their saved workouts.
+- A movement they already do may stay where it earns its place. What they
+  have been lifting tells you what they can do.
+- Say in the reply, in a sentence or two, what this does that their routine
+  does not, and what it costs them.`;
 
 const LIFT_PLAN_SCHEMA = {
   type: "object",
@@ -2551,6 +2599,9 @@ export function liftPlanMessages(body: Body): Message[] {
   const guidance = text(body.guidance, MAX_GUIDANCE_CHARS);
   const catalogue = text(body.catalogue, 24000);
   const days = trainingDays(body.weekdays);
+  // What they already do, in their own names. Read by the function as the
+  // caller, like the log: see index.ts.
+  const saved = text(body.saved, MAX_SAVED_CHARS);
 
   const system = `${LIFT_PERSONA}
 
@@ -2590,6 +2641,14 @@ ${JSON.stringify(profile)}
 ${brief || "(no sessions logged yet)"}
 
 ` +
+    (saved
+      ? `Workouts they have saved for themselves:
+${saved}
+
+${body.different === true ? LIFT_PLAN_DIFFERENT : LIFT_PLAN_FROM_ROUTINE}
+
+`
+      : "") +
     `Movements you may use, one per line. Copy names exactly:
 ${catalogue}` +
     violationNote(body.violations);

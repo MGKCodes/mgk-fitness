@@ -32,7 +32,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Train with a coach'), findsOneWidget);
-      expect(find.text('A block, not a list'), findsOneWidget);
+      expect(find.text('A week, not a list'), findsOneWidget);
       expect(find.text('Numbers from your numbers'), findsOneWidget);
     });
 
@@ -83,7 +83,7 @@ void main() {
         ),
       );
       expect(button.onPressed, isNull);
-      expect(find.text('A block, not a list'), findsOneWidget);
+      expect(find.text('A week, not a list'), findsOneWidget);
     });
   });
 
@@ -111,7 +111,7 @@ void main() {
         find.text('Tell the coach your goal and your days'),
         findsOneWidget,
       );
-      expect(find.text('It builds the block'), findsOneWidget);
+      expect(find.text('It builds your week'), findsOneWidget);
       expect(find.text("Today's session appears on Track"), findsOneWidget);
     });
 

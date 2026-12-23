@@ -10,6 +10,7 @@ import '../../auth/domain/account.dart';
 import '../../auth/presentation/sign_in_screen.dart';
 import '../../coaching/domain/ai_consent.dart';
 import '../../coaching/domain/coach.dart';
+import '../../coaching/domain/coach_note.dart';
 import '../../coaching/domain/consent_gate.dart';
 import '../../entitlement/domain/entitlement.dart';
 import '../../purchases/domain/manage_subscription.dart';
@@ -36,7 +37,11 @@ import '../../planning/domain/plan_template.dart';
 import '../../planning/domain/slot_history.dart';
 import '../../planning/domain/standing_plan.dart';
 import '../../planning/domain/standing_plan_store.dart';
+import '../../planning/domain/week_of_workouts.dart';
+import '../../planning/domain/routine_week.dart';
 import '../../planning/presentation/plan_intake_screen.dart';
+import '../../planning/presentation/plan_options_screen.dart';
+import '../../planning/presentation/week_editor_screen.dart';
 import '../../profile/presentation/profile_surface.dart';
 import '../../settings/domain/unit_preferences.dart';
 import '../../photos/domain/photo_backup.dart';
@@ -59,6 +64,7 @@ import '../../tracking/presentation/active_session_screen.dart';
 import '../../tracking/presentation/session_summary_screen.dart';
 import '../../tracking/presentation/track_controller.dart';
 import '../../tracking/presentation/track_surface.dart';
+import '../../tracking/presentation/workout_editor_screen.dart';
 import '../../tracking/data/exercise_lookup.dart';
 import '../../tracking/presentation/workout_library_screen.dart';
 
@@ -412,29 +418,57 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
   /// it reads [_planAsLifted] instead.
   StandingPlan? _plan;
 
-  /// [_plan] with each slot's history read off [_log] (#4): what Track and Plan
-  /// show, and what a planned session is prescribed from. One call for all
-  /// three, so "last time 90 kg × 5" on Plan and the 92.5 the session opens
-  /// with cannot disagree.
+  /// The lifter's saved workouts, held here because a plan's day is one of
+  /// them: [_planAsLifted] reads each day's movements from this list.
+  /// Reloaded whenever the library says it changed.
+  List<SavedWorkout> _saved = const <SavedWorkout>[];
+
+  /// [_plan] with each day read from the saved workout behind it, and each
+  /// slot's history read off [_log] (#4): what Track and Plan show, and what
+  /// a planned session is prescribed from. One call for all three, so "last
+  /// time 90 kg × 5" on Plan and the 92.5 the session opens with cannot
+  /// disagree, and a workout edited a moment ago is the day that shows.
   ///
-  /// Kept until either changes rather than worked out on every build, because
-  /// it reads the whole log once per slot. Finishing a session refreshes the
-  /// log, which is what moves the next one on.
+  /// Kept until any of the three changes rather than worked out on every
+  /// build, because it reads the whole log once per slot. Finishing a session
+  /// refreshes the log, which is what moves the next one on.
   StandingPlan? get _planAsLifted {
     final plan = _plan;
     if (plan == null) return null;
     final kept = _lifted;
     if (kept != null &&
         identical(kept.from, plan) &&
-        identical(kept.log, _log)) {
+        identical(kept.log, _log) &&
+        identical(kept.saved, _saved)) {
       return kept.plan;
     }
-    final lifted = planWithHistory(plan, _log);
-    _lifted = (from: plan, log: _log, plan: lifted);
+    final lifted = planWithHistory(
+      planWithWorkouts(plan, _saved, roleOf: _roleOf),
+      _log,
+    );
+    _lifted = (from: plan, log: _log, saved: _saved, plan: lifted);
     return lifted;
   }
 
-  ({StandingPlan from, List<Session> log, StandingPlan plan})? _lifted;
+  ({
+    StandingPlan from,
+    List<Session> log,
+    List<SavedWorkout> saved,
+    StandingPlan plan,
+  })?
+  _lifted;
+
+  /// What a movement is for, where a plan has to say: its muscle group.
+  static String? _roleOf(String movement) =>
+      _catalogue.find(movement)?.muscleGroup;
+
+  Future<void> _refreshSaved() async {
+    final library = widget.library;
+    if (library == null) return;
+    final saved = await library.all();
+    if (!mounted) return;
+    setState(() => _saved = saved);
+  }
 
   /// When the server last gave [_plan], and whether the latest attempt to ask
   /// it failed. Plan says both, so a lifter with no signal knows the week on
@@ -494,9 +528,12 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
     unawaited(_readCoachConsent());
     unawaited(_refreshSession());
     unawaited(_refreshLog());
+    unawaited(_refreshSaved());
     _librarySub = widget.library?.changes.listen((_) {
       // A saved workout changed — saved, edited, taught at Finish, deleted.
       _backup?.checkpoint();
+      // And a plan's day is one of them, so the plan changed with it.
+      unawaited(_refreshSaved());
     });
     WidgetsBinding.instance.addObserver(this);
     final sync = widget.sync;
@@ -1048,6 +1085,8 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
                     // So the first session's line promises a backup only to
                     // somebody who has an account to back up to.
                     isSignedIn: account != null,
+                    noteFor: _coached ? _noteBefore : null,
+                    onAskCoach: _askCoach,
                   ),
                 ),
                 PlanSurface(
@@ -1068,6 +1107,9 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
                   onGoToTrack: () => _go(_trackTab),
                   onDoToday: _doToday,
                   movedDay: _movedDay,
+                  // Both need somewhere to save to and workouts to save.
+                  onEditDay: _canEditWeek ? _editDay : null,
+                  onEditWeek: _canEditWeek ? _editWeek : null,
                   // Adapting a WEEK no longer has a subject: a standing plan
                   // has no weeks. What the feature was for is real and moves to
                   // the post-session review, where the coach reads what
@@ -1326,7 +1368,7 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
   /// something for nothing, and the refusal arrives on a screen with no route
   /// to the thing that would fix it. The server still enforces both - this only
   /// stops a round trip that cannot succeed.
-  Future<void> _openCoach() async {
+  Future<void> _openCoach({String? ask}) async {
     final coach = _gatedCoach;
     if (coach == null || !_useCoach) return;
     // Permission, then the disclaimer, and only then a price, as Run's coach
@@ -1355,7 +1397,87 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
     }
     // A sheet over the surface you were on, not a fourth destination pushed on
     // top of it. See CoachSheet for why the difference is more than presentation.
-    await CoachSheet.show(context, coach: coach, transcript: widget.transcript);
+    await CoachSheet.show(
+      context,
+      coach: coach,
+      transcript: widget.transcript,
+      ask: ask,
+    );
+  }
+
+  /// Opens the coach on [question], sent as the lifter's own: the one under a
+  /// note on Track or on the summary. Through the same gates as the mark.
+  void _askCoach(String question) => unawaited(_openCoach(ask: question));
+
+  /// Whether the coach speaks first here: bought, signed in, and switched on.
+  ///
+  /// **Subscribers only** (Matthew, 22 December 2026). A note is worked out on
+  /// the phone and costs nothing to make, but it is the coach's voice and it
+  /// leads to the coach, and nothing on the coach is free (R6). The weight a
+  /// movement opens at, and why, stay on its card for everybody: that is
+  /// tracking.
+  bool get _coached =>
+      _entitled && _account != null && _useCoach && widget.coach != null;
+
+  AskedMovement _asked(String name, {required int sets, int? reps}) =>
+      AskedMovement(
+        name,
+        sets: sets,
+        reps: reps != null && reps > 0 ? reps : null,
+        equipment: _catalogue.find(name)?.equipment,
+      );
+
+  /// What the coach says about [day] before it is started. See
+  /// [CoachNotes.before].
+  ///
+  /// Read off the plan as the screen shows it, where a day that is a saved
+  /// workout already has that workout's movements in it, so the note is about
+  /// the session *Start* opens.
+  CoachNote? _noteBefore(String day) {
+    if (!_coached) return null;
+    final slots = _planAsLifted?.slots[day];
+    if (slots == null || slots.isEmpty) return null;
+    return CoachNotes.before(
+      movements: <AskedMovement>[
+        for (final s in slots) _asked(s.movement, sets: s.sets, reps: s.reps),
+      ],
+      log: _log,
+      now: widget.today ?? DateTime.now(),
+      unit: _units.mass,
+    );
+  }
+
+  /// What the coach says about [finished] on its summary: what the next
+  /// session of it opens with. See [CoachNotes.after].
+  CoachNote? _noteAfter(Session finished) {
+    if (!_coached) return null;
+    return CoachNotes.after(
+      session: finished,
+      log: _log,
+      movements: _askedBy(finished),
+      unit: _units.mass,
+      equipmentOf: (name) => _catalogue.find(name)?.equipment,
+    );
+  }
+
+  /// What [session] was started from: its saved workout, or the plan's day of
+  /// its name. Empty for a session started blank, which is read as done.
+  List<AskedMovement> _askedBy(Session session) {
+    final id = session.templateId;
+    if (id != null) {
+      for (final w in _saved) {
+        if (w.id != id) continue;
+        return <AskedMovement>[
+          for (final m in w.movements)
+            _asked(m.name, sets: m.sets, reps: m.repTarget),
+        ];
+      }
+    }
+    final slots = _planAsLifted?.slots[session.name];
+    if (slots == null) return const <AskedMovement>[];
+    return <AskedMovement>[
+      for (final s in slots) _asked(s.movement, sets: s.sets, reps: s.reps),
+    ];
   }
 
   Future<void> _signOut() async {
@@ -1467,36 +1589,28 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
     );
     if (intake == null || !mounted) return;
 
+    // Somebody who already trains from their own workouts is shown that
+    // routine first, and the coach is asked only if they ask. Nothing is
+    // built or saved until they choose.
+    final saved = await widget.library?.all() ?? const <SavedWorkout>[];
+    if (!mounted) return;
+    final routine = routineWeek(
+      log: _log,
+      saved: saved,
+      weekdays: intake.weekdaysOrDefault,
+      now: widget.today ?? DateTime.now(),
+    );
+    if (routine != null) {
+      await _offerPlans(intake, routine, saved, planner, plans);
+      return;
+    }
+
     setState(() {
       _buildingPlan = true;
       _unbuiltIntake = intake;
     });
     try {
-      final equipment = Equipment.fromAnswer(intake.equipment ?? '');
-      final built =
-          await PlanBuilder(
-            propose:
-                ({
-                  required PlanIntake intake,
-                  required List<int> weekdays,
-                  required List<String> catalogue,
-                  List<String> violations = const <String>[],
-                }) => planner.plan(
-                  intake: intake,
-                  weekdays: weekdays,
-                  catalogue: catalogue,
-                  violations: violations,
-                ),
-          ).build(
-            id: 'plan-${DateTime.now().millisecondsSinceEpoch}',
-            intake: intake,
-            // What they named, or their day count spread across the week. This
-            // was a fixed four-day week whenever no weekday was named, which
-            // is every time somebody taps "3 days".
-            weekdays: intake.weekdaysOrDefault,
-            catalogue: catalogueFor(equipment),
-            equipment: equipment,
-          );
+      final built = await _askForPlan(planner, intake);
 
       await plans.replace(built.plan, intake: intake);
       if (!mounted) return;
@@ -1555,12 +1669,115 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
   /// movements, with the weight worked out from what this lifter has actually
   /// lifted and left blank where there is nothing to work it out from.
   ///
+  /// One plan from the coach, checked and retried: one coaching request, or
+  /// two when the first is sent back.
+  ///
+  /// [different] asks for something other than the routine they train now.
+  Future<BuiltPlan> _askForPlan(
+    CoachPlanner planner,
+    PlanIntake intake, {
+    bool different = false,
+  }) {
+    final equipment = Equipment.fromAnswer(intake.equipment ?? '');
+    return PlanBuilder(
+      propose:
+          ({
+            required PlanIntake intake,
+            required List<int> weekdays,
+            required List<String> catalogue,
+            List<String> violations = const <String>[],
+          }) => planner.plan(
+            intake: intake,
+            weekdays: weekdays,
+            catalogue: catalogue,
+            violations: violations,
+            different: different,
+          ),
+    ).build(
+      id: 'plan-${DateTime.now().millisecondsSinceEpoch}',
+      intake: intake,
+      // What they named, or their day count spread across the week. This
+      // was a fixed four-day week whenever no weekday was named, which
+      // is every time somebody taps "3 days".
+      weekdays: intake.weekdaysOrDefault,
+      catalogue: catalogueFor(equipment),
+      equipment: equipment,
+    );
+  }
+
+  /// The plans on offer to somebody with a routine, and whichever they pick
+  /// saved: their routine as it is, their routine as the coach would change
+  /// it, or something else. See [PlanOptionsScreen].
+  Future<void> _offerPlans(
+    PlanIntake intake,
+    Map<int, DayChoice> routine,
+    List<SavedWorkout> saved,
+    CoachPlanner planner,
+    StandingPlanStore plans,
+  ) async {
+    // Kept until a plan is saved, so backing out and coming back does not
+    // ask the four questions again.
+    setState(() => _unbuiltIntake = intake);
+    final pick = await PlanOptionsScreen.open(
+      context,
+      routine: routine,
+      saved: saved,
+      ask: ({required bool different}) =>
+          _askForPlan(planner, intake, different: different),
+    );
+    if (pick == null || !mounted) return;
+
+    switch (pick) {
+      case PickRoutine(:final week):
+        if (await _saveWeek(week, intake: intake) == null) return;
+      case PickCoach(:final built, :final overWorkouts):
+        // Their routine with the coach's changes is still their workouts:
+        // each day named for one becomes that workout, changed, and the
+        // plan points at it. Something different is the coach's own days.
+        final laid = overWorkouts
+            ? coachPlanOverWorkouts(built.plan, saved, roleOf: _roleOf)
+            : (plan: built.plan, changed: const <SavedWorkout>[]);
+        try {
+          await plans.replace(laid.plan, intake: intake);
+        } on PlanException catch (e) {
+          if (mounted) AppToast.show(context, e.failure.message);
+          return;
+        }
+        // After the plan, so a plan that will not save changes no workout.
+        for (final workout in laid.changed) {
+          await widget.library?.update(workout);
+        }
+        if (!mounted) return;
+        setState(() {
+          _plan = laid.plan;
+          _planCheckedAt = DateTime.now();
+          _planOffline = false;
+          _planReads++;
+        });
+    }
+    if (!mounted) return;
+    setState(() {
+      _unbuiltIntake = null;
+      _index = _planTab;
+    });
+  }
+
   /// From [_planAsLifted], the same plan Plan is showing, so the weight in the
   /// session is the one the plan screen led them to expect.
   Future<void> _openPlannedSession(String day) async {
     final recorder = widget.recorder;
     final plan = _planAsLifted;
     if (recorder == null || plan == null) return;
+
+    // A day that is a saved workout is started as that workout: the session
+    // carries the workout's id, opens on the same rule, and Finish offers to
+    // save what changed back to it, which is to the plan.
+    if (await _workoutBehind(plan, day) case final workout?) {
+      if (!mounted) return;
+      await _openWorkout(workout, afterDone: () => _clearMovedDay(day));
+      return;
+    }
+    if (!mounted) return;
 
     final slots = plan.slots[day] ?? const <MovementSlot>[];
     if (slots.isEmpty) return;
@@ -1571,10 +1788,18 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
       backup: _backupHooks,
       restAlerts: widget.restAlerts,
       restLengths: widget.restLengths,
+      noteAfter: _noteAfter,
+      onAskCoach: _askCoach,
     ).openPlanned(
       context,
       day,
-      SessionPrescription.forDay(slots),
+      SessionPrescription.forDay(
+        slots,
+        log: _log,
+        now: widget.today ?? DateTime.now(),
+        unit: _units.mass,
+        equipmentOf: (name) => _catalogue.find(name)?.equipment,
+      ),
       massUnit: _units.mass,
       planner: _gatedPlanner,
       log: _log,
@@ -1589,11 +1814,7 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
         unawaited(_refreshSession());
         unawaited(_refreshLog());
         _afterSession();
-        // A day brought forward lasts until it is done (O4).
-        if (day == _movedDay) {
-          unawaited(_movedDays.clear());
-          if (mounted) setState(() => _movedDay = null);
-        }
+        _clearMovedDay(day);
       },
     );
     await _refreshSession();
@@ -1609,6 +1830,8 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
       backup: _backupHooks,
       restAlerts: widget.restAlerts,
       restLengths: widget.restLengths,
+      noteAfter: _noteAfter,
+      onAskCoach: _askCoach,
     ).openSession(
       context,
       massUnit: _units.mass,
@@ -1628,8 +1851,141 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
     await _refreshSession();
   }
 
+  /// A day brought forward lasts until it is done (O4).
+  void _clearMovedDay(String day) {
+    if (day != _movedDay) return;
+    unawaited(_movedDays.clear());
+    if (mounted) setState(() => _movedDay = null);
+  }
+
+  /// The saved workout behind [day] of [plan], or null: a day a coach built
+  /// that nobody has edited, or one whose workout has been deleted.
+  Future<SavedWorkout?> _workoutBehind(StandingPlan plan, String day) async {
+    final id = plan.workoutFor(day);
+    if (id == null) return null;
+    return widget.library?.byId(id);
+  }
+
+  /// Whether the week can be changed by hand: a library to pick from and a
+  /// store to save to. Not the coach switch: nothing here is an AI request.
+  bool get _canEditWeek => widget.library != null && widget.plans != null;
+
+  /// Saves [choices] as the plan, superseding the one there was.
+  ///
+  /// A new id each time, because that is what replacing a plan is: the one
+  /// before is kept, superseded. [startedAt] carries over only when the week
+  /// is still the plan it was.
+  Future<StandingPlan?> _saveWeek(
+    Map<int, DayChoice> choices, {
+    PlanIntake? intake,
+  }) async {
+    final plans = widget.plans;
+    if (plans == null) return null;
+    final now = DateTime.now();
+    final previous = _planAsLifted;
+    final plan = weekOf(
+      id: 'plan-${now.millisecondsSinceEpoch}',
+      byWeekday: choices,
+      previous: previous,
+      roleOf: _roleOf,
+      startedAt: previous?.startedAt ?? widget.today ?? now,
+    );
+    try {
+      await plans.replace(plan, intake: intake);
+    } on PlanException catch (e) {
+      if (mounted) {
+        AppToast.show(
+          context,
+          e.failure == PlanFailure.notSaved
+              ? 'Your week could not be saved. Nothing has changed.'
+              : e.failure.message,
+        );
+      }
+      return null;
+    }
+    if (!mounted) return plan;
+    setState(() {
+      _plan = plan;
+      _planCheckedAt = now;
+      _planOffline = false;
+      // An answer still on its way from the server is for the plan before.
+      _planReads++;
+    });
+    return plan;
+  }
+
+  /// *Change your week*, and *Use my own workouts* where there is no plan:
+  /// which saved workout falls on which day.
+  Future<void> _editWeek() async {
+    final library = widget.library;
+    if (library == null) return;
+    final saved = await library.all();
+    if (!mounted) return;
+    final plan = _planAsLifted;
+    final chosen = await WeekEditorScreen.open(
+      context,
+      saved: saved,
+      initial: plan == null ? const <int, DayChoice>{} : choicesOf(plan, saved),
+    );
+    if (chosen == null || !mounted) return;
+    final savedPlan = await _saveWeek(chosen);
+    if (savedPlan != null && mounted) setState(() => _index = _planTab);
+  }
+
+  /// *Edit Push*: the workout behind the day, in the workouts' own editor.
+  ///
+  /// A day a coach built has no workout behind it yet. It is saved as one
+  /// first, under the day's name, and the plan pointed at it: from then on
+  /// the day is the lifter's, edited like anything else they saved.
+  Future<void> _editDay(String day) async {
+    final library = widget.library;
+    final plan = _planAsLifted;
+    if (library == null || plan == null) return;
+
+    var workout = await _workoutBehind(plan, day);
+    if (workout == null) {
+      final saved = await library.all();
+      final made = await library.save(
+        name: uniqueWorkoutName(day, saved.map((w) => w.name)),
+        movements: movementsOfDay(plan.slots[day] ?? const <MovementSlot>[]),
+      );
+      // Every day of that name: one of a plan's days done twice is one
+      // workout done twice.
+      final choices = choicesOf(plan, saved);
+      for (var i = 0; i < plan.dayOrder.length; i++) {
+        if (plan.dayOrder[i] == day && i < plan.weekdays.length) {
+          choices[plan.weekdays[i]] = DayChoice.workout(made);
+        }
+      }
+      if (await _saveWeek(choices) == null) {
+        // The plan does not point at it, so it is nobody's: take it back
+        // rather than leave a workout they never asked for.
+        await library.remove(made.id);
+        return;
+      }
+      workout = made;
+    }
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => WorkoutEditorScreen(
+          library: library,
+          lookup: _catalogue,
+          workout: workout!,
+          log: _log,
+        ),
+      ),
+    );
+  }
+
   /// Starts a session from a saved workout, every set laid out.
-  Future<void> _openWorkout(SavedWorkout workout) async {
+  ///
+  /// [afterDone] is for a start that came from the plan, which has a day
+  /// brought forward to put back.
+  Future<void> _openWorkout(
+    SavedWorkout workout, {
+    VoidCallback? afterDone,
+  }) async {
     final recorder = widget.recorder;
     if (recorder == null) return;
     await TrackController(
@@ -1638,6 +1994,8 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
       backup: _backupHooks,
       restAlerts: widget.restAlerts,
       restLengths: widget.restLengths,
+      noteAfter: _noteAfter,
+      onAskCoach: _askCoach,
     ).openWorkout(
       context,
       workout,
@@ -1649,6 +2007,7 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
         unawaited(_refreshSession());
         unawaited(_refreshLog());
         _afterSession();
+        afterDone?.call();
       },
     );
     // Not the workouts: this returns when Finish swaps the session for the

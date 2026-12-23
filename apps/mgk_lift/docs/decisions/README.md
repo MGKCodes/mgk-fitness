@@ -18,6 +18,11 @@ Each record uses: **Status · Context · Decision · Consequences.**
 | [0004](0004-a-best-is-a-weight-lifted.md) | A personal best is a weight lifted, not an estimate | Accepted |
 | [0005](0005-a-movement-is-moved-by-holding-it.md) | A movement is moved by holding it, where it sits | Accepted |
 | [0006](0006-lift-opens-with-a-walkthrough.md) | Lift opens with a welcome and a walkthrough over the real app, once | Accepted |
+| [0007](0007-a-session-opens-on-reps-first-then-weight.md) | A session opens on one rule: reps first, then weight | Accepted |
+| [0008](0008-a-plans-day-is-a-saved-workout.md) | A plan's day is a saved workout | Accepted |
+| [0009](0009-once-a-week-is-said-not-refused.md) | A muscle trained once a week is said, not refused | Accepted |
+| [0010](0010-a-routine-is-offered-before-a-plan-is-built.md) | A routine is offered before a plan is built | Accepted |
+| [0011](0011-the-coach-speaks-first-from-the-apps-own-sums.md) | The coach speaks first, from the app's own sums | Accepted |
 
 ## Decisions that bind Lift but live in Run's set
 

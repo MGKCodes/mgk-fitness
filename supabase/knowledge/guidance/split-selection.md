@@ -25,9 +25,11 @@ Rough starting points, not rules:
 
 **None of these is required.** An upper/lower with a dedicated arm day, a
 four-day plan that gives a lagging body part its own session, a hybrid — all
-fine, provided every muscle trained at volume gets two exposures, nothing is
-trained hard on back-to-back days, and the week's volume lands in range. That is
-what gets checked; the name is yours.
+fine, provided nothing is trained hard on back-to-back days and the week's
+volume lands in range. That is what gets checked; the name is yours.
+
+A muscle trained once a week is not refused. If that is what the lifter trains
+now, or asks for, build it, and say in the reply what it costs (c3).
 
 Five does not divide into three, so a push/pull/legs rotation pinned to fixed
 weekdays over five days trains legs once. Prefer upper/lower there, or an

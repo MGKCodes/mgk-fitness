@@ -48,6 +48,19 @@ import 'package:meta/meta.dart';
 ///    already reads out loud when it says a lift has not moved in six sessions.
 ///
 /// A stall is a reason to change something. A calendar week is not.
+///
+/// ## A day is a saved workout
+///
+/// A plan used to be a thing of its own beside the workouts a lifter saves,
+/// and the two never met: the plan could only be replaced whole, and the
+/// busiest lifter there was trained Push, Pull and Legs from three saved
+/// workouts while the app showed him an Upper / Lower he had never started.
+/// A day now points at a saved workout ([workoutIds]). What is in the day is
+/// what is in the workout, it is edited with the workout's editor, and a
+/// session started from the day is a session started from the workout.
+/// [slots] is still what the screens read: `planWithWorkouts` fills it from
+/// the workouts each time either changes. A day with no workout behind it is
+/// one a coach built before this, and still reads its own slots.
 @immutable
 class StandingPlan {
   const StandingPlan({
@@ -56,6 +69,7 @@ class StandingPlan {
     required this.dayOrder,
     required this.weekdays,
     required this.slots,
+    this.workoutIds = const <String?>[],
     this.startedAt,
     this.rationale,
   });
@@ -89,6 +103,39 @@ class StandingPlan {
   /// Every movement the plan holds, keyed by the day of the split it belongs
   /// to — "Upper", "Push", "Full body A".
   final Map<String, List<MovementSlot>> slots;
+
+  /// The saved workout behind each day, in [dayOrder]'s order. Null, or past
+  /// the end, is a day with none: its [slots] are its own.
+  final List<String?> workoutIds;
+
+  /// The saved workout behind the [index]th training day, or null.
+  String? workoutAt(int index) =>
+      index >= 0 && index < workoutIds.length ? workoutIds[index] : null;
+
+  /// The saved workout behind [day], or null. The first day of that name:
+  /// two days of one name are one workout done twice.
+  String? workoutFor(String day) => workoutAt(dayOrder.indexOf(day));
+
+  /// Whether any day is a saved workout.
+  bool get hasWorkouts => workoutIds.any((id) => id != null);
+
+  StandingPlan copyWith({
+    String? id,
+    String? name,
+    List<String>? dayOrder,
+    List<int>? weekdays,
+    Map<String, List<MovementSlot>>? slots,
+    List<String?>? workoutIds,
+  }) => StandingPlan(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    dayOrder: dayOrder ?? this.dayOrder,
+    weekdays: weekdays ?? this.weekdays,
+    slots: slots ?? this.slots,
+    workoutIds: workoutIds ?? this.workoutIds,
+    startedAt: startedAt,
+    rationale: rationale,
+  );
 
   /// When it began. **Kept for interest, not for arithmetic.** Nothing is
   /// derived from it, no week number is computed off it, and it never expires

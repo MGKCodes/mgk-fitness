@@ -3,6 +3,7 @@ import 'package:mgk_units/mgk_units.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
 import '../../../core/ago.dart';
+import '../domain/plan_shape.dart';
 import '../domain/planned_movement.dart';
 import '../domain/standing_plan.dart';
 
@@ -49,6 +50,8 @@ class StandingPlanSurface extends StatefulWidget {
     this.movedDay,
     this.onSwap,
     this.onChangeSplit,
+    this.onEditDay,
+    this.onEditWeek,
     this.isBuilding = false,
   });
 
@@ -84,6 +87,14 @@ class StandingPlanSurface extends StatefulWidget {
   /// them; it changes when they ask. Those are different things, and the second
   /// one needs a door.
   final VoidCallback? onChangeSplit;
+
+  /// Opens a day's workout to be edited, by the day's name. A day is a saved
+  /// workout, so this is the workout's own editor; a day a coach built
+  /// becomes a workout on the way in. Null hides it.
+  final ValueChanged<String>? onEditDay;
+
+  /// Opens the week to be rearranged: which workout falls on which day.
+  final VoidCallback? onEditWeek;
 
   /// A replacement is being built. The door stays on screen and says so,
   /// rather than vanishing for the minute the coach takes.
@@ -170,6 +181,9 @@ class _StandingPlanSurfaceState extends State<StandingPlanSurface> {
               movedDay: widget.movedDay,
               onGoToTrack: widget.onGoToTrack,
               onDoToday: widget.onDoToday,
+              onEdit: openDay == null || widget.onEditDay == null
+                  ? null
+                  : () => widget.onEditDay!(openDay),
             ),
 
             // ---- Things to read about the plan ---------------------------
@@ -201,30 +215,79 @@ class _StandingPlanSurfaceState extends State<StandingPlanSurface> {
               ),
             ),
 
-            const SizedBox(height: AppSpacing.lg),
-            const SectionLabel('Why this split'),
-            const SizedBox(height: AppSpacing.sm),
-            AppCard(
-              child: Text(
-                plan.rationale ??
-                    'Built around the days you train and the kit you have.',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: AppColors.textSecondary,
-                  height: 1.45,
+            // What the app would say about the week, said once and left with
+            // the lifter. These refused a plan outright until the plan could
+            // be somebody's own.
+            if (PlanShape.notes(plan) case final notes
+                when notes.isNotEmpty) ...<Widget>[
+              const SizedBox(height: AppSpacing.lg),
+              const SectionLabel('Worth knowing'),
+              const SizedBox(height: AppSpacing.sm),
+              AppCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    for (final (i, note) in notes.indexed)
+                      Padding(
+                        padding: EdgeInsets.only(
+                          top: i == 0 ? 0 : AppSpacing.md,
+                        ),
+                        child: Text(
+                          note,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: AppColors.textSecondary,
+                            height: 1.45,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
-            ),
+            ],
 
-            if (widget.isBuilding) ...<Widget>[
+            // A week the lifter put together has no reason to give them for
+            // it: they know why. Only a coach's plan says why.
+            if (plan.rationale != null || !plan.hasWorkouts) ...<Widget>[
               const SizedBox(height: AppSpacing.lg),
+              const SectionLabel('Why this split'),
+              const SizedBox(height: AppSpacing.sm),
+              AppCard(
+                child: Text(
+                  plan.rationale ??
+                      'Built around the days you train and the kit you have.',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: AppColors.textSecondary,
+                    height: 1.45,
+                  ),
+                ),
+              ),
+            ],
+
+            // Two ways to change it, named for who does the changing. They
+            // were one button, "Change the split", which only ever meant
+            // answering the coach's questions again for a whole new plan.
+            if (widget.onEditWeek != null) ...<Widget>[
+              const SizedBox(height: AppSpacing.lg),
+              AppOutlinedButton(
+                label: 'Change your week',
+                icon: Icons.calendar_today_outlined,
+                onPressed: widget.isBuilding ? null : widget.onEditWeek,
+              ),
+            ],
+            if (widget.isBuilding) ...<Widget>[
+              const SizedBox(height: AppSpacing.sm),
               const AppOutlinedButton(
                 label: 'Building your new plan…',
                 onPressed: null,
               ),
             ] else if (widget.onChangeSplit != null) ...<Widget>[
-              const SizedBox(height: AppSpacing.lg),
+              SizedBox(
+                height: widget.onEditWeek != null
+                    ? AppSpacing.sm
+                    : AppSpacing.lg,
+              ),
               AppOutlinedButton(
-                label: 'Change the split',
+                label: 'Ask the coach for a new plan',
                 onPressed: widget.onChangeSplit,
               ),
             ],
@@ -361,7 +424,11 @@ class _DayDetail extends StatelessWidget {
     required this.movedDay,
     required this.onGoToTrack,
     required this.onDoToday,
+    this.onEdit,
   });
+
+  /// Opens this day's workout to be edited. Null hides it.
+  final VoidCallback? onEdit;
 
   final int weekday;
   final String? day;
@@ -479,6 +546,24 @@ class _DayDetail extends StatelessWidget {
                       ),
                     ),
                 ],
+              ),
+            ),
+          // Under the movements, because it is them it changes.
+          if (onEdit != null && day != null)
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.md),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: AppTextButton(
+                  label: 'Edit $day',
+                  icon: Icons.edit_outlined,
+                  onPressed: onEdit,
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.textPrimary,
+                    padding: EdgeInsets.zero,
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ),
               ),
             ),
         ],

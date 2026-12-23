@@ -59,7 +59,7 @@ const OLD: Record<string, [Body, string]> = {
     brief: "Upper, two days ago.",
     memory: "Trains after work.",
     guidance: "Leave a rep in hand.",
-  }, "60aaefa392b0f260508691f5873456633b915f317b558abca91b12b1e82d5cdd"],
+  }, "8b1b3496cbcbf7042d5fc2f57bc30c69eeb44f602ec774d7c262ad1b3148b3ba"],
   lift_swap: [{ message: "the bench is taken" }, "2c32a60f43ee608b3e008c91bf428f439c842f55a97aff600ee179356766f315"],
   // As index.ts leaves it: everything but the message is read on the server.
   lift_chat: [{
@@ -70,7 +70,7 @@ const OLD: Record<string, [Body, string]> = {
     saved: "Push day.",
     memory: "Trains after work.",
     history: TURNS,
-  }, "3febc0dbadeeaa2ed440b9ac0f3c6ba2a67141a015c22a3190da67245d704ed0"],
+  }, "e3370157aa2645ff8dbd0d19c1959566d5060f45aa4ee10856bde3fcc1c73730"],
   lift_summarise: [{ previous: "Works shifts.", transcript: TURNS }, "22a74e068a82554aaa43686e05d8a89e18ff72c184f1b4dad07f8d27da640d71"],
 };
 

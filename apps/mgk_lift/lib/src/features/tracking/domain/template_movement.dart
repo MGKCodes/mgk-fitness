@@ -2,7 +2,9 @@ import 'dart:convert';
 
 import 'package:meta/meta.dart';
 
-import 'previous_performance.dart';
+import 'package:mgk_units/mgk_units.dart';
+
+import 'progression.dart';
 import 'session.dart';
 
 /// One movement in a saved workout: what to do, and how much of it.
@@ -90,42 +92,50 @@ class TemplateMovement {
   String toString() => '$name ${sets}x${repTarget ?? '-'}';
 }
 
-/// The sets a session opens with for [movement], given what was lifted on it
-/// [last] time.
+/// What [movement] opens with and why, from what this lifter has lifted on it.
 ///
-/// Set *i* takes last time's set *i* — or the last one there was — for its
-/// weight; its reps are the target when there is one, and last time's when not.
-/// A movement never done opens with the right number of blank rows, which is
-/// still one tap each fewer than before.
-List<({int reps, double weightKg})> seedSets(
+/// **It used to copy last time set for set**, so a weight moved only when the
+/// lifter moved it and a set that went badly was handed back as the plan. It
+/// is [Progression.next] now, the same rule a planned session uses.
+NextSets nextSets(
   TemplateMovement movement,
-  PreviousPerformance? last,
-) {
-  final done = last?.sets ?? const <SessionSet>[];
-  final count = movement.sets.clamp(1, SessionLimits.setsPerMovement);
-  final seeds = <({int reps, double weightKg})>[];
-  for (var i = 0; i < count; i++) {
-    final from = done.isEmpty
-        ? null
-        : done[i < done.length ? i : done.length - 1];
-    final reps = movement.repTarget ?? from?.reps ?? 0;
-    final kg = from?.weightKg ?? 0;
-    seeds.add((
-      reps: reps.clamp(0, SessionLimits.maxReps),
-      weightKg: kg.clamp(0, SessionLimits.maxWeightKg).toDouble(),
-    ));
-  }
-  return seeds;
-}
+  List<Session> log, {
+  required DateTime now,
+  MassUnit unit = MassUnit.kilograms,
+  String? Function(String movement)? equipmentOf,
+  String? excludeSessionId,
+}) => Progression.next(
+  movement: movement.name,
+  sets: movement.sets,
+  repTarget: movement.repTarget,
+  log: log,
+  now: now,
+  equipment: equipmentOf?.call(movement.name),
+  unit: unit,
+  excludeSessionId: excludeSessionId,
+);
 
-/// Every movement of a workout with its opening sets, from what this lifter
-/// has lifted — what `SessionRecorder.fillFromLibrary` is handed.
+/// Every movement of a workout with its opening sets: what
+/// `SessionRecorder.fillFromLibrary` is handed. A movement never done opens
+/// with the right number of blank rows.
 List<({String name, List<({int reps, double weightKg})> sets})> seedWorkout(
   List<TemplateMovement> movements,
-  List<Session> log,
-) => <({String name, List<({int reps, double weightKg})> sets})>[
+  List<Session> log, {
+  required DateTime now,
+  MassUnit unit = MassUnit.kilograms,
+  String? Function(String movement)? equipmentOf,
+}) => <({String name, List<({int reps, double weightKg})> sets})>[
   for (final m in movements)
-    (name: m.name, sets: seedSets(m, PreviousPerformance.of(log, m.name))),
+    (
+      name: m.name,
+      sets: nextSets(
+        m,
+        log,
+        now: now,
+        unit: unit,
+        equipmentOf: equipmentOf,
+      ).sets,
+    ),
 ];
 
 /// When a saved workout was last done, from the sessions started from it —

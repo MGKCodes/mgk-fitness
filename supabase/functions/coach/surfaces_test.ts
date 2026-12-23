@@ -1663,3 +1663,60 @@ Deno.test("a week with quality_sessions 0 is easy running only", () => {
   // Ahead of the rule it is the exception to, which starts "Otherwise".
   assert(easyOnly < system.indexOf("Otherwise include one quality session"));
 });
+
+Deno.test("lift plan starts from the workouts they have saved", () => {
+  // Until December 2026 the builder was never shown them: it wrote an upper /
+  // lower for a lifter who trained push, pull and legs from three workouts.
+  const system = systemOf(liftPlanMessages({
+    weekdays: [1, 3, 5],
+    profile: {},
+    catalogue: "Barbell Bench Press",
+    saved: "- Push: Barbell Bench Press, Dips",
+  }));
+  assertStringIncludes(system, "Workouts they have saved for themselves:");
+  assertStringIncludes(system, "- Push: Barbell Bench Press, Dips");
+  assertStringIncludes(system, "Start from\nthat, not from a blank page.");
+  // The routine comes before the list it has to be written from.
+  assert(
+    system.indexOf("- Push: Barbell Bench Press, Dips") <
+      system.indexOf("Movements you may use"),
+  );
+});
+
+Deno.test("lift plan says nothing of a routine when there is none", () => {
+  const system = systemOf(liftPlanMessages({
+    weekdays: [1, 3, 5],
+    profile: {},
+    catalogue: "Barbell Bench Press",
+  }));
+  assert(!system.includes("saved for themselves"));
+  assert(!system.includes("blank page"));
+});
+
+Deno.test("lift plan can be asked for something other than their routine", () => {
+  const body = {
+    weekdays: [1, 3, 5],
+    profile: {},
+    catalogue: "Barbell Bench Press",
+    saved: "- Push: Barbell Bench Press 4x6",
+  };
+  const different = systemOf(liftPlanMessages({ ...body, different: true }));
+  assertStringIncludes(different, "have asked to see something different");
+  assert(!different.includes("not from a blank page"));
+  // Their routine is still what it is told about them.
+  assertStringIncludes(different, "- Push: Barbell Bench Press 4x6");
+
+  // Only a true flag: anything else is the ordinary build.
+  const ordinary = systemOf(liftPlanMessages({ ...body, different: "yes" }));
+  assert(!ordinary.includes("asked to see something different"));
+  assertStringIncludes(ordinary, "not from a blank page");
+
+  // And with no routine there is nothing to be different from.
+  const none = systemOf(liftPlanMessages({
+    weekdays: [1],
+    profile: {},
+    catalogue: "x",
+    different: true,
+  }));
+  assert(!none.includes("asked to see something different"));
+});

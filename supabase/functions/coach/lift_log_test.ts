@@ -660,6 +660,25 @@ Deno.test("saved workouts are named with what is in them", () => {
   assertEquals(renderSavedWorkouts(null), "");
 });
 
+Deno.test("a saved workout's movements carry their sets and reps", () => {
+  // The plan builder is asked to keep a lifter's prescription unless it names
+  // the change, which it cannot do for numbers it was never shown.
+  const out = renderSavedWorkouts([{
+    name: "Push",
+    exercises: [
+      { name: "Bench press", sets: [{ reps: 6 }, { reps: 6 }, { reps: 6 }, {
+        reps: 6,
+      }] },
+      // No rep target: the sets alone.
+      { name: "Dips", sets: [{ reps: 0 }, { reps: 0 }, { reps: 0 }] },
+      { name: "Plank", sets: [{ reps: 0 }] },
+      // Read without its sets: the name alone, as before.
+      { name: "Fly" },
+    ],
+  }]);
+  assertEquals(out, "- Push: Bench press 4x6, Dips 3 sets, Plank 1 set, Fly");
+});
+
 Deno.test("saved workouts are read as the caller, templates only", async () => {
   let seen: { url: string; headers: Headers } | null = null;
   const fake = (url: string | URL | Request, init?: RequestInit) => {
@@ -683,6 +702,9 @@ Deno.test("saved workouts are read as the caller, templates only", async () => {
   assertEquals(call.headers.get("Accept-Profile"), "lift");
   assert(call.url.includes("is_template=eq.true"), call.url);
   assert(call.url.includes("deleted_at=is.null"), call.url);
+  // In the lifter's order, with the sets that say how much of each.
+  assert(call.url.includes("exercises.order=order_index.asc"), call.url);
+  assert(call.url.includes("sets(reps)"), call.url);
 
   // And a read that fails says nothing; the turn goes ahead.
   const failing = () => Promise.resolve(new Response("no", { status: 500 }));

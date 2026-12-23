@@ -16,7 +16,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(16);
+select plan(20);
 
 insert into auth.users (id, instance_id, aud, role, email)
 values ('dddddddd-0000-0000-0000-000000000004',
@@ -213,6 +213,42 @@ select is(
   (select status from lift.plans where id = 'plan-r'),
   'active',
   'and the plan before it is still the live one'
+);
+
+-- ---------------------------------------------------------------------------
+-- A day is a saved workout (lift.plans.day_workouts)
+--
+-- A week the lifter arranges from their own workouts: no intake of its own,
+-- so what they told the coach has to come with it.
+-- ---------------------------------------------------------------------------
+
+select lives_ok(
+  $$select lift.replace_plan(
+      '{"id":"plan-w","split":"Push / Legs","day_order":["Push","Legs","Push"],
+        "day_workouts":["w-push",null,"w-push"],
+        "days_per_week":3,"available_weekdays":[1,3,5]}'::jsonb,
+      '[{"id":"plan-w-0-0","day":"Push","sort_order":0,"role":"chest",
+         "movement":"Bench Press","sets":3,"reps":10}]'::jsonb)$$,
+  'a week of saved workouts is written with no intake of its own'
+);
+
+select is(
+  (select array_to_string(day_workouts, ',', '-') from lift.plans
+    where id = 'plan-w'),
+  'w-push,-,w-push',
+  'each day keeps its workout, in order, and a day with none is null'
+);
+
+select is(
+  (select goal || ':' || injury_notes from lift.plans where id = 'plan-w'),
+  'Build muscle:left shoulder',
+  'and what the lifter told the coach carries forward'
+);
+
+select is(
+  (select count(*)::int from lift.plan_slots where plan_id = 'plan-w'),
+  1,
+  'with its slots written, for a build that reads a plan from them'
 );
 
 reset role;

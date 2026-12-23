@@ -29,6 +29,7 @@ class _Planner implements CoachPlanner {
     required List<int> weekdays,
     required List<String> catalogue,
     List<String> violations = const <String>[],
+    bool different = false,
   }) => throw UnimplementedError();
 
   @override

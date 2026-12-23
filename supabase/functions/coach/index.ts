@@ -530,12 +530,18 @@ Deno.serve(async (req: Request): Promise<Response> => {
     // PlanShape checks every movement against the real catalogue app-side, so a
     // plan built from invented names fails before it is shown. Worth moving to
     // the same table as the knowledge eventually.
-    const [brief, guidance] = await Promise.all([
+    //
+    // The saved workouts are read here too, since December 2026. Until then
+    // the builder was never shown them, and wrote a lifter who trained push,
+    // pull and legs from three saved workouts an upper / lower he never did.
+    const [brief, guidance, saved] = await Promise.all([
       new LiftLog(supabaseUrl, anonKey).recent(authHeader),
       new Knowledge(supabaseUrl, anonKey, authHeader).forApp("lift"),
+      readSavedWorkouts(supabaseUrl, anonKey, authHeader),
     ]);
     body.brief = brief;
     body.guidance = guidance;
+    body.saved = saved;
     body.memory = (await memoryStore!.read("lift", conversation)).summary;
   }
 

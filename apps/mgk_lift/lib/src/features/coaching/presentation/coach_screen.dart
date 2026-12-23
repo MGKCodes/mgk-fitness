@@ -31,6 +31,7 @@ class CoachScreen extends StatefulWidget {
     required this.coach,
     this.transcript,
     this.opener,
+    this.ask,
     this.massUnit = MassUnit.kilograms,
   });
 
@@ -49,6 +50,16 @@ class CoachScreen extends StatefulWidget {
   /// one it would rewrite how the conversation started. An opener is for an
   /// empty screen, which is the only place it is now used.
   final String? opener;
+
+  /// A question to send as the screen opens, as though the lifter had tapped
+  /// it here: the one under a coach's note on Track or the summary.
+  ///
+  /// **Sent as theirs, and as a new conversation.** It was read and tapped a
+  /// screen ago, so it is their question; and it arrives with its own subject,
+  /// like a suggestion, so it does not carry on from whatever was being talked
+  /// about last. Sent after the stored conversation is drawn, so it lands under
+  /// it and not above.
+  final String? ask;
 
   /// What the lifter works in. Only the asked-for values read it — height and
   /// weight are offered in the system they already use everywhere else, and
@@ -100,10 +111,18 @@ class _CoachScreenState extends State<CoachScreen> with WidgetsBindingObserver {
     final transcript = widget.transcript;
     if (transcript != null) {
       _resuming = true;
-      _resume(transcript);
+      _resume(transcript).then((_) => _sendAsk());
       return;
     }
     _addOpener();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _sendAsk());
+  }
+
+  /// Sends [CoachScreen.ask], once.
+  void _sendAsk() {
+    final ask = widget.ask;
+    if (ask == null || !mounted) return;
+    _sendText(ask, startsSession: true);
   }
 
   /// The session boundary, applied on the way back in.

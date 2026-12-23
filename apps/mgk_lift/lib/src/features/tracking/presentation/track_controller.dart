@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:mgk_units/mgk_units.dart';
 
+import '../../coaching/domain/coach_note.dart';
 import '../../planning/domain/coach_planner.dart';
 import '../../sync/presentation/backup_scheduler.dart';
 import '../../planning/domain/planned_movement.dart';
 import '../../planning/domain/session_from_plan.dart';
+import '../data/exercise_lookup.dart';
 import '../domain/rest_alerts.dart';
 import '../domain/rest_lengths.dart';
 import '../domain/session.dart';
@@ -28,9 +30,22 @@ class TrackController {
     this.backup,
     this.restAlerts,
     this.restLengths,
+    this.noteAfter,
+    this.onAskCoach,
   });
 
   final SessionRecorder recorder;
+
+  /// What the coach says on the summary a session ends on, about the session
+  /// as it was finished. Null, or a null answer, says nothing.
+  final CoachNote? Function(Session finished)? noteAfter;
+
+  /// Sends that note's question to the coach.
+  final ValueChanged<String>? onAskCoach;
+
+  /// What a movement is done on, which decides the size of a step up when the
+  /// log has only one weight to go on. See `Progression.defaultStep`.
+  static final ExerciseLookup _catalogue = ExerciseLookup();
 
   /// The lifter's saved workouts, handed to the session screen so its empty
   /// state can offer them. Null is a build with no on-device database, and the
@@ -73,6 +88,8 @@ class TrackController {
           planner: planner,
           log: log,
           onOpenCoach: onOpenCoach,
+          noteAfter: noteAfter,
+          onAskCoach: onAskCoach,
         ),
       ),
     );
@@ -101,7 +118,13 @@ class TrackController {
       session = await recorder.fillFromLibrary(
         workoutId: workout.id,
         name: workout.name,
-        movements: seedWorkout(workout.movements, log),
+        movements: seedWorkout(
+          workout.movements,
+          log,
+          now: DateTime.now(),
+          unit: massUnit,
+          equipmentOf: (name) => _catalogue.find(name)?.equipment,
+        ),
         snapshot: TemplateMovement.encode(workout.movements),
       );
     }
@@ -121,6 +144,8 @@ class TrackController {
           planner: planner,
           log: log,
           onOpenCoach: onOpenCoach,
+          noteAfter: noteAfter,
+          onAskCoach: onAskCoach,
         ),
       ),
     );
@@ -147,6 +172,11 @@ class TrackController {
     final open = await recorder.current();
     final session =
         open ?? await SessionFromPlan(recorder).start(title, movements);
+    // Why each weight is what it is, for the line under the movement's name.
+    final reasons = <String, String>{
+      for (final m in movements)
+        if (m.note != null) m.name.trim().toLowerCase(): m.note!,
+    };
     if (open == null) onStarted?.call(session);
 
     if (!context.mounted) return;
@@ -163,8 +193,11 @@ class TrackController {
           onFinished: onDone,
           planner: planner,
           log: log,
+          reasons: reasons,
           onSwapped: onSwapped,
           onOpenCoach: onOpenCoach,
+          noteAfter: noteAfter,
+          onAskCoach: onAskCoach,
         ),
       ),
     );

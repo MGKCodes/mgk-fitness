@@ -75,6 +75,7 @@ class SupabaseCoachPlanner implements CoachPlanner {
     required List<int> weekdays,
     required List<String> catalogue,
     List<String> violations = const <String>[],
+    bool different = false,
   }) async {
     final data = await _invoke(<String, Object?>{
       'surface': 'lift_plan',
@@ -88,6 +89,9 @@ class SupabaseCoachPlanner implements CoachPlanner {
       // sent here.
       'catalogue': catalogue.join(String.fromCharCode(10)),
       if (violations.isNotEmpty) 'violations': violations,
+      // Only when asked: a function from before the flag ignores it and
+      // builds from the routine, which is the worse answer but a plan.
+      if (different) 'different': true,
     });
     return PlanProposal.fromJson(data);
   }

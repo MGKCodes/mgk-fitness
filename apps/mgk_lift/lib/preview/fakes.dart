@@ -180,6 +180,7 @@ class FakePlanner implements CoachPlanner {
     required List<int> weekdays,
     required List<String> catalogue,
     List<String> violations = const <String>[],
+    bool different = false,
   }) async {
     _maybeFail();
     // Built by the template rather than scripted, so the fake produces a plan
