@@ -13,9 +13,20 @@
 /// every one of its figures is among those sent. Number words are figures:
 /// "three kilometres" is 3 km.
 ///
-/// **What it cannot do** is tell whether a figure is used for the right thing.
-/// "You ran 34 km" passes when 34 km was the week's target, and so does a true
-/// pace put on the wrong split.
+/// **When unsure it refuses, so it loses some true answers.** An amount that is
+/// how far apart two things are ("8 km short", "44:08 quicker") is a sum the
+/// model did, and passes only when the app wrote the same amount with the same
+/// word. So does an amount with a rate after it ("8 km daily"), or a distance
+/// by its name ("a marathon").
+///
+/// **What it still cannot catch:**
+///  * a figure that was sent, used for the wrong thing: "You ran 34 km" when
+///    34 km was the week's target, a true pace put on the wrong split, a
+///    difference said without one of the words in [_compares] ("You missed
+///    8 km");
+///  * "nearly 8 km" and "under 44:08", which pass when 8 km and 44:08 were sent;
+///  * a claim with no figure in it: "You finished faster", "your best yet",
+///    "your first run this week", "a few runs", "every run", "Tuesday".
 library;
 
 /// Whether [answer], in the parts it is shown in, holds no figure that is not
@@ -34,7 +45,13 @@ bool figuresWereSent({
   bool holds(String text) {
     final figures = figuresIn(text);
     return figures != null &&
-        figures.every((f) => f.isSure && given.contains(f));
+        figures.every(
+          (f) =>
+              f.isSure &&
+              (given.contains(f) ||
+                  f.unit == _race &&
+                      _raceLengths[f.value]!.any(given.contains)),
+        );
   }
 
   return answer.every(holds) && holds(answer.join(' '));
@@ -74,12 +91,13 @@ class Figure {
 /// is passed over rather than taking every other figure with it: it gives the
 /// answer nothing either way.
 List<Figure>? figuresIn(String text, {bool ours = false}) {
-  final plain = _plain(text);
+  final plain = _plain(text, ours: ours);
   if (plain == null) return null;
   final tokens = _tokens(plain, ours: ours);
   if (tokens == null) return null;
   final reader = _Reader(
     tokens,
+    ours: ours,
     // The one sentence that gives its unit once for a whole list:
     // `splitsLine` in `training_prose.dart`.
     listedPace: plain.contains('given as pace per kilometre')
@@ -90,30 +108,76 @@ List<Figure>? figuresIn(String text, {bool ours = false}) {
   );
   return <Figure>[
     for (var i = 0; i < tokens.length; i++)
-      if (tokens[i].isNumber) Figure(tokens[i].text, reader.unitOf(i)),
+      if (reader.raceAt(i) case final String race)
+        Figure(race, _race)
+      else if (reader.isHalfOfRace(i))
+        // Read with the marathon after it.
+        ...const <Figure>[]
+      else if (tokens[i].isNumber)
+        Figure(tokens[i].text, reader.unitOf(i))
+      else
+        ?reader.oneOf(i),
   ];
 }
 
+const String _race = 'race';
+
+/// What each named race is as a length, in the ways the app writes one.
+const Map<String, List<Figure>> _raceLengths = <String, List<Figure>>{
+  'marathon': <Figure>[
+    Figure('42.195', 'km'),
+    Figure('42.2', 'km'),
+    Figure('42', 'km'),
+    Figure('26.2', 'mi'),
+    Figure('26', 'mi'),
+  ],
+  'half marathon': <Figure>[
+    Figure('21.0975', 'km'),
+    Figure('21.1', 'km'),
+    Figure('21', 'km'),
+    Figure('13.1', 'mi'),
+    Figure('13', 'mi'),
+  ],
+};
+
 /// One way of writing each thing, or null for a character that could hide a
 /// figure: "½", "①", "5️⃣", an Arabic digit, a zero-width space.
-String? _plain(String text) {
+///
+/// **Nor any letter but a to z**, once the accents English borrows are off: an
+/// "\u0456" that is not an i makes a "five" nobody can read as one.
+String? _plain(String text, {required bool ours}) {
   final plain = text
       .toLowerCase()
+      .replaceAllMapped(
+        RegExp('[\u00e0-\u00fc]'),
+        (m) => _accents[m[0]] ?? m[0]!,
+      )
       .replaceAll(RegExp('[\u00a0\u2007\u2009\u202f]'), ' ')
       .replaceAll(RegExp('[\u2018\u2019]'), "'")
-      .replaceAll(RegExp('[\u2010\u2011\u2012\u2013\u2014\u2212]'), '-')
+      .replaceAll(RegExp('[\u2010\u2011\u2012\u2013\u2014]'), '-')
       // "5 × 1 km" and "5x1km".
       .replaceAll('\u00d7', ' x ')
       .replaceAllMapped(RegExp(r'(\d)\s*x\s*(?=\d)'), (m) => '${m[1]} x ');
   final hidden = RegExp(
-    r'[\p{Nl}\p{No}\p{Cf}\u20e3\ufe0f]|[^\P{Nd}0-9]',
+    r'[^\P{N}0-9]|[^\P{L}a-z]|[\p{M}\p{Cf}\u2212]',
     unicode: true,
   );
   if (hidden.hasMatch(plain)) return null;
+  // Sums, amounts of money and marks that are not writing.
+  if (!ours && RegExp(r'[+=<>\u00b1\u2248~^*_#|\\{}\u00b0]').hasMatch(plain)) {
+    return null;
+  }
   // "5 :31" and "44 08": one figure broken in two, or two run together.
   if (RegExp(r'\d\s+[.,:]?\d|\d\s*:\s+\d|\d\s+:').hasMatch(plain)) return null;
   return plain;
 }
+
+const Map<String, String> _accents = <String, String>{
+  '\u00e0': 'a', '\u00e1': 'a', '\u00e2': 'a', '\u00e4': 'a', //
+  '\u00e7': 'c', '\u00e8': 'e', '\u00e9': 'e', '\u00ea': 'e', '\u00eb': 'e',
+  '\u00ee': 'i', '\u00ef': 'i', '\u00f1': 'n', '\u00f3': 'o', '\u00f4': 'o',
+  '\u00f6': 'o', '\u00fa': 'u', '\u00fb': 'u', '\u00fc': 'u',
+};
 
 class _Token {
   const _Token(this.text, this.start, this.end, {this.isNumber = false});
@@ -133,9 +197,7 @@ class _Token {
 List<_Token>? _tokens(String text, {required bool ours}) {
   final raw = <_Token>[
     for (final m in RegExp(
-      // Letters of any alphabet, so an accent does not cut a word in two.
-      r"\d+(?:[.,:]\d+)*|\p{L}+(?:'\p{L}+)*|[^\s]",
-      unicode: true,
+      r"\d+(?:[.,:]\d+)*|[a-z]+(?:'[a-z]+)*|[^\s]",
     ).allMatches(text))
       _Token(
         RegExp(r'^\d').hasMatch(m[0]!) ? _digits(m[0]!) : m[0]!,
@@ -156,8 +218,7 @@ List<_Token>? _tokens(String text, {required bool ours}) {
     final (int, int)? spelled = _spelled(raw, i);
     if (spelled != null) {
       final (value, last) = spelled;
-      // "The easy one", "this one": a word for a thing and not a count of it.
-      if (value == 1 && last == i && !_countsOne(raw, i)) {
+      if (value == 1 && last == i && _standsForAThing(raw, i)) {
         out.add(token);
         continue;
       }
@@ -168,6 +229,10 @@ List<_Token>? _tokens(String text, {required bool ours}) {
     if (!ours &&
         (_unwritable.contains(word) ||
             word.endsWith('fold') ||
+            // "A few more" is how far apart two things are.
+            (word == 'few' &&
+                i + 1 < raw.length &&
+                _compares.contains(raw[i + 1].text)) ||
             (word == 'once' && !_isWhen(raw, i)))) {
       return null;
     }
@@ -232,6 +297,41 @@ const Set<String> _unwritable = <String>{
   'double', 'doubled', 'doubles', 'doubling', 'triple', 'tripled',
   'treble', 'trebled', 'quadruple', 'quadrupled', 'halve', 'halved',
   'halving', 'halfway', 'fortnight', 'fortnights', 'decade', 'century',
+  'billion', 'billions', 'trillion', 'trillions', 'triples', 'tripling',
+  'trebles', 'trebling', 'quadruples', 'quadrupling', 'several', 'both',
+  'single', 'sole', 'duo', 'trio', 'quartet', 'umpteen', 'umpteenth',
+  'fortieth', 'fiftieth', 'sixtieth', 'seventieth', 'eightieth', 'ninetieth',
+  'hundredth', 'hundredths', 'thousandth', 'thousandths', 'millionth',
+  'billionth',
+  // "The low fives". Not "ones": "the easy ones" are only runs.
+  'twos', 'threes', 'fours', 'fives', 'sixes', 'sevens', 'eights', 'nines',
+  'twenties', 'thirties', 'forties', 'fifties', 'sixties', 'seventies',
+  'eighties', 'nineties', 'teens',
+  // Distances by names the app never gives one.
+  'ultra', 'ultras', 'ultramarathon', 'ultramarathons', 'parkrun', 'parkruns',
+};
+
+/// After an amount, or before it, these make it so much in every one of
+/// something.
+const Set<String> _often = <String>{
+  'hourly', 'daily', 'nightly', 'weekly', 'fortnightly', 'monthly', //
+  'yearly', 'annually',
+};
+
+/// After an amount, these make it how far apart two things are.
+const Set<String> _compares = <String>{
+  'quicker', 'slower', 'faster', 'more', 'less', 'fewer', 'further', //
+  'farther', 'longer', 'shorter', 'over', 'under', 'ahead', 'behind', 'short',
+  'up', 'down', 'above', 'below', 'extra', 'additional', 'better', 'worse',
+  'greater', 'higher', 'lower', 'bigger', 'smaller', 'beyond', 'shy', 'clear',
+  'adrift', 'earlier', 'later', 'sooner', 'off', 'apart', 'too', 'plus',
+  'quick', 'slow', 'fast',
+};
+
+/// And before one.
+const Set<String> _differs = <String>{
+  'by', 'another', 'extra', 'additional', 'further', 'minus', 'plus', //
+  'up', 'down',
 };
 
 /// Parts of a thing, and places in a row past the first. Each counts as a
@@ -253,6 +353,20 @@ bool _isWhen(List<_Token> raw, int i) =>
       'you', 'your', "you're", "you've", 'the', 'it', "it's", 'they', //
       'again',
     }.contains(raw[i + 1].text);
+
+/// Whether "one" at [i] is a word for a thing and not a count: "this one",
+/// "the easy one". Any other is a figure, so "you missed one" is.
+bool _standsForAThing(List<_Token> raw, int i) {
+  if (_countsOne(raw, i) || i == 0) return false;
+  bool points(int at) =>
+      at >= 0 &&
+      const <String>{
+        'the', 'this', 'that', 'a', 'an', 'your', 'each', 'every', 'which', //
+        'any', 'no', 'next', 'last', 'another',
+      }.contains(raw[at].text);
+  return points(i - 1) ||
+      points(i - 2) && raw[i - 1].isWord && !_counted(raw[i - 1].text);
+}
 
 /// Whether "one" at [i] counts something: "one run", "one easy run", "one or
 /// two".
@@ -293,7 +407,7 @@ const Map<String, String> _units = <String, String>{
   'kilometres': 'km', 'kilometer': 'km', 'kilometers': 'km',
   'mi': 'mi', 'mile': 'mi', 'miles': 'mi',
   'm': 'm', 'metre': 'm', 'metres': 'm', 'meter': 'm', 'meters': 'm',
-  'hour': 'h', 'hours': 'h', 'h': 'h', 'hrs': 'h',
+  'hour': 'h', 'hours': 'h', 'h': 'h', 'hr': 'h', 'hrs': 'h',
   'minute': 'min', 'minutes': 'min', 'min': 'min', 'mins': 'min',
   'second': 's', 'seconds': 's', 'sec': 's', 'secs': 's', 's': 's',
   'day': 'day', 'days': 'day', 'week': 'week', 'weeks': 'week',
@@ -328,9 +442,13 @@ const Set<String> _plainWords = <String>{
 };
 
 class _Reader {
-  const _Reader(this.tokens, {required this.listedPace});
+  const _Reader(this.tokens, {required this.ours, required this.listedPace});
 
   final List<_Token> tokens;
+
+  /// Text the app wrote, which is read for what it gives and not for what it
+  /// might be hiding.
+  final bool ours;
   final String? listedPace;
 
   static const String _unsure = Figure.unsure;
@@ -343,28 +461,145 @@ class _Reader {
   bool _isClock(int i) => _text(i).contains(':');
   bool _isPart(int i) => _parts.contains(_text(i));
 
+  /// The race named at [i], or null: "marathon", or "half marathon" at its
+  /// second word.
+  String? raceAt(int i) {
+    if (_single(_text(i)) != 'marathon') return null;
+    return isHalfOfRace(i - 1) || _text(i - 1) == '-' && isHalfOfRace(i - 2)
+        ? 'half marathon'
+        : 'marathon';
+  }
+
+  bool isHalfOfRace(int i) =>
+      _text(i) == 'half' &&
+      (_single(_text(i + 1)) == 'marathon' ||
+          _text(i + 1) == '-' && _single(_text(i + 2)) == 'marathon');
+
+  /// "A mile", "an hour", "another kilometre", "a full minute": one of it. Null
+  /// where [i] begins no such thing.
+  ///
+  /// "A build week" is a kind of week and not an amount, so between "a" and a
+  /// day or a week only a few words are looked past.
+  Figure? oneOf(int i) {
+    if (!const <String>{'a', 'an', 'another'}.contains(_text(i))) return null;
+    // "5:31 a kilometre" and "34 km a week": read with the number.
+    final before = _at(i - 1);
+    if (before != null &&
+        (before.isNumber ||
+            _units.containsKey(before.text) &&
+                (_at(i - 2)?.isNumber ?? false)) &&
+        _unitWord(i + 1) != null) {
+      return null;
+    }
+    // "A second half" is read as a place in a row.
+    if (_at(i + 1)?.isNumber ?? true) return null;
+    var at = i + 1;
+    var unit = _unitWord(at);
+    if (unit == null && (_at(at)?.isWord ?? false)) {
+      at++;
+      if (_text(at) == '-') at++;
+      unit = _unitWord(at);
+      if (unit != null &&
+          const <String>{'day', 'week', 'month', 'year'}.contains(unit) &&
+          !const <String>{
+            'full', 'whole', 'solid', 'good', 'clear', 'spare', 'extra', //
+            'further', 'additional', 'entire',
+          }.contains(_text(i + 1))) {
+        return null;
+      }
+    }
+    if (unit == null) return null;
+    // "Another kilometre" is one more than something.
+    final isMore = !ours && _text(i) == 'another';
+    return Figure('1', isMore ? _unsure : _inContext(i, at, unit));
+  }
+
+  /// The unit the word at [i] is, also as "hour's".
+  String? _unitWord(int i) {
+    final word = _text(i);
+    return _units[word.endsWith("'s")
+        ? word.substring(0, word.length - 2)
+        : word];
+  }
+
+  /// [unit], unless what stands round the amount from [from] to [to] makes it
+  /// another kind of amount.
+  String _inContext(int from, int to, String unit) {
+    if (unit == _unsure) return unit;
+    final before = _text(from - 1);
+    if (_often.contains(before)) return _unsure;
+    if (!ours &&
+        (_differs.contains(before) ||
+            const <String>{'per', 'each', 'every'}.contains(before))) {
+      return _unsure;
+    }
+
+    // "8 km/hr", "8 km-per-hour", "44:08 per lap", "8 km daily". One in a unit
+    // that is known was read with the amount, so any left here is not.
+    var next = to + 1;
+    if (_text(next) == '-' && _glued(to, next)) {
+      if (!ours && !_compares.contains(_text(next + 1))) return _unsure;
+      next++;
+    }
+    if (_often.contains(_text(next)) ||
+        const <String>{
+          '/', 'per', 'a', 'an', 'each', 'every', //
+        }.contains(_text(next))) {
+      return _unsure;
+    }
+
+    // "1 km more", "44:08 or more", "8 km still short".
+    var word = next;
+    while (const <String>{
+      'much', 'even', 'still', 'well', 'far', 'just', 'or', 'so', 'way', //
+    }.contains(_text(word))) {
+      word++;
+    }
+    if (_compares.contains(_text(word))) return '$unit ${_text(word)}';
+
+    // "8 km of running every day", in the few words after it.
+    if (!ours) {
+      for (var i = next; i < next + 5; i++) {
+        final at = _at(i);
+        if (at == null || at.isNumber || !at.isWord && at.text != '/') break;
+        if (_often.contains(at.text) ||
+            const <String>{'/', 'per', 'each', 'every'}.contains(at.text)) {
+          return _unsure;
+        }
+      }
+    }
+    return unit;
+  }
+
   /// Bounded: a range takes its unit from the number it runs to, and that
   /// number is never asked to look further than one more.
   String unitOf(int i, {int depth = 0}) {
     if (_isPart(i)) return _partOf(i);
 
-    // Something stuck to the front: "v2", "-5", "£5", "~8", "#3".
+    // Something stuck to the front: "v2", "-5", "£5", "#3", and ".8", which
+    // is not 8.
     final before = _at(i - 1);
     if (before != null && _glued(i - 1, i)) {
-      final opens = const <String>{'(', '"', "'", '/', '[', '.', ','};
+      final opens =
+          const <String>{'(', '"', "'", '[', '…'}.contains(before.text) ||
+          before.text == '/' && (_at(i - 2)?.isNumber ?? false);
       final ranged =
           before.text == '-' && _at(i - 2) != null && _glued(i - 2, i - 1);
-      if (!opens.contains(before.text) && !ranged) return _unsure;
+      if (!opens && !ranged) return _unsure;
     }
 
     final own = _ownUnit(i);
-    if (own != null) return own;
+    if (own != null) return _inContext(i, own.$2, own.$1);
 
     final paired = _pair(i);
-    if (paired != null) return paired;
+    if (paired != null) {
+      // The stroke in "4/10" is the pair's own, and not "for each".
+      final isStroke = _text(i + 1) == '/' && (_at(i + 2)?.isNumber ?? false);
+      return _inContext(i, isStroke ? i + 2 : i, paired);
+    }
 
     final label = _label(i);
-    if (label != null) return label;
+    if (label != null) return _inContext(i, i, label);
 
     if (depth < 12) {
       final onward = _rangeEnd(i);
@@ -372,14 +607,16 @@ class _Reader {
     }
 
     if (_isClock(i)) {
-      return _isGluedToOdd(i) ? _unsure : listedPace ?? 'time';
+      return _isGluedToOdd(i)
+          ? _unsure
+          : _inContext(i, i, listedPace ?? 'time');
     }
     final next = _at(i + 1);
     if (next == null || !next.isWord || _plainWords.contains(next.text)) {
       return _unsure;
     }
     // "2 runs", "5 reps". Only ever equal to the same word sent.
-    return 'of ${_single(next.text)}';
+    return _inContext(i, i + 1, 'of ${_single(next.text)}');
   }
 
   /// "Second half" is the half that is second, and "half marathon" the
@@ -405,8 +642,9 @@ class _Reader {
     }.contains(next.text);
   }
 
-  String? _ownUnit(int i) {
-    if (_isGluedToOdd(i)) return _unsure;
+  /// The unit written with the number, and where it ends.
+  (String, int)? _ownUnit(int i) {
+    if (_isGluedToOdd(i)) return (_unsure, i);
     var j = i + 1;
     // "The 10-minute mark".
     if (_text(j) == '-' && _glued(i, j) && _glued(j, j + 1)) {
@@ -417,9 +655,9 @@ class _Reader {
     final word = next.text;
     final glued = _glued(i, j);
 
-    if (word == '%' || word == 'percent') return '%';
-    if (word == 'per' && _text(j + 1) == 'cent') return '%';
-    if (word == 'x') return 'x';
+    if (word == '%' || word == 'percent') return ('%', j);
+    if (word == 'per' && _text(j + 1) == 'cent') return ('%', j + 1);
+    if (word == 'x') return ('x', j);
 
     // "21 December", "21st December", "the 21st of December", "December 21".
     var day = j;
@@ -428,36 +666,36 @@ class _Reader {
     if (ordinal) day++;
     if (_text(day) == 'of' && _months.contains(_text(day + 1))) day++;
     if (_months.contains(_text(day)) && !_isClock(i)) {
-      return _month(_text(day));
+      return (_month(_text(day)), day);
     }
     if (_months.contains(_text(i - 1)) && !_isClock(i)) {
       final isYear = _text(i).length == 4;
       if (isYear || ordinal || !_units.containsKey(word)) {
-        return isYear ? 'year' : _month(_text(i - 1));
+        return (isYear ? 'year' : _month(_text(i - 1)), ordinal ? j : i);
       }
     }
-    if (ordinal) return _unsure;
+    if (ordinal) return (_unsure, j);
 
     // "5:31 /km", "5:31 per kilometre", "5:31 a kilometre".
     final straight = _per(j);
-    if (straight != null) return straight;
+    if (straight != null) return (straight, j + 1);
 
     final unit = _units[word];
     if (unit == null) {
       // "13kg", "6am", "1h05".
-      return glued && next.isWord ? _unsure : null;
+      return glued && next.isWord ? (_unsure, j) : null;
     }
     // "1h05".
     if (_at(j + 1)?.isNumber ?? false) {
-      if (_glued(j, j + 1)) return _unsure;
+      if (_glued(j, j + 1)) return (_unsure, j);
     }
     // "Minutes per kilometre", "km/h", "km a week".
     final each = _per(j + 1);
-    if (_isClock(i)) {
-      if (unit != 'min' && unit != 'h') return _unsure;
-      return each ?? 'time';
+    if (_isClock(i) && unit != 'min' && unit != 'h') return (_unsure, j);
+    if (each != null) {
+      return (_isClock(i) ? each : '$unit$each', j + 2);
     }
-    return each == null ? unit : '$unit$each';
+    return (_isClock(i) ? 'time' : unit, j);
   }
 
   /// "/km" for "/km", "per km", "a kilometre", "each mile" at [j].
