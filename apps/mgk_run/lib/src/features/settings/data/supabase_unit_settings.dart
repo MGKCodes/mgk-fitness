@@ -62,8 +62,9 @@ class SupabaseUnitSettings implements UnitSettings {
   Future<void> save(UnitSystem unit) async {
     // Local first: the choice takes effect on this device even with no network,
     // and the UI never has to wait on a round trip to reflect a tap.
+    final chosenBy = _client?.auth.currentUser?.id;
     await _cache.write(unit);
-    await _push(unit);
+    await _push(unit, chosenBy);
   }
 
   Future<void> _refreshCache() async {
@@ -100,10 +101,12 @@ class SupabaseUnitSettings implements UnitSettings {
   /// Best-effort write. Upserts because Runio may be the first app to create the
   /// row, and touches **only** `distance_unit` so Liftio's own columns in this
   /// shared row are never overwritten.
-  Future<void> _push(UnitSystem unit) async {
+  ///
+  /// For the account that chose it, and nobody signed in since.
+  Future<void> _push(UnitSystem unit, String? chosenBy) async {
     final client = _client;
     final userId = client?.auth.currentUser?.id;
-    if (client == null || userId == null) return;
+    if (client == null || userId == null || userId != chosenBy) return;
     try {
       await client
           .schema('core')

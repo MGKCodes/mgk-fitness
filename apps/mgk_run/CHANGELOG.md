@@ -111,6 +111,9 @@ This is 2.0.0: a redesign, which is what moves the first number
   past conversation left open closes when the account goes. The
   same account signing back in finds its conversation where it was, except for a
   reply that was still loading when it signed out.
+- **A backup still going up when you sign out stops there.** If somebody else
+  signed in on the same phone before it had finished, the rest of your runs,
+  routes included, could be saved to their account.
 - **A backup still being fetched when you sign out goes no further.** It went on
   arriving on the phone, even after its data had been removed.
 - **The calendar opens on this week,** whatever the length of the plan or the

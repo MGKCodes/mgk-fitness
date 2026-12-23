@@ -1,6 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/supabase/paged_select.dart';
+import '../../../core/supabase/uploads.dart';
 import '../domain/coach_memory.dart';
 import 'coach_memory_store.dart';
 
@@ -31,58 +32,62 @@ class SupabaseCoachMemoryMirror implements CoachMemoryMirror {
 
   SupabaseQuerySchema get _coach => _client.schema('coach');
 
-  String get _userId {
-    final id = _client.auth.currentUser?.id;
-    if (id == null) {
-      throw StateError('cannot mirror coach memory while signed out');
-    }
-    return id;
-  }
+  Upload _begin() =>
+      Uploads.of(_client).begin() ??
+      (throw StateError('cannot mirror coach memory while signed out'));
 
   @override
   Future<void> pushSummary(CoachSummary summary) async {
     // `(user_id, app)` is the primary key, so this overwrites this app's row
     // and only this app's — the same "replaced, never appended" invariant the
     // local store gets from its constant key.
-    await _coach.from('summaries').upsert(<String, dynamic>{
-      'user_id': _userId,
-      'app': kCoachApp,
-      'summary': summary.text,
-      'model': summary.model,
-      'turns_covered': summary.turnsCovered,
-      'updated_at': summary.updatedAt.toUtc().toIso8601String(),
-    });
+    final upload = _begin();
+    await upload.send(
+      () => _coach.from('summaries').upsert(<String, dynamic>{
+        'user_id': upload.account,
+        'app': kCoachApp,
+        'summary': summary.text,
+        'model': summary.model,
+        'turns_covered': summary.turnsCovered,
+        'updated_at': summary.updatedAt.toUtc().toIso8601String(),
+      }),
+    );
   }
 
   @override
   Future<void> pushTurn(CoachTurn turn, {required String kind}) async {
-    final userId = _userId;
+    final upload = _begin();
+    final userId = upload.account;
 
     // `started_at` is deliberately absent from the payload: PostgREST updates
     // only the columns it is given, so an existing conversation keeps the
     // moment it actually began while `last_turn_at` moves forward.
-    await _coach.from('conversations').upsert(<String, dynamic>{
-      'id': turn.conversationId,
-      'user_id': userId,
-      'app': kCoachApp,
-      'kind': kind,
-      'last_turn_at': turn.at.toUtc().toIso8601String(),
-    });
+    await upload.send(
+      () => _coach.from('conversations').upsert(<String, dynamic>{
+        'id': turn.conversationId,
+        'user_id': userId,
+        'app': kCoachApp,
+        'kind': kind,
+        'last_turn_at': turn.at.toUtc().toIso8601String(),
+      }),
+    );
 
     // `ignoreDuplicates` makes this ON CONFLICT DO NOTHING rather than a
     // merging upsert. That is not an optimisation: UPDATE on `coach_turns` is
     // revoked from `authenticated`, so a merging upsert would be rejected. A
     // transcript is append-only, and re-pushing an identical turn is correctly
     // a no-op.
-    await _coach.from('turns').upsert(<String, dynamic>{
-      'id': turn.remoteId,
-      'conversation_id': turn.conversationId,
-      'user_id': userId,
-      'seq': turn.seq,
-      'role': turn.role.wire,
-      'body': turn.text,
-      'created_at': turn.at.toUtc().toIso8601String(),
-    }, ignoreDuplicates: true);
+    await upload.send(
+      () => _coach.from('turns').upsert(<String, dynamic>{
+        'id': turn.remoteId,
+        'conversation_id': turn.conversationId,
+        'user_id': userId,
+        'seq': turn.seq,
+        'role': turn.role.wire,
+        'body': turn.text,
+        'created_at': turn.at.toUtc().toIso8601String(),
+      }, ignoreDuplicates: true),
+    );
   }
 
   /// How many conversation ids go into one delete. A few kilobytes of URL,
@@ -103,21 +108,31 @@ class SupabaseCoachMemoryMirror implements CoachMemoryMirror {
     // one it still had. `turns` has no `app` column (its conversation carries
     // it, deliberately; see the per-app migration), and PostgREST cannot filter
     // a delete through a join, so the conversations are asked for first.
-    final conversations = await fetchAllPages(
-      (f, t) => _coach
-          .from('conversations')
-          .select('id')
-          .eq('app', kCoachApp)
-          .range(f, t),
+    final upload = _begin();
+    final conversations = await upload.send(
+      () => fetchAllPages(
+        (f, t) => _coach
+            .from('conversations')
+            .select('id')
+            .eq('user_id', upload.account)
+            .eq('app', kCoachApp)
+            .range(f, t),
+      ),
     );
     final ids = <String>[for (final row in conversations) row['id'] as String];
     final cutoff = olderThan.toUtc().toIso8601String();
     for (var i = 0; i < ids.length; i += _idsPerDelete) {
-      await _coach
-          .from('turns')
-          .delete()
-          .inFilter('conversation_id', ids.skip(i).take(_idsPerDelete).toList())
-          .lt('created_at', cutoff);
+      await upload.send(
+        () => _coach
+            .from('turns')
+            .delete()
+            .eq('user_id', upload.account)
+            .inFilter(
+              'conversation_id',
+              ids.skip(i).take(_idsPerDelete).toList(),
+            )
+            .lt('created_at', cutoff),
+      );
     }
   }
 }

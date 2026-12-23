@@ -526,6 +526,7 @@ class _HomeShellState extends _ShellBase
     _coachDraft.dispose();
     _chat?.dispose();
     _plans.dispose();
+    _memory.accountChanged();
     super.dispose();
   }
 

@@ -21,6 +21,9 @@ class FakePostgrest {
   /// Every request, in the order it arrived.
   final List<PostgrestCall> calls = <PostgrestCall>[];
 
+  /// The same, as each was answered.
+  final List<String> answered = <String>[];
+
   /// What a read returns, by table. A read of a table with no entry gets an
   /// empty list. Writes get an empty success.
   final Map<String, List<Map<String, Object?>>> rows =
@@ -46,12 +49,18 @@ class FakePostgrest {
       'publishable-key',
       authOptions: const AuthClientOptions(autoRefreshToken: false),
     );
-    if (userId != null) {
+    if (userId != null) await signIn(client, userId);
+    return client;
+  }
+
+  /// Signs [client] in as [userId], whoever it was signed in as before.
+  static Future<void> signIn(SupabaseClient client, String userId) =>
       // An access token that is not a JWT has no expiry to check, so this
-      // sets the session without a round trip.
-      await client.auth.recoverSession(
+      // sets the session without a round trip. It names the account, so a
+      // request can be asked who sent it.
+      client.auth.recoverSession(
         jsonEncode(<String, Object?>{
-          'access_token': 'token',
+          'access_token': 'token of $userId',
           'token_type': 'bearer',
           'user': <String, Object?>{
             'id': userId,
@@ -62,9 +71,6 @@ class FakePostgrest {
           },
         }),
       );
-    }
-    return client;
-  }
 
   Future<void> close() => _server.close(force: true);
 
@@ -77,9 +83,13 @@ class FakePostgrest {
           request.headers.value('content-profile') ??
           request.headers.value('accept-profile'),
       body: text.isEmpty ? null : jsonDecode(text),
+      sentBy: RegExp(
+        r'^Bearer token of (.+)$',
+      ).firstMatch(request.headers.value('authorization') ?? '')?.group(1),
     );
     calls.add(call);
     await onCall?.call(call);
+    answered.add('${call.method} ${call.table}');
     final response = request.response..headers.contentType = ContentType.json;
     if (call.method == 'GET') {
       response
@@ -99,6 +109,7 @@ class PostgrestCall {
     required this.uri,
     required this.schema,
     required this.body,
+    this.sentBy,
   });
 
   final String method;
@@ -106,6 +117,9 @@ class PostgrestCall {
 
   /// The Postgres schema, from the profile header the client sends.
   final String? schema;
+
+  /// The account whose session it was sent in, or null for nobody's.
+  final String? sentBy;
 
   /// The decoded JSON body of a write, or null.
   final Object? body;

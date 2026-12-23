@@ -1,5 +1,6 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/supabase/uploads.dart';
 import '../domain/session_status.dart';
 import '../domain/stored_plan.dart';
 import '../domain/training_plan.dart';
@@ -29,43 +30,48 @@ class SupabasePlanBackup implements PlanBackup {
 
   SupabaseQuerySchema get _run => _client.schema('run');
 
-  String get _userId {
-    final id = _client.auth.currentUser?.id;
-    if (id == null) {
-      throw StateError('cannot back up a plan while signed out');
-    }
-    return id;
-  }
+  Upload _begin() =>
+      Uploads.of(_client).begin() ??
+      (throw StateError('cannot back up a plan while signed out'));
 
   @override
   Future<void> pushPlan(StoredPlan plan) async {
-    final userId = _userId;
+    final upload = _begin();
+    final userId = upload.account;
 
     // Only one plan per runner may be active (enforced by a partial unique
     // index), so retire the previous one before inserting this one.
-    await _run
-        .from('plans')
-        .update(<String, dynamic>{'status': 'superseded'})
-        .eq('status', 'active')
-        .neq('id', plan.id);
+    await upload.send(
+      () => _run
+          .from('plans')
+          .update(<String, dynamic>{'status': 'superseded'})
+          .eq('user_id', userId)
+          .eq('status', 'active')
+          .neq('id', plan.id),
+    );
 
-    await _run.from('plans').upsert(planRow(plan, userId));
-    await _run.from('plan_weeks').upsert(weekRows(plan, userId));
+    await upload.send(() => _run.from('plans').upsert(planRow(plan, userId)));
+    await upload.send(
+      () => _run.from('plan_weeks').upsert(weekRows(plan, userId)),
+    );
     // Kept in step with the plan, and last: it is the least important of the
     // three, and it was the one whose unknown column used to take the other two
     // down with it.
-    await _run
-        .from('runner_profiles')
-        .upsert(profileRow(plan, userId, DateTime.now()));
+    await upload.send(
+      () => _run
+          .from('runner_profiles')
+          .upsert(profileRow(plan, userId, DateTime.now())),
+    );
   }
 
   @override
   Future<void> pushWeek(StoredPlan plan, TrainingWeek week) async {
-    final rows = sessionRows(plan, week, _userId);
+    final upload = _begin();
+    final rows = sessionRows(plan, week, upload.account);
     if (rows.isEmpty) return;
     // Upsert rather than delete-and-insert: a status already recorded against a
     // session must not be lost, and these columns are left untouched.
-    await _run.from('plan_sessions').upsert(rows);
+    await upload.send(() => _run.from('plan_sessions').upsert(rows));
   }
 
   @override
@@ -76,14 +82,18 @@ class SupabasePlanBackup implements PlanBackup {
     required DateTime date,
     required SessionStatus status,
   }) async {
-    await _run
-        .from('plan_sessions')
-        .update(<String, dynamic>{
-          'status': sessionStatusToWire(status),
-          'status_at': status == SessionStatus.planned
-              ? null
-              : DateTime.now().toUtc().toIso8601String(),
-        })
-        .eq('id', sessionId(plan.id, weekIndex, weekday));
+    final upload = _begin();
+    await upload.send(
+      () => _run
+          .from('plan_sessions')
+          .update(<String, dynamic>{
+            'status': sessionStatusToWire(status),
+            'status_at': status == SessionStatus.planned
+                ? null
+                : DateTime.now().toUtc().toIso8601String(),
+          })
+          .eq('user_id', upload.account)
+          .eq('id', sessionId(plan.id, weekIndex, weekday)),
+    );
   }
 }
