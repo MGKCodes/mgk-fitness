@@ -42,6 +42,7 @@ class CoachTab extends StatelessWidget {
     this.suggestions = const <String>[],
     this.unit = UnitSystem.metric,
     this.beforeSend,
+    this.onRefused,
     this.onSeePlans,
     this.onSignIn,
     this.onContinue,
@@ -61,6 +62,9 @@ class CoachTab extends StatelessWidget {
 
   /// See [CoachConversation.beforeSend].
   final Future<bool> Function()? beforeSend;
+
+  /// See [CoachConversation.onRefused].
+  final ValueChanged<CoachRefusal>? onRefused;
 
   /// Opens the paywall. Null where the coach cannot be bought, and then the
   /// door says that instead of offering a button that cannot work.
@@ -129,6 +133,7 @@ class CoachTab extends StatelessWidget {
         suggestions: suggestions,
         unit: unit,
         beforeSend: beforeSend,
+        onRefused: onRefused,
       ),
     };
   }

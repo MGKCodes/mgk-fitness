@@ -26,9 +26,12 @@ import 'package:mgk_run/src/features/coaching/data/coach_memory_store.dart';
 import 'package:mgk_run/src/features/coaching/data/drift_plan_store.dart';
 import 'package:mgk_run/src/features/coaching/domain/ai_consent.dart';
 import 'package:mgk_run/src/features/coaching/domain/coach_access.dart';
+import 'package:mgk_run/src/features/coaching/domain/coach_lookup.dart';
 import 'package:mgk_run/src/features/coaching/domain/coach_memory.dart';
 import 'package:mgk_run/src/features/coaching/domain/runner_profile.dart';
 import 'package:mgk_run/src/features/coaching/domain/training_plan.dart';
+import 'package:mgk_run/src/features/coaching/presentation/chat_controller.dart';
+import 'package:mgk_run/src/features/coaching/presentation/coach_conversation.dart';
 import 'package:mgk_run/src/features/legal/domain/disclaimer_store.dart';
 import 'package:mgk_run/src/features/recording/domain/run_summary.dart';
 
@@ -47,6 +50,31 @@ class _Says implements CoachChatClient {
     required List<ChatMessage> history,
     required String message,
   }) => answer(message);
+}
+
+/// Looks [round] up, and then answers, or with no [reply] is still at it.
+class _LooksUp extends _Says implements CoachLookupChatClient {
+  _LooksUp(this.round, {this.reply})
+    : super((_) async => throw UnimplementedError());
+
+  final List<CoachLookup> round;
+  final String? reply;
+
+  @override
+  Future<ChatTurn> chatWithLookups({
+    required String brief,
+    required List<ChatMessage> history,
+    required String message,
+    required DateTime askedAt,
+    required LookupAnswerer answer,
+    void Function(List<CoachLookup> round)? onLookUp,
+  }) {
+    onLookUp?.call(round);
+    final said = reply;
+    return said == null
+        ? Completer<ChatTurn>().future
+        : Future<ChatTurn>.value(ChatTurn(reply: said, lookedUp: round));
+  }
 }
 
 /// Takes four kilometres off the longest run still to come this week.
@@ -262,6 +290,63 @@ void main() {
     );
   });
 
+  // --- What it looked up -----------------------------------------------------
+
+  // The conversation on its own, without the tabs under it, so its clock can be
+  // held: the dates on these lines are the point of them.
+  final oneRun = <CoachLookup>[DayLookup(DateTime(2026, 12, 21))];
+  final several = <CoachLookup>[
+    ...oneRun,
+    RunsBetween(DateTime(2026, 12, 14), DateTime(2026, 12, 20)),
+    const WeekLookup(5),
+  ];
+  final everything = <CoachLookup>[...several, const RecordsLookup()];
+  for (final (
+        String name,
+        List<CoachLookup> round,
+        String? reply,
+        Size size,
+        double textScale,
+      )
+      in <(String, List<CoachLookup>, String?, Size, double)>[
+        ('coach-tab-looking', oneRun, null, kPhone, 1),
+        ('coach-tab-looking-small', several, null, kSmallPhone, 1),
+        ('coach-tab-looking-text-1-5x', several, null, kPhone, 1.5),
+        ('coach-tab-looking-small-text-1-5x', several, null, kSmallPhone, 1.5),
+        ('coach-tab-looked', several.take(2).toList(), _answer, kPhone, 1),
+        ('coach-tab-looked-small', everything, _answer, kSmallPhone, 1),
+        ('coach-tab-looked-text-1-5x', everything, _answer, kPhone, 1.5),
+        (
+          'coach-tab-looked-small-text-1-5x',
+          everything,
+          _answer,
+          kSmallPhone,
+          1.5,
+        ),
+      ]) {
+    testWidgets(name, (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = textScale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final chat = ChatController(
+        client: _LooksUp(round, reply: reply),
+        brief: (_) async => '',
+        lookUp: (_, _) async => const LookupAnswer(''),
+        now: () => DateTime(2026, 12, 23, 9),
+      );
+      addTearDown(chat.dispose);
+      await plate(
+        tester,
+        name,
+        CoachConversation(controller: chat),
+        size: size,
+        pixelRatio: 2,
+        drive: (tester) =>
+            ask(tester, 'How did Monday compare with the week before?'),
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
   testWidgets('a long answer, part way down', (tester) async {
     await draw(
       tester,
@@ -314,8 +399,23 @@ void main() {
     await draw(
       tester,
       'coach-tab-error',
-      says: (_) async => throw const CoachConsentRequiredException(),
+      says: (_) async =>
+          throw const CoachException('Please sign in again to use the coach.'),
       then: ask,
+    );
+  });
+
+  testWidgets('refused for a permission this phone has', (tester) async {
+    await draw(
+      tester,
+      'coach-tab-refused-small',
+      size: kSmallPhone,
+      says: (_) async => throw const CoachConsentRequiredException(),
+      then: (tester) async {
+        await ask(tester);
+        await tester.tap(find.text('Continue'));
+        await settle(tester);
+      },
     );
   });
 
