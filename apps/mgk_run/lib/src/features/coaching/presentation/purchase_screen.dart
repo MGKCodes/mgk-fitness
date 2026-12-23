@@ -197,9 +197,7 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
       case PurchaseOutcome.alreadyOwned:
         setState(() {
           _busyId = null;
-          _note =
-              'This $_account already has a subscription. Tap Restore '
-              'purchases.';
+          _note = 'This $_account already has a subscription. Tap Restore.';
         });
       case PurchaseOutcome.nothingToRestore:
       case PurchaseOutcome.failed:

@@ -114,10 +114,14 @@ class _RunPaywallState extends State<RunPaywall> {
     builder: (_) => _BenefitSheet(benefit: benefit),
   );
 
-  /// The room the tiers take, held while the store is asked, so that nothing
-  /// under them moves when it answers.
-  static const double _tiersHeight = 2 * _tierHeight + 1;
-  static const double _tierHeight = 68;
+  /// The least a tier's row takes. Both of them are held open while the store is
+  /// asked, so that nothing under them moves when it answers.
+  static double _tierHeight({required bool tight}) => tight ? 56 : 68;
+
+  /// Under this much room, or with a refusal that carries its own way to sign
+  /// in, the gaps close up. The links at the foot are ones the stores require,
+  /// and there is nothing to say a page scrolls, so they are kept in view.
+  static const double _roomy = 640;
 
   static const EdgeInsets _side = EdgeInsets.symmetric(
     horizontal: AppSpacing.screen,
@@ -153,22 +157,27 @@ class _RunPaywallState extends State<RunPaywall> {
                 child: FadeUnderBar(
                   child: LayoutBuilder(
                     builder: (context, box) => SingleChildScrollView(
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(minHeight: box.maxHeight),
-                        child: Padding(
-                          padding: EdgeInsets.only(
-                            top: FadeUnderBar.extent,
-                            // The links end in their own touch targets.
-                            bottom: screenFoot(context, least: AppSpacing.sm),
-                          ),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.end,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: <Widget>[
-                              ..._offer(),
-                              const SizedBox(height: AppSpacing.lg),
-                              ..._sale(tier),
-                            ],
+                      child: PageColumn(
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(minHeight: box.maxHeight),
+                          child: Padding(
+                            padding: EdgeInsets.only(
+                              top: FadeUnderBar.extent,
+                              // The links end in their own touch targets.
+                              bottom: screenFoot(context, least: AppSpacing.sm),
+                            ),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.end,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: <Widget>[
+                                ..._page(
+                                  tier,
+                                  tight:
+                                      box.maxHeight < _roomy ||
+                                      widget.noteAction != null,
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -183,8 +192,14 @@ class _RunPaywallState extends State<RunPaywall> {
     );
   }
 
+  List<Widget> _page(PaywallTier? tier, {required bool tight}) => <Widget>[
+    ..._offer(tight: tight),
+    SizedBox(height: tight ? AppSpacing.sm : AppSpacing.lg),
+    ..._sale(tier, tight: tight),
+  ];
+
   /// Whose this is, and what it adds.
-  List<Widget> _offer() => <Widget>[
+  List<Widget> _offer({required bool tight}) => <Widget>[
     Padding(
       padding: _side,
       child: Row(
@@ -219,7 +234,7 @@ class _RunPaywallState extends State<RunPaywall> {
         ],
       ),
     ),
-    const SizedBox(height: AppSpacing.md),
+    SizedBox(height: tight ? AppSpacing.sm : AppSpacing.md),
     Padding(
       padding: _side,
       child: Semantics(
@@ -227,12 +242,13 @@ class _RunPaywallState extends State<RunPaywall> {
         child: Text(widget.headline, style: statementTitle),
       ),
     ),
-    const SizedBox(height: AppSpacing.md),
+    SizedBox(height: tight ? AppSpacing.sm : AppSpacing.md),
     RuledTable(
       inset: AppSpacing.screen,
       rows: <RuledRow>[
         for (final PaywallBenefit benefit in widget.benefits)
           RuledRow(
+            height: tight ? RuledRow.minTarget : 48,
             onTap: () => _explain(benefit),
             semanticsLabel: '${benefit.title}. More about this',
             cells: <RuledCell>[
@@ -260,11 +276,11 @@ class _RunPaywallState extends State<RunPaywall> {
   ];
 
   /// The tiers, the button and the store's terms.
-  List<Widget> _sale(PaywallTier? tier) => <Widget>[
+  List<Widget> _sale(PaywallTier? tier, {required bool tight}) => <Widget>[
     if (widget.loading && widget.tiers.isEmpty)
-      const SizedBox(
-        height: _tiersHeight,
-        child: Center(
+      SizedBox(
+        height: 2 * _tierHeight(tight: tight) + 1,
+        child: const Center(
           child: CircularProgressIndicator(
             strokeWidth: 2,
             color: AppColors.textPrimary,
@@ -284,16 +300,22 @@ class _RunPaywallState extends State<RunPaywall> {
         ),
       )
     else
-      RuledTable(
-        inset: AppSpacing.screen,
-        rows: <RuledRow>[
-          for (final PaywallTier option in widget.tiers)
-            _tierRow(
-              option,
-              chosen: identical(option, tier),
-              prices: _prices(),
-            ),
-        ],
+      LayoutBuilder(
+        builder: (context, box) {
+          final double? beside = _priceBeside(context, box.maxWidth);
+          return RuledTable(
+            inset: AppSpacing.screen,
+            rows: <RuledRow>[
+              for (final PaywallTier option in widget.tiers)
+                _tierRow(
+                  option,
+                  chosen: identical(option, tier),
+                  priceWidth: beside,
+                  tight: tight,
+                ),
+            ],
+          );
+        },
       ),
     if (widget.note case final String note) ...<Widget>[
       const SizedBox(height: AppSpacing.md),
@@ -310,7 +332,14 @@ class _RunPaywallState extends State<RunPaywall> {
           child: Align(alignment: Alignment.centerLeft, child: action),
         ),
     ],
-    const SizedBox(height: AppSpacing.lg),
+    // *Sign in* ends in its own touch target.
+    SizedBox(
+      height: widget.noteAction != null
+          ? AppSpacing.xs
+          : tight
+          ? AppSpacing.md
+          : AppSpacing.lg,
+    ),
     Padding(
       padding: _side,
       child: PillButton(
@@ -324,7 +353,7 @@ class _RunPaywallState extends State<RunPaywall> {
             : () => widget.onSubscribe!(tier),
       ),
     ),
-    const SizedBox(height: AppSpacing.md),
+    SizedBox(height: tight ? AppSpacing.sm : AppSpacing.md),
     Padding(
       padding: _side,
       child: Text(
@@ -333,7 +362,7 @@ class _RunPaywallState extends State<RunPaywall> {
         style: smallPrint,
       ),
     ),
-    const SizedBox(height: AppSpacing.xs),
+    SizedBox(height: tight ? 0 : AppSpacing.xs),
     // Wrap, not Row: these are the links Guideline 3.1.2 requires present and
     // working, so a layout that clips one at a large text size is a rejection.
     Wrap(
@@ -351,39 +380,70 @@ class _RunPaywallState extends State<RunPaywall> {
     ),
   ];
 
-  static TextStyle _priceStyle(double size) => AppType.text(
-    size,
+  static final TextStyle _name = AppType.text(
+    17,
+    weight: FontWeight.w600,
+    line: 22,
+  );
+  static final TextStyle _line = AppType.text(
+    14,
+    color: AppColors.textBody,
+    line: 19,
+  );
+  static final TextStyle _price = AppType.text(
+    28,
     weight: FontWeight.w300,
-    tracking: -0.03 * size,
+    tracking: -0.8,
     line: 30,
     tabular: true,
   );
 
-  /// How large the prices are set, and the room they get.
+  static const double _mark = 22;
+  static const double _gap = 10;
+
+  /// The widest price that still stands in a column at the end of its row, and
+  /// the narrowest that column is.
+  static const double _longest = 100;
+  static const double _shortest = 74;
+
+  /// How wide the column of prices is, or null when each price goes under its
+  /// tier's name instead.
   ///
   /// The store writes the price, and *Rp 19.000,00* is twice as long as
-  /// *£0.99*. Shrunk into the same room it would take *a month* down with it,
-  /// so a shop with a long price sets both of its prices smaller instead.
-  (TextStyle, double) _prices() {
-    double widest(TextStyle style) {
-      double most = 0;
-      for (final PaywallTier tier in widget.tiers) {
-        final TextPainter painter = TextPainter(
-          text: TextSpan(text: tier.price, style: style),
-          textDirection: TextDirection.ltr,
-        )..layout();
-        most = math.max(most, painter.width);
-        painter.dispose();
-      }
-      return most.ceilToDouble();
+  /// *£0.99*. Beside the name it would leave *Recommended* too little room to
+  /// stay in one piece, and so does large text on a small phone. Both tiers are
+  /// set the same way, so the two prices can be compared.
+  double? _priceBeside(BuildContext context, double width) {
+    final TextScaler scaler = MediaQuery.textScalerOf(context);
+    double wide(String words, TextStyle style, [TextScaler? scaler]) {
+      final TextPainter painter = TextPainter(
+        text: TextSpan(text: words, style: style),
+        textDirection: TextDirection.ltr,
+        textScaler: scaler ?? TextScaler.noScaling,
+      )..layout();
+      final double width = painter.width;
+      painter.dispose();
+      return width;
     }
 
-    final TextStyle large = _priceStyle(28);
-    if (widest(large) case final double room when room <= 100) {
-      return (large, math.max(82, room));
+    double price = _shortest;
+    double words = 0;
+    for (final PaywallTier tier in widget.tiers) {
+      // At its ordinary size: larger text is shrunk back to its column.
+      price = math.max(price, wide(tier.price, _price).ceilToDouble());
+      for (final String word in tier.name.split(' ')) {
+        words = math.max(words, wide(word, _name, scaler));
+      }
+      for (final String word in tier.line.split(' ')) {
+        words = math.max(words, wide(word, _line, scaler));
+      }
+      if (tier.recommended) {
+        words = math.max(words, _Recommended.widthOf(wide, scaler));
+      }
     }
-    final TextStyle small = _priceStyle(20);
-    return (small, math.min(132, widest(small)));
+    final double left =
+        width - 2 * AppSpacing.screen - _mark - _gap - _gap - price;
+    return price > _longest || words.ceil() > left ? null : price;
   }
 
   /// One tier: its name, the line that sets it apart, and its price as the
@@ -391,74 +451,117 @@ class _RunPaywallState extends State<RunPaywall> {
   RuledRow _tierRow(
     PaywallTier tier, {
     required bool chosen,
-    required (TextStyle, double) prices,
-  }) => RuledRow(
-    height: _tierHeight,
-    highlighted: chosen,
-    onTap: _busy ? null : () => setState(() => _chosen = tier.id),
-    semanticsLabel:
-        '${tier.name}, ${tier.price} a ${tier.period}'
-        '${tier.recommended ? ', recommended' : ''}. ${tier.line}',
-    cells: <RuledCell>[
-      RuledCell.fit(
-        Icon(
-          chosen ? Icons.check_circle : Icons.circle_outlined,
-          size: 22,
-          color: chosen ? AppColors.textPrimary : AppColors.textLabel,
-        ),
-      ),
-      const RuledCell.fit(SizedBox(width: AppSpacing.md)),
-      RuledCell.drawing(
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Wrap(
-                spacing: AppSpacing.sm,
-                runSpacing: AppSpacing.xs,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: <Widget>[
-                  Text(
-                    tier.name,
-                    style: AppType.text(17, weight: FontWeight.w600, line: 22),
-                  ),
-                  if (tier.recommended) const _Recommended(),
-                ],
-              ),
-              const SizedBox(height: 2),
-              Text(
-                tier.line,
-                style: AppType.text(14, color: AppColors.textBody, line: 19),
-              ),
-            ],
+    required double? priceWidth,
+    required bool tight,
+  }) {
+    final Widget month = Text(
+      '/${tier.period}',
+      style: AppType.text(13, color: AppColors.textBody, line: 17),
+    );
+
+    return RuledRow(
+      height: _tierHeight(tight: tight),
+      highlighted: chosen,
+      onTap: _busy ? null : () => setState(() => _chosen = tier.id),
+      cells: <RuledCell>[
+        RuledCell.fit(
+          Icon(
+            chosen ? Icons.check_circle : Icons.circle_outlined,
+            size: _mark,
+            color: chosen ? AppColors.textPrimary : AppColors.textLabel,
           ),
         ),
-      ),
-      const RuledCell.fit(SizedBox(width: AppSpacing.md)),
-      // The billed amount, and the largest price on the screen (Apple: "the
-      // most prominent pricing element").
-      RuledCell.end(
-        prices.$2,
-        Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: <Widget>[
-            Text(tier.price, style: prices.$1),
-            Text(
-              '/${tier.period}',
-              style: AppType.text(13, color: AppColors.textBody, line: 17),
+        const RuledCell.fit(SizedBox(width: _gap)),
+        RuledCell.drawing(
+          // The row's sentence, and that it is one of two of which one is
+          // chosen. The table says a chosen row is selected and says nothing of
+          // the other, which leaves nobody to know it could be.
+          Semantics(
+            label:
+                '${tier.name}, ${tier.price} a ${tier.period}'
+                '${tier.recommended ? ', recommended' : ''}. ${tier.line}',
+            button: true,
+            enabled: !_busy,
+            selected: chosen,
+            inMutuallyExclusiveGroup: true,
+            excludeSemantics: true,
+            child: Padding(
+              padding: EdgeInsets.symmetric(vertical: tight ? 6 : 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Wrap(
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.xs,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: <Widget>[
+                      Text(tier.name, style: _name),
+                      if (tier.recommended) const _Recommended(),
+                    ],
+                  ),
+                  if (priceWidth == null)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: AppSpacing.xs,
+                      ),
+                      child: Wrap(
+                        spacing: AppSpacing.xs,
+                        crossAxisAlignment: WrapCrossAlignment.end,
+                        children: <Widget>[
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(tier.price, style: _price),
+                          ),
+                          month,
+                        ],
+                      ),
+                    )
+                  else
+                    const SizedBox(height: 2),
+                  Text(tier.line, style: _line),
+                ],
+              ),
             ),
-          ],
+          ),
         ),
-      ),
-    ],
-  );
+        // The billed amount, and the largest price on the screen (Apple: "the
+        // most prominent pricing element").
+        if (priceWidth != null) ...<RuledCell>[
+          const RuledCell.fit(SizedBox(width: _gap)),
+          RuledCell.end(
+            priceWidth,
+            ExcludeSemantics(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: <Widget>[
+                  Text(tier.price, style: _price),
+                  month,
+                ],
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
 }
 
 /// The studio's own advice, not a claim about what other people buy.
 class _Recommended extends StatelessWidget {
   const _Recommended();
+
+  static const String _word = 'Recommended';
+  static final TextStyle _style = AppType.text(
+    13,
+    weight: FontWeight.w500,
+    line: 20,
+  );
+
+  static double widthOf(
+    double Function(String, TextStyle, [TextScaler?]) wide,
+    TextScaler scaler,
+  ) => wide(_word, _style, scaler) + 2 * AppSpacing.sm;
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
@@ -468,10 +571,7 @@ class _Recommended extends StatelessWidget {
     ),
     child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-      child: Text(
-        'Recommended',
-        style: AppType.text(13, weight: FontWeight.w500, line: 20),
-      ),
+      child: Text(_word, style: _style),
     ),
   );
 }

@@ -30,7 +30,9 @@ import 'package:mgk_run/src/features/coaching/presentation/coach_gate_sheet.dart
 import 'package:mgk_run/src/features/coaching/presentation/purchase_screen.dart';
 import 'package:mgk_run/src/features/legal/domain/account_deleter.dart';
 import 'package:mgk_run/src/features/settings/presentation/account_screen.dart';
+import 'package:mgk_ui/mgk_ui.dart' show PillButton;
 
+import 'arrival_f.dart' show kSideways, notchAtBothSides;
 import 'fixture.dart';
 import 'plate.dart';
 
@@ -261,6 +263,86 @@ void main() {
           ],
         ),
       ),
+    );
+  });
+
+  for (final (String tag, String price) in <(String, String)>[
+    ('rp', 'Rp 19.000,00'),
+    ('chf', 'CHF 1\u2019234.95'),
+    ('cop', 'COP 1.234.900,00'),
+  ]) {
+    for (final double width in <double>[320, 360]) {
+      for (final double scale in <double>[1, 1.5]) {
+        final String at = '${width.toInt()}${scale > 1 ? '-large' : ''}';
+        testWidgets('$price at $at', (tester) async {
+          await draw(
+            tester,
+            'paywall-f-$tag-$at',
+            paywall(
+              FakePurchases(
+                offers: <CoachOffer>[
+                  for (final CoachOffer offer in plateOffers)
+                    CoachOffer(
+                      id: offer.id,
+                      title: offer.title,
+                      description: offer.description,
+                      price: price,
+                    ),
+                ],
+              ),
+            ),
+            size: Size(width, 700),
+            textScale: scale,
+            then: (tester) async {
+              await tester.ensureVisible(find.byType(PillButton));
+            },
+          );
+        });
+      }
+    }
+  }
+
+  testWidgets('a 375 by 667, as it opens', (tester) async {
+    await draw(
+      tester,
+      'paywall-f-se',
+      paywall(),
+      size: const Size(375, 667),
+      then: (tester) async {
+        tester.view.padding = FakeViewPadding(
+          top: 20 * tester.view.devicePixelRatio,
+        );
+      },
+    );
+  });
+
+  for (final (String tag, String press) in <(String, String)>[
+    ('subscribe', 'Subscribe · £0.99/month'),
+    ('restore', 'Restore'),
+  ]) {
+    testWidgets('told to sign in first, by $press', (tester) async {
+      await draw(
+        tester,
+        'paywall-f-sign-in-$tag',
+        paywall(
+          FakePurchases(
+            offers: plateOffers,
+            buyOutcome: PurchaseOutcome.notIdentified,
+            restoreOutcome: PurchaseOutcome.notIdentified,
+          ),
+        ),
+        then: (tester) => tester.tap(find.text(press)),
+      );
+    });
+  }
+
+  testWidgets('sideways', (tester) async {
+    await draw(
+      tester,
+      'paywall-f-sideways',
+      paywall(),
+      size: kSideways,
+      then: (tester) async => notchAtBothSides(tester),
     );
   });
 

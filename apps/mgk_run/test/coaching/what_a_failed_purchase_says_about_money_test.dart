@@ -133,8 +133,7 @@ void main() {
 
       expect(
         find.text(
-          'This Google Play account already has a subscription. Tap Restore '
-          'purchases.',
+          'This Google Play account already has a subscription. Tap Restore.',
         ),
         findsOneWidget,
       );
