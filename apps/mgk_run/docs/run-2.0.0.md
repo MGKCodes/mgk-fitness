@@ -409,12 +409,12 @@ passes it, and for a screen, Matthew has seen its plates.
 
 | | Package | Agent | Needs |
 |---|---|---|---|
-| S1 | Today | `run-screen` | U1, U3, P1 |
-| S2 | Plan, week, block, calendar | `run-screen` | U1, U3, P1 |
+| S1 | **Started 23 December**, on the Coach tab's branch. Today, and the one table that draws a session's steps, which Plan will reuse | `run-screen` | U1, U3, P1 |
+| S2 | Plan, week, block, calendar. Starts once S1's steps table is committed | `run-screen` | U1, U3, P1 |
 | S3 | Running, every numbered plate, three widths, with heart rate | `run-screen` | U3, P1, H1 |
 | S4 | Finished, race, run from the log, with heart rate and calories | `run-screen` | U3, H1 |
-| S5 | **Started 22 December, first of the screens**, because it turns the shell into four tabs and the others follow that. Coach as a tab: conversation, consent, report | `run-screen` | U1, U3 |
-| S6 | You, run list, run forms | `run-screen` | U1, U3 |
+| S5 | **Built 23 December on `run/s5-coach-tab`, 28 plates, in review, not merged: waits on the review and Matthew's look at the plates.** Started 22 December, first of the screens, because it turns the shell into four tabs and the others follow that. Coach as a tab: conversation, consent, report | `run-screen` | U1, U3 |
+| S6 | **Started 23 December**, on the Coach tab's branch. You, run list, run forms | `run-screen` | U1, U3 |
 | S7 | Arrival, sign-in, paywall, account, settings, legal, delete, tour | `run-screen` | U3 |
 | S8 | Plan setup in one pass | `run-screen` | U3 |
 | C1 **P** | The fuller brief | `run-coach-app` | P1 |
