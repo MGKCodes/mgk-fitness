@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
 
+import '../../coaching/domain/coach_note.dart';
 import '../../onboarding/domain/walkthrough_spot.dart';
 import '../data/exercise_lookup.dart';
 import '../domain/previous_performance.dart';
@@ -62,6 +63,8 @@ class ActiveSessionScreen extends StatefulWidget {
     this.reasons = const <String, String>{},
     this.onSwapped,
     this.onOpenCoach,
+    this.noteAfter,
+    this.onAskCoach,
     this.startRestOnOpen = false,
     this.restElapsedOnOpen = Duration.zero,
     this.now,
@@ -142,6 +145,14 @@ class ActiveSessionScreen extends StatefulWidget {
   /// already has one. **Null hides the action**, which is the same rule
   /// [planner] and [library] follow.
   final VoidCallback? onOpenCoach;
+
+  /// What the coach says on the summary, worked out from the session as it
+  /// was finished: it is asked at Finish, not before, because the note is
+  /// about sets that are still being done until then.
+  final CoachNote? Function(Session finished)? noteAfter;
+
+  /// Sends the summary note's question to the coach.
+  final ValueChanged<String>? onAskCoach;
 
   /// Opens already resting. **For the preview harness only** — rest is never
   /// restored from disk, so a screenshot of the bar is otherwise unreachable
@@ -1201,6 +1212,8 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
           log: widget.log,
           backup: widget.backup,
           onOpenCoach: widget.onOpenCoach,
+          coachNote: widget.noteAfter?.call(finished),
+          onAskCoach: widget.onAskCoach,
         ),
       ),
     );

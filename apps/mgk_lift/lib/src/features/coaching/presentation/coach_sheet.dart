@@ -30,12 +30,16 @@ class CoachSheet extends StatelessWidget {
     required this.coach,
     this.transcript,
     this.opener,
+    this.ask,
     this.massUnit = MassUnit.kilograms,
   });
 
   final CoachService coach;
   final CoachTranscript? transcript;
   final String? opener;
+
+  /// A question to send as the sheet opens. See [CoachScreen.ask].
+  final String? ask;
 
   /// Passed through to the asked-for values, which are offered in the system
   /// the lifter already uses everywhere else.
@@ -46,10 +50,15 @@ class CoachSheet extends StatelessWidget {
     required CoachService coach,
     CoachTranscript? transcript,
     String? opener,
+    String? ask,
   }) => showCoachSheet<void>(
     context,
-    builder: (_) =>
-        CoachSheet(coach: coach, transcript: transcript, opener: opener),
+    builder: (_) => CoachSheet(
+      coach: coach,
+      transcript: transcript,
+      opener: opener,
+      ask: ask,
+    ),
   );
 
   /// The suite's coach sheet (`CoachSheetFrame`, 5 October 2026): the glass,
@@ -63,6 +72,7 @@ class CoachSheet extends StatelessWidget {
       coach: coach,
       transcript: transcript,
       opener: opener,
+      ask: ask,
       massUnit: massUnit,
     ),
   );

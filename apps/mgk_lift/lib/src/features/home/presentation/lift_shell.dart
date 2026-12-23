@@ -10,6 +10,7 @@ import '../../auth/domain/account.dart';
 import '../../auth/presentation/sign_in_screen.dart';
 import '../../coaching/domain/ai_consent.dart';
 import '../../coaching/domain/coach.dart';
+import '../../coaching/domain/coach_note.dart';
 import '../../coaching/domain/consent_gate.dart';
 import '../../entitlement/domain/entitlement.dart';
 import '../../purchases/domain/manage_subscription.dart';
@@ -1084,6 +1085,8 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
                     // So the first session's line promises a backup only to
                     // somebody who has an account to back up to.
                     isSignedIn: account != null,
+                    noteFor: _coached ? _noteBefore : null,
+                    onAskCoach: _askCoach,
                   ),
                 ),
                 PlanSurface(
@@ -1365,7 +1368,7 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
   /// something for nothing, and the refusal arrives on a screen with no route
   /// to the thing that would fix it. The server still enforces both - this only
   /// stops a round trip that cannot succeed.
-  Future<void> _openCoach() async {
+  Future<void> _openCoach({String? ask}) async {
     final coach = _gatedCoach;
     if (coach == null || !_useCoach) return;
     // Permission, then the disclaimer, and only then a price, as Run's coach
@@ -1394,7 +1397,87 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
     }
     // A sheet over the surface you were on, not a fourth destination pushed on
     // top of it. See CoachSheet for why the difference is more than presentation.
-    await CoachSheet.show(context, coach: coach, transcript: widget.transcript);
+    await CoachSheet.show(
+      context,
+      coach: coach,
+      transcript: widget.transcript,
+      ask: ask,
+    );
+  }
+
+  /// Opens the coach on [question], sent as the lifter's own: the one under a
+  /// note on Track or on the summary. Through the same gates as the mark.
+  void _askCoach(String question) => unawaited(_openCoach(ask: question));
+
+  /// Whether the coach speaks first here: bought, signed in, and switched on.
+  ///
+  /// **Subscribers only** (Matthew, 22 December 2026). A note is worked out on
+  /// the phone and costs nothing to make, but it is the coach's voice and it
+  /// leads to the coach, and nothing on the coach is free (R6). The weight a
+  /// movement opens at, and why, stay on its card for everybody: that is
+  /// tracking.
+  bool get _coached =>
+      _entitled && _account != null && _useCoach && widget.coach != null;
+
+  AskedMovement _asked(String name, {required int sets, int? reps}) =>
+      AskedMovement(
+        name,
+        sets: sets,
+        reps: reps != null && reps > 0 ? reps : null,
+        equipment: _catalogue.find(name)?.equipment,
+      );
+
+  /// What the coach says about [day] before it is started. See
+  /// [CoachNotes.before].
+  ///
+  /// Read off the plan as the screen shows it, where a day that is a saved
+  /// workout already has that workout's movements in it, so the note is about
+  /// the session *Start* opens.
+  CoachNote? _noteBefore(String day) {
+    if (!_coached) return null;
+    final slots = _planAsLifted?.slots[day];
+    if (slots == null || slots.isEmpty) return null;
+    return CoachNotes.before(
+      movements: <AskedMovement>[
+        for (final s in slots) _asked(s.movement, sets: s.sets, reps: s.reps),
+      ],
+      log: _log,
+      now: widget.today ?? DateTime.now(),
+      unit: _units.mass,
+    );
+  }
+
+  /// What the coach says about [finished] on its summary: what the next
+  /// session of it opens with. See [CoachNotes.after].
+  CoachNote? _noteAfter(Session finished) {
+    if (!_coached) return null;
+    return CoachNotes.after(
+      session: finished,
+      log: _log,
+      movements: _askedBy(finished),
+      unit: _units.mass,
+      equipmentOf: (name) => _catalogue.find(name)?.equipment,
+    );
+  }
+
+  /// What [session] was started from: its saved workout, or the plan's day of
+  /// its name. Empty for a session started blank, which is read as done.
+  List<AskedMovement> _askedBy(Session session) {
+    final id = session.templateId;
+    if (id != null) {
+      for (final w in _saved) {
+        if (w.id != id) continue;
+        return <AskedMovement>[
+          for (final m in w.movements)
+            _asked(m.name, sets: m.sets, reps: m.repTarget),
+        ];
+      }
+    }
+    final slots = _planAsLifted?.slots[session.name];
+    if (slots == null) return const <AskedMovement>[];
+    return <AskedMovement>[
+      for (final s in slots) _asked(s.movement, sets: s.sets, reps: s.reps),
+    ];
   }
 
   Future<void> _signOut() async {
@@ -1705,6 +1788,8 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
       backup: _backupHooks,
       restAlerts: widget.restAlerts,
       restLengths: widget.restLengths,
+      noteAfter: _noteAfter,
+      onAskCoach: _askCoach,
     ).openPlanned(
       context,
       day,
@@ -1745,6 +1830,8 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
       backup: _backupHooks,
       restAlerts: widget.restAlerts,
       restLengths: widget.restLengths,
+      noteAfter: _noteAfter,
+      onAskCoach: _askCoach,
     ).openSession(
       context,
       massUnit: _units.mass,
@@ -1907,6 +1994,8 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
       backup: _backupHooks,
       restAlerts: widget.restAlerts,
       restLengths: widget.restLengths,
+      noteAfter: _noteAfter,
+      onAskCoach: _askCoach,
     ).openWorkout(
       context,
       workout,

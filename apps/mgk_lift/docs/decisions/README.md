@@ -22,6 +22,7 @@ Each record uses: **Status · Context · Decision · Consequences.**
 | [0008](0008-a-plans-day-is-a-saved-workout.md) | A plan's day is a saved workout | Accepted |
 | [0009](0009-once-a-week-is-said-not-refused.md) | A muscle trained once a week is said, not refused | Accepted |
 | [0010](0010-a-routine-is-offered-before-a-plan-is-built.md) | A routine is offered before a plan is built | Accepted |
+| [0011](0011-the-coach-speaks-first-from-the-apps-own-sums.md) | The coach speaks first, from the app's own sums | Accepted |
 
 ## Decisions that bind Lift but live in Run's set
 

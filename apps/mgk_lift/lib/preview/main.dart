@@ -13,6 +13,7 @@ import '../src/features/coaching/data/supabase_coach.dart';
 import '../src/features/coaching/data/supabase_coach_memory.dart';
 import '../src/features/coaching/domain/coach.dart';
 import '../src/features/coaching/domain/coach_memory.dart';
+import '../src/features/coaching/domain/coach_note.dart';
 import '../src/features/coaching/presentation/ai_consent_sheet.dart';
 import '../src/features/coaching/presentation/coach_history_sheet.dart';
 import '../src/features/coaching/presentation/coach_memory_screen.dart';
@@ -309,6 +310,54 @@ class PreviewApp extends StatelessWidget {
         isEntitled: true,
         plans: InMemoryStandingPlanStore(_standingPlan()),
       ),
+      // The coach speaking first on Track (decision 0011), to a subscriber
+      // whose week is their own workouts. A Monday, Pull: the row reached its
+      // reps on every set last week, so it goes up, and that is all of it.
+      'track-note': (_) => LiftShell(
+        recorder: FakeSessionRecorder(),
+        history: FakeHistory(_noteLog()),
+        coach: FakeCoach(),
+        auth: _signedInAuth(),
+        library: InMemoryWorkoutLibrary(_savedWorkouts()),
+        today: DateTime(2026, 8, 17, 18),
+        isEntitled: true,
+        plans: InMemoryStandingPlanStore(_weekOfWorkouts()),
+      ),
+      // The Wednesday after: four push days without the bench getting past
+      // 80 kg for 5, so the note carries the question it leads to.
+      'track-note-ask': (_) => LiftShell(
+        recorder: FakeSessionRecorder(),
+        history: FakeHistory(_noteLog()),
+        coach: FakeCoach(),
+        auth: _signedInAuth(),
+        library: InMemoryWorkoutLibrary(_savedWorkouts()),
+        today: DateTime(2026, 8, 19, 18),
+        isEntitled: true,
+        plans: InMemoryStandingPlanStore(_weekOfWorkouts()),
+      ),
+      // And on the summary: what the session just finished means for the
+      // next one, worked out from it the way the shell does.
+      'session-summary-note': (_) {
+        final log = _noteLog();
+        final session = log.firstWhere((s) => s.id == 'note-pull-7');
+        return SessionSummaryScreen(
+          session: session,
+          log: <Session>[
+            for (final s in log)
+              if (s.startedAt.isBefore(session.startedAt)) s,
+          ],
+          onOpenCoach: () {},
+          onAskCoach: (_) {},
+          coachNote: CoachNotes.after(
+            session: session,
+            log: log,
+            movements: <AskedMovement>[
+              for (final m in _savedWorkouts()[1].movements)
+                AskedMovement(m.name, sets: m.sets, reps: m.repTarget),
+            ],
+          ),
+        );
+      },
       // A Wednesday, which the plan rests on: the Today card says so and what
       // is next, and offers a session without pushing one.
       'track-rest': (_) => LiftShell(
@@ -2266,6 +2315,76 @@ StandingPlan _weekOfWorkouts() {
     },
     startedAt: DateTime(2026, 8, 3),
   );
+}
+
+/// A log the coach has something to say about, for [_weekOfWorkouts]: Pull on
+/// Mondays with a row that reached its reps on every set last week, and four
+/// Wednesday pushes without the bench getting past 80 kg for 5.
+List<Session> _noteLog() {
+  Session make(
+    String id,
+    DateTime on,
+    String name,
+    String workout,
+    List<(String, double, List<int>)> work,
+  ) => Session(
+    id: id,
+    name: name,
+    templateId: workout,
+    startedAt: on,
+    endedAt: on.add(const Duration(minutes: 52)),
+    exercises: <SessionExercise>[
+      for (final (i, (movement, kg, reps)) in work.indexed)
+        SessionExercise(
+          id: '$id-$i',
+          name: movement,
+          orderIndex: i,
+          sets: <SessionSet>[
+            for (final (j, r) in reps.indexed)
+              SessionSet(
+                id: '$id-$i-$j',
+                setNumber: j + 1,
+                weightKg: kg,
+                reps: r,
+                isCompleted: true,
+              ),
+          ],
+        ),
+    ],
+  );
+
+  Session pull(int daysAgo, double rowKg, List<int> row) => make(
+    'note-pull-$daysAgo',
+    DateTime(2026, 8, 17, 18).subtract(Duration(days: daysAgo)),
+    'Pull',
+    'w2',
+    <(String, double, List<int>)>[
+      ('Barbell Bent Over Row', rowKg, row),
+      ('Lat Pulldown', 55, <int>[10, 8, 7]),
+      ('Dumbbell Bicep Curl', 14, <int>[10, 8, 8]),
+    ],
+  );
+  Session push(int daysAgo, List<int> bench) => make(
+    'note-push-$daysAgo',
+    DateTime(2026, 8, 19, 18).subtract(Duration(days: daysAgo)),
+    'Wednesday push',
+    'w1',
+    <(String, double, List<int>)>[
+      ('Barbell Bench Press', 80, bench),
+      ('Dumbbell Shoulder Press', 22, <int>[10, 8, 7]),
+      ('Cable Fly', 15, <int>[12, 10, 9]),
+      ('Cable Tricep Pushdown', 25, <int>[12, 10, 10]),
+    ],
+  );
+  return <Session>[
+    pull(21, 57.5, <int>[8, 8, 8]),
+    pull(14, 60, <int>[8, 7, 6]),
+    pull(7, 60, <int>[8, 8, 8]),
+    push(28, <int>[5, 5, 4, 4]),
+    push(21, <int>[5, 5, 4, 3]),
+    push(14, <int>[5, 4, 4, 4]),
+    push(7, <int>[5, 5, 4, 3]),
+  ];
 }
 
 /// What the coach comes back with on the options screen: the routine with

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
 
+import '../../coaching/domain/coach_note.dart';
+import '../../coaching/presentation/coach_note_block.dart';
 import '../../stats/presentation/exercise_stats_screen.dart';
 import '../../sync/presentation/backup_messages.dart';
 import '../../sync/presentation/backup_scheduler.dart';
@@ -39,7 +41,18 @@ class SessionSummaryScreen extends StatefulWidget {
     this.onEdit,
     this.onDelete,
     this.onOpenMovement,
+    this.coachNote,
+    this.onAskCoach,
   });
+
+  /// What the session means for the next one, from the coach, above the
+  /// breakdown. Null says nothing, which is most sessions and everybody who
+  /// has not bought the coach. Never shown from the log: it is about the next
+  /// session as it stood then, and that session has since happened.
+  final CoachNote? coachNote;
+
+  /// Sends the note's question to the coach.
+  final ValueChanged<String>? onAskCoach;
 
   /// Opened from the log rather than from Finish: the same layout, read, with
   /// **Edit** and **Delete** where Finish's actions were. Either being set is
@@ -111,6 +124,15 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
     if (open == null) return;
     Navigator.of(context).maybePop();
     open();
+  }
+
+  /// Leaves the summary, then asks. The same order as [_openCoach], for the
+  /// same reason.
+  void _askCoach(String question) {
+    final ask = widget.onAskCoach;
+    if (ask == null) return;
+    Navigator.of(context).maybePop();
+    ask(question);
   }
 
   /// What the mark says as the summary arrives: the session's new bests (13,
@@ -187,6 +209,21 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
                             (mark ? kCoachMarkClearance : 0),
                       ),
                       children: <Widget>[
+                        if (widget.coachNote case final note?
+                            when !widget.fromHistory) ...<Widget>[
+                          Entrance(
+                            child: AppCard(
+                              padding: const EdgeInsets.all(AppSpacing.md),
+                              child: CoachNoteBlock(
+                                note: note,
+                                onAsk: widget.onAskCoach == null
+                                    ? null
+                                    : _askCoach,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.lg),
+                        ],
                         const SectionLabel('What you did'),
                         const SizedBox(height: AppSpacing.sm),
                         for (final (i, exercise)

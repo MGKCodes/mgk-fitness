@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mgk_units/mgk_units.dart';
 
+import '../../coaching/domain/coach_note.dart';
 import '../../planning/domain/coach_planner.dart';
 import '../../sync/presentation/backup_scheduler.dart';
 import '../../planning/domain/planned_movement.dart';
@@ -29,9 +30,18 @@ class TrackController {
     this.backup,
     this.restAlerts,
     this.restLengths,
+    this.noteAfter,
+    this.onAskCoach,
   });
 
   final SessionRecorder recorder;
+
+  /// What the coach says on the summary a session ends on, about the session
+  /// as it was finished. Null, or a null answer, says nothing.
+  final CoachNote? Function(Session finished)? noteAfter;
+
+  /// Sends that note's question to the coach.
+  final ValueChanged<String>? onAskCoach;
 
   /// What a movement is done on, which decides the size of a step up when the
   /// log has only one weight to go on. See `Progression.defaultStep`.
@@ -78,6 +88,8 @@ class TrackController {
           planner: planner,
           log: log,
           onOpenCoach: onOpenCoach,
+          noteAfter: noteAfter,
+          onAskCoach: onAskCoach,
         ),
       ),
     );
@@ -132,6 +144,8 @@ class TrackController {
           planner: planner,
           log: log,
           onOpenCoach: onOpenCoach,
+          noteAfter: noteAfter,
+          onAskCoach: onAskCoach,
         ),
       ),
     );
@@ -182,6 +196,8 @@ class TrackController {
           reasons: reasons,
           onSwapped: onSwapped,
           onOpenCoach: onOpenCoach,
+          noteAfter: noteAfter,
+          onAskCoach: onAskCoach,
         ),
       ),
     );
