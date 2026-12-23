@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
+import '../../settings/domain/account_backup.dart';
 import '../domain/backup_state.dart';
 
 /// One line on Profile saying where the runner's training actually is.
@@ -35,7 +36,7 @@ class BackupCard extends StatelessWidget {
                   color: AppColors.textLabel,
                 )
               : Icon(
-                  state.health.isFailing
+                  state.health.isFailing || state.offElsewhere
                       ? Icons.cloud_off_outlined
                       : Icons.cloud_done_outlined,
                   size: 16,
@@ -53,13 +54,14 @@ class BackupCard extends StatelessWidget {
     );
   }
 
-  /// **Four sentences, and none of them claims more than is known.**
+  /// **Five sentences, and none of them claims more than is known.**
   ///
   /// In particular none says "everything is backed up": [BackupHealth]'s own
   /// doc is explicit that it reports the *last attempt* and cannot say whether
   /// everything on the phone is mirrored. A line that said so would be the
   /// screen inventing a guarantee out of a timestamp.
   static String _sentence(ProfileBackupState s, DateTime now) {
+    if (s.offElsewhere) return kBackupOffElsewhere;
     if (s.syncing) return 'Backing up…';
     if (s.health.isFailing) {
       return 'Could not reach the server. Your training is safe on this phone.';

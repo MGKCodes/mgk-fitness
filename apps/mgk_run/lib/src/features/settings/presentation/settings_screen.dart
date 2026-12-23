@@ -18,6 +18,7 @@ import '../../../dev/dev_persona_controls.dart';
 import '../data/backup_consent_factory.dart';
 import '../data/backup_eraser.dart';
 import '../data/backup_health_factory.dart';
+import '../domain/account_backup.dart';
 import '../domain/backup_consent.dart';
 import '../domain/backup_health.dart';
 import '../../health/domain/workout_source.dart';
@@ -264,6 +265,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   BackupConsent _consent = BackupConsent.unknown;
   bool _consentBusy = false;
 
+  /// Backup is off here because another phone turned it off (ADR-0054).
+  bool _offElsewhere = false;
+
   late final BackupHealthStore _backupHealthStore =
       widget.backupHealthStore ?? createBackupHealthStore();
   BackupHealth _backupHealth = const BackupHealth();
@@ -359,7 +363,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _loadConsent() async {
     final value = await _consentStore.read();
-    if (mounted) setState(() => _consent = value);
+    final off = switch (_consentStore) {
+      final AccountBackupConsent account => await account.turnedOffElsewhere(),
+      _ => false,
+    };
+    if (!mounted) return;
+    setState(() {
+      _consent = value;
+      _offElsewhere = off;
+    });
   }
 
   /// Read once on open rather than watched. The backup writes this file from
@@ -398,8 +410,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _consent = next;
       _consentBusy = true;
     });
-    // Local first, so uploads stop before the erase is attempted rather than
-    // racing it.
+    // Before the erase, so uploads stop here and are refused from any other
+    // phone by the time it runs (ADR-0054).
     await _consentStore.write(next);
 
     var erased = true;
@@ -586,6 +598,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             consent: _consent,
             health: _backupHealth,
             busy: _consentBusy,
+            offElsewhere: _offElsewhere,
             onChanged: (next) async {
               await _setConsent(next);
               setScreenState(() {});
@@ -595,6 +608,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       ),
     );
+    if (_consentStore case final AccountBackupConsent account
+        when _offElsewhere) {
+      // Read where the switch is, so not said again.
+      _offElsewhere = false;
+      await account.told();
+    }
     if (mounted) setState(() {});
   }
 

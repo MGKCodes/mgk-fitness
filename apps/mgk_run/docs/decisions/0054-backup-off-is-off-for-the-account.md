@@ -1,0 +1,65 @@
+# 0054 — Backup turned off is off for the account
+
+**Status:** Accepted, 2026-12-23. Run 2.0.0.
+**Supersedes in part:** [0012](0012-backup-is-consented-restore-only-adds.md), its paragraph "Consent is still per phone"
+
+## Context
+
+The answer about backing up lived on each phone and nowhere else. Turning backup
+off on one phone deleted the copy on the server, and another phone on the same
+account with a yes of its own sent its copy up again the next time it opened.
+The runner had withdrawn consent, been told the copy was gone, and it was back.
+
+## Decision
+
+**Off on one phone is off for the account.** The owner's ruling.
+
+- **The account's answer is a row**, `core.backup_answers`: one for each account
+  and app, on or off, and when. The server stamps the time. **No row means
+  allowed**, so every account from before this, and the 1.1.0 app, is as it was.
+- **The server refuses backup rows while it is off.** A restrictive policy, for
+  insert and update only, on every table the backup writes. Reading and deleting
+  are never refused: turning backup off has to delete, and a restore reads. In
+  the coach's shared tables it is about Run's rows, never Lift's.
+- **The phone's own yes still decides whether anything leaves it.** Turning
+  backup on on one phone turns it on on no other. What the account adds is that a
+  yes stops counting once backup has been turned off somewhere else.
+- **Off stops this phone first, then tells the account, then deletes.** Uploads
+  here stop without waiting for the network, and the account knows before the
+  delete begins, so a row from another phone during it is refused. On tells the
+  account first.
+- **Each phone looks once at launch and once when it returns to the front**, and
+  never for an upload. A phone with no yes does not look. If the account says
+  off, this phone's answer becomes off, what it has not sent stays in its
+  outbox, and the runner is told once, on You and by the switch.
+- **A refused row is not a failing backup.** The phone looks at the account's
+  answer, turns itself off and records nothing.
+- **No phone's clock is compared.** A phone remembers the stamp of the answer it
+  last saw. An answer given with no signal is passed on when there is some, but
+  only if the account's is still that one. If it has moved, somebody answered on
+  another phone, nothing says which came later, and off counts.
+- **A no from a phone that was not backing up is that phone's alone.** It is the
+  answer to "keep a copy?" on a new phone, and it must not end the backup of the
+  phone being replaced.
+- **An app ahead of its server treats a missing table as allowed.**
+
+## Obvious alternative
+
+**Keep the answer on the server alone.** A yes given on one phone would then send
+another phone's training without that phone ever being asked, and an app with no
+signal would not know whether it may send. ADR-0012's reason for a local answer
+stands: what the server holds here can only stop an upload, never start one.
+
+## Cost function
+
+- **1.1.0 shows its failure line.** It does not know the answer exists. On an
+  account a 2.0.0 phone has turned off, its uploads are refused and it says its
+  last backup did not go through, until backup is turned on again or it updates.
+- **Our server now holds one fact about a runner who said no**: that they did,
+  and when. Only for one who had said yes on that phone first.
+- **Deleting Run's data and keeping the login leaves the row**, so an off stays
+  off. It goes with the login. If there was no off to keep, another phone with
+  its own yes still sends its copy up after such a deletion, as it does today.
+- **One statement can land.** A row whose insert had already begun when the off
+  was stored is accepted, and may miss the delete. The window is the length of
+  one statement.

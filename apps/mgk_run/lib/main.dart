@@ -19,7 +19,12 @@ import 'src/features/coaching/data/drift_plan_store.dart';
 import 'src/features/coaching/data/supabase_plan_backup.dart';
 import 'src/features/coaching/data/consented_backups.dart';
 import 'src/features/history/data/consented_run_backup.dart';
+import 'src/core/supabase/uploads.dart';
 import 'src/features/settings/data/backup_consent_factory.dart';
+import 'src/features/settings/data/file_backup_answer_notes.dart';
+import 'src/features/settings/data/supabase_account_backup.dart';
+import 'src/features/settings/domain/account_backup.dart';
+import 'src/features/auth/data/auth_repository.dart';
 import 'src/features/settings/data/backup_eraser.dart';
 import 'src/features/settings/data/backup_health_factory.dart';
 import 'src/features/settings/data/file_profile_photo.dart';
@@ -105,7 +110,16 @@ Future<LatLng?> _lastKnownPosition() async {
 /// record and intro marker the app reads are the ones an erase clears.
 PhoneServices _phoneServices(AppDatabase db) {
   final LocalDataOwnerStore owner = FileLocalDataOwner();
-  final consent = createBackupConsentStore(owner: owner);
+  // Kept in step with the account: backup turned off on one phone is off on
+  // all of them (ADR-0054). A row the server refuses for that reason is not a
+  // backup that failed.
+  final consent = AccountBackupConsent(
+    phone: createBackupConsentStore(owner: owner),
+    account: const SupabaseAccountBackup(),
+    notes: FileBackupAnswerNotes(),
+    signedIn: () => const AuthRepository().currentUserId,
+  );
+  Uploads.of(Supabase.instance.client).whenRefused = consent.isOff;
   final backupHealth = createBackupHealthStore();
   final intro = createIntroStore();
   return PhoneServices(

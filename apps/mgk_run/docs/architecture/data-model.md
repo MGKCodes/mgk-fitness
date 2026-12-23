@@ -245,6 +245,12 @@ differs is left alone, because another phone changed it. The coach's memory does
 the same
 ([ADR-0012](../decisions/0012-backup-is-consented-restore-only-adds.md)).
 
+Whether an account is backed up at all is `core.backup_answers`: one row for each
+account and app, and none means allowed. While it is off, a restrictive policy
+refuses inserts and updates on every table above that a backup writes, and never
+a read or a delete
+([ADR-0054](../decisions/0054-backup-off-is-off-for-the-account.md)).
+
 Two differences from the Postgres shape, both deliberate:
 
 - `plan_weeks` / `plan_sessions` use the composite keys `(plan_id, week_number)`

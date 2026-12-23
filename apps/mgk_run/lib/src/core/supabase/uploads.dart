@@ -2,8 +2,9 @@ import 'dart:async';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-/// An upload that stopped because the runner it was for has gone, or asked for
-/// their data to be removed. Nothing failed, so nothing reports it as failing.
+/// An upload that stopped because the runner it was for has gone, asked for
+/// their data to be removed, or turned backup off on another phone. Nothing
+/// failed, so nothing reports it as failing.
 class UploadNotWanted implements Exception {
   const UploadNotWanted();
 
@@ -48,6 +49,10 @@ class Uploads {
   bool _stopped = false;
 
   final Set<Future<void>> _onTheWay = <Future<void>>{};
+
+  /// Asked when the server refuses a row: whether that is because backup is off
+  /// for the account (ADR-0054). Then nothing failed.
+  Future<bool> Function()? whenRefused;
 
   /// An upload for whoever is signed in, or null when nobody is.
   ///
@@ -120,9 +125,13 @@ class Upload {
       final T answer = await sent;
       _mustBeWanted();
       return answer;
-    } catch (_) {
+    } catch (e) {
       // Its account has gone, so the failure is nobody's here to be told of.
       _mustBeWanted();
+      if (e is PostgrestException && e.code == '42501') {
+        final off = await _uploads.whenRefused?.call() ?? false;
+        if (off) throw const UploadNotWanted();
+      }
       rethrow;
     } finally {
       _uploads._onTheWay.remove(settled);

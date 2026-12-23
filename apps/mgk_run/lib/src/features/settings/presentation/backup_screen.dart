@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
 import '../../auth/presentation/form_pieces.dart';
+import '../domain/account_backup.dart';
 import '../domain/backup_consent.dart';
 import '../domain/backup_health.dart';
 import 'settings_pieces.dart';
@@ -37,12 +38,17 @@ class BackupScreen extends StatelessWidget {
     required this.health,
     required this.busy,
     required this.onChanged,
+    this.offElsewhere = false,
   });
 
   final BackupConsent consent;
   final BackupHealth health;
   final bool busy;
   final ValueChanged<BackupConsent> onChanged;
+
+  /// Whether it is off because another phone turned it off. Not a fault, so it
+  /// is said and not marked.
+  final bool offElsewhere;
 
   @override
   Widget build(BuildContext context) => SettingsPage(
@@ -69,6 +75,10 @@ class BackupScreen extends StatelessWidget {
           ),
         ],
       ),
+      if (offElsewhere && !consent.allowsBackup) ...<Widget>[
+        const SizedBox(height: AppSpacing.md),
+        const Statement(kBackupOffElsewhere),
+      ],
       if (consent.allowsBackup && _lastAttempt != null) ...<Widget>[
         const SizedBox(height: AppSpacing.md),
         // Marked only when something is wrong. A successful backup is a fact,
@@ -91,7 +101,8 @@ class BackupScreen extends StatelessWidget {
       const Statement(
         'Runs, routes, your plan and what the coach remembers about you. '
         'This is health information, so it is only sent if you say so, '
-        'and turning it off deletes what has already been stored.',
+        'and turning it off deletes what has already been stored and stops '
+        'backup on your other phones.',
       ),
       const SizedBox(height: AppSpacing.md),
       // "Off, everything stays on this phone" was false twice over: the coach

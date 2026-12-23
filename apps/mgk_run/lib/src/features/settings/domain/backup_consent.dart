@@ -67,11 +67,12 @@ BackupConsent consentFor(
 
 /// Where the answer is kept.
 ///
-/// **Local only, and that is not an oversight.** Storing consent on the server
-/// would mean writing a record about the runner to the very place they may be
-/// declining to send anything — and reading it back would mean a network call
-/// before knowing whether a network call is allowed. It also gives the right
-/// behaviour on a new phone: consent arrives unset, so nothing is uploaded and
+/// **On the phone, and that is not an oversight.** A yes read from the server
+/// would mean a network call before knowing whether one is allowed. The server
+/// is told only when backup is turned on or off, so that off can hold for every
+/// phone on the account; it can stop an upload and never start one
+/// (`AccountBackupConsent`, ADR-0054). It also gives the right behaviour on a
+/// new phone: consent arrives unset, so nothing is uploaded and
 /// nothing is restored until the runner says yes on that device. Re-consenting
 /// on new hardware is the correct outcome, not friction to design away.
 ///

@@ -66,6 +66,7 @@ import '../../recording/domain/run_summary.dart';
 import '../../recording/presentation/recording_screen.dart';
 import '../../history/domain/run_writer.dart';
 import '../../history/domain/run_draft.dart';
+import '../../settings/domain/account_backup.dart';
 import '../../settings/domain/backup_consent.dart';
 import '../../settings/domain/backup_health.dart';
 import 'package:mgk_auth/mgk_auth.dart';
@@ -517,6 +518,8 @@ class _HomeShellState extends _ShellBase
     // backup, so doing that on resume would put the consent dialog on screen
     // every time the app came back.
     unawaited(_resolveAccess());
+    // Backup may have been turned off on another phone meanwhile.
+    unawaited(_checkBackupAnswer());
   }
 
   @override
