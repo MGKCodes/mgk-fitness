@@ -10,6 +10,7 @@ import 'package:mgk_run/src/features/history/domain/run_writer.dart';
 import 'package:mgk_run/src/features/recording/data/location_source.dart';
 import 'package:mgk_run/src/features/recording/data/recording_run_recorder.dart';
 import 'package:mgk_run/src/features/recording/domain/run_point.dart';
+import 'package:mgk_run/src/features/recording/domain/run_split.dart';
 
 class _FakeLocationSource implements LocationSource {
   final StreamController<RunPoint> _controller =
@@ -147,6 +148,28 @@ void main() {
       expect(detail!.points, isEmpty);
       expect(detail.splits, isEmpty);
       expect(detail.hasRoute, isFalse);
+    });
+  });
+
+  group('splitsOf', () {
+    test('is the splits of the run in full, without its trace', () async {
+      await recordARun();
+      List<Object?> said(List<RunSplit> splits) => <Object?>[
+        for (final s in splits)
+          (s.index, s.distanceMeters, s.duration, s.avgHr),
+      ];
+      final RunDetailSource reads = RunEditor(db: db, now: () => clock);
+      final full = (await reads.runDetail('run-1'))!.splits;
+      expect(full, hasLength(3));
+
+      // With nowhere to read a point from, a read that tried would throw.
+      await db.customStatement('DROP TABLE run_points');
+      await expectLater(reads.runDetail('run-1'), throwsA(anything));
+      expect(said(await reads.splitsOf('run-1')), said(full));
+    });
+
+    test('is empty for a run that is not there', () async {
+      expect(await DriftRunRepository(db).splitsOf('nobody'), isEmpty);
     });
   });
 

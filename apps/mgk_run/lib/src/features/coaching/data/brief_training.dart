@@ -21,25 +21,29 @@ class BriefTraining {
   final int? lastRunEffort;
 }
 
+/// How long a question waits for the week before it goes without it.
+///
+/// The read is a few rows off the phone, so one that has taken three seconds is
+/// waiting on something else. Long enough for a slow phone that is busy, and
+/// short enough beside the seconds an answer takes anyway.
+const Duration briefWeekTimeout = Duration(seconds: 3);
+
 /// Reads [BriefTraining] off the phone, for the turn about to be sent.
 ///
 /// [runs] is the log, newest first. [editor] is asked for the effort the runner
-/// gave the last one, and for its splits when it can also read a run in full,
+/// gave the last one, and for its splits when it can also read a run back,
 /// which the real one can and a build with no database cannot.
 ///
 /// **Never throws, and one read failing costs only its own part.** A brief is
 /// context, not a precondition. No answer here comes from the network: a week
 /// not on disk yet is built by rule, as it is when Today draws it.
 ///
-/// **That one case can still wait on the network.** `weekFor` saves the week it
-/// has built and then awaits its push to the backup, which has no time limit of
-/// its own, so on a bad connection the question waits behind it. It needs a
-/// backup the runner agreed to and a week nothing has opened yet, and Today
-/// opens each week first, so in practice it is an app left on another tab over
-/// a Sunday night.
+/// **The week is not waited for past [briefWeekTimeout].** `weekFor` saves a
+/// week it had to build and then awaits its push to the backup, which has no
+/// time limit of its own. It is left to finish behind the question, so the week
+/// is on disk for the next one.
 ///
-/// The stored run comes back with its route and heart rate. Neither leaves this
-/// function, because [BriefTraining] has nowhere to put them.
+/// The splits are read on their own. The run's route is never loaded.
 Future<BriefTraining> loadBriefTraining({
   required PlanRepository plans,
   required StoredPlan? plan,
@@ -60,25 +64,26 @@ Future<BriefTraining> loadBriefTraining({
   final week = plan == null || plan.hasEndedBy(today)
       ? null
       : await attempt(
-          () => plans.weekFor(
-            plan,
-            plan.weekOn(plan.hasStartedBy(today) ? today : plan.startDate),
-          ),
+          // `timeout` stops the waiting and not the work, and swallows an error
+          // that arrives after it.
+          () => plans
+              .weekFor(
+                plan,
+                plan.weekOn(plan.hasStartedBy(today) ? today : plan.startDate),
+              )
+              .timeout(briefWeekTimeout),
         );
 
   // Found by cast, as the shell finds it: writing and reading a run are two
   // interfaces and one object.
   final details = editor is RunDetailSource ? editor as RunDetailSource : null;
-  //
-  // It reads every point of the route to get at a few splits. There is no read
-  // of the splits alone to ask for instead; one belongs on [RunDetailSource].
   final id = runs.isEmpty ? null : runs.first.id;
-  final run = id == null ? null : await attempt(() => details?.runDetail(id));
+  final splits = id == null ? null : await attempt(() => details?.splitsOf(id));
   final draft = id == null ? null : await attempt(() => editor?.draftOf(id));
 
   return BriefTraining(
     week: week,
-    lastRunSplits: run?.splits ?? const <RunSplit>[],
+    lastRunSplits: splits ?? const <RunSplit>[],
     lastRunEffort: draft?.rpe,
   );
 }

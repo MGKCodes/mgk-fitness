@@ -20,7 +20,7 @@ import 'package:mgk_run/src/features/history/data/run_editor.dart';
 import 'package:mgk_run/src/features/history/domain/run_draft.dart';
 import 'package:mgk_run/src/features/home/presentation/home_shell.dart';
 import 'package:mgk_run/src/features/legal/domain/disclaimer_store.dart';
-import 'package:mgk_run/src/features/recording/domain/run_summary.dart';
+import 'package:mgk_run/src/features/recording/domain/run_split.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
 /// The shell hands the coach the week and the last run, off the real database.
@@ -63,7 +63,7 @@ class _BrokenEditor extends RunEditor {
   int refused = 0;
 
   @override
-  Future<RunSummary?> runDetail(String runId) {
+  Future<List<RunSplit>> splitsOf(String runId) {
     refused++;
     throw StateError('unreadable');
   }

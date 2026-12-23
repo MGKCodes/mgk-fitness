@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' show Random;
 
 import 'package:drift/drift.dart' show Value;
@@ -910,6 +911,98 @@ Works shifts, so evenings move about. A knee complains on hills. Nervous about t
       expect(text, isNot(contains('150')));
     });
 
+    test('the splits are read without the route', () async {
+      final editor = _NoRouteEditor(db: db);
+      final id = await editor.add(
+        RunDraft(
+          startedAt: day(3),
+          duration: const Duration(minutes: 12),
+          distanceMeters: 2000,
+        ),
+      );
+      await db.replaceRunSplits(id, <RunSplitsCompanion>[
+        for (var i = 1; i <= 2; i++)
+          RunSplitsCompanion.insert(
+            runId: id,
+            seq: i,
+            distanceM: 1000,
+            durationS: 360 - i,
+          ),
+      ]);
+      final training = await loadBriefTraining(
+        plans: PlanRepository(store: InMemoryPlanStore()),
+        plan: null,
+        runs: await DriftRunRepository(db).fetchRuns(),
+        editor: editor,
+        now: thursday,
+      );
+      expect(
+        <int>[for (final s in training.lastRunSplits) s.duration.inSeconds],
+        <int>[359, 358],
+      );
+    });
+
+    // `testWidgets` for its clock: nothing below waits for real.
+    group('a week that is slow to come', () {
+      BriefTraining? Function() asking(PlanStore store) {
+        BriefTraining? sent;
+        unawaited(
+          loadBriefTraining(
+            plans: PlanRepository(store: store, now: () => thursday),
+            plan: plan(),
+            runs: const <RunSummary>[],
+            now: thursday,
+          ).then((t) => sent = t),
+        );
+        return () => sent;
+      }
+
+      const almost = Duration(milliseconds: 1);
+
+      testWidgets('is waited for, and used if it makes it', (tester) async {
+        final store = _SlowStore();
+        final sent = asking(store);
+        await tester.pump(briefWeekTimeout - almost);
+        expect(sent(), isNull);
+        store.answer.complete(ordinaryWeek);
+        await tester.pump();
+        expect(sent()!.week, same(ordinaryWeek));
+      });
+
+      testWidgets('is left out when it never comes', (tester) async {
+        final sent = asking(_SlowStore());
+        await tester.pump(briefWeekTimeout);
+        expect(sent(), isNotNull, reason: 'the question is still held');
+        expect(sent()!.week, isNull);
+      });
+
+      testWidgets('and is still finished, and saved, behind the question', (
+        tester,
+      ) async {
+        final store = _SlowStore();
+        final sent = asking(store);
+        await tester.pump(briefWeekTimeout);
+        expect(sent(), isNotNull, reason: 'the question is still held');
+        expect(store.saved, 0);
+        store.answer.complete(null);
+        await tester.pump();
+        expect(store.saved, 1);
+        expect(sent()!.week, isNull);
+      });
+
+      testWidgets('and fails quietly if it fails after that', (tester) async {
+        final store = _SlowStore();
+        final sent = asking(store);
+        await tester.pump(briefWeekTimeout);
+        expect(sent(), isNotNull, reason: 'the question is still held');
+        store.answer.completeError(const PlanStoreException('too late'));
+        await tester.pump();
+        // An error nobody caught would fail the test here.
+        expect(tester.takeException(), isNull);
+        expect(sent()!.week, isNull);
+      });
+    });
+
     test('no plan, no runs and no database are all just less to say', () async {
       final training = await loadBriefTraining(
         plans: PlanRepository(store: InMemoryPlanStore()),
@@ -949,6 +1042,27 @@ Works shifts, so evenings move about. A knee complains on hills. Nervous about t
       expect(training.week, isNull);
     });
   });
+}
+
+class _NoRouteEditor extends RunEditor {
+  _NoRouteEditor({required super.db});
+
+  @override
+  Future<RunSummary?> runDetail(String runId) =>
+      throw StateError('the brief has no use for a route');
+}
+
+/// Answers for a week when told to, and counts the weeks saved.
+class _SlowStore extends InMemoryPlanStore {
+  final Completer<TrainingWeek?> answer = Completer<TrainingWeek?>();
+  int saved = 0;
+
+  @override
+  Future<TrainingWeek?> loadWeek(StoredPlan plan, int weekNumber) =>
+      answer.future;
+
+  @override
+  Future<void> saveWeek(StoredPlan plan, TrainingWeek week) async => saved++;
 }
 
 class _BrokenStore extends InMemoryPlanStore {
