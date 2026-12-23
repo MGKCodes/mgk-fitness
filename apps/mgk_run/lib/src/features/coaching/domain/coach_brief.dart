@@ -1,25 +1,16 @@
-import 'dart:math' as math;
-
 import 'package:mgk_units/mgk_units.dart';
 import '../../recording/domain/run_split.dart';
 import '../../recording/domain/run_summary.dart';
-import '../presentation/session_labels.dart' show kindLabel;
-// The words and figures the runner sees on the screen, so the coach cannot
-// give a rep or a range in different ones.
-import '../presentation/session_steps_table.dart'
-    show formatPaceRange, formatStepDistance, repeatLabel;
 import 'coach_memory.dart';
 import 'pace_model.dart';
 import 'prescribed_distance.dart';
-import 'race_day.dart' show raceWeekdayIn;
 import 'runner_profile.dart';
 import 'plan_history.dart';
 import 'plan_shape.dart';
 import 'readiness.dart';
-import 'session_effort.dart';
 import 'stored_plan.dart';
 import 'training_plan.dart';
-import 'week_progress.dart';
+import 'training_prose.dart';
 
 /// The longest brief the app writes, in the units `String.length` counts.
 ///
@@ -184,7 +175,7 @@ class CoachBrief {
     }
 
     final whole = rollingSummary?.trim() ?? '';
-    summary = _wholeSentences(
+    summary = wholeSentences(
       whole,
       whole.length - (text.length - maxCoachBriefChars),
     );
@@ -219,16 +210,6 @@ class CoachBrief {
         if (lastRun != null && lastRun >= 1 && lastRun <= 7) lastRun,
       ],
     );
-  }
-
-  /// As many whole sentences of [text] as fit in [room], which may be none.
-  static String _wholeSentences(String text, int room) {
-    if (room <= 0) return '';
-    if (text.length <= room) return text;
-    // Looked for in the whole text and not in the part that fits, or the point
-    // in "12.5 km" would pass for a full stop when the room ran out after it.
-    final end = text.lastIndexOf(RegExp(r'[.!?](?=\s|$)'), room - 1);
-    return end < 0 ? '' : text.substring(0, end + 1);
   }
 
   static String _compose({
@@ -297,7 +278,7 @@ class CoachBrief {
     // to know either.
     final past = planHistoryLine(
       history,
-      distance: (m) => _distance(Distance.meters(m), unit),
+      distance: (m) => spokenDistance(Distance.meters(m), unit),
     );
     if (past != null) paragraphs.add(past);
 
@@ -346,7 +327,7 @@ class CoachBrief {
       final goalMeters = profile.goalDistanceMeters;
       if (goalMeters == null) return null;
       final goal = Distance.meters(goalMeters);
-      return 'They are aiming at ${_distance(goal, unit)} but have no plan in '
+      return 'They are aiming at ${spokenDistance(goal, unit)} but have no plan in '
           'place — they are logging runs and training by feel.';
     }
 
@@ -362,15 +343,15 @@ class CoachBrief {
     final week = plan.weekIndexOn(anchor);
     final total = plan.skeleton.weeks.length;
     final slot = plan.weekOn(anchor);
-    final volume = _distance(Distance.meters(slot.volumeMeters), unit);
+    final volume = spokenDistance(Distance.meters(slot.volumeMeters), unit);
     final goalMeters = plan.profile.goalDistanceMeters;
     final goal = goalMeters == null
         ? null
-        : _distance(Distance.meters(goalMeters), unit);
+        : spokenDistance(Distance.meters(goalMeters), unit);
 
     final phase = slot.isDeload
         ? 'a deload week'
-        : '${_phaseWord(slot.phase)} week';
+        : '${phaseWord(slot.phase)} week';
 
     // The shape decides the sentence, because the shapes are different training
     // situations and a coach told the wrong one gives the wrong advice. Telling
@@ -414,9 +395,9 @@ class CoachBrief {
                   'decision is theirs, but they cannot make it without knowing.'
             : ' On the numbers they are ${assessment.summary}: they would want '
                   'a longest run around '
-                  '${_distance(Distance.meters(assessment.longestNeededMeters), unit)} '
+                  '${spokenDistance(Distance.meters(assessment.longestNeededMeters), unit)} '
                   'and about '
-                  '${_distance(Distance.meters(assessment.weeklyNeededMeters), unit)} '
+                  '${spokenDistance(Distance.meters(assessment.weeklyNeededMeters), unit)} '
                   'a week. Do not tell them they are ready before that.';
         return 'They are working toward being able to run $goal, with no race '
             'entered — so there is no date to plan back from and nothing to '
@@ -452,8 +433,8 @@ class CoachBrief {
         <String>[
           c.label == null ? 'a run' : _shortLabel(c.label!),
           if (c.distanceMeters != null)
-            'of ${_distance(Distance.meters(c.distanceMeters!), unit)}',
-          'on ${_weekdayWord(c.weekday)}s',
+            'of ${spokenDistance(Distance.meters(c.distanceMeters!), unit)}',
+          'on ${weekdayWord(c.weekday)}s',
           if (c.timed) '(they time it)',
         ].join(' '),
     ];
@@ -505,17 +486,10 @@ class CoachBrief {
       for (var d = 1; d <= 7; d++)
         if (!available.contains(d)) d,
     ];
-    return 'They can run on ${_dayList(free)}. They have said they cannot run '
-        'on ${_dayList(busy)}, so do not offer to move a session onto '
+    return 'They can run on ${dayList(free)}. They have said they cannot run '
+        'on ${dayList(busy)}, so do not offer to move a session onto '
         '${busy.length == 1 ? 'that day' : 'those days'} — say plainly that it '
         'is not one of their days and ask which of theirs to use instead.';
-  }
-
-  /// "Monday, Tuesday and Saturday" — days in the runner's language.
-  static String _dayList(List<int> weekdays) {
-    final words = weekdays.map(_weekdayWord).toList();
-    if (words.length == 1) return words.single;
-    return '${words.sublist(0, words.length - 1).join(', ')} and ${words.last}';
   }
 
   /// That the plan is still ahead, when it starts, and that nothing is asked
@@ -526,34 +500,9 @@ class CoachBrief {
     final days = daysBetweenDates(today, start);
     final when = days == 1 ? 'tomorrow' : 'in $days days';
     return 'Their plan has not started. It starts on '
-        '${_weekdayWord(start.weekday)} ${start.day} ${_monthWord(start.month)}, '
+        '${weekdayWord(start.weekday)} ${start.day} ${monthWord(start.month)}, '
         '$when, and nothing is set for the days before it.';
   }
-
-  static String _monthWord(int month) => const <String>[
-    'January',
-    'February',
-    'March',
-    'April',
-    'May',
-    'June',
-    'July',
-    'August',
-    'September',
-    'October',
-    'November',
-    'December',
-  ][month - 1];
-
-  static String _weekdayWord(int weekday) => const <String>[
-    'Monday',
-    'Tuesday',
-    'Wednesday',
-    'Thursday',
-    'Friday',
-    'Saturday',
-    'Sunday',
-  ][weekday - 1];
 
   /// The Monday of the plan week [today] is in, or of the plan's first week
   /// while that is still ahead.
@@ -597,295 +546,23 @@ class CoachBrief {
   ) {
     if (plan == null || week == null || plan.hasEndedBy(today)) return null;
     final started = plan.hasStartedBy(today);
-    final monday = _weekStart(plan, today);
-    final soFar = weekAsRun(
+    final days = weekProse(
+      plan: plan,
+      slot: plan.weekOn(started ? today : plan.startDate),
       week: week,
-      weekStart: monday,
-      now: today,
+      monday: _weekStart(plan, today),
       runs: runs,
+      today: today,
+      unit: unit,
+      steplessDays: steplessDays,
     );
-    final raceDay = raceWeekdayIn(
-      plan,
-      plan.weekOn(started ? today : plan.startDate),
-    );
-
-    final lines = <String>[];
-    final empty = <int>[];
-    var compared = false;
-    var shortToday = false;
-    var raceToCome = false;
-    for (final day in soFar.days) {
-      final isRace = day.weekday == raceDay;
-      final asked = isRace ? null : day.prescribed;
-      final strength = week.support.any((s) => s.weekday == day.weekday);
-      final ran = <RunSummary>[
-        for (final run in runs.reversed)
-          if (daysBetweenDates(run.startedAt, day.date) == 0) run,
-      ];
-      if (!isRace && asked == null && !strength && ran.isEmpty) {
-        empty.add(day.weekday);
-        continue;
-      }
-
-      final isToday = daysBetweenDates(today, day.date) == 0;
-      if (isRace) raceToCome = ran.isEmpty && !day.hasPassed;
-      final stillOut = isToday && asked != null && _isShortOf(asked, ran, unit);
-      shortToday = shortToday || stillOut;
-      final sentences = <String>[
-        if (isRace) 'Race day.',
-        if (asked != null)
-          _session(asked, unit, withSteps: !steplessDays.contains(day.weekday)),
-        if (strength)
-          asked == null && !isRace ? 'Strength.' : 'Strength as well.',
-        if (!isRace && asked == null && !strength) 'Nothing was set.',
-        if (ran.isNotEmpty)
-          _ranOn(ran, asked, unit, soFar: stillOut)
-        else if ((asked != null || isRace) && day.hasPassed)
-          'No run is logged for it.'
-        else if ((asked != null || isRace) && isToday)
-          'No run is logged for it yet.',
-      ];
-      compared =
-          compared ||
-          (asked != null && asked.distanceMeters > 0 && ran.isNotEmpty);
-      lines.add(
-        '${isToday ? 'Today, ' : ''}${_weekdayWord(day.weekday)}: '
-        '${sentences.join(' ')}',
-      );
-    }
-    if (lines.isEmpty) return null;
-
-    if (empty.isNotEmpty) {
-      lines.add('Nothing is set for ${_dayList(empty)}.');
-    }
-    if (started) {
-      // Added up here because the coach is told not to add anything up itself.
-      final left = <double>[
-        for (final day in soFar.remaining)
-          if (day.weekday != raceDay) day.prescribed!.distanceMeters,
-      ];
-      final ranThisWeek = <double>[
-        for (final run in runs)
-          if (soFar.days.any(
-            (d) => daysBetweenDates(run.startedAt, d.date) == 0,
-          ))
-            run.distanceMeters,
-      ];
-      // A day with any run on it is settled everywhere in the app, so what is
-      // left of a session cut short today is in no figure. Said, not changed.
-      final after = shortToday ? ' after today' : '';
-      final race = !raceToCome
-          ? null
-          : raceDay == today.weekday
-          ? 'the race today'
-          : 'the race on ${_weekdayWord(raceDay!)}';
-      final still = '${formatPrescribedTotal(left, unit)} is still set$after';
-      lines.add(
-        '${ranThisWeek.isEmpty ? 'They have not run yet this week' : 'They have run ${_coveredInAll(ranThisWeek, unit)} this week'}, and '
-        '${switch ((left.isEmpty, race)) {
-          (true, null) => 'no more running is set$after',
-          (true, final String race) => 'what is left$after is $race',
-          (false, null) => still,
-          (false, final String race) => '$still, as well as $race',
-        }}.',
-      );
-    }
-
+    if (days.lines.isEmpty) return null;
     return <String>[
       '${started ? 'This week' : "The plan's first week"}, day by day.'
-          '${compared ? ' A run is checked against its session by distance only. Whether they ran the steps as set is not known, so ask.' : ''}',
-      ...lines,
+          '${days.compared ? ' $distanceOnly' : ''}',
+      ...days.lines,
+      if (started) days.soFar,
     ].join('\n');
-  }
-
-  /// What a day asked for: "Threshold run, 10 km. 2 km easy to warm up, then
-  /// 5 × 1 km at 4:33 to 4:43 /km, and 90 seconds of jogging after each, then
-  /// 1.5 km easy to cool down."
-  ///
-  /// A session of one step has its pace beside its distance and no second
-  /// sentence. One with no steps, which is any stored before 2.0.0, is its name
-  /// and its distance.
-  static String _session(
-    PlannedSession session,
-    UnitSystem unit, {
-    required bool withSteps,
-  }) {
-    final name = kindLabel(session.kind);
-    if (session.distanceMeters <= 0) return '$name, no distance set.';
-    final distance = formatPrescribed(session.distanceMeters, unit);
-    final steps = session.steps;
-    if (steps.length == 1) {
-      final only = steps.single;
-      final pace = only is SingleStep ? only.pace : null;
-      return '$name, $distance'
-          '${pace == null ? '' : ' at ${_range(pace, unit)}'}'
-          // The event is the whole distance, so there is no warm-up in it.
-          '${session.kind == SessionKind.timeTrial ? ', with a warm-up first that is not part of the $distance' : ''}'
-          '.';
-    }
-    if (steps.isEmpty || !withSteps) return '$name, $distance.';
-    return '$name, $distance. '
-        '${steps.map((s) => _step(s, unit)).join(', then ')}.';
-  }
-
-  static String _step(SessionStep step, UnitSystem unit) => switch (step) {
-    // An easy end gets no range. The app shows none either: it would be a
-    // target nobody should be chasing.
-    SingleStep(role: StepRole.warmUp) =>
-      '${_length(step, unit)} easy to warm up',
-    SingleStep(role: StepRole.coolDown) =>
-      '${_length(step, unit)} easy to cool down',
-    SingleStep() => '${_length(step, unit)}${_manner(step, unit)}',
-    RepeatStep(:final work, :final recovery) =>
-      '${repeatLabel(step, unit)}${_manner(work, unit)}, '
-          'and ${_length(recovery, unit)} of jogging after each',
-  };
-
-  static String _length(SingleStep step, UnitSystem unit) {
-    final time = step.duration;
-    if (time == null) return formatStepDistance(step.distanceMeters!, unit);
-    if (time.inSeconds < 120) return '${time.inSeconds} seconds';
-    final seconds = time.inSeconds % 60;
-    return '${time.inMinutes} minutes${seconds == 0 ? '' : ' $seconds'}';
-  }
-
-  /// The pace range where there is one, and the effort in words where the
-  /// runner's paces are not known.
-  static String _manner(SingleStep step, UnitSystem unit) {
-    final pace = step.pace;
-    return pace == null
-        ? ', ${effortFor(step.effort).label.toLowerCase()}'
-        : ' at ${_range(pace, unit)}';
-  }
-
-  static String _range(PaceBand band, UnitSystem unit) =>
-      '${formatPaceRange(band, unit)} ${unit.paceSuffix}';
-
-  /// Whether [ran] has made a start on [asked] and not got there.
-  static bool _isShortOf(
-    PlannedSession asked,
-    List<RunSummary> ran,
-    UnitSystem unit,
-  ) {
-    if (ran.isEmpty || asked.distanceMeters <= 0) return false;
-    if (_answers(asked, ran, unit)) return false;
-    return _metres(ran) < prescribedMeters(asked.distanceMeters, unit);
-  }
-
-  /// Whether a day's runs were the distance [asked] for, any one of them or all
-  /// of them together.
-  static bool _answers(
-    PlannedSession asked,
-    List<RunSummary> ran,
-    UnitSystem unit,
-  ) =>
-      fulfils(asked, _metres(ran), unit: unit) ||
-      ran.any((r) => fulfils(asked, r.distanceMeters, unit: unit));
-
-  static double _metres(List<RunSummary> runs) =>
-      runs.fold<double>(0, (sum, r) => sum + r.distanceMeters);
-
-  /// What was run on a day, and whether it was the distance [asked] for.
-  ///
-  /// [soFar] is a day that is not over: a short run this morning may be the
-  /// first of two, so it is a start and not a session missed.
-  static String _ranOn(
-    List<RunSummary> ran,
-    PlannedSession? asked,
-    UnitSystem unit, {
-    required bool soFar,
-  }) {
-    final runs = _list(<String>[
-      for (final run in ran)
-        '${_covered(run.distanceMeters, unit)} in ${_duration(run.duration)}'
-            '${_paceOf(run) == null ? '' : ' at ${_paceOf(run)!.format(unit)}'}',
-    ]);
-    if (asked == null || asked.distanceMeters <= 0) return 'They ran $runs.';
-
-    final inAll = _coveredInAll(ran.map((r) => r.distanceMeters), unit);
-    if (soFar) {
-      return "They ran $runs. That is $inAll of today's "
-          '${formatPrescribed(asked.distanceMeters, unit)} so far.';
-    }
-    final verdict = _answers(asked, ran, unit)
-        ? 'counts as the distance asked for'
-        : 'is off the distance asked for';
-    if (ran.length == 1) return 'They ran $runs, which $verdict.';
-    if (ran.any((r) => fulfils(asked, r.distanceMeters, unit: unit))) {
-      return 'They ran $runs. One of those on its own $verdict.';
-    }
-    return 'They ran $runs. Their ${ran.length == 2 ? 'two' : ran.length} runs '
-        'that day come to $inAll, which $verdict.';
-  }
-
-  /// Whether [splits] still describe [run].
-  ///
-  /// Correcting a run changes its distance and time and leaves its splits as
-  /// the phone recorded them (ADR-0016). A 5 km corrected to 4 km would then
-  /// be given at one pace and split at another.
-  ///
-  /// Within 2% on both, and never tighter than 100 m or 20 seconds. The run and
-  /// its splits come off one trace, so the distances agree but for fixes too
-  /// poor to count. The times differ by the wait for the first fix, by a gap in
-  /// the signal, and by up to a second a split from rounding down. A correction
-  /// smaller than that is not told apart from those, and the splits stay.
-  static bool _splitsFit(List<RunSplit> splits, RunSummary run) {
-    var metres = 0.0;
-    var seconds = 0;
-    for (final s in splits) {
-      metres += s.distanceMeters;
-      seconds += s.duration.inSeconds;
-    }
-    return (metres - run.distanceMeters).abs() <=
-            math.max(run.distanceMeters * 0.02, 100) &&
-        (seconds - run.duration.inSeconds).abs() <=
-            math.max(run.duration.inSeconds * 0.02, 20);
-  }
-
-  /// How the last run went, a split at a time, or null when there are not two
-  /// whole ones to compare.
-  ///
-  /// The part of a split left over at the end is not given: a pace over a few
-  /// metres is mostly noise, and `RunNote` leaves it out for the same reason.
-  /// Past ten they are given in fives, so "what happened at 30 km" does not
-  /// depend on a model counting along a list.
-  static String? _splitsLine(List<RunSplit> splits, UnitSystem unit) {
-    if (splits.isEmpty) return null;
-    final ordered = <RunSplit>[...splits]
-      ..sort((a, b) => a.index.compareTo(b.index));
-    final length = ordered.first.distanceMeters;
-    final whole = <RunSplit>[
-      for (final s in ordered)
-        if (s.distanceMeters >= length * 0.9) s,
-    ];
-    if (whole.length < 2) return null;
-    if (whole.any((s) => s.distanceMeters <= 0 || s.duration.inSeconds <= 0)) {
-      return null;
-    }
-
-    final paces = <String>[
-      for (final s in whole)
-        Pace.from(
-          Distance.meters(s.distanceMeters),
-          s.duration,
-        ).format(unit).split(' ').first,
-    ];
-    // Always kilometres on the phone, so a runner in miles is told what each
-    // one is: 0.62 mi, as their own splits table has it.
-    final each = unit.isMetric
-        ? formatStepDistance(length, unit)
-        : Distance.meters(length).format(unit);
-    final opening =
-        'Its splits, each $each and given as pace per ${unit.isMetric ? 'kilometre' : 'mile'}, were ';
-    if (paces.length <= 10) return '$opening${_list(paces)}.';
-    final fives = <String>[
-      for (var i = 0; i < paces.length; i += 5)
-        i + 1 == paces.length
-            ? '${paces[i]} for number ${i + 1}'
-            : '${paces.skip(i).take(5).join(', ')} for numbers ${i + 1} to '
-                  '${i + 5 < paces.length ? i + 5 : paces.length}',
-    ];
-    return '$opening${fives.join('; ')}.';
   }
 
   /// What they have actually been doing. Relative dates, because "26 July"
@@ -911,7 +588,7 @@ class CoachBrief {
 
     final latest = runs.first;
     final when = _relativeDay(latest.startedAt, today);
-    final pace = _paceOf(latest);
+    final pace = paceOf(latest);
 
     // Today and the six days before it, by the calendar: a run is "a week ago"
     // on the seventh, whatever the hour.
@@ -924,15 +601,15 @@ class CoachBrief {
     // record-in-a-prompt failure the class doc opens with.
     final earlier = <String>[
       for (final r in runs.skip(1).take(4))
-        '${_covered(r.distanceMeters, unit)} '
+        '${covered(r.distanceMeters, unit)} '
             '${_relativeDay(r.startedAt, today)}',
     ];
 
     final sentences = <String>[
       'Their last run was $when: '
-          '${_covered(latest.distanceMeters, unit)}'
+          '${covered(latest.distanceMeters, unit)}'
           '${pace == null ? '' : ' at ${pace.format(unit)}'}.',
-      if (_splitsFit(splits, latest)) ?_splitsLine(splits, unit),
+      if (splitsFit(splits, latest)) ?splitsLine(splits, unit),
       if (effort != null && effort >= 1 && effort <= 10)
         'They put the effort at $effort out of 10.',
       if (lastWeek.isEmpty)
@@ -940,8 +617,8 @@ class CoachBrief {
       else
         'Over the past seven days they have run ${lastWeek.length} '
             '${lastWeek.length == 1 ? 'time' : 'times'}, '
-            '${_coveredInAll(lastWeek.map((r) => r.distanceMeters), unit)} in total.',
-      if (earlier.isNotEmpty) 'Before that, ${_list(earlier)}.',
+            '${coveredInAll(lastWeek.map((r) => r.distanceMeters), unit)} in total.',
+      if (earlier.isNotEmpty) 'Before that, ${listed(earlier)}.',
       // Deliberately "their most recent runs" rather than "the runs in their
       // log": this section shows at most five, and telling the coach it has the
       // whole log would have it assure a runner of forty runs that they have
@@ -1017,27 +694,17 @@ class CoachBrief {
     final projections = <String>[
       for (final target in _projectionTargets)
         if ((target.meters - from.meters).abs() > 100)
-          '${_distance(target, unit)} in about '
-              '${_duration(riegelPredict(from, ttTime, target))}'
+          '${spokenDistance(target, unit)} in about '
+              '${clockTime(riegelPredict(from, ttTime, target))}'
               '${_isAStretch(from, target) ? ' if the endurance is there' : ''}',
     ];
 
-    return 'Their reference effort is ${_distance(from, unit)} in '
-        '${_duration(ttTime)}, which puts easy running around '
+    return 'Their reference effort is ${spokenDistance(from, unit)} in '
+        '${clockTime(ttTime)}, which puts easy running around '
         '${paces.easy.format(unit)} and threshold around '
         '${paces.threshold.format(unit)}. On that form the projections are '
-        '${_list(projections)}.';
+        '${listed(projections)}.';
   }
-
-  /// The phase as a word. Deliberately duplicated rather than imported from the
-  /// presentation layer's `phaseLabel` — the domain must not depend on the UI,
-  /// and the coach's phrasing ("a build week") is not the UI's ("Build").
-  static String _phaseWord(Phase phase) => switch (phase) {
-    Phase.base => 'a base',
-    Phase.build => 'a build',
-    Phase.peak => 'a peak',
-    Phase.taper => 'a taper',
-  };
 
   static const List<Distance> _projectionTargets = <Distance>[
     Distance.meters(5000),
@@ -1055,55 +722,6 @@ class CoachBrief {
   static bool _isAStretch(Distance from, Distance to) =>
       to.meters / from.meters >= 5;
 
-  /// Distances the way a person writes them: "5 km", not "5.0 km". A trailing
-  /// zero is a small thing that reads unmistakably machine-written.
-  static String _distance(Distance d, UnitSystem unit) {
-    final value = d.inDisplayUnit(unit);
-    final rounded = value.roundToDouble();
-    final whole = (value - rounded).abs() < 0.05 || value >= 10;
-    return d.format(unit, fractionDigits: whole ? 0 : 1);
-  }
-
-  /// A distance somebody ran, to a tenth. [_distance] gives a whole number from
-  /// 10 up, which is how a race or a week is spoken of, and it would put 10.6 km
-  /// beside a time and a pace that say otherwise.
-  static String _covered(double meters, UnitSystem unit) =>
-      _coveredInAll(<double>[meters], unit);
-
-  /// Several of them together, **as the sum of what each one is written as**.
-  /// Adding first and rounding once can be a tenth away from the runs listed
-  /// above it, and a coach reading both has two answers.
-  static String _coveredInAll(Iterable<double> meters, UnitSystem unit) {
-    var tenths = 0;
-    for (final m in meters) {
-      final shown = Distance.meters(m).inDisplayUnit(unit).toStringAsFixed(1);
-      tenths += (double.parse(shown) * 10).round();
-    }
-    final figure = tenths % 10 == 0
-        ? '${tenths ~/ 10}'
-        : (tenths / 10).toStringAsFixed(1);
-    return '$figure ${unit.distanceSuffix}';
-  }
-
-  static String _duration(Duration d) {
-    final hours = d.inHours;
-    final minutes = d.inMinutes.remainder(60);
-    final seconds = d.inSeconds.remainder(60);
-    if (hours > 0) {
-      return '$hours:${minutes.toString().padLeft(2, '0')}'
-          ':${seconds.toString().padLeft(2, '0')}';
-    }
-    return '$minutes:${seconds.toString().padLeft(2, '0')}';
-  }
-
-  static Pace? _paceOf(RunSummary run) {
-    if (run.avgPaceSecondsPerKm != null) {
-      return Pace.secondsPerKilometer(run.avgPaceSecondsPerKm!);
-    }
-    if (run.distanceMeters <= 0) return null;
-    return Pace.from(Distance.meters(run.distanceMeters), run.duration);
-  }
-
   static String _relativeDay(DateTime at, DateTime today) {
     // DST-safe: see chat_widgets.dart's dayLabel for why a plain
     // `DateTime(...).difference(...).inDays` is wrong across a change, and
@@ -1120,12 +738,6 @@ class CoachBrief {
       _ => '${(days / 30).round()} months ago',
     };
   }
-
-  static String _list(List<String> items) => switch (items.length) {
-    0 => 'not worth guessing at yet',
-    1 => items.first,
-    _ => '${items.sublist(0, items.length - 1).join(', ')} and ${items.last}',
-  };
 }
 
 /// The profile a brief is written against: the one passed in, or the one the
