@@ -178,14 +178,14 @@ void main() {
           null,
           LiveRun.new,
           (t, r) => ran(t, r, 60),
-          <String>['Pause', 'Lap'],
+          <String>['Pause', 'Skip'],
         ),
         'a rep': (
           reps,
           null,
           LiveRun.new,
-          (t, r) => ran(t, r, 1500),
-          <String>['Pause', 'Lap'],
+          (t, r) => ran(t, r, 1350),
+          <String>['Pause', 'Skip rep'],
         ),
         'a free run': (
           null,
@@ -317,6 +317,7 @@ void main() {
             paces: livePaces,
             initialRaceMeters: race,
             onRaceChanged: (_) {},
+            onSpokenCues: (_) {},
             locate: () async => StartFix.at(
               RunPoint(
                 latitude: 53.8,
@@ -334,6 +335,7 @@ void main() {
         final String start = race == null ? 'Start' : 'Start the race';
         pressable(tester, start, size);
         expect(find.byTooltip('Not now').hitTestable(), findsOneWidget);
+        expect(find.text('Cues off').hitTestable(), findsOneWidget);
 
         await tester.tap(find.text(start));
         await tester.pump(const Duration(milliseconds: 300));

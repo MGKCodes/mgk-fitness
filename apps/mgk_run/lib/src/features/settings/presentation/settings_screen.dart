@@ -127,7 +127,15 @@ class SettingsScreen extends StatefulWidget {
     this.entitlements = const SupabaseEntitlements(),
     this.photoStore = const FileProfilePhoto(),
     this.onShowAround,
+    this.spokenCues = false,
+    this.onSpokenCues,
   });
+
+  /// Whether cues are spoken during a run.
+  final bool spokenCues;
+
+  /// Turns them on and off. Null hides the row.
+  final ValueChanged<bool>? onSpokenCues;
 
   /// *Show me around*: Settings closes and the tour plays again from the top
   /// over the shell (ADR-0050). **Null hides the row**, for a Settings with no
@@ -522,9 +530,44 @@ class _SettingsScreenState extends State<SettingsScreen> {
       constraints: const BoxConstraints(
         maxWidth: PageColumn.width + 2 * AppSpacing.screen,
       ),
-      builder: (_) => _UnitSheet(selected: _unit),
+      builder: (_) => _ChoiceSheet<UnitSystem>(
+        title: 'Distance',
+        detail:
+            'Shared with Lift: changing it here changes it there too. Your '
+            'runs are always stored in metric.',
+        selected: _unit,
+        options: const <(UnitSystem, String)>[
+          (UnitSystem.metric, 'Kilometres'),
+          (UnitSystem.imperial, 'Miles'),
+        ],
+      ),
     );
     if (picked != null && picked != _unit) await _select(picked);
+  }
+
+  late bool _spoken = widget.spokenCues;
+
+  Future<void> _pickSpoken() async {
+    final bool? picked = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      constraints: const BoxConstraints(
+        maxWidth: PageColumn.width + 2 * AppSpacing.screen,
+      ),
+      builder: (_) => _ChoiceSheet<bool>(
+        title: 'Spoken cues',
+        detail:
+            'Run says each step as it starts, when your pace is off, and '
+            'each kilometre or mile on other runs. Music goes quiet while it '
+            'speaks.',
+        selected: _spoken,
+        options: const <(bool, String)>[(false, 'Off'), (true, 'On')],
+      ),
+    );
+    if (picked == null || picked == _spoken || !mounted) return;
+    setState(() => _spoken = picked);
+    widget.onSpokenCues?.call(picked);
   }
 
   Future<void> _openAccount() async {
@@ -905,6 +948,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 value: _unit == UnitSystem.metric ? 'Kilometres' : 'Miles',
                 onTap: _saving ? null : _pickUnit,
               ),
+              if (widget.onSpokenCues != null)
+                settingsRow(
+                  'Spoken cues',
+                  value: _spoken ? 'On' : 'Off',
+                  onTap: _pickSpoken,
+                ),
             ],
           ),
         ),
@@ -988,43 +1037,44 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 }
 
-/// Kilometres or miles, and what else the answer changes.
-class _UnitSheet extends StatelessWidget {
-  const _UnitSheet({required this.selected});
+/// One of a few, and what the answer changes.
+class _ChoiceSheet<T> extends StatelessWidget {
+  const _ChoiceSheet({
+    required this.title,
+    required this.detail,
+    required this.selected,
+    required this.options,
+  });
 
-  final UnitSystem selected;
-
-  static const List<(UnitSystem, String)> _options = <(UnitSystem, String)>[
-    (UnitSystem.metric, 'Kilometres'),
-    (UnitSystem.imperial, 'Miles'),
-  ];
+  final String title;
+  final String detail;
+  final T selected;
+  final List<(T, String)> options;
 
   @override
   Widget build(BuildContext context) => StatementSheet(
-    title: 'Distance',
-    detail:
-        'Shared with Lift: changing it here changes it there too. Your runs '
-        'are always stored in metric.',
+    title: title,
+    detail: detail,
     child: RuledTable(
       rows: <RuledRow>[
-        for (final (UnitSystem unit, String label) in _options)
+        for (final (T option, String label) in options)
           RuledRow(
             height: 56,
-            onTap: () => Navigator.of(context).pop(unit),
+            onTap: () => Navigator.of(context).pop(option),
             cells: <RuledCell>[
               RuledCell.drawing(
                 // One of two, and which of them it is now. The table says that
                 // only of a row it lifts out.
                 Semantics(
                   label: label,
-                  selected: unit == selected,
+                  selected: option == selected,
                   inMutuallyExclusiveGroup: true,
                   excludeSemantics: true,
                   child: Text(
                     label,
                     style: AppType.text(
                       17,
-                      weight: unit == selected
+                      weight: option == selected
                           ? FontWeight.w600
                           : FontWeight.w400,
                       line: 24,
@@ -1032,7 +1082,7 @@ class _UnitSheet extends StatelessWidget {
                   ),
                 ),
               ),
-              if (unit == selected)
+              if (option == selected)
                 const RuledCell.fit(
                   Icon(Icons.check, size: 22, color: AppColors.textPrimary),
                 ),

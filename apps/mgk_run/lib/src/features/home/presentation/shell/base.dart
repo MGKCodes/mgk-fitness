@@ -102,6 +102,33 @@ abstract class _ShellBase extends State<HomeShell> {
     setState(() => _unit = unit);
   }
 
+  late final VoiceSetting _voiceSetting =
+      widget.voiceSetting ?? InMemoryVoiceSetting();
+
+  /// Whether the next run is spoken to. Changed on the start screen and in
+  /// Settings, which are the same switch.
+  bool _spokenCues = false;
+
+  Future<void> _loadSpokenCues() async {
+    if (widget.speaker == null) return;
+    final bool on = await _voiceSetting.read();
+    if (mounted) _spokenCues = on;
+  }
+
+  /// Null where the phone has no voice to turn on.
+  ValueChanged<bool>? get _onSpokenCues =>
+      widget.speaker == null ? null : _setSpokenCues;
+
+  /// Turning it on says so, in the voice and at the volume a run will have.
+  void _setSpokenCues(bool on) {
+    _spokenCues = on;
+    unawaited(_voiceSetting.write(on));
+    _sample?.close();
+    _sample = on ? (CueVoice(widget.speaker!)..say(CueWords.on)) : null;
+  }
+
+  CueVoice? _sample;
+
   /// Reloads everything Home displays. The body is Home's ([_ShellToday]);
   /// it is declared here because nearly every part of the shell ends in it.
   Future<void> _refreshHome();

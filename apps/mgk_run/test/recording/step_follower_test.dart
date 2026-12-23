@@ -108,4 +108,85 @@ void main() {
     steps.update(199999, const Duration(hours: 3));
     expect(steps.progress.completed, 2);
   });
+
+  group('skipping', () {
+    test('the first step, and the next is measured from there', () {
+      final StepFollower steps = session()
+        ..update(400, const Duration(minutes: 2));
+      expect(steps.skip(420, const Duration(minutes: 2, seconds: 6)), isTrue);
+      expect(steps.current!.rep, 1);
+      expect(steps.leftMeters, 500);
+      expect(steps.inStep, Duration.zero);
+
+      steps.update(919, const Duration(minutes: 5));
+      expect(steps.current!.rep, 1);
+      steps.update(920, const Duration(minutes: 5));
+      expect(steps.current!.step.role, StepRole.recovery);
+    });
+
+    test('part way through a jog, which a timed step follows from too', () {
+      final StepFollower steps = session()
+        ..update(1000, const Duration(minutes: 5))
+        ..update(1500, const Duration(minutes: 7))
+        ..update(1550, const Duration(minutes: 7, seconds: 20));
+      expect(steps.current!.step.role, StepRole.recovery);
+      steps.skip(1550, const Duration(minutes: 7, seconds: 20));
+      expect(steps.current!.rep, 2);
+      expect(steps.leftMeters, 500);
+      steps.skip(1600, const Duration(minutes: 7, seconds: 40));
+      expect(steps.leftTime, const Duration(seconds: 90));
+    });
+
+    test('there is nothing after the last step to skip to', () {
+      final StepFollower steps = session();
+      for (int i = 0; i < 5; i++) {
+        expect(steps.canSkip, isTrue);
+        expect(steps.skip(100.0 * i, Duration(minutes: i)), isTrue);
+      }
+      expect(steps.current!.step.role, StepRole.coolDown);
+      expect(steps.canSkip, isFalse);
+      expect(steps.skip(600, const Duration(minutes: 6)), isFalse);
+      expect(steps.current!.step.role, StepRole.coolDown);
+
+      steps.update(99999, const Duration(hours: 3));
+      expect(steps.current, isNull);
+      expect(steps.canSkip, isFalse);
+    });
+
+    test('as a step ends by itself, it goes on by one and not two', () {
+      final StepFollower steps = session()
+        ..update(990, const Duration(minutes: 5));
+      steps.skip(1003, const Duration(minutes: 5, seconds: 4));
+      expect(steps.current!.rep, 1);
+      expect(steps.leftMeters, 500);
+    });
+
+    test('taken back, it is as though it had never been pressed', () {
+      final StepFollower steps = session();
+      final StepFollower untouched = session();
+      for (final StepFollower s in <StepFollower>[steps, untouched]) {
+        s.update(400, const Duration(minutes: 2));
+      }
+      expect(steps.unskip(), isFalse);
+      steps.skip(400, const Duration(minutes: 2));
+      for (final StepFollower s in <StepFollower>[steps, untouched]) {
+        s.update(415, const Duration(minutes: 2, seconds: 5));
+      }
+      expect(steps.unskip(), isTrue);
+      expect(steps.current, untouched.current);
+      expect(steps.leftMeters, untouched.leftMeters);
+      expect(steps.inStep, untouched.inStep);
+      expect(steps.unskip(), isFalse);
+    });
+
+    test('taken back after the step would have ended, it has ended', () {
+      final StepFollower steps = session()
+        ..update(995, const Duration(minutes: 5))
+        ..skip(995, const Duration(minutes: 5))
+        ..update(1010, const Duration(minutes: 5, seconds: 5));
+      steps.unskip();
+      expect(steps.current!.rep, 1);
+      expect(steps.leftMeters, 490);
+    });
+  });
 }

@@ -8,8 +8,8 @@ import '../../coaching/domain/training_plan.dart';
 /// the run is recorded the same whatever it says. It reads the steps derived in
 /// Dart and never a model (docs/run-2.0.0.md, 5.2).
 ///
-/// It cannot know that a runner started a rep late or cut a jog short: a step
-/// is over when its distance or its time has gone by.
+/// A step is over when its distance or its time has gone by. A runner who
+/// started a rep late or cut a jog short says so with [skip].
 class StepFollower {
   StepFollower(List<SessionStep> steps) : _steps = expandSteps(steps);
 
@@ -20,6 +20,41 @@ class StepFollower {
   Duration _startedAt = Duration.zero;
   double _meters = 0;
   Duration _elapsed = Duration.zero;
+
+  /// Where it was before the last [skip].
+  ({int index, double meters, Duration at})? _before;
+
+  /// Whether there is a step after this one to go to.
+  bool get canSkip => _index < _steps.length - 1;
+
+  /// The step under way is over, and the next one starts here.
+  ///
+  /// Pressed as a step ends by itself, it goes to the step after the one the
+  /// runner was looking at and not one further. False when there is no next
+  /// step.
+  bool skip(double meters, Duration elapsed) {
+    if (!canSkip) return false;
+    final before = (index: _index, meters: _startMeters, at: _startedAt);
+    update(meters, elapsed);
+    if (_index == before.index) _index++;
+    _startMeters = meters;
+    _startedAt = elapsed;
+    _before = before;
+    return true;
+  }
+
+  /// Takes the last [skip] back, as though it had not been pressed. False when
+  /// there is none to take back.
+  bool unskip() {
+    final before = _before;
+    if (before == null) return false;
+    _before = null;
+    _index = before.index;
+    _startMeters = before.meters;
+    _startedAt = before.at;
+    update(_meters, _elapsed);
+    return true;
+  }
 
   /// Moves on to wherever [meters] and [elapsed] put the runner. True when the
   /// step changed.
@@ -53,6 +88,9 @@ class StepFollower {
   RunStep? get next => _index + 1 < _steps.length ? _steps[_index + 1] : null;
 
   bool get onFirst => _index == 0;
+
+  /// The place of [current] in the session, counting from 0.
+  int get index => _index;
 
   /// How long this step has been going.
   Duration get inStep => _elapsed - _startedAt;

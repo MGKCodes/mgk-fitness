@@ -464,6 +464,10 @@ class PeekFigures extends StatelessWidget {
 /// to hit and the only one that cannot be undone. So a run is paused first, and
 /// the white button is always the one that can be taken back.
 ///
+/// **Skip takes Lap's place while a session has a step to skip to**, as the
+/// approved plate has it, and Lap is then on the opened panel. For a few seconds
+/// after a skip the same button takes it back.
+///
 /// **An icon beside each word**, asked for off a field test: told apart at a
 /// glance by somebody moving. Beside and not instead, because nobody out of
 /// breath should have to guess at a glyph.
@@ -475,6 +479,9 @@ class RunningControls extends StatelessWidget {
     required this.onLap,
     required this.onTogglePause,
     required this.onFinish,
+    this.onSkip,
+    this.skipLabel = 'Skip',
+    this.onUndoSkip,
     this.onLeave,
     this.leaveIsMain = true,
   });
@@ -486,6 +493,13 @@ class RunningControls extends StatelessWidget {
   final VoidCallback onLap;
   final VoidCallback onTogglePause;
   final VoidCallback onFinish;
+
+  /// Goes on to the next step. Null when there is none, and Lap is there.
+  final VoidCallback? onSkip;
+  final String skipLabel;
+
+  /// Takes back a skip that has just been made. Comes before [onSkip].
+  final VoidCallback? onUndoSkip;
 
   /// Set only for a run a problem stopped before it began, which has nothing to
   /// resume and nothing to finish.
@@ -517,13 +531,7 @@ class RunningControls extends StatelessWidget {
         const SizedBox(width: AppSpacing.md),
         Expanded(
           child: recording
-              ? PillButton(
-                  label: 'Lap',
-                  icon: Icons.flag_outlined,
-                  size: PillButtonSize.live,
-                  kind: PillButtonKind.quiet,
-                  onPressed: onLap,
-                )
+              ? _second()
               : PillButton(
                   label: 'Finish',
                   icon: Icons.sports_score,
@@ -536,6 +544,46 @@ class RunningControls extends StatelessWidget {
       ],
     );
   }
+
+  /// What stands beside Pause.
+  Widget _second() {
+    if (onUndoSkip != null) {
+      return PillButton(
+        label: 'Undo',
+        icon: Icons.undo,
+        size: PillButtonSize.live,
+        kind: PillButtonKind.quiet,
+        onPressed: onUndoSkip,
+      );
+    }
+    if (onSkip != null) {
+      return PillButton(
+        label: skipLabel,
+        icon: Icons.skip_next,
+        size: PillButtonSize.live,
+        kind: PillButtonKind.quiet,
+        onPressed: onSkip,
+      );
+    }
+    return LapButton(onPressed: onLap);
+  }
+}
+
+/// Marks a lap. At the foot of the screen, or on the opened panel while Skip is
+/// there.
+class LapButton extends StatelessWidget {
+  const LapButton({super.key, required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => PillButton(
+    label: 'Lap',
+    icon: Icons.flag_outlined,
+    size: PillButtonSize.live,
+    kind: PillButtonKind.quiet,
+    onPressed: onPressed,
+  );
 }
 
 /// The name of a part of the opened panel.

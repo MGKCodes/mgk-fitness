@@ -83,6 +83,10 @@ import '../../settings/data/backup_eraser.dart';
 import '../../recording/presentation/run_start_screen.dart';
 import '../../recording/domain/run_race.dart';
 import '../../recording/presentation/run_summary_screen.dart';
+import '../../voice/domain/cue_words.dart';
+import '../../voice/domain/run_speaker.dart';
+import '../../voice/domain/voice_setting.dart';
+import '../../voice/presentation/cue_voice.dart';
 
 part 'shell/access.dart';
 part 'shell/backup.dart';
@@ -119,6 +123,8 @@ class HomeShell extends StatefulWidget {
     this.startLocator,
     this.liveReadout,
     this.workoutWarmUp,
+    this.speaker,
+    this.voiceSetting,
     this.historySource,
     this.coach,
     this.chatClient,
@@ -166,6 +172,14 @@ class HomeShell extends StatefulWidget {
   /// Readies the workout that measures heart rate beside a run. Null does
   /// without, as on Android.
   final WorkoutWarmUp? workoutWarmUp;
+
+  /// The phone's voice, for cues during a run. Null hides the choice, as in a
+  /// test and the preview.
+  final RunSpeaker? speaker;
+
+  /// Whether the runner has turned the cues on. Null keeps the answer for the
+  /// session.
+  final VoiceSetting? voiceSetting;
 
   /// Loads the runs shown in History.
   final Future<List<RunSummary>> Function()? historySource;
@@ -374,6 +388,7 @@ class _HomeShellState extends _ShellBase
     // session is the ordinary case: everybody updating to 1.0.2 is signed in.
     unawaited(widget.auth.keepNameBestEffort());
     unawaited(_loadUnit());
+    unawaited(_loadSpokenCues());
     if (_index == HomeTabs.you) unawaited(_loadBackupState());
     unawaited(_restoreThenLoad());
     if (widget.walkthroughOnOpen) {

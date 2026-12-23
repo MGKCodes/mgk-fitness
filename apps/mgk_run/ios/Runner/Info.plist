@@ -159,8 +159,15 @@
 	     to start one is refused. -->
 	<key>NSSupportsLiveActivities</key>
 	<true/>
+	<!-- `location` keeps a run recording with the screen locked. `audio` is for
+	     the spoken cues of that run, and nothing else: without it iOS stops an
+	     app's sound when the screen locks, whatever its audio session. App
+	     Review looks for sound heard in the background when it sees this, so the
+	     review notes say how to turn the cues on. Nothing silent is played to
+	     stay awake. -->
 	<key>UIBackgroundModes</key>
 	<array>
+		<string>audio</string>
 		<string>location</string>
 	</array>
 </dict>

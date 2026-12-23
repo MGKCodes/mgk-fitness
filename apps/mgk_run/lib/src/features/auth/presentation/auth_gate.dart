@@ -8,6 +8,8 @@ import '../../coaching/data/coach_client.dart';
 import '../../coaching/data/plan_client.dart';
 import '../../coaching/data/coach_memory_store.dart';
 import '../../health/domain/run_workout.dart';
+import '../../voice/domain/run_speaker.dart';
+import '../../voice/domain/voice_setting.dart';
 import '../../history/domain/run_writer.dart';
 import '../../settings/domain/backup_consent.dart';
 import '../../settings/domain/backup_health.dart';
@@ -42,6 +44,8 @@ class AuthGate extends StatefulWidget {
     this.recorderFactory,
     this.liveReadout,
     this.workoutWarmUp,
+    this.speaker,
+    this.voiceSetting,
     this.historySource,
     this.runEditor,
     this.restore,
@@ -83,6 +87,12 @@ class AuthGate extends StatefulWidget {
 
   /// See [HomeShell.workoutWarmUp].
   final WorkoutWarmUp? workoutWarmUp;
+
+  /// See [HomeShell.speaker].
+  final RunSpeaker? speaker;
+
+  /// See [HomeShell.voiceSetting].
+  final VoiceSetting? voiceSetting;
   final Future<List<RunSummary>> Function()? historySource;
 
   /// Adds and corrects runs. Forwarded straight to the shell.
@@ -522,6 +532,8 @@ class _AuthGateState extends State<AuthGate> {
     recorderFactory: widget.recorderFactory,
     liveReadout: widget.liveReadout,
     workoutWarmUp: widget.workoutWarmUp,
+    speaker: widget.speaker,
+    voiceSetting: widget.voiceSetting,
     historySource: widget.historySource,
     runEditor: widget.runEditor,
     restore: widget.restore,

@@ -75,6 +75,10 @@ dependencies:
   health: 13.2.0
   purchases_flutter: ^10.10.1
   url_launcher: ^6.3.2
+  # The phone's own voice, for spoken cues during a run (D4). MIT. It ducks
+  # other audio by itself on both platforms, so there is no audio-session
+  # package beside it. Only plugin_run_speaker.dart may import it.
+  flutter_tts: ^4.2.5
   # The tile client that answers from the phone's cache when the network
   # cannot (basemap_cache.dart). Already resolved through supabase_flutter and
   # flutter_map; declared because the app now imports it. Tests use its
