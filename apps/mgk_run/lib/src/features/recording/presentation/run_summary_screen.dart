@@ -9,6 +9,7 @@ import '../../coaching/domain/prescribed_distance.dart' show raceName;
 import '../../coaching/domain/race_finish.dart';
 import '../../coaching/domain/run_note.dart';
 import '../../coaching/domain/training_plan.dart';
+import '../data/run_recovery.dart' show kRecoveredRunNote;
 import '../domain/best_effort.dart';
 import '../domain/live_metrics.dart';
 import '../domain/race_breakdown.dart';
@@ -131,6 +132,9 @@ class _RunSummaryScreenState extends State<RunSummaryScreen> {
   /// says so the empty Plan tab is not a surprise.
   late bool _planFinished = widget.planFinished;
 
+  /// What went wrong the last time a race was saved, until the next try.
+  String? _problem;
+
   RunSummary get summary => _summary;
   UnitSystem get unit => widget.unit;
   List<RunSummary> get history => widget.history;
@@ -149,10 +153,11 @@ class _RunSummaryScreenState extends State<RunSummaryScreen> {
     if (save == null) return;
     final answer = await RaceSheet.show(context, run: _summary, unit: unit);
     if (answer == null || !mounted) return;
+    if (_problem != null) setState(() => _problem = null);
     final outcome = await save(answer.race);
     if (!mounted) return;
     if (outcome == null) {
-      AppToast.show(context, 'The race could not be saved. Try again.');
+      setState(() => _problem = 'The race could not be saved. Try again.');
       return;
     }
     unawaited(AppHaptics.commit());
@@ -187,6 +192,7 @@ class _RunSummaryScreenState extends State<RunSummaryScreen> {
     title: title,
     points: summary.points,
     justFinished: justFinished,
+    problem: _problem,
     onEdit: onEdit,
     // Only when there is somewhere to go. A run opened from the log is left by
     // the way back, and its Done was a dead control at the foot of every run.
@@ -392,12 +398,17 @@ class _RunSummaryScreenState extends State<RunSummaryScreen> {
   List<Widget> _written() {
     final text = summary.notes?.trim();
     if (text == null || text.isEmpty) return const <Widget>[];
+    // The app's own note is saved with a dash in it, and older runs have it.
+    final shown = text == kRecoveredRunNote
+        ? 'Recovered automatically. The app closed before you pressed Finish, '
+              'so recording stopped there.'
+        : text;
     return <Widget>[
       Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           const FinishedHeading('Notes'),
-          Text(text, style: AppType.body),
+          Text(shown, style: AppType.body),
         ],
       ),
     ];

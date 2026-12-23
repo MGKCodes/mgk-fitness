@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
+import '../../auth/presentation/form_pieces.dart' show ProblemLine;
 import '../../auth/presentation/photo_page.dart';
 import '../domain/run_point.dart';
 import 'route_sketch.dart';
@@ -19,6 +20,8 @@ class FinishedPage extends StatefulWidget {
     required this.onEdit,
     required this.onDone,
     required this.children,
+    this.wayOut = true,
+    this.problem,
   });
 
   final String title;
@@ -29,6 +32,14 @@ class FinishedPage extends StatefulWidget {
   /// Draws the route on, and makes the way out a close and not a back: there
   /// is no page behind a run that has just ended.
   final bool justFinished;
+
+  /// Whether the title has a way back beside it. False when what is behind the
+  /// page has already gone, and Done is the way on.
+  final bool wayOut;
+
+  /// Something that did not work, kept at the foot of the page above Done until
+  /// the page is told otherwise. It has its own room, so it covers nothing.
+  final String? problem;
 
   final VoidCallback? onEdit;
   final VoidCallback? onDone;
@@ -65,6 +76,8 @@ class _FinishedPageState extends State<FinishedPage> {
 
     // A phone on its side has no room for a button that stays.
     final bool pinned = widget.onDone != null && screen.height >= 500;
+    final String? problem = widget.problem;
+    final bool foot = pinned || problem != null;
     final Widget? done = widget.onDone == null
         ? null
         : PillButton(label: 'Done', onPressed: widget.onDone);
@@ -78,7 +91,7 @@ class _FinishedPageState extends State<FinishedPage> {
               AppSpacing.screen,
               words - bar,
               AppSpacing.screen,
-              pinned ? AppSpacing.xxl : screenFoot(context) + AppSpacing.md,
+              foot ? AppSpacing.xxl : screenFoot(context) + AppSpacing.md,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -99,7 +112,7 @@ class _FinishedPageState extends State<FinishedPage> {
       backgroundColor: AppColors.ground,
       // The scaffold's own foot, so that a notice stands above the button and
       // not on it.
-      bottomNavigationBar: !pinned
+      bottomNavigationBar: !foot
           ? null
           : Column(
               mainAxisSize: MainAxisSize.min,
@@ -112,7 +125,16 @@ class _FinishedPageState extends State<FinishedPage> {
                       AppSpacing.screen,
                       screenFoot(context),
                     ),
-                    child: SizedBox(width: double.infinity, child: done),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        if (problem != null) ProblemLine(problem),
+                        if (problem != null && pinned)
+                          const SizedBox(height: AppSpacing.md),
+                        if (pinned) ?done,
+                      ],
+                    ),
                   ),
                 ),
               ],
@@ -170,7 +192,7 @@ class _FinishedPageState extends State<FinishedPage> {
             children: <Widget>[
               PageBar(child: _bar(context)),
               Expanded(
-                child: pinned
+                child: foot
                     ? ScrollEdgeFade(color: AppColors.ground, child: page)
                     : page,
               ),
@@ -182,7 +204,7 @@ class _FinishedPageState extends State<FinishedPage> {
   }
 
   Widget _bar(BuildContext context) {
-    final bool pushed = Navigator.of(context).canPop();
+    final bool pushed = widget.wayOut && Navigator.of(context).canPop();
     return Padding(
       // A button's own margin is its touch target, so the row ends nearer the
       // edge than the text does.

@@ -7,6 +7,14 @@ import 'package:mgk_ui/mgk_ui.dart';
 /// One figure: what it is called, how it is shown, and how it is said.
 typedef Figure = ({String name, String shown, String said});
 
+/// [text] with each pace in it kept on one line: `5:16 /km` could end a line on
+/// its slash. A space that does not break, and nothing after the slash that
+/// does.
+String keepPacesWhole(String text) => text.replaceAllMapped(
+  RegExp(r'(\d) /(km|mi)\b'),
+  (m) => '${m[1]}\u00A0/\u2060${m[2]}',
+);
+
 /// The name of a section of the page.
 class FinishedHeading extends StatelessWidget {
   const FinishedHeading(this.text, {super.key});
@@ -186,7 +194,7 @@ class FinishedCoach extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final String? found = headline;
+    final String? found = headline == null ? null : keepPacesWhole(headline!);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -202,7 +210,11 @@ class FinishedCoach extends StatelessWidget {
           ),
         if (detail case final String detail) ...<Widget>[
           const SizedBox(height: AppSpacing.md),
-          Text(detail, style: AppType.body),
+          Text(
+            keepPacesWhole(detail),
+            semanticsLabel: detail,
+            style: AppType.body,
+          ),
         ],
       ],
     );
@@ -224,9 +236,13 @@ class FinishedFinding extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: <Widget>[
-      Text(headline, style: AppType.finding),
+      Text(
+        keepPacesWhole(headline),
+        semanticsLabel: headline,
+        style: AppType.finding,
+      ),
       const SizedBox(height: AppSpacing.xs),
-      Text(detail, style: AppType.body),
+      Text(keepPacesWhole(detail), semanticsLabel: detail, style: AppType.body),
     ],
   );
 }

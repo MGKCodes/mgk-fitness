@@ -14,6 +14,7 @@ import 'package:mgk_run/src/features/coaching/presentation/race_result_sheet.dar
 import 'package:mgk_run/src/features/home/presentation/home_shell.dart';
 import 'package:mgk_run/src/features/home/presentation/home_today_tile.dart';
 import 'package:mgk_run/src/features/recording/domain/run_summary.dart';
+import 'package:mgk_run/src/features/recording/presentation/finished_page.dart';
 
 /// Race day as the runner meets it, through the shell that assembles it.
 ///
@@ -244,6 +245,12 @@ void main() {
 
       expect(find.byType(PlanFinishScreen), findsOneWidget);
       expect(find.text('3:42:18'), findsOneWidget);
+      // The page a finished run stands on, with Done as the only way off it:
+      // the plan behind it has already gone.
+      expect(find.byType(FinishedPage), findsOneWidget);
+      expect(find.byType(BackButton), findsNothing);
+      expect(find.byType(CloseButton), findsNothing);
+      expect(find.widgetWithText(PillButton, 'Done'), findsOneWidget);
 
       final row = (await db.select(db.plans).get()).single;
       expect(row.status, planStatusCompleted);

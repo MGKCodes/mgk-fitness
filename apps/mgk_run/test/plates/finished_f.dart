@@ -13,8 +13,14 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mgk_run/src/features/coaching/domain/plan_builder.dart';
 import 'package:mgk_run/src/features/coaching/domain/plan_history.dart';
+import 'package:mgk_run/src/features/coaching/domain/race_day.dart';
+import 'package:mgk_run/src/features/coaching/domain/runner_profile.dart';
+import 'package:mgk_run/src/features/coaching/domain/stored_plan.dart';
 import 'package:mgk_run/src/features/coaching/domain/training_plan.dart';
+import 'package:mgk_run/src/features/coaching/presentation/plan_finish_screen.dart';
+import 'package:mgk_run/src/features/coaching/presentation/race_result_sheet.dart';
 import 'package:mgk_run/src/features/health/domain/run_heart.dart';
 import 'package:mgk_run/src/features/recording/domain/run_race.dart';
 import 'package:mgk_run/src/features/recording/domain/run_summary.dart';
@@ -298,13 +304,78 @@ void main() {
       await tester.drag(find.byType(Scrollable).last, const Offset(0, -3000));
     },
   );
-  one(
+  everySize(
     'race-not-saved',
     () => finished(halfMarathon(), history: halfBlock, save: (_) async => null),
     then: (tester) async {
       await press(tester, 'Was this a race?');
-      await tester.tap(find.text('Save race · 2:00:47'));
+      final Finder save = find.text('Save race · 2:00:47');
+      await tester.ensureVisible(save);
+      await settle(tester);
+      await tester.tap(save);
       await settle(tester);
     },
+  );
+
+  // --- The plan it was for ----------------------------------------------------
+
+  final RunnerProfile profile = RunnerProfile(
+    goalDistanceMeters: half,
+    eventDate: DateTime(2026, 12, 20),
+    currentWeeklyMeters: 32000,
+    longestRecentMeters: 14000,
+    daysPerWeek: 4,
+    availableWeekdays: const <int>{2, 4, 6, 7},
+  );
+  final DateTime began = DateTime(2026, 9, 28);
+  final StoredPlan plan = StoredPlan(
+    id: 'plan',
+    profile: profile,
+    skeleton: buildSkeleton(profile, now: began),
+    startDate: began,
+  );
+  const RaceResult result = RaceResult(
+    distanceMeters: half,
+    time: Duration(hours: 2, seconds: 30),
+    source: RaceTimeSource.entered,
+    watchTime: Duration(hours: 2, seconds: 47),
+    watchDistanceMeters: 21340,
+  );
+  Widget ending(RaceResult? result) => PlanFinishScreen(
+    plan: plan,
+    runs: <RunSummary>[halfMarathon(), ...halfBlock],
+    result: result,
+    onAskCoach: (_) {},
+    onDone: () {},
+  );
+  everySize('plan-over', () => ending(result));
+  one('plan-over-whole', () => ending(result), size: const Size(393, 1300));
+  everySize('plan-over-no-race', () => ending(null));
+
+  Widget asked(RaceResult? seen) => Builder(
+    builder: (context) => TextButton(
+      onPressed: () => RaceResultSheet.show(
+        context,
+        race: raceOutlookFor(plan, DateTime(2026, 12, 21))!,
+        observed: seen,
+      ),
+      child: const Text('Add your result'),
+    ),
+  );
+  const RaceResult seen = RaceResult(
+    distanceMeters: half,
+    time: Duration(hours: 2, seconds: 47),
+    source: RaceTimeSource.logged,
+    watchDistanceMeters: 21340,
+  );
+  everySize(
+    'result',
+    () => asked(seen),
+    then: (tester) => press(tester, 'Add your result'),
+  );
+  one(
+    'result-not-recorded',
+    () => asked(null),
+    then: (tester) => press(tester, 'Add your result'),
   );
 }
