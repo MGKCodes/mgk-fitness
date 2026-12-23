@@ -37,6 +37,13 @@ This is 2.0.0: a redesign, which is what moves the first number
 - **In miles, a session has one distance.** An easy run that says 4 mi says it
   again in its steps, and reps are given closely enough to add up: *4 × 0.62 mi*
   is 2.5 mi.
+- **A finished run and a finished race have a new page.** Your route is drawn on
+  the photograph, with the distance or the race time under it, then the coach's
+  line, a record if you set one, and your figures by name. The map of the
+  streets is further down, and opens over the whole screen. Where they were
+  measured, the page also shows your average and highest heart rate, your
+  active energy in kcal, and the average heart rate of each split. Pressing the
+  coach's line writes a question for you in the Coach tab and sends nothing.
 - **The coach has its own tab.** The tabs are Today, Plan, Coach and You, and
   the C that floated over the other three is gone, with the line it said on
   Home. The conversation keeps its place and a half-written message while you
@@ -117,6 +124,8 @@ This is 2.0.0: a redesign, which is what moves the first number
 
 ### Fixed
 
+- **Marking a run as a race of another distance no longer fails.** Choosing
+  *Other* on a run that was not yet a race broke the sheet.
 - **The new buttons, rows and tabs work from a keyboard.** Tab reaches them,
   Enter or Space presses the one it is on, and a white ring shows which that
   is. In 2.0.0's new design Tab had passed over them. Nothing changes under

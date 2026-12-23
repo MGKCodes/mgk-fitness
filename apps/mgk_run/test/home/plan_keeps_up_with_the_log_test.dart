@@ -226,7 +226,7 @@ void main() {
     await settle(tester, 3);
     await tester.tap(find.widgetWithText(OutlinedButton, 'Finish'));
     await settle(tester, 10);
-    await tester.tap(find.widgetWithText(FilledButton, 'Done'));
+    await tester.tap(find.widgetWithText(PillButton, 'Done'));
     await settle(tester);
 
     await goTo(tester, 'Plan');

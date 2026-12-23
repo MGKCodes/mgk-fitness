@@ -36,12 +36,12 @@ Future<void> _pump(
   );
 }
 
-/// The card's coach mark — the marker that the coach said anything at all.
+/// The coach's mark — the marker that the coach said anything at all.
 ///
 /// It was `Icons.auto_awesome_outlined` until the coach was given one mark
 /// instead of two: a C on the floating button and the universal chatbot
 /// sparkle on every surface the coach actually spoke from.
-final Finder _noteIcon = find.byType(CoachLetter);
+final Finder _noteIcon = find.byType(CoachBadge);
 
 void main() {
   final day = DateTime(2026, 7, 26, 8);
@@ -95,8 +95,8 @@ void main() {
 
     expect(_noteIcon, findsNothing);
     // The rest of the screen is unaffected.
-    expect(find.text('TIME'), findsOneWidget);
-    expect(find.text('AVG PACE'), findsOneWidget);
+    expect(find.text('30:00'), findsOneWidget);
+    expect(find.text('5:30 /km'), findsOneWidget);
   });
 
   testWidgets('a manual entry with no data to lean on shows no note', (
