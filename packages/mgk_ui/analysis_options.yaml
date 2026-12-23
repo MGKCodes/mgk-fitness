@@ -7,3 +7,5 @@ analyzer:
     # and Lift, so it moves when both apps do, in one sitting. Until then every
     # file here would carry the notice. Remove this line with that move.
     deprecated_member_use: ignore
+  exclude:
+    - build/**
