@@ -172,6 +172,8 @@ void main() {
         account: SupabaseAccountBackup(client: client),
         notes: InMemoryBackupAnswerNotes(),
         signedIn: () => client.auth.currentUser?.id,
+        // The client asks again, more slowly each time, for longer than this.
+        timeout: const Duration(seconds: 1),
       );
       Uploads.of(client).whenRefused = account.isOff;
     }
@@ -297,7 +299,7 @@ void main() {
     await b.train('b');
     await a.turn(BackupConsent.declined);
     server.lost = (call) => true;
-    await b.open();
+    expect(await b.account.check(), BackupAnswerCheck.nothing);
     expect(await b.consent.read(), BackupConsent.granted);
     expect(await b.account.turnedOffElsewhere(), isFalse);
 
