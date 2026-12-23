@@ -31,9 +31,12 @@ build, timed to end in race week.** The owner's ruling.
   marks them. The builder and a refit put nothing hard in one, and the validator
   refuses it in a generated week (`quality_in_base_week`). A runner who asks the
   coach for something quicker in one is allowed it.
-- **`easyOnly` is not stored.** It follows from the plan's length
-  (`baseWeeksIn`): a race plan's weeks before its last 24. No plan saved before
-  2.0.0 is longer than 24 weeks, so none changes. No column was added.
+- **`easyOnly` is not stored.** When a plan is loaded, a race plan's weeks before
+  its last 24 are base weeks only if they are the ones the builder makes for that
+  plan's profile (`markBaseWeeks`). The length alone does not say: before 2.0.0
+  the model could lay out a plan of any length, and a saved one keeps its quality
+  sessions. No column was added. What the builder puts in a base week therefore
+  cannot change without losing the flag on plans already saved.
 - **The arc of a far race is laid out in Dart, and the model is not asked.** Its
   instructions describe one block of 8 to 20 weeks, and its answer is limited to
   4,096 tokens, which two years of weeks do not fit. The model still writes the

@@ -2,6 +2,7 @@ import 'package:drift/drift.dart' show Value;
 
 import '../../../core/database/app_database.dart';
 import '../domain/pace_model.dart';
+import '../domain/plan_builder.dart' show markBaseWeeks;
 import '../domain/plan_history.dart';
 import '../domain/plan_shape.dart';
 import '../domain/plan_validator.dart';
@@ -47,17 +48,13 @@ class DriftPlanStore implements PlanStore {
     }
 
     final profile = _profileFrom(row);
-    final baseWeeks = shapeOf(profile) == PlanShape.block
-        ? baseWeeksIn(weekRows.length)
-        : 0;
     return StoredPlan(
       id: row.id,
       profile: profile,
       skeleton: PlanSkeleton(
-        weeks: <SkeletonWeek>[
-          for (final w in weekRows)
-            _skeletonWeekFrom(w, row.id, easyOnly: w.weekNumber <= baseWeeks),
-        ],
+        weeks: markBaseWeeks(<SkeletonWeek>[
+          for (final w in weekRows) _skeletonWeekFrom(w, row.id),
+        ], profile),
       ),
       startDate: _dateOnly(row.startDate),
     );
@@ -310,11 +307,7 @@ class DriftPlanStore implements PlanStore {
     injuryNotes: row.injuryNotes,
   );
 
-  SkeletonWeek _skeletonWeekFrom(
-    PlanWeekRow row,
-    String planId, {
-    required bool easyOnly,
-  }) {
+  SkeletonWeek _skeletonWeekFrom(PlanWeekRow row, String planId) {
     final phase = phaseFromWire(row.phase);
     if (phase == null) {
       throw PlanStoreException(
@@ -327,7 +320,6 @@ class DriftPlanStore implements PlanStore {
       volumeMeters: row.targetVolumeM,
       longRunMeters: row.longRunM,
       isDeload: row.isDeload,
-      easyOnly: easyOnly,
     );
   }
 

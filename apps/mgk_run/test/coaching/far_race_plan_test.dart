@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
@@ -327,28 +329,21 @@ void main() {
       );
     });
 
-    test('and through the backup rows and a restore', () async {
-      final profile = racing(raceIn(kMaxPlanWeeks));
-      final store = InMemoryPlanStore();
-      final repo = PlanRepository(store: store, now: () => now);
-      final plan = await repo.create(profile);
-      final week = await repo.weekFor(plan, plan.skeleton.weeks.first);
-
+    /// Puts [plan] through the backup's rows and onto an empty phone. The
+    /// backup's distances are single precision, so they come back rounded.
+    Future<StoredPlan> restored(StoredPlan plan, {TrainingWeek? week}) async {
+      double real(Object? v) => Float32List.fromList(<double>[v! as double])[0];
       final row = planRow(plan, 'u');
       final weeks = weekRows(plan, 'u');
-      expect(row['weeks'], kMaxPlanWeeks);
-      expect(weeks, hasLength(kMaxPlanWeeks));
-      expect(weeks.map((w) => w['id']).toSet(), hasLength(kMaxPlanWeeks));
-
       await db.restorePlan(
         plan: PlansCompanion.insert(
           id: row['id'] as String,
-          goalDistanceM: Value(row['goal_distance_m'] as double?),
+          goalDistanceM: Value(real(row['goal_distance_m'])),
           eventDate: Value(DateTime.parse(row['event_date'] as String)),
           startDate: DateTime.parse(row['start_date'] as String),
           weeks: row['weeks'] as int,
-          currentWeeklyM: row['current_weekly_m'] as double,
-          longestRecentM: row['longest_recent_m'] as double,
+          currentWeeklyM: real(row['current_weekly_m']),
+          longestRecentM: real(row['longest_recent_m']),
           daysPerWeek: row['days_per_week'] as int,
           availableWeekdays: (row['available_weekdays'] as List).join(','),
         ),
@@ -358,22 +353,128 @@ void main() {
               planId: w['plan_id'] as String,
               weekNumber: w['week_number'] as int,
               phase: w['phase'] as String,
-              targetVolumeM: w['target_volume_m'] as double,
-              longRunM: w['long_run_m'] as double,
+              targetVolumeM: real(w['target_volume_m']),
+              longRunM: real(w['long_run_m']),
               isDeload: Value(w['is_deload'] as bool),
             ),
         ],
         sessions: <PlanSessionsCompanion>[
-          for (final s in sessionRows(plan, week, 'u')) sessionFromBackup(s),
+          if (week != null)
+            for (final s in sessionRows(plan, week, 'u')) sessionFromBackup(s),
         ],
       );
-      final back = (await DriftPlanStore(db).loadActivePlan())!;
+      return (await DriftPlanStore(db).loadActivePlan())!;
+    }
+
+    test('and through the backup rows and a restore', () async {
+      // Not a round number, so single precision changes it.
+      final profile = racing(raceIn(kMaxPlanWeeks), weekly: 41237.3);
+      final repo = PlanRepository(store: InMemoryPlanStore(), now: () => now);
+      final plan = await repo.create(profile);
+      final week = await repo.weekFor(plan, plan.skeleton.weeks.first);
+
+      final weeks = weekRows(plan, 'u');
+      expect(planRow(plan, 'u')['weeks'], kMaxPlanWeeks);
+      expect(weeks, hasLength(kMaxPlanWeeks));
+      expect(weeks.map((w) => w['id']).toSet(), hasLength(kMaxPlanWeeks));
+
+      final back = await restored(plan, week: week);
       expect(back.skeleton.weeks, hasLength(kMaxPlanWeeks));
       expect(
         back.skeleton.weeks.where((w) => w.easyOnly),
         hasLength(kMaxPlanWeeks - 24),
       );
       expect(back.weekIndexOn(profile.eventDate!), kMaxPlanWeeks);
+    });
+
+    test('every length of far plan gets its own base weeks back', () {
+      for (var weeks = 6; weeks <= kMaxPlanWeeks; weeks++) {
+        final profile = racing(raceIn(weeks));
+        final built = buildSkeleton(profile, now: now).weeks;
+        final loaded = markBaseWeeks(<SkeletonWeek>[
+          for (final w in built)
+            SkeletonWeek(
+              index: w.index,
+              phase: w.phase,
+              volumeMeters: w.volumeMeters,
+              longRunMeters: w.longRunMeters,
+              isDeload: w.isDeload,
+            ),
+        ], profile);
+        expect(
+          loaded.map((w) => w.easyOnly),
+          built.map((w) => w.easyOnly),
+          reason: '$weeks weeks',
+        );
+      }
+    });
+
+    // Before 2.0.0 the model laid out a far race's arc, at any length, and a
+    // week of it that is not a down week has a quality session.
+    group('a 30-week plan the model laid out before 2.0.0', () {
+      StoredPlan modelMade(double Function(int week) volume) => StoredPlan(
+        id: 'before',
+        profile: racing(raceIn(30)),
+        startDate: start,
+        skeleton: PlanSkeleton(
+          weeks: <SkeletonWeek>[
+            for (var i = 1; i <= 30; i++)
+              SkeletonWeek(
+                index: i,
+                phase: i <= 12
+                    ? Phase.base
+                    : i <= 22
+                    ? Phase.build
+                    : i <= 28
+                    ? Phase.peak
+                    : Phase.taper,
+                volumeMeters: volume(i),
+                longRunMeters: volume(i) * 0.33,
+                isDeload: i % 4 == 0 && i < 29,
+              ),
+          ],
+        ),
+      );
+
+      final arcs = <String, StoredPlan>{
+        'climbing': modelMade(
+          (i) => i % 4 == 0 && i < 29 ? 30000 : 40000 + i * 500,
+        ),
+        // The volume the base holds, but not the base: its down weeks are
+        // elsewhere.
+        'level': modelMade((i) => i % 4 == 0 && i < 29 ? 28000 : 40000),
+      };
+
+      void hasNoBase(StoredPlan before, StoredPlan back) {
+        expect(back.skeleton.weeks, hasLength(30));
+        for (final (i, w) in back.skeleton.weeks.indexed) {
+          final was = before.skeleton.weeks[i];
+          final why = 'week ${w.index}';
+          expect(w.easyOnly, isFalse, reason: why);
+          expect(w.volumeMeters, closeTo(was.volumeMeters, 1), reason: why);
+          expect(w.isDeload, was.isDeload, reason: why);
+          if (i >= 6) continue;
+          expect(
+            buildFallbackWeek(
+              w,
+              back.profile,
+            ).sessions.any((s) => s.kind.isHard),
+            !w.isDeload,
+            reason: '$why keeps its quality session',
+          );
+        }
+      }
+
+      for (final MapEntry(key: name, value: plan) in arcs.entries) {
+        test('$name, loads as it was saved', () async {
+          await DriftPlanStore(db).savePlan(plan);
+          hasNoBase(plan, (await DriftPlanStore(db).loadActivePlan())!);
+        });
+
+        test('$name, is restored as it was saved', () async {
+          hasNoBase(plan, await restored(plan));
+        });
+      }
     });
   });
 

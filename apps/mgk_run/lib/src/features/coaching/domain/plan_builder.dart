@@ -147,6 +147,55 @@ List<SkeletonWeek> _baseWeeks(int count, double volume) => <SkeletonWeek>[
       _baseWeek(week, volume),
 ];
 
+/// A stored plan's [weeks], with [SkeletonWeek.easyOnly] put back on its base
+/// weeks. The flag has no column (ADR-0053).
+///
+/// **The length does not settle it.** Before 2.0.0 the model could lay out a
+/// race plan of any length, and one longer than [kBuildWeeks] keeps its quality
+/// sessions from week 1. So the leading weeks have to be the ones [_baseWeeks]
+/// makes for the [profile] the plan was built for, all of them, or there are no
+/// base weeks. Changing what [_baseWeeks] makes would lose the flag on plans
+/// already saved.
+List<SkeletonWeek> markBaseWeeks(
+  List<SkeletonWeek> weeks,
+  RunnerProfile profile,
+) {
+  if (shapeOf(profile) != PlanShape.block) return weeks;
+  final base = _baseWeeks(
+    baseWeeksIn(weeks.length),
+    profile.currentWeeklyMeters,
+  );
+  for (final (i, made) in base.indexed) {
+    if (!_sameWeek(weeks[i], made)) return weeks;
+  }
+  return <SkeletonWeek>[
+    for (final (i, w) in weeks.indexed)
+      if (i < base.length)
+        SkeletonWeek(
+          index: w.index,
+          phase: w.phase,
+          volumeMeters: w.volumeMeters,
+          longRunMeters: w.longRunMeters,
+          isDeload: w.isDeload,
+          easyOnly: true,
+        )
+      else
+        w,
+  ];
+}
+
+bool _sameWeek(SkeletonWeek a, SkeletonWeek b) =>
+    a.index == b.index &&
+    a.phase == b.phase &&
+    a.isDeload == b.isDeload &&
+    (a.volumeMeters - b.volumeMeters).abs() <= _storedTolerance &&
+    (a.longRunMeters - b.longRunMeters).abs() <= _storedTolerance;
+
+/// Metres a stored distance may differ from the one that was written. The
+/// backup's columns are single precision, so a restored plan's volumes, and the
+/// profile they are worked out from, come back rounded.
+const double _storedTolerance = 1;
+
 SkeletonWeek _baseWeek(int index, double volume, {bool isDeload = false}) =>
     SkeletonWeek(
       index: index,

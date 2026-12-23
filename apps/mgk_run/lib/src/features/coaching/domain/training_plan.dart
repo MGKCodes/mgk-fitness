@@ -70,8 +70,8 @@ class SkeletonWeek {
   /// Whether this is a base week ahead of the build, which holds easy running
   /// and nothing harder (ADR-0053).
   ///
-  /// **Not stored.** It follows from the plan's length ([baseWeeksIn]), and is
-  /// worked out again when a plan is loaded.
+  /// **Not stored.** It is worked out again when a plan is loaded, from its
+  /// length and its volumes (`markBaseWeeks` in `plan_builder.dart`).
   final bool easyOnly;
 
   /// What this week asks for outside its long run.
@@ -86,10 +86,10 @@ class SkeletonWeek {
 /// weeks first (ADR-0053).
 const int kBuildWeeks = 24;
 
-/// How many of a race plan's [totalWeeks] are base weeks ahead of the build.
+/// How many base weeks a new race plan of [totalWeeks] has ahead of the build.
 ///
-/// None for a plan saved before 2.0.0, because none could be longer than
-/// [kBuildWeeks].
+/// **Not to be asked of a stored plan.** One the model laid out before 2.0.0
+/// could be any length, and has no base weeks however long it is.
 int baseWeeksIn(int totalWeeks) =>
     totalWeeks > kBuildWeeks ? totalWeeks - kBuildWeeks : 0;
 
