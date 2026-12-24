@@ -138,7 +138,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(sheetLines(tester).single.semanticsLabel, contains('1 of 3'));
     expect(said(WalkthroughStep.rest), findsOneWidget);
-    expect(find.text('RESTING'), findsOneWidget, reason: 'the timer started');
+    expect(heading('Rest'), findsOneWidget, reason: 'the timer started');
 
     // Unsubscribed: the swap is chosen by hand, so nobody promises to
     // suggest one.
@@ -303,7 +303,7 @@ void main() {
     );
     await logSet(tester);
     await tester.pumpAndSettle();
-    expect(find.text('RESTING'), findsOneWidget);
+    expect(heading('Rest'), findsOneWidget);
 
     // The phone locked mid-rest: a real session would hand the buzz over.
     for (final state in <AppLifecycleState>[

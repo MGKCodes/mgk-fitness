@@ -8,7 +8,6 @@ import 'package:mgk_lift/src/features/tracking/domain/session.dart';
 import 'package:mgk_lift/src/features/tracking/domain/workout_library.dart';
 import 'package:mgk_lift/src/features/tracking/presentation/active_session_screen.dart';
 import 'package:mgk_lift/src/features/tracking/presentation/session_summary_screen.dart';
-import 'package:mgk_lift/src/features/tracking/presentation/finish_sheet.dart';
 
 import 'session_driver.dart';
 

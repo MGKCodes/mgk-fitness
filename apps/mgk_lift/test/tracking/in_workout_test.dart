@@ -196,7 +196,7 @@ void main() {
       await pump(tester, lengths: lengths);
 
       await logFirst(tester);
-      await tester.tap(find.text('+30s'));
+      await tester.tap(slab('+30 s'));
       await tester.pumpAndSettle();
 
       expect((await lengths.all())['squat'], const Duration(minutes: 2));

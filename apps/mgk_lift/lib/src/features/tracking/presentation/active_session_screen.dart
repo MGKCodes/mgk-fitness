@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
@@ -26,6 +26,7 @@ import '../domain/workout_library.dart';
 import '../../stats/presentation/exercise_stats_screen.dart';
 import 'exercise_picker_sheet.dart';
 import 'finish_sheet.dart';
+import 'rest_panel.dart';
 import 'session_header.dart';
 import 'session_layout.dart';
 import 'session_lines.dart';
@@ -170,7 +171,7 @@ class ActiveSessionScreen extends StatefulWidget {
   final bool startRestOnOpen;
 
   /// How far into that rest to open. **Preview only**, for the same reason as
-  /// [startRestOnOpen]: a rest past zero (the counting-up dock) is otherwise
+  /// [startRestOnOpen]: a rest past zero (the counting-up figure) is otherwise
   /// reachable only by waiting it out.
   @visibleForTesting
   final Duration restElapsedOnOpen;
@@ -204,6 +205,10 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
   /// what happened: it is not written to the database, and reopening a recovered
   /// session should not resume a countdown from an hour ago.
   RestTimer? _rest;
+
+  /// Whether the rest has the lower part of the screen. Pressing a square
+  /// gives it to the dials, and the rest goes on in the header.
+  bool _restShown = true;
 
   /// Whether the buzz for this rest has already gone off, so a timer sitting at
   /// zero does not vibrate once a second until it is dismissed.
@@ -408,6 +413,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
     setState(() {
       _hold(spot);
       _best = null;
+      _restShown = false;
     });
   }
 
@@ -559,6 +565,9 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
     final rest = _rest;
     if (rest == null || _restAlerted || !rest.isDoneAt(_clock.value)) return;
     _restAlerted = true;
+    // Over while the lifter was at the dials: there is nothing to show for it,
+    // and a time counting up in the header would be read as the session's.
+    if (!_restShown) setState(() => _rest = null);
     // The one occasion in this app that earns AppHaptics' stated exception:
     // something the app did on its own, for somebody who cannot look.
     unawaited(AppHaptics.milestone());
@@ -586,6 +595,18 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
       );
       _restMovement = movement;
       _restAlerted = false;
+      _restShown = true;
+    });
+  }
+
+  /// Back to the dials, for the set that was next. Before the rest is over,
+  /// this is skipping what is left of it.
+  void _endRest() {
+    // The press that logged the last set may be a double one.
+    if (_justLogged != null) return;
+    setState(() {
+      _rest = null;
+      _best = null;
     });
   }
 
@@ -1023,7 +1044,8 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
     await change();
     if (!mounted || !only) return;
     for (final lift in _session.exercises) {
-      if (!before.contains(lift.id)) return _take(spotOn(lift));
+      if (before.contains(lift.id)) continue;
+      return setState(() => _hold(spotOn(lift)));
     }
   }
 
@@ -1442,6 +1464,8 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
         : _addExercises,
     onOpenCoach: widget.onOpenCoach,
     onFinish: _session.completedSets > 0 ? _finish : null,
+    rest: _restShown ? null : _rest,
+    onShowRest: () => setState(() => _restShown = true),
   );
 
   Widget _sheet(SetSpot spot) {
@@ -1478,11 +1502,12 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
   );
 
   Widget _foot(SetSpot spot, {required bool keyboardUp}) {
+    final rest = _resting;
+    if (rest != null) return _restPanel(rest, spot);
     final set = spot.set;
     final previous = _previousFor(spot.lift.name);
     final reason = _reasonFor(spot.lift);
-    final best = _best;
-    final dials = SetFoot(
+    return SetFoot(
       heading: _heading(spotLabel(spot), spot),
       typing: keyboardUp,
       lines: <String>[
@@ -1496,14 +1521,32 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
       weight: set == null ? null : _weightDial(set, steps: !keyboardUp),
       reps: set == null ? null : _repsDial(set, steps: !keyboardUp),
     );
-    if (best == null || keyboardUp) return dials;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        BestNotice(headline: best.headline, detail: best.detail),
-        dials,
-      ],
+  }
+
+  /// The rest, while it has the lower part of the screen.
+  RestTimer? get _resting => widget.editing || !_restShown ? null : _rest;
+
+  Widget _restPanel(RestTimer rest, SetSpot spot) {
+    final best = _best;
+    final done = spot.set?.isCompleted ?? false;
+    return RestPanel(
+      rest: rest,
+      clock: _clock,
+      next: done
+          ? 'That was the last set.'
+          : nextLine(
+              spot,
+              widget.massUnit,
+              sameLift:
+                  spot.lift.name.toLowerCase() == _restMovement?.toLowerCase(),
+            ),
+      best: best == null
+          ? null
+          : BestNotice(headline: best.headline, detail: best.detail),
+      short: _short,
+      onAdjust: _adjustRest,
+      onSwap: () => _swap(spot.lift),
+      onMenu: _liftMenu,
     );
   }
 
@@ -1557,210 +1600,56 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
 
   Widget _buttons(SetSpot spot) {
     final set = spot.set;
-    final rest = widget.editing ? null : _rest;
+    final Widget first;
+    if (_resting != null) {
+      first = SlabButton(
+        label: set == null
+            ? 'Next lift'
+            : set.isCompleted
+            ? 'Done'
+            : 'Start ${setName(spot.lift, set)}',
+        onPressed: _endRest,
+      );
+    } else if (set == null) {
+      first = SlabButton(
+        label: 'Add first set',
+        onPressed: () => _addSet(spot.lift),
+      );
+    } else if (set.isCompleted) {
+      first = SlabButton(label: 'Undo set', filled: false, onPressed: _logSet);
+    } else {
+      // The button the walkthrough's practice set asks for.
+      first = WalkthroughTarget(
+        id: WalkthroughSpot.setTick,
+        child: SlabButton(label: 'Log set', onPressed: _logSet),
+      );
+    }
     return SafeArea(
       top: false,
       minimum: EdgeInsets.fromLTRB(_margin, 0, _margin, AppSpacing.lg),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          if (rest != null) ...<Widget>[
-            _Dock(
-              rest: rest,
-              clock: _clock,
-              onAdjust: _adjustRest,
-              onDismiss: () => setState(() => _rest = null),
-            ),
-            const SizedBox(height: 10),
-          ],
-          if (set == null)
-            SlabButton(
-              label: 'Add first set',
-              onPressed: () => _addSet(spot.lift),
-            )
-          else if (set.isCompleted)
-            SlabButton(label: 'Undo set', filled: false, onPressed: _logSet)
-          else
-            // The button the walkthrough's practice set asks for.
-            WalkthroughTarget(
-              id: WalkthroughSpot.setTick,
-              child: SlabButton(label: 'Log set', onPressed: _logSet),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-/// The dock: the rest timer, while resting — and only then.
-///
-/// **The dock exists only while resting (9).** It used to be there all the
-/// time, holding *Add exercise* between rests: a pane of glass across the foot
-/// of the screen for a button used a few times a session. Add is in the top
-/// bar now, and the dock rises with the timer and goes when the rest does.
-///
-/// Rest is still not a mode. Nothing behind the dock is blocked; tick the next
-/// set and the timer starts again, ignore it and it sits there.
-class _Dock extends StatelessWidget {
-  const _Dock({
-    required this.rest,
-    required this.clock,
-    required this.onAdjust,
-    required this.onDismiss,
-  });
-
-  final RestTimer rest;
-
-  /// The screen's one-second ticker, which the countdown repaints from.
-  final ValueListenable<DateTime> clock;
-
-  final void Function(Duration by) onAdjust;
-  final VoidCallback onDismiss;
-
-  @override
-  Widget build(BuildContext context) {
-    // Lit by the walkthrough's practice set, the moment a rest starts.
-    return WalkthroughTarget(
-      id: WalkthroughSpot.rest,
-      child: GlassSurface.dock(
-        padding: EdgeInsets.zero,
-        child: ValueListenableBuilder<DateTime>(
-          valueListenable: clock,
-          builder: (context, now, _) => _RestRow(
-            timer: rest,
-            now: now,
-            onAdjust: onAdjust,
-            onDismiss: onDismiss,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The countdown, in the dock: a ring draining with the time left, the time,
-/// −30 s / +30 s, and Skip — Done once rest is over.
-class _RestRow extends StatelessWidget {
-  const _RestRow({
-    required this.timer,
-    required this.now,
-    required this.onAdjust,
-    required this.onDismiss,
-  });
-
-  final RestTimer timer;
-
-  /// Driven from the screen's existing one-second ticker rather than a second
-  /// one here. See [RestTimer] for why the ticker only controls repainting.
-  final DateTime now;
-  final void Function(Duration by) onAdjust;
-  final VoidCallback onDismiss;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final remaining = timer.remainingAt(now);
-    final done = timer.isDoneAt(now);
-    final quiet = TextButton.styleFrom(
-      foregroundColor: AppColors.textSecondary,
-      visualDensity: VisualDensity.compact,
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-    );
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        AppSpacing.sm,
-        AppSpacing.xs,
-        AppSpacing.sm,
-      ),
       child: Row(
         children: <Widget>[
-          SizedBox(
-            width: 36,
-            height: 36,
-            child: TweenAnimationBuilder<double>(
-              tween: Tween<double>(end: 1 - timer.progressAt(now)),
-              duration: AppMotion.base,
-              builder: (context, left, _) => CircularProgressIndicator(
-                value: left,
-                strokeWidth: 3,
-                backgroundColor: Colors.white.withValues(alpha: 0.10),
-                valueColor: AlwaysStoppedAnimation<Color>(
-                  done ? AppColors.success : AppColors.textPrimary,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: AppSpacing.md),
-          // Its natural width, not a share of the row. It was a Flexible
-          // beside a Spacer and a flex-3 button group, which left it a fifth
-          // of the row and broke "REST OVER" onto two lines (emulator,
-          // 2026-09-29). The buttons are what scale down instead.
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              SectionLabel(
-                done ? 'Rest over' : 'Resting',
-                emphasis: LabelEmphasis.stat,
-                color: done ? AppColors.success : AppColors.textSecondary,
-              ),
-              Text(
-                // Past zero it counts up: how long the lifter has actually
-                // rested, not a timer frozen at 0:00 — see
-                // [RestTimer.overtimeAt].
-                done
-                    ? '+${RestTimer.format(timer.overtimeAt(now))}'
-                    : RestTimer.format(remaining),
-                style: theme.textTheme.titleLarge?.copyWith(
-                  // Tabular, or the whole row twitches sideways every second
-                  // as the digit widths change.
-                  fontFeatures: const <FontFeature>[
-                    FontFeature.tabularFigures(),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          // Scaled down rather than overflowing, at a large text size on a
-          // small phone.
-          Expanded(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerRight,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  // Hidden once rest is over: adding thirty seconds to a
-                  // finished timer is not what anyone means by "+30".
-                  if (!done) ...<Widget>[
-                    AppTextButton(
-                      label: '−30s',
-                      onPressed: () => onAdjust(const Duration(seconds: -30)),
-                      style: quiet,
-                    ),
-                    AppTextButton(
-                      label: '+30s',
-                      onPressed: () => onAdjust(const Duration(seconds: 30)),
-                      style: quiet,
-                    ),
-                  ],
-                  AppTextButton(
-                    label: done ? 'Done' : 'Skip',
-                    onPressed: onDismiss,
-                    style: TextButton.styleFrom(
-                      foregroundColor: AppColors.textPrimary,
-                      visualDensity: VisualDensity.compact,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+          Expanded(flex: 3, child: first),
+          if (_resting == null && set != null && !widget.editing) ...<Widget>[
+            const SizedBox(width: 10),
+            Expanded(flex: 2, child: _restButton(spot.lift)),
+          ],
         ],
       ),
     );
   }
+
+  /// Beside the dials: a rest started by hand, at the length this lift was
+  /// last rested for, or the one that is counting already.
+  Widget _restButton(SessionExercise lift) => _rest == null
+      ? SlabButton(
+          label: 'Rest ${RestTimer.format(_lengthFor(lift.name))}',
+          filled: false,
+          onPressed: () => _startRest(movement: lift.name),
+        )
+      : SlabButton(
+          label: 'Show rest',
+          filled: false,
+          onPressed: () => setState(() => _restShown = true),
+        );
 }

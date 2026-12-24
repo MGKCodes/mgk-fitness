@@ -102,6 +102,10 @@ class SessionHeader extends StatelessWidget {
                                   _SmallRest(
                                     rest: rest,
                                     now: now,
+                                    style: LiftType.text(
+                                      15,
+                                      weight: LiftType.bold,
+                                    ),
                                     onPressed: onShowRest,
                                   ),
                               ],
@@ -183,11 +187,13 @@ class _SmallRest extends StatelessWidget {
   const _SmallRest({
     required this.rest,
     required this.now,
+    required this.style,
     required this.onPressed,
   });
 
   final RestTimer rest;
   final DateTime now;
+  final TextStyle style;
   final VoidCallback? onPressed;
 
   @override
@@ -203,11 +209,11 @@ class _SmallRest extends StatelessWidget {
         child: ColoredBox(
           color: Colors.transparent,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 2, 12, 6),
-            child: Text(
-              'Rest $left',
-              style: LiftType.text(15, weight: LiftType.bold),
-            ),
+            // No taller than the clock beside it: the sheet must not move
+            // under the finger that put the dials back. The button by Log
+            // set is the large way to it.
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Text('Rest $left', style: style),
           ),
         ),
       ),

@@ -5,7 +5,6 @@ import 'package:mgk_lift/src/features/tracking/data/drift_session_recorder.dart'
 import 'package:mgk_lift/src/features/tracking/domain/session.dart';
 import 'package:mgk_lift/src/features/tracking/domain/workout_library.dart';
 import 'package:mgk_lift/src/features/tracking/presentation/active_session_screen.dart';
-import 'package:mgk_lift/src/design/design.dart';
 import 'package:mgk_units/mgk_units.dart';
 
 import 'session_driver.dart';
@@ -27,6 +26,7 @@ void main() {
   Future<Widget> screen({
     MassUnit unit = MassUnit.kilograms,
     WorkoutLibrary? withLibrary,
+    DateTime? now,
   }) async {
     final session = await recorder.current() ?? await recorder.start();
     return MaterialApp(
@@ -35,6 +35,7 @@ void main() {
         session: session,
         massUnit: unit,
         library: withLibrary,
+        now: now,
       ),
     );
   }
@@ -263,7 +264,7 @@ void main() {
       await tester.pumpWidget(await screen());
       await tester.pumpAndSettle();
 
-      expect(find.text('RESTING'), findsNothing);
+      expect(heading('Rest'), findsNothing);
     });
 
     testWidgets('logging a set starts it', (WidgetTester tester) async {
@@ -273,7 +274,7 @@ void main() {
 
       await logSet(tester);
 
-      expect(find.text('RESTING'), findsOneWidget);
+      expect(heading('Rest'), findsOneWidget);
       expect(find.text('1:30'), findsOneWidget);
     });
 
@@ -299,19 +300,21 @@ void main() {
       await tester.pumpAndSettle();
       expect((await recorder.current())!.completedSets, 0);
 
-      expect(find.text('RESTING'), findsNothing);
+      expect(heading('Rest'), findsNothing);
     });
 
-    testWidgets('it can be skipped', (WidgetTester tester) async {
+    testWidgets('it can be skipped, by starting the next set', (
+      WidgetTester tester,
+    ) async {
       await oneOpenSet();
       await tester.pumpWidget(await screen());
       await tester.pumpAndSettle();
 
       await logSet(tester);
-      await tester.tap(find.text('Skip'));
+      await tester.tap(slab('Start set 2'));
       await tester.pumpAndSettle();
 
-      expect(find.text('RESTING'), findsNothing);
+      expect(heading('Rest'), findsNothing);
     });
 
     testWidgets('adding time extends it', (WidgetTester tester) async {
@@ -320,7 +323,7 @@ void main() {
       await tester.pumpAndSettle();
 
       await logSet(tester);
-      await tester.tap(find.text('+30s'));
+      await tester.tap(slab('+30 s'));
       await tester.pump();
 
       expect(find.text('2:00'), findsOneWidget);
@@ -332,14 +335,18 @@ void main() {
       // Someone adding thirty seconds between every set means it. Asking again
       // each time is the app refusing to learn something it has been told.
       await oneOpenSet();
-      await tester.pumpWidget(await screen());
+      // Pinned: the length is what is asked here, not a second gone by.
+      await tester.pumpWidget(await screen(now: DateTime.now()));
       await tester.pumpAndSettle();
 
       await logSet(tester);
-      await tester.tap(find.text('+30s'));
+      await tester.tap(slab('+30 s'));
       await tester.pump();
 
       // Log the second set: the new rest starts at the remembered length.
+      await tester.tap(slab('Start set 2'));
+      await tester.pumpAndSettle();
+      expect(slab('Rest 2:00'), findsOneWidget);
       await logSet(tester);
 
       expect(find.text('2:00'), findsOneWidget);
@@ -348,15 +355,15 @@ void main() {
     testWidgets('the log stays reachable while resting', (
       WidgetTester tester,
     ) async {
-      // A bar, not a dialog. Resting is exactly when someone notices they typed
-      // 8 instead of 6, and a modal would be in the way.
+      // A part of the screen, not a dialog. Resting is exactly when someone
+      // notices they typed 8 instead of 6, and a modal would be in the way.
       await oneOpenSet();
       await tester.pumpWidget(await screen());
       await tester.pumpAndSettle();
 
       await logSet(tester);
 
-      expect(find.text('RESTING'), findsOneWidget);
+      expect(heading('Rest'), findsOneWidget);
       await take(tester, 'Barbell Bench Press', 'set 1');
       await tester.enterText(weightField, '90');
       await leaveField(tester);

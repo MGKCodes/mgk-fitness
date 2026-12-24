@@ -175,13 +175,23 @@ void main() {
 
       await logSet(tester);
       expect((await stored()).map((s) => s.isCompleted), <bool>[true, false]);
-      await take(tester, _bench, 'set 2');
+      expect(find.text('Next: set 2, 60 kg for 8.'), findsOneWidget);
+      await tester.tap(slab('Start set 2'));
+      await tester.pumpAndSettle();
+      expect(heading('$_bench, set 2 of 2'), findsOneWidget);
+
       await logSet(tester);
-      await take(tester, _incline, 'set 1');
+      expect(find.text('Next: $_incline, set 1, 60 kg for 8.'), findsOneWidget);
+      await tester.tap(slab('Start set 1'));
+      await tester.pumpAndSettle();
+      expect(heading('$_incline, set 1 of 1'), findsOneWidget);
+
       await logSet(tester);
       expect((await recorder.current())!.completedSets, 3);
       // Nothing left, so the last one stays in hand.
-      await take(tester, _incline, 'set 1');
+      expect(find.text('That was the last set.'), findsOneWidget);
+      await tester.tap(slab('Done'));
+      await tester.pumpAndSettle();
       expect(slab('Undo set'), findsOneWidget);
     });
 
@@ -206,6 +216,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect((await recorder.current())!.completedSets, 1);
+      expect(heading('Rest'), findsOneWidget, reason: 'nor is it skipped');
     });
 
     testWidgets('undoes a logged set, which stays in hand', (tester) async {
@@ -459,6 +470,15 @@ void main() {
 
         await logSet(tester);
         expect(tester.takeException(), isNull);
+        expect(heading('Rest'), findsOneWidget);
+        for (final part in <Finder>[
+          find.text('1:30'),
+          slab('+30 s'),
+          slab('Start set 2'),
+        ]) {
+          expect(tester.getRect(part).bottom, lessThanOrEqualTo(size.height));
+          expect(tester.getRect(part).top, greaterThanOrEqualTo(sheet.top));
+        }
       });
 
       testWidgets('$where: six sets on a lift, and the keyboard up', (
