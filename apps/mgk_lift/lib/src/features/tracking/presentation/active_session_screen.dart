@@ -26,6 +26,7 @@ import '../domain/workout_library.dart';
 import '../../stats/presentation/exercise_stats_screen.dart';
 import 'exercise_picker_sheet.dart';
 import 'finish_sheet.dart';
+import 'lift_drawing.dart';
 import 'rest_panel.dart';
 import 'session_header.dart';
 import 'session_layout.dart';
@@ -1409,6 +1410,8 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
                       )
                     : SessionLayout(
                         sheet: _sheet(spot),
+                        // The keyboard takes its room first.
+                        drawing: keyboardUp ? null : _drawing(spot),
                         foot: Padding(
                           padding: EdgeInsets.fromLTRB(_margin, 8, _margin, 0),
                           child: _foot(spot, keyboardUp: keyboardUp),
@@ -1495,6 +1498,16 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
     );
   }
 
+  /// Of the set in hand, which during a rest is the next one: that is when
+  /// the bar is loaded.
+  Widget? _drawing(SetSpot spot) => LiftDrawing.of(
+    exercise: _lookup.find(spot.lift.name),
+    weightKg: spot.set?.weightKg ?? 0,
+    unit: widget.massUnit,
+    margin: _margin,
+    onPressed: () => _openStats(spot.lift.name),
+  );
+
   Widget _heading(String label, SetSpot spot) => InHandHeading(
     label: label,
     onSwap: () => _swap(spot.lift),
@@ -1542,7 +1555,10 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
             ),
       best: best == null
           ? null
-          : BestNotice(headline: best.headline, detail: best.detail),
+          : BestNotice(
+              headline: best.headline,
+              detail: _cramped ? null : best.detail,
+            ),
       short: _short,
       onAdjust: _adjustRest,
       onSwap: () => _swap(spot.lift),
@@ -1627,14 +1643,19 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
     return SafeArea(
       top: false,
       minimum: EdgeInsets.fromLTRB(_margin, 0, _margin, AppSpacing.lg),
-      child: Row(
-        children: <Widget>[
-          Expanded(flex: 3, child: first),
-          if (_resting == null && set != null && !widget.editing) ...<Widget>[
-            const SizedBox(width: 10),
-            Expanded(flex: 2, child: _restButton(spot.lift)),
+      // Past this the longer label is shrunk to fit and the shorter is not,
+      // and the two stop looking like a pair.
+      child: MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.15,
+        child: Row(
+          children: <Widget>[
+            Expanded(flex: 3, child: first),
+            if (_resting == null && set != null && !widget.editing) ...<Widget>[
+              const SizedBox(width: 10),
+              Expanded(flex: 2, child: _restButton(spot.lift)),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

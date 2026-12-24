@@ -38,10 +38,14 @@ void main() {
     bool resting = false,
     Duration rested = Duration.zero,
     RestLengths? lengths,
+    List<Session> log = const <Session>[],
+    bool small = false,
   }) async {
     tester.view
-      ..physicalSize = const Size(1170, 2532)
+      ..physicalSize = small ? const Size(960, 1704) : const Size(1170, 2532)
       ..devicePixelRatio = 3;
+    tester.platformDispatcher.textScaleFactorTestValue = small ? 2 : 1;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     addTearDown(tester.view.reset);
     final open = session();
     await tester.pumpWidget(
@@ -55,6 +59,7 @@ void main() {
           startRestOnOpen: resting,
           restElapsedOnOpen: rested,
           restLengths: lengths,
+          log: log,
         ),
       ),
     );
@@ -113,6 +118,27 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Next: set 3, 62.5 kg for 8.'), findsOneWidget);
   });
+
+  // That it fits is on plate 18: the font of a test is twice as wide as the
+  // app's, and nothing measured in it says so.
+  for (final small in <bool>[false, true]) {
+    testWidgets(
+      small
+          ? 'a new best is only named on a small phone with large text'
+          : 'a new best is said with the rest that follows it',
+      (tester) async {
+        await pump(tester, log: <Session>[_lastWeek], small: small);
+        await logSet(tester);
+        expect(tester.takeException(), isNull);
+        expect(heading('Rest'), findsOneWidget);
+        expect(find.text('New best: $lift'), findsOneWidget);
+        expect(
+          find.textContaining('Your heaviest yet'),
+          small ? findsNothing : findsOneWidget,
+        );
+      },
+    );
+  }
 
   testWidgets('it can be started by hand, for as long as the lift is rested', (
     tester,
@@ -174,3 +200,26 @@ void main() {
 }
 
 InMemorySessionRecorder? _recorder;
+
+final Session _lastWeek = Session(
+  id: 'old',
+  name: 'Push',
+  startedAt: DateTime(2027, 1, 7, 18),
+  endedAt: DateTime(2027, 1, 7, 19),
+  exercises: const <SessionExercise>[
+    SessionExercise(
+      id: 'old-e',
+      name: 'Barbell Bench Press',
+      orderIndex: 0,
+      sets: <SessionSet>[
+        SessionSet(
+          id: 'old-s',
+          setNumber: 1,
+          reps: 8,
+          weightKg: 60,
+          isCompleted: true,
+        ),
+      ],
+    ),
+  ],
+);

@@ -30,7 +30,7 @@ class SessionLayout extends StatelessWidget {
   final Widget? drawing;
 
   /// The least height a drawing is given.
-  static const double leastDrawing = 124;
+  static const double leastDrawing = 110;
 
   @override
   Widget build(BuildContext context) => CustomMultiChildLayout(

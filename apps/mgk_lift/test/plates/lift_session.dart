@@ -248,6 +248,34 @@ void main() {
       then: () => logSet(tester),
     );
   });
+  testWidgets('a bar with six plates a side', (tester) async {
+    await draw(
+      tester,
+      'session-17-heavy',
+      _screen(
+        _session(const <_Work>[
+          ('Barbell Back Squat', 187.5, <int>[5, 5, 5]),
+          (_fly, 15, <int>[12, 12, 12]),
+        ]),
+      ),
+    );
+  });
+  testWidgets('narrow, resting, with text at twice the size', (tester) async {
+    await draw(
+      tester,
+      'session-18-small-rest-large-text',
+      Builder(
+        builder: (context) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: const TextScaler.linear(2)),
+          child: _screen(_session(_push, logged: 1)),
+        ),
+      ),
+      size: kSmallPhone,
+      then: () => logSet(tester),
+    );
+  });
   testWidgets('small, with text at twice the size', (tester) async {
     await draw(
       tester,

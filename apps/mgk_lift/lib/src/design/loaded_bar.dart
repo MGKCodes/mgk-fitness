@@ -22,6 +22,7 @@ class LoadedBar extends StatelessWidget {
     required this.unit,
     this.height = 120,
     this.bleed = 0,
+    this.oneLine = false,
   });
 
   final BarLoad load;
@@ -34,6 +35,10 @@ class LoadedBar extends StatelessWidget {
   /// screen's edges from inside a page's margins.
   final double bleed;
 
+  /// The bar's own weight beside the plates and not under them, where the
+  /// drawing needs the height.
+  final bool oneLine;
+
   String get _caption {
     final each = 'Each side  ${load.sideLabel}';
     if (load.isExact) return each;
@@ -43,6 +48,10 @@ class LoadedBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bar = BarLoad.plateLabel(load.bar);
+    final barWeight = Text(
+      '$bar ${unit.suffix} bar',
+      style: LiftType.text(13, color: AppColors.textTertiary),
+    );
     return Semantics(
       label: 'On a $bar ${unit.suffix} bar. $_caption.',
       excludeSemantics: true,
@@ -65,12 +74,19 @@ class LoadedBar extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 10),
-          CapLabel(_caption),
-          const SizedBox(height: 2),
-          Text(
-            '$bar ${unit.suffix} bar',
-            style: LiftType.text(13, color: AppColors.textTertiary),
+          // Never wrapped, however many plates: a second line would push the
+          // bar up.
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                CapLabel(_caption),
+                if (oneLine) ...<Widget>[const SizedBox(width: 12), barWeight],
+              ],
+            ),
           ),
+          if (!oneLine) ...<Widget>[const SizedBox(height: 2), barWeight],
         ],
       ),
     );

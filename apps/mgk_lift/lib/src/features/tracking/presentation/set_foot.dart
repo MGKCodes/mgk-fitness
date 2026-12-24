@@ -239,10 +239,12 @@ class SetFoot extends StatelessWidget {
 
 /// A new best, said when the set that was one is logged (R7).
 class BestNotice extends StatelessWidget {
-  const BestNotice({super.key, required this.headline, required this.detail});
+  const BestNotice({super.key, required this.headline, this.detail});
 
   final String headline;
-  final String detail;
+
+  /// Left out where large text and a short phone have no room for it.
+  final String? detail;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -253,10 +255,11 @@ class BestNotice extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
         Text(headline, style: LiftType.text(17, weight: LiftType.heavy)),
-        Text(
-          detail,
-          style: LiftType.text(15, color: AppColors.textQuiet, height: 1.3),
-        ),
+        if (detail case final detail?)
+          Text(
+            detail,
+            style: LiftType.text(15, color: AppColors.textQuiet, height: 1.3),
+          ),
       ],
     ),
   );
