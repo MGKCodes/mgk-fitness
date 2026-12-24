@@ -115,6 +115,27 @@ NextSets nextSets(
   excludeSessionId: excludeSessionId,
 );
 
+/// One movement of a session that has not started, and what it opens with.
+typedef OpeningLift = ({String movement, NextSets next});
+
+/// Every movement of a workout as it would open at [now].
+///
+/// What [seedWorkout] fills a session from and what Today shows before it, so
+/// the two are one sum and not two that agree.
+List<OpeningLift> openingLifts(
+  List<TemplateMovement> movements,
+  List<Session> log, {
+  required DateTime now,
+  MassUnit unit = MassUnit.kilograms,
+  String? Function(String movement)? equipmentOf,
+}) => <OpeningLift>[
+  for (final m in movements)
+    (
+      movement: m.name,
+      next: nextSets(m, log, now: now, unit: unit, equipmentOf: equipmentOf),
+    ),
+];
+
 /// Every movement of a workout with its opening sets: what
 /// `SessionRecorder.fillFromLibrary` is handed. A movement never done opens
 /// with the right number of blank rows.
@@ -125,17 +146,14 @@ List<({String name, List<({int reps, double weightKg})> sets})> seedWorkout(
   MassUnit unit = MassUnit.kilograms,
   String? Function(String movement)? equipmentOf,
 }) => <({String name, List<({int reps, double weightKg})> sets})>[
-  for (final m in movements)
-    (
-      name: m.name,
-      sets: nextSets(
-        m,
-        log,
-        now: now,
-        unit: unit,
-        equipmentOf: equipmentOf,
-      ).sets,
-    ),
+  for (final lift in openingLifts(
+    movements,
+    log,
+    now: now,
+    unit: unit,
+    equipmentOf: equipmentOf,
+  ))
+    (name: lift.movement, sets: lift.next.sets),
 ];
 
 /// When a saved workout was last done, from the sessions started from it —

@@ -2,6 +2,7 @@ import 'package:mgk_units/mgk_units.dart';
 
 import '../../tracking/domain/progression.dart';
 import '../../tracking/domain/session.dart';
+import '../../tracking/domain/template_movement.dart';
 import 'planned_movement.dart';
 import 'standing_plan.dart';
 
@@ -39,26 +40,49 @@ abstract final class SessionPrescription {
     required DateTime now,
     MassUnit unit = MassUnit.kilograms,
     String? Function(String movement)? equipmentOf,
-  }) => <PlannedMovement>[
-    for (final s in slots) _planned(s, log, now, unit, equipmentOf),
+  }) {
+    final opening = openings(
+      slots,
+      log: log,
+      now: now,
+      unit: unit,
+      equipmentOf: equipmentOf,
+    );
+    return <PlannedMovement>[
+      for (final (i, slot) in slots.indexed)
+        _planned(slot, opening[i].next, unit),
+    ];
+  }
+
+  /// What each slot opens with, in order: the sums [forDay] prescribes from,
+  /// for Today to show before the session is started.
+  static List<OpeningLift> openings(
+    List<MovementSlot> slots, {
+    required List<Session> log,
+    required DateTime now,
+    MassUnit unit = MassUnit.kilograms,
+    String? Function(String movement)? equipmentOf,
+  }) => <OpeningLift>[
+    for (final slot in slots)
+      (
+        movement: slot.movement,
+        next: Progression.next(
+          movement: slot.movement,
+          sets: slot.sets,
+          repTarget: slot.reps,
+          log: log,
+          now: now,
+          equipment: equipmentOf?.call(slot.movement),
+          unit: unit,
+        ),
+      ),
   ];
 
   static PlannedMovement _planned(
     MovementSlot slot,
-    List<Session> log,
-    DateTime now,
+    NextSets next,
     MassUnit unit,
-    String? Function(String movement)? equipmentOf,
   ) {
-    final next = Progression.next(
-      movement: slot.movement,
-      sets: slot.sets,
-      repTarget: slot.reps,
-      log: log,
-      now: now,
-      equipment: equipmentOf?.call(slot.movement),
-      unit: unit,
-    );
     return PlannedMovement(
       name: slot.movement,
       sets: slot.sets,
