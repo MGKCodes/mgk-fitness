@@ -578,6 +578,18 @@ class DriftSessionRecorder implements SessionRecorder {
     return hydrateWorkout(_db, row);
   }
 
+  /// Writes the one column. `updatedAt` is what backup reads as "changed
+  /// since", and the answer is not backed up, so it is left as it was.
+  @override
+  Future<void> setFeel(String sessionId, SessionFeel? feel) =>
+      (_db.update(_db.workouts)..where(
+            (w) =>
+                w.id.equals(sessionId) &
+                w.endedAt.isNotNull() &
+                w.isTemplate.equals(false),
+          ))
+          .write(WorkoutsCompanion(feel: Value(feel?.stored)));
+
   @override
   Future<void> discard() async {
     // Not for a session that happened — see [DriftSessionRecorder.editing].

@@ -141,6 +141,10 @@ class FakeRecorder implements SessionRecorder {
   Future<Session> finish({DateTime? at}) async => _session!;
 
   @override
+  Future<void> setFeel(String sessionId, SessionFeel? feel) async =>
+      throw UnimplementedError();
+
+  @override
   Future<void> discard() async => _session = null;
 
   static Session _copy(Session s, List<SessionExercise> exercises) => Session(

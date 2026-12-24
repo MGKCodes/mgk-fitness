@@ -32,7 +32,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.memory() : this(NativeDatabase.memory());
 
   @override
-  int get schemaVersion => 9;
+  int get schemaVersion => 10;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -88,6 +88,11 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(workouts, workouts.syncError);
         await m.addColumn(workouts, workouts.syncAttempts);
         await m.addColumn(workouts, workouts.lastSyncAttemptAt);
+      }
+      if (from < 10) {
+        // How a session felt, asked when it ends. Null on every existing row,
+        // which is right: nobody was asked, and no answer changes nothing.
+        await m.addColumn(workouts, workouts.feel);
       }
       // 7 changes no shape; it adds the indexes below. A photo slot that went
       // unguarded on a fresh install is deduplicated first — see

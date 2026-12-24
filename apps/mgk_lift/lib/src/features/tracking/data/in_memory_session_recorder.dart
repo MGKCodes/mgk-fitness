@@ -28,6 +28,10 @@ class InMemorySessionRecorder implements SessionRecorder {
   Session? _current;
   int _ids = 0;
 
+  /// The last session finished here, as it now stands. Gone with the recorder.
+  Session? get finished => _finished;
+  Session? _finished;
+
   /// Told the session after every change, as it now stands (null once it is
   /// finished or discarded). What lets the walkthrough see the practice set
   /// ticked without reaching into the screen that ticked it.
@@ -291,7 +295,12 @@ class InMemorySessionRecorder implements SessionRecorder {
       templateSnapshot: s.templateSnapshot,
     );
     _session = null;
-    return done;
+    return _finished = done;
+  }
+
+  @override
+  Future<void> setFeel(String sessionId, SessionFeel? feel) async {
+    if (_finished?.id == sessionId) _finished = _finished?.withFeel(feel);
   }
 
   @override

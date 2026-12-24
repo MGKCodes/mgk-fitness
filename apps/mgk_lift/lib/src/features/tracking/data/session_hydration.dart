@@ -98,6 +98,7 @@ Future<List<Session>> hydrateWorkouts(
         exercises: exercisesByWorkout[row.id] ?? const <SessionExercise>[],
         templateId: row.templateId,
         templateSnapshot: row.templateSnapshot,
+        feel: SessionFeel.fromStored(row.feel),
       ),
   ];
 }

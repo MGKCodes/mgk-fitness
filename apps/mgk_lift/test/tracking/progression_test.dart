@@ -28,6 +28,7 @@ Session _did(
   List<(double, int)> sets, {
   String name = lift,
   bool inProgress = false,
+  SessionFeel? feel,
 }) {
   final on = now.subtract(Duration(days: daysAgo));
   return Session(
@@ -43,6 +44,7 @@ Session _did(
         sets: <SessionSet>[for (final (kg, reps) in sets) _set(kg, reps)],
       ),
     ],
+    feel: feel,
   );
 }
 
@@ -487,6 +489,193 @@ void main() {
       ]);
       expect(next.call, ProgressionCall.hold);
       expect(next.weight!.kilograms, 1);
+    });
+  });
+
+  // Decision 0014.
+  group('how the session felt', () {
+    const got = <(double, int)>[(60, 8), (60, 8), (60, 8)];
+    const missed = <(double, int)>[(60, 8), (60, 8), (60, 6)];
+
+    NextSets barbell(List<Session> log, {int? repTarget = 8}) =>
+        _next(log, repTarget: repTarget, equipment: 'Barbell');
+
+    test('all out holds a rise that was earned', () {
+      final next = barbell(<Session>[
+        _did(3, got, feel: SessionFeel.allOut),
+        _did(6, missed),
+      ]);
+      expect(next.call, ProgressionCall.hold);
+      expect(next.sets, hasLength(3));
+      expect(next.sets.every((s) => s.weightKg == 60 && s.reps == 8), isTrue);
+      expect(next.from, isNull);
+      expect(
+        next.reason(MassUnit.kilograms),
+        'Holding 60 kg. You got every set, and said it was all out.',
+      );
+    });
+
+    test('and only once: the same session again rises as usual', () {
+      for (final feel in <SessionFeel?>[null, SessionFeel.fine]) {
+        final next = barbell(<Session>[
+          _did(3, got, feel: feel),
+          _did(6, got, feel: SessionFeel.allOut),
+        ]);
+        expect(next.call, ProgressionCall.up);
+        expect(next.weight!.kilograms, 62.5);
+        expect(next.feel, isNull);
+        expect(
+          next.reason(MassUnit.kilograms),
+          'Up to 62.5 kg. You got all 3 sets of 8 at 60 kg.',
+        );
+      }
+    });
+
+    test('a held big jump asks for the reps that earned it', () {
+      // 9 to 10 kg is 11%, earned with twelves. Asked for tens again it would
+      // have to be earned twice over.
+      const twelves = <(double, int)>[(9, 12), (9, 12), (9, 12)];
+      final held = _next(<Session>[_did(3, twelves, feel: SessionFeel.allOut)]);
+      expect(held.call, ProgressionCall.hold);
+      expect(held.sets.every((s) => s.weightKg == 9 && s.reps == 12), isTrue);
+      final after = _next(<Session>[
+        _did(1, twelves),
+        _did(3, twelves, feel: SessionFeel.allOut),
+      ]);
+      expect(after.call, ProgressionCall.up);
+      expect(after.weight!.kilograms, 10);
+    });
+
+    test('easy takes two steps', () {
+      final next = barbell(<Session>[_did(3, got, feel: SessionFeel.easy)]);
+      expect(next.call, ProgressionCall.up);
+      expect(next.weight!.kilograms, 65);
+      expect(next.from!.kilograms, 60);
+      expect(next.sets.every((s) => s.weightKg == 65 && s.reps == 8), isTrue);
+      expect(
+        next.reason(MassUnit.kilograms),
+        'Up two steps to 65 kg. You got all 3 sets of 8 at 60 kg, '
+        'and said it was easy.',
+      );
+    });
+
+    test('easy climbs the weights they have used', () {
+      final next = _next(<Session>[
+        _did(3, <(double, int)>[
+          (100, 10),
+          (100, 10),
+          (100, 10),
+        ], feel: SessionFeel.easy),
+        _did(6, <(double, int)>[(104, 6), (109, 4), (100, 8)]),
+      ], equipment: 'Machine');
+      expect(next.weight!.kilograms, 109);
+    });
+
+    test('easy is one step where two would be a big jump', () {
+      // 40 to 45 is 12.5%.
+      final next = barbell(<Session>[
+        _did(3, <(double, int)>[
+          (40, 8),
+          (40, 8),
+          (40, 8),
+        ], feel: SessionFeel.easy),
+      ]);
+      expect(next.call, ProgressionCall.up);
+      expect(next.weight!.kilograms, 42.5);
+      expect(next.feel, isNull);
+      expect(
+        next.reason(MassUnit.kilograms),
+        'Up to 42.5 kg. You got all 3 sets of 8 at 40 kg.',
+      );
+      // Exactly a tenth is not past it.
+      expect(
+        barbell(<Session>[
+          _did(3, <(double, int)>[
+            (50, 8),
+            (50, 8),
+            (50, 8),
+          ], feel: SessionFeel.easy),
+        ]).weight!.kilograms,
+        55,
+      );
+    });
+
+    test('easy does not skip the reps a big jump is earned with', () {
+      final next = _next(<Session>[
+        _did(3, <(double, int)>[
+          (9, 10),
+          (9, 10),
+          (9, 10),
+        ], feel: SessionFeel.easy),
+      ]);
+      expect(next.call, ProgressionCall.reps);
+      expect(next.weight!.kilograms, 9);
+      expect(next.target, 12);
+    });
+
+    test('fine and hard are the rule as it stands', () {
+      for (final log in <List<Session> Function(SessionFeel?)>[
+        (f) => <Session>[_did(3, got, feel: f)],
+        (f) => <Session>[_did(3, missed, feel: f)],
+      ]) {
+        final plain = barbell(log(null));
+        for (final feel in <SessionFeel>[SessionFeel.fine, SessionFeel.hard]) {
+          final next = barbell(log(feel));
+          expect(next.sets, plain.sets);
+          expect(next.call, plain.call);
+          expect(next.feel, isNull);
+          expect(
+            next.reason(MassUnit.kilograms),
+            plain.reason(MassUnit.kilograms),
+          );
+        }
+      }
+    });
+
+    test('a rise that was not earned is not changed by any answer', () {
+      for (final feel in SessionFeel.values) {
+        final next = barbell(<Session>[_did(3, missed, feel: feel)]);
+        expect(next.call, ProgressionCall.hold);
+        expect(next.weight!.kilograms, 60);
+        expect(
+          next.reason(MassUnit.kilograms),
+          '60 kg again. All 3 sets of 8 moves it up.',
+        );
+      }
+    });
+
+    test('nor is a weight coming down', () {
+      const short = <(double, int)>[(60, 6), (60, 5), (60, 5)];
+      for (final feel in SessionFeel.values) {
+        final next = barbell(<Session>[
+          _did(3, short, feel: feel),
+          _did(6, short, feel: feel),
+        ]);
+        expect(next.call, ProgressionCall.back);
+        expect(next.weight!.kilograms, 57.5);
+      }
+    });
+
+    test('nor a return after a long gap, even with no step down to take', () {
+      for (final feel in SessionFeel.values) {
+        final next = barbell(<Session>[_did(29, got, feel: feel)]);
+        expect(next.call, ProgressionCall.returning);
+        expect(next.weight!.kilograms, 57.5);
+
+        final lightest = barbell(<Session>[
+          _did(29, <(double, int)>[(2, 12), (2, 12), (2, 12)], feel: feel),
+        ]);
+        expect(lightest.call, ProgressionCall.up);
+        expect(lightest.weight!.kilograms, 4.5);
+      }
+    });
+
+    test('is read off the last session the lift was in, not the last one', () {
+      final next = barbell(<Session>[
+        _did(1, got, name: 'Barbell Back Squat', feel: SessionFeel.allOut),
+        _did(3, got, feel: SessionFeel.easy),
+      ]);
+      expect(next.weight!.kilograms, 65);
     });
   });
 }

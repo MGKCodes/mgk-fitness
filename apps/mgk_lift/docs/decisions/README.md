@@ -25,6 +25,7 @@ Each record uses: **Status · Context · Decision · Consequences.**
 | [0011](0011-the-coach-speaks-first-from-the-apps-own-sums.md) | The coach speaks first, from the app's own sums | Accepted |
 | [0012](0012-lift-has-a-look-of-its-own.md) | Lift has a look of its own: the sheet, heavy figures, the bar | Accepted |
 | [0013](0013-the-coach-is-a-tab.md) | The coach is a tab | Accepted |
+| [0014](0014-how-a-session-felt-tempers-the-next.md) | How a session felt tempers the next one | Accepted |
 
 ## Decisions that bind Lift but live in Run's set
 

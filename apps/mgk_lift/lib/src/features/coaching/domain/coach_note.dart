@@ -19,6 +19,9 @@ enum CoachNoteKind {
   /// A weight going up, because every set reached its reps.
   up,
 
+  /// A weight that earned a rise and is held, because the session was all out.
+  held,
+
   /// A rep or two from the weight going up.
   close,
 }
@@ -192,6 +195,7 @@ abstract final class CoachNotes {
         _stalled(read, unit) ??
         _back(read, unit, after: after) ??
         _up(read, unit, after: after) ??
+        _held(read, unit, after: after) ??
         _close(read, unit, after: after);
   }
 
@@ -238,6 +242,8 @@ abstract final class CoachNotes {
       // A weight that is moving next time is not a lift that has stopped,
       // whatever its top set has been doing.
       final call = r.next.call;
+      // Nor is one that earned its rise and is held for a session.
+      if (r.next.feel != null) continue;
       if (call != ProgressionCall.hold && call != ProgressionCall.reps) {
         continue;
       }
@@ -295,12 +301,16 @@ abstract final class CoachNotes {
       final all = n == 1
           ? 'the set of ${r.next.target}'
           : 'all $n sets of ${r.next.target}';
+      final easy = r.next.feel == null ? '' : ', and said it was easy';
       return CoachNote(
         kind: CoachNoteKind.up,
         headline: '${r.name} goes up $when',
-        detail: '${_moved(r, unit)}. You got $all $then.',
+        detail: '${_moved(r, unit)}. You got $all $then$easy.',
       );
     }
+    final easy = up.every((r) => r.next.feel != null)
+        ? ', and you said it was easy'
+        : '';
     final named = <String>[
       for (final r in up.take(_named))
         '${r.name} to ${r.next.weight?.label(unit)}',
@@ -311,7 +321,49 @@ abstract final class CoachNotes {
       headline: '${up.length} lifts go up $when',
       detail:
           '${_list(<String>[...named, if (rest > 0) '$rest more'])}. '
-          'Each reached its reps on every set $then.',
+          'Each reached its reps on every set $then$easy.',
+    );
+  }
+
+  /// A rise the lifter's own answer put off (decision 0014). Said, because
+  /// every set was got and the weight is not going up, and nobody should have
+  /// to work out why.
+  static CoachNote? _held(
+    List<_Reading> read,
+    MassUnit unit, {
+    required bool after,
+  }) {
+    final held = <_Reading>[
+      for (final r in read)
+        if (r.next.call == ProgressionCall.hold && r.next.feel != null) r,
+    ];
+    if (held.isEmpty) return null;
+    final when = after ? 'next time' : 'today';
+    final then = after ? 'today' : 'last time';
+    if (held.length == 1) {
+      final r = held.single;
+      final n = r.next.sets.length;
+      final all = n == 1
+          ? 'the set of ${r.next.target}'
+          : 'all $n sets of ${r.next.target}';
+      return CoachNote(
+        kind: CoachNoteKind.held,
+        headline: '${r.name} stays at ${r.next.weight?.label(unit)} $when',
+        detail: 'You got $all $then, and said it was all out.',
+      );
+    }
+    final named = <String>[
+      for (final r in held.take(_named))
+        '${r.name} at ${r.next.weight?.label(unit)}',
+    ];
+    final rest = held.length - named.length;
+    return CoachNote(
+      kind: CoachNoteKind.held,
+      headline: '${held.length} lifts stay where they are $when',
+      detail:
+          '${_list(<String>[...named, if (rest > 0) '$rest more'])}. '
+          'Each reached its reps on every set $then, and you said it was '
+          'all out.',
     );
   }
 

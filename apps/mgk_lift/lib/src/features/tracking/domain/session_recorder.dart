@@ -139,6 +139,13 @@ abstract interface class SessionRecorder {
   /// `docs/lift-2.0.0-logging-rework.md`.
   Future<Session> finish({DateTime? at});
 
+  /// Keeps how a **finished** session felt, or takes the answer back with
+  /// null. A session still open, or not there, is left alone.
+  ///
+  /// It is not a change to the training, so it does not mark the session as
+  /// changed for backup (decision 0014).
+  Future<void> setFeel(String sessionId, SessionFeel? feel);
+
   /// Abandons the session, deleting it outright.
   ///
   /// A hard delete rather than a soft one: an abandoned session was never

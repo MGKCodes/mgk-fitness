@@ -13,7 +13,7 @@ What was ruled, and when:
 | Lift's own look: the sheet, heavy figures, the bar | [0012](decisions/0012-lift-has-a-look-of-its-own.md) |
 | Four tabs, the coach one of them | [0013](decisions/0013-the-coach-is-a-tab.md) |
 | Health figures stay on the phone and the coach does not see them | 24 December 2026, to be written with H1 |
-| "How did it feel?" after a session adjusts the next | 24 December 2026, to be written with L4 |
+| "How did it feel?" after a session adjusts the next | [0014](decisions/0014-how-a-session-felt-tempers-the-next.md) |
 
 ## The picture to build to
 

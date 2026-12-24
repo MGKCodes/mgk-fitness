@@ -81,6 +81,13 @@ class Workouts extends Table {
   /// not one of them; it means nothing once the session has ended.
   TextColumn get templateSnapshot => text().nullable()();
 
+  /// How the lifter said the session felt: a `SessionFeel`'s stored word, or
+  /// null when they did not say. Set on a finished session row.
+  ///
+  /// **Local only, and set without touching [updatedAt].** The backup has no
+  /// column for it, so an answer is not a change there is anything to upload.
+  TextColumn get feel => text().nullable()();
+
   /// Soft delete. Kept rather than hard-deleted so a delete syncs to other
   /// devices instead of the row simply reappearing from the backup.
   DateTimeColumn get deletedAt => dateTime().nullable()();
