@@ -10,6 +10,8 @@ import 'package:mgk_lift/src/features/tracking/presentation/active_session_scree
 import 'package:mgk_lift/src/features/tracking/presentation/session_summary_screen.dart';
 import 'package:mgk_lift/src/features/tracking/presentation/finish_sheet.dart';
 
+import 'session_driver.dart';
+
 final DateTime _day = DateTime(2026, 8, 6, 18);
 
 Session _finished({
@@ -449,24 +451,4 @@ void main() {
       expect(find.byType(ExerciseStatsScreen), findsNothing);
     });
   });
-}
-
-/// Finishes the session on screen: Finish in the header, then Finish on the
-/// sheet that now asks first.
-Future<void> finishSession(WidgetTester tester) async {
-  await tester.tap(find.widgetWithText(FilledButton, 'Finish').first);
-  await tester.pumpAndSettle();
-  await tester.tap(
-    find.descendant(
-      of: find.byType(FinishSheet),
-      matching: find.widgetWithText(FilledButton, 'Finish'),
-    ),
-  );
-  await tester.pumpAndSettle();
-}
-
-/// Leaves the focused field, which is when its value is saved.
-Future<void> leaveField(WidgetTester tester) async {
-  FocusManager.instance.primaryFocus?.unfocus();
-  await tester.pumpAndSettle();
 }

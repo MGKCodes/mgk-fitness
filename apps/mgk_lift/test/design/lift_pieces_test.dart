@@ -127,6 +127,102 @@ void main() {
       expect(slot.width, greaterThanOrEqualTo(44));
     });
 
+    group('whose lifts can be moved', () {
+      List<SheetLine> lines(int count, {int strong = 0}) => <SheetLine>[
+        for (var i = 0; i < count; i++)
+          SheetLine(
+            id: i,
+            name: 'Lift $i',
+            squares: _sets(3, 8, SquareState.planned),
+            end: '60',
+            strong: i == strong,
+          ),
+      ];
+
+      testWidgets('held by its name, a lift is dragged to where it lands', (
+        tester,
+      ) async {
+        final moves = <(int, int)>[];
+        final taken = <int>[];
+        await _show(
+          tester,
+          SizedBox(
+            height: 400,
+            child: SetSheet(
+              rowHeight: 48,
+              onSquare: (_, _) {},
+              onLine: taken.add,
+              onMove: (from, to) => moves.add((from, to)),
+              lines: lines(3),
+            ),
+          ),
+        );
+        await tester.tap(find.text('Lift 1'));
+        await tester.pumpAndSettle();
+        expect(taken, <int>[1], reason: 'pressed, it is not held');
+        expect(moves, isEmpty);
+
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.text('Lift 0')),
+        );
+        await tester.pump(const Duration(milliseconds: 600));
+        for (var i = 0; i < 10; i++) {
+          await gesture.moveBy(const Offset(0, 11));
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await gesture.up();
+        await tester.pumpAndSettle();
+        // The row it lands on, not the gap it was let go over.
+        expect(moves, <(int, int)>[(0, 2)]);
+      });
+
+      testWidgets('it scrolls in the room it has, with the strong lift in '
+          'view', (tester) async {
+        Widget sheet(int strong) => SizedBox(
+          height: 220,
+          child: SetSheet(
+            rowHeight: 48,
+            onSquare: (_, _) {},
+            onLine: (_) {},
+            onMove: (_, _) {},
+            lines: lines(12, strong: strong),
+          ),
+        );
+        for (final strong in <int>[10, 0, 6]) {
+          await _show(tester, sheet(strong));
+          await tester.pumpAndSettle();
+          final room = tester.getRect(find.byType(SetSheet));
+          final row = tester.getRect(find.text('Lift $strong'));
+          expect(room.height, 220);
+          expect(row.top, greaterThanOrEqualTo(room.top + 22));
+          expect(row.bottom, lessThanOrEqualTo(room.bottom));
+        }
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('a square can be held for its own menu', (tester) async {
+        final held = <(int, int)>[];
+        final pressed = <(int, int)>[];
+        await _show(
+          tester,
+          SizedBox(
+            height: 300,
+            child: SetSheet(
+              rowHeight: 48,
+              onSquare: (line, set) => pressed.add((line, set)),
+              onSquareHold: (line, set) => held.add((line, set)),
+              onMove: (_, _) {},
+              lines: lines(2),
+            ),
+          ),
+        );
+        await tester.longPress(find.text('8').at(4));
+        await tester.pumpAndSettle();
+        expect(held, <(int, int)>[(1, 1)]);
+        expect(pressed, isEmpty);
+      });
+    });
+
     testWidgets('a lift with fewer sets keeps its weight in the column', (
       tester,
     ) async {

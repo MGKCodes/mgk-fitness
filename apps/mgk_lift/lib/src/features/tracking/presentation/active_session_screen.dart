@@ -1,11 +1,11 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
 import 'package:flutter/material.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
 
+import '../../../design/design.dart';
 import '../../coaching/domain/coach_note.dart';
 import '../../onboarding/domain/walkthrough_spot.dart';
 import '../data/exercise_lookup.dart';
@@ -24,19 +24,32 @@ import '../domain/session_recorder.dart';
 import '../domain/session_summary.dart';
 import '../domain/workout_library.dart';
 import '../../stats/presentation/exercise_stats_screen.dart';
-import 'exercise_card.dart';
 import 'exercise_picker_sheet.dart';
 import 'finish_sheet.dart';
-import 'hold_to_move.dart';
-import 'lifted_while_dragged.dart';
+import 'session_header.dart';
+import 'session_layout.dart';
+import 'session_lines.dart';
+import 'session_menus.dart';
+import 'session_parts.dart';
 import 'session_summary_screen.dart';
+import 'set_foot.dart';
+import 'set_number_field.dart';
 import 'workout_library_screen.dart';
 
 /// The screen you are looking at while standing at a rack.
 ///
 /// Everything here is designed around one fact: **the lifter is between sets and
-/// does not want to be here.** So the common path is a single tap on the tick —
+/// does not want to be here.** So the common path is one press on *Log set*:
 /// weight and reps are already carried forward, and typing is the exception.
+///
+/// ## One sheet, one set
+///
+/// The whole session stays in view as a sheet, a row to a lift and a square to
+/// a set (decision 0012), and **one set is in hand** under it with its weight
+/// and its reps. Logging it takes the next one up; pressing any square takes
+/// that set in hand instead, logged or not. It used to be a list of cards with
+/// every set's fields on it, two thousand pixels of scrolling for six lifts,
+/// with the one being done usually off the screen.
 ///
 /// No spinner blocks a set being logged. Every write goes to the on-device
 /// database and returns; the network is not consulted and cannot fail here.
@@ -46,8 +59,7 @@ import 'workout_library_screen.dart';
 /// A change shows the moment it is made and is written behind it, through one
 /// queue, in order. Storage's answer is adopted when the queue runs dry — an
 /// earlier answer arriving while later changes are still queued would put back
-/// what the lifter just changed. That queue is also why a fast double-tap on a
-/// tick is one tick: both taps read the state the first one left.
+/// what the lifter just changed.
 class ActiveSessionScreen extends StatefulWidget {
   const ActiveSessionScreen({
     super.key,
@@ -85,9 +97,9 @@ class ActiveSessionScreen extends StatefulWidget {
 
   /// Fixing a session that already happened, rather than logging one.
   ///
-  /// The same rows, limits and input rules — the recorder is one aimed at that
+  /// The same sheet, limits and input rules. The recorder is one aimed at that
   /// session (`DriftSessionRecorder.editing`), so every change is written as
-  /// it is made. What changes is around the rows: no clock and no rest, the
+  /// it is made. What changes is around the sheet: no clock and no rest, the
   /// date where the elapsed time was, **Done** where Finish was, and nothing
   /// that would discard or save a copy. Leaving, by Done or by back, saves:
   /// unticked sets go, as they do at Finish.
@@ -137,7 +149,7 @@ class ActiveSessionScreen extends StatefulWidget {
   /// claiming a movement they replaced.
   final void Function(String replaced, PlannedMovement with_)? onSwapped;
 
-  /// Opens the coach, from the mark at this screen's foot and from the summary
+  /// Opens the coach, from the mark at the head of this screen and from the summary
   /// it ends on: the tabs are covered here, so the Coach tab is out of reach.
   /// **Null hides the action**, which is the same rule [planner] and [library]
   /// follow.
@@ -227,29 +239,30 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
   /// that only matches it says nothing.
   final Map<String, TopSet> _bestToday = <String, TopSet>{};
 
-  /// What the mark is saying, while it says it: a new best (R7). Cleared when
-  /// the line has been shown.
-  CoachLine? _bubble;
+  /// A new best (R7), said until the rest it was followed by is over or
+  /// another set is taken up.
+  ({String headline, String detail})? _best;
 
-  /// Keys each bubble, so a second new best plays again rather than being
-  /// taken for the first.
-  int _bubbles = 0;
+  /// The lift and the set in hand, by id. A hint and not a promise: either may
+  /// be gone from the session by the time it is read, so everything goes
+  /// through [_spot].
+  String? _liftId;
+  String? _setId;
 
-  /// Exercises the lifter has opened or closed **by hand**, keyed by id. Only
-  /// the overrides; a finished movement collapses on its own.
-  final Map<String, bool> _expanded = <String, bool>{};
+  /// The fields of the set in hand, held here so the keyboard bar can go from
+  /// one to the other and anything typed can be handed over before it is read.
+  final FocusNode _weight = FocusNode(debugLabel: 'weight');
+  final FocusNode _reps = FocusNode(debugLabel: 'reps');
 
-  /// One focus node per field, `<set id>:<field>`, so focus can be moved
-  /// between fields by the keyboard bar and flushed before anything reads.
-  final Map<String, FocusNode> _focus = <String, FocusNode>{};
+  /// Runs for a moment after a set is logged, while the button that logged it
+  /// does nothing: it has become the next set's, and the second half of a
+  /// double press would log that one too.
+  Timer? _justLogged;
 
   /// "Last time" per movement name, worked out once per session rather than
   /// per card per rebuild — it sorts the whole log to answer.
   final Map<String, PreviousPerformance?> _previous =
       <String, PreviousPerformance?>{};
-
-  /// The list's scroll, which folds the top bar in and drifts the photograph.
-  final ScrollController _scroll = ScrollController();
 
   /// The write queue — see the class comment.
   Future<void> _writes = Future<void>.value();
@@ -259,48 +272,19 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
   /// not stack a message per repeat.
   DateTime? _lastRefusal;
 
-  /// The movement held to be moved, folded to its header while it is carried
-  /// — see [_hold]. Null when nothing is.
-  String? _held;
-
-  /// Opens the held movement once a drop has landed — see [_landing].
-  Timer? _settle;
-
-  /// Gives back the room held at the foot of the list, once the card that
-  /// needed it has opened again — see [_putDown].
-  Timer? _giveBack;
-
-  /// How many times each movement has been folded to be carried, by id: the
-  /// key of the [AnimatedSize] around its card, so each fold gets a fresh one
-  /// (see [_hold]).
-  final Map<String, int> _folds = <String, int>{};
-
-  /// Each card's own key, by movement id, so the card — and whatever under it
-  /// a finger is pressing — survives its [AnimatedSize] being replaced.
-  final Map<String, GlobalKey> _cards = <String, GlobalKey>{};
-
-  /// Room at the foot of the list while a movement is carried: as tall as
-  /// what folding it took away, so the list is never shorter than it was.
-  ///
-  /// Scrolled to the end, a list that gets shorter scrolls back by what it
-  /// lost, and the folded card went with it — 242 pixels down from under the
-  /// thumb holding it, in the test that found it. Given back only once the
-  /// card has opened again, when the list is its full length without it.
-  double _slack = 0;
-
-  /// Counts carries, to key the room above afresh each time, as [_folds]
-  /// does a card: it has to appear in the same frame as the fold, not grow.
-  int _carries = 0;
-
-  bool _isCollapsed(SessionExercise e) => !(_expanded[e.id] ?? !e.isComplete);
-
-  void _toggleCollapsed(SessionExercise e) =>
-      setState(() => _expanded[e.id] = _isCollapsed(e));
-
   PreviousPerformance? _previousFor(String name) => _previous.putIfAbsent(
     name.toLowerCase(),
-    () =>
-        PreviousPerformance.of(widget.log, name, excludeSessionId: _session.id),
+    () => PreviousPerformance.of(
+      // Correcting an old session, last time is the time before it.
+      widget.editing
+          ? <Session>[
+              for (final s in widget.log)
+                if (s.startedAt.isBefore(_session.startedAt)) s,
+            ]
+          : widget.log,
+      name,
+      excludeSessionId: _session.id,
+    ),
   );
 
   /// Why this movement opened at the weight it did, or null when there is
@@ -383,13 +367,48 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
     if (_alertScheduled) unawaited(widget.restAlerts?.cancel());
     _ticker?.cancel();
     _clock.dispose();
-    _scroll.dispose();
-    _settle?.cancel();
-    _giveBack?.cancel();
-    for (final node in _focus.values) {
-      node.dispose();
-    }
+    _justLogged?.cancel();
+    _weight.dispose();
+    _reps.dispose();
     super.dispose();
+  }
+
+  // ---- the set in hand ------------------------------------------------------
+
+  /// The set in hand, as the session holds it now.
+  ///
+  /// The one that was taken up, if it is still there; or else where its lift
+  /// is up to; or else the first lift with something left to do; or else the
+  /// last lift of a session that is all logged. Null with no lifts.
+  SetSpot? get _spot {
+    for (final lift in _session.exercises) {
+      if (lift.id != _liftId) continue;
+      for (final set in lift.sets) {
+        if (set.id == _setId) return (lift: lift, set: set);
+      }
+      return spotOn(lift);
+    }
+    final next = nextSpot(_session);
+    if (next != null) return next;
+    final last = _session.exercises.lastOrNull;
+    return last == null ? null : spotOn(last);
+  }
+
+  void _hold(SetSpot? spot) {
+    if (spot == null) return;
+    _liftId = spot.lift.id;
+    _setId = spot.set?.id;
+  }
+
+  /// The lifter pressed a square or a lift's name.
+  void _take(SetSpot spot) {
+    // Whatever is being typed belongs to the set being left. Focus changes in
+    // a microtask, so it is handed over before the next frame shows another.
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _hold(spot);
+      _best = null;
+    });
   }
 
   // ---- the write queue ------------------------------------------------------
@@ -478,44 +497,33 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
 
   // ---- fields and the keyboard bar ---------------------------------------------
 
-  FocusNode _node(SessionSet set, SetField field) => _focus.putIfAbsent(
-    '${set.id}:${field.name}',
-    () => FocusNode(debugLabel: '${set.id}:${field.name}'),
-  );
-
-  /// Every field on screen, in reading order — what the keyboard bar's previous
-  /// and next walk. Collapsed movements are skipped; their fields are not there.
-  List<String> get _fieldOrder => <String>[
-    for (final e in _session.exercises)
-      if (!_isCollapsed(e))
-        for (final set in e.sets) ...<String>[
-          '${set.id}:${SetField.weight.name}',
-          '${set.id}:${SetField.reps.name}',
-        ],
-  ];
-
-  String? get _focusedKey {
-    for (final entry in _focus.entries) {
-      if (entry.value.hasFocus) return entry.key;
-    }
-    return null;
-  }
+  bool get _typing => _weight.hasFocus || _reps.hasFocus;
 
   void _onFocusMoved() {
     if (mounted) setState(() {});
   }
 
+  /// The keyboard bar's previous and next: weight, reps, then the next set's
+  /// weight, through the whole session in the order it is read.
   void _moveFocus(int by) {
-    final key = _focusedKey;
-    final order = _fieldOrder;
-    if (key == null) return;
-    final at = order.indexOf(key);
-    final next = at + by;
-    if (at < 0 || next < 0 || next >= order.length) {
+    final spot = _spot;
+    if (spot == null || !_typing) return;
+    final order = <(SetSpot, SetField)>[
+      for (final lift in _session.exercises)
+        for (final set in lift.sets)
+          for (final field in SetField.values) ((lift: lift, set: set), field),
+    ];
+    final field = _weight.hasFocus ? SetField.weight : SetField.reps;
+    final next =
+        by +
+        order.indexWhere((x) => x.$1.set?.id == spot.set?.id && x.$2 == field);
+    if (next < 0 || next >= order.length) {
       FocusManager.instance.primaryFocus?.unfocus();
       return;
     }
-    _focus[order[next]]?.requestFocus();
+    final (to, toField) = order[next];
+    (toField == SetField.weight ? _weight : _reps).requestFocus();
+    setState(() => _hold(to));
   }
 
   /// Leaves whatever field has focus and waits for its value to be handed
@@ -532,19 +540,12 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
     await Future<void>.delayed(Duration.zero);
   }
 
-  /// Ticks the set whose field has focus, from the keyboard bar.
+  /// Logs the set being typed, from the keyboard bar.
   Future<void> _logFocusedSet() async {
-    final key = _focusedKey;
-    if (key == null) return;
-    final setId = key.split(':').first;
     await _settleFields();
     if (!mounted) return;
-    for (final s in _session.exercises.expand((e) => e.sets)) {
-      if (s.id == setId) {
-        if (!s.isCompleted) _toggle(s);
-        return;
-      }
-    }
+    final set = _spot?.set;
+    if (set != null && !set.isCompleted) _toggle(set);
   }
 
   // ---- rest ----------------------------------------------------------------------
@@ -626,18 +627,16 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
     await widget.restAlerts?.cancel();
   }
 
-  /// What the alert tells the lifter to go and do: the first set not yet
-  /// ticked, in the order the session holds them. The one fact worth reading
-  /// on a lock screen.
+  /// What the alert tells the lifter to go and do: the set in hand, or the
+  /// next one not logged. The one fact worth reading on a lock screen.
   String _nextUp() {
-    for (final exercise in _session.exercises) {
-      for (final set in exercise.sets) {
-        if (!set.isCompleted) {
-          return 'Next: ${exercise.name}, set ${exercise.labelFor(set)}.';
-        }
-      }
-    }
-    return 'Back to it.';
+    final spot = _spot;
+    final next = spot?.set?.isCompleted == false
+        ? spot
+        : nextSpot(_session, after: spot);
+    final set = next?.set;
+    if (next == null || set == null) return 'Back to it.';
+    return 'Next: ${next.lift.name}, set ${next.lift.labelFor(set)}.';
   }
 
   /// Offers the background buzz, once, the first time a rest starts.
@@ -681,38 +680,56 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
     return set;
   }
 
-  /// Ticks or unticks a set.
+  /// The button under the dials: logs the set in hand, or undoes it.
+  void _logSet() {
+    final set = _spot?.set;
+    if (set == null || _justLogged != null) return;
+    _toggle(set);
+  }
+
+  /// Logs a set, or undoes one.
   ///
-  /// **A tick needs reps.** An empty set ticked is a logged set of nothing —
-  /// it counts toward the set total and lifts no weight — so the reps field is
-  /// focused instead and the lifter is told why.
+  /// **Logging needs reps.** An empty set logged is a set of nothing (it
+  /// counts toward the set total and lifts no weight), so the reps are asked
+  /// for instead and the lifter is told why.
+  ///
+  /// Logged, the next set is taken up, so the ordinary session is this and
+  /// nothing else. Undone, the set stays in hand: it is about to be corrected.
   void _toggle(SessionSet tapped) {
-    // The row's copy may be a frame old — a field can have just handed over a
-    // number on the pointer-down of this same tap — so the set is read fresh.
+    // The copy pressed may be a frame old (a field can have just handed over a
+    // number on the pointer-down of this same press), so the set is read
+    // fresh.
     final set = _fresh(tapped);
     if (!set.isCompleted && set.reps == 0) {
-      _node(set, SetField.reps).requestFocus();
+      _reps.requestFocus();
       _say('Add the reps first.');
       return;
     }
     final completing = !set.isCompleted;
+    final lift = _exerciseOf(set.id);
     _change(
       (s) => s.mapSet(set.id, (x) => x.copyWith(isCompleted: completing)),
       () => widget.recorder.updateSet(set.id, isCompleted: completing),
     );
-    if (completing) {
-      // Only on completion. Un-ticking is a correction to the log, not the end
-      // of a set — and nobody is resting while fixing last week.
-      if (!widget.editing) {
-        _startRest(movement: _exerciseOf(set.id)?.name);
-        unawaited(_offerRestAlerts());
-        _checkBest(set);
-      }
-      unawaited(AppHaptics.commit());
+    if (!completing) return;
+    _justLogged?.cancel();
+    _justLogged = Timer(_doublePress, () => _justLogged = null);
+    if (lift != null) {
+      final logged = (lift: lift, set: set);
+      setState(() => _hold(nextSpot(_session, after: logged) ?? logged));
     }
+    // Nobody is resting while fixing last week.
+    if (!widget.editing) {
+      _startRest(movement: lift?.name);
+      unawaited(_offerRestAlerts());
+      _checkBest(set);
+    }
+    unawaited(AppHaptics.commit());
   }
 
-  /// Says so when the set just ticked is a new best for its movement (R7, O3).
+  static const Duration _doublePress = Duration(milliseconds: 300);
+
+  /// Says so when the set just logged is a new best for its movement (R7, O3).
   ///
   /// **The same rule as the summary's**, so the two can never disagree about
   /// what a best is: heavier than any set before, or as heavy for more reps,
@@ -739,8 +756,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
     if (!done.beats(bar)) return;
     _bestToday[key] = done;
     setState(() {
-      _bubbles++;
-      _bubble = CoachLine(
+      _best = (
         headline: 'New best: $movement',
         detail: bestDetail(done, bar, widget.massUnit),
       );
@@ -755,7 +771,9 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
     return null;
   }
 
-  void _commit(SessionSet set, int? reps, double? weightKg) {
+  void _commit(SessionSet set, {int? reps, double? weightKg}) {
+    // A number handed over by a field that went with the screen.
+    if (!mounted) return;
     _change(
       (s) =>
           s.mapSet(set.id, (x) => x.copyWith(reps: reps, weightKg: weightKg)),
@@ -763,28 +781,81 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
     );
   }
 
-  void _cycleType(SessionSet tapped) {
-    final next = _fresh(tapped).setType.next;
-    final set = tapped;
+  /// One press of the minus or the plus under a dial.
+  ///
+  /// The size of a weight's step is the progression's own for what the lift is
+  /// loaded with (decision 0007), and what is written is what typing the new
+  /// figure would have written: the figure on the dial, and not a kilogram
+  /// that rounds to it.
+  void _stepWeight(SessionSet tapped, int by) {
+    final set = _fresh(tapped);
+    final lift = _exerciseOf(set.id);
+    final unit = widget.massUnit;
+    final step = Mass.kilograms(
+      Progression.defaultStep(
+        lift == null ? null : _lookup.find(lift.name)?.equipment,
+        // Coming down to a weight where the steps get smaller, the step is the
+        // one that was taken to leave it.
+        by < 0 ? set.weightKg - 0.01 : set.weightKg,
+        unit,
+      ),
+    ).inDisplayUnit(unit);
+    final shown = Mass.kilograms(set.weightKg).displayValue(unit);
+    final next = (shown + by * (step * 100).round() / 100).clamp(
+      0.0,
+      double.infinity,
+    );
+    final most = Mass.kilograms(SessionLimits.maxWeightKg);
+    if (next > most.inDisplayUnit(unit) + 1e-9) {
+      _refused('Weights stop at ${most.label(unit)}.');
+      return;
+    }
+    if (next == shown) return;
+    _commit(set, weightKg: weightFromText('$next', unit));
+  }
+
+  void _stepReps(SessionSet tapped, int by) {
+    final set = _fresh(tapped);
+    final next = set.reps + by;
+    if (next < 0) return;
+    if (next > SessionLimits.maxReps) {
+      _refused('Reps stop at ${SessionLimits.maxReps}.');
+      return;
+    }
+    _commit(set, reps: next);
+  }
+
+  void _setType(SessionSet set, SetType type) {
+    if (_fresh(set).setType == type) return;
     _change(
-      (s) => s.mapSet(set.id, (x) => x.copyWith(setType: next)),
-      () => widget.recorder.updateSet(set.id, setType: next),
+      (s) => s.mapSet(set.id, (x) => x.copyWith(setType: type)),
+      () => widget.recorder.updateSet(set.id, setType: type),
     );
   }
 
-  /// Adds a set. The first set of a movement starts from what was lifted on it
-  /// last time; after that, each set carries the one before it.
-  void _addSet(SessionExercise exercise) {
+  /// Adds a set, and takes it up: it was asked for to be done. The first set
+  /// of a movement starts from what was lifted on it last time; after that,
+  /// each set carries the one before it.
+  Future<void> _addSet(SessionExercise exercise) async {
     final seed = exercise.sets.isEmpty
         ? _previousFor(exercise.name)?.sets.firstOrNull
         : null;
-    _enqueue(
+    final before = <String>{for (final s in exercise.sets) s.id};
+    await _enqueue(
       () => widget.recorder.addSet(
         exercise.id,
         reps: seed?.reps,
         weightKg: seed?.weightKg,
       ),
     );
+    if (!mounted) return;
+    for (final lift in _session.exercises) {
+      if (lift.id != exercise.id) continue;
+      for (final set in lift.sets) {
+        if (before.contains(set.id)) continue;
+        return setState(() => _hold((lift: lift, set: set)));
+      }
+    }
   }
 
   void _removeSet(SessionExercise exercise, SessionSet set) {
@@ -803,78 +874,66 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
     );
   }
 
-  /// The set's own menu — its type, and Remove. Reached by holding the label,
-  /// for anybody who never finds the swipe.
-  Future<void> _setMenu(SessionExercise exercise, SessionSet set) async {
-    // As tall as its five rows, not capped at 9/16 of the screen — the cap
-    // overflowed it by 20px on a short screen — and scrollable below that.
-    final choice = await showGlassSheet<Object>(
-      context: context,
-      builder: (sheet) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.lg,
-            AppSpacing.md,
-            AppSpacing.lg,
-            AppSpacing.md,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              const SheetHandle(),
-              SectionLabel('Set ${exercise.labelFor(set)} · ${exercise.name}'),
-              const SizedBox(height: AppSpacing.sm),
-              for (final type in SetType.values)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: SizedBox(
-                    width: 28,
-                    child: Center(
-                      child: Text(
-                        type.marker ?? '1',
-                        style: Theme.of(sheet).textTheme.titleSmall,
-                      ),
-                    ),
-                  ),
-                  title: Text(switch (type) {
-                    SetType.working => 'Working set',
-                    SetType.warmup => 'Warm-up',
-                    SetType.dropSet => 'Drop set',
-                    SetType.failure => 'To failure',
-                  }),
-                  trailing: set.setType == type
-                      ? const Icon(Icons.check, size: 18)
-                      : null,
-                  onTap: () => Navigator.of(sheet).pop(type),
-                ),
-              const Divider(height: AppSpacing.lg),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(
-                  Icons.delete_outline,
-                  color: AppColors.danger,
-                ),
-                title: const Text(
-                  'Remove set',
-                  style: TextStyle(color: AppColors.danger),
-                ),
-                onTap: () => Navigator.of(sheet).pop('remove'),
-              ),
-            ],
-          ),
-        ),
-      ),
+  /// The menu on the lift in hand.
+  Future<void> _liftMenu() async {
+    final spot = _spot;
+    if (spot == null) return;
+    final known = _lookup.find(spot.lift.name);
+    final previous = _previousFor(spot.lift.name);
+    final choice = await showLiftMenu(
+      context,
+      spot: spot,
+      about: known == null
+          ? 'Your own movement'
+          : known.muscleGroup == known.equipment
+          ? known.muscleGroup
+          : '${known.muscleGroup}, ${known.equipment.toLowerCase()}',
+      lastTime: previous == null
+          ? null
+          : lastTimeLine(previous, widget.massUnit),
+      canAsk: widget.planner != null,
     );
-    if (!mounted || choice == null) return;
-    if (choice == 'remove') {
-      _removeSet(exercise, set);
-    } else if (choice is SetType && choice != set.setType) {
-      _change(
-        (s) => s.mapSet(set.id, (x) => x.copyWith(setType: choice)),
-        () => widget.recorder.updateSet(set.id, setType: choice),
-      );
+    if (choice != null) await _do(choice, spot);
+  }
+
+  /// A set's own menu, from holding its square.
+  Future<void> _setMenu(SessionExercise lift, SessionSet set) async {
+    final choice = await showSetMenu(context, lift: lift, set: set);
+    if (choice != null) await _do(choice, (lift: lift, set: set));
+  }
+
+  Future<void> _do(SessionChoice choice, SetSpot spot) async {
+    if (!mounted) return;
+    final (:lift, :set) = spot;
+    switch (choice) {
+      case ChooseType(:final type):
+        if (set != null) _setType(set, type);
+      case ChooseAction(:final action):
+        switch (action) {
+          case LiftAction.addSet:
+            await _addSet(lift);
+          case LiftAction.removeSet:
+            if (set != null) _removeSet(lift, _fresh(set));
+          case LiftAction.swap:
+            await _swap(lift);
+          case LiftAction.replace:
+            await _replaceByHand(lift);
+          case LiftAction.stats:
+            await _openStats(lift.name);
+          case LiftAction.removeLift:
+            await _removeExercise(lift);
+        }
     }
+  }
+
+  Future<void> _sessionMenu() async {
+    final discard = await showSessionMenu(
+      context,
+      session: _session,
+      unit: widget.massUnit,
+      editing: widget.editing,
+    );
+    if (discard == true && mounted) await _confirmDiscard();
   }
 
   // ---- movements ----------------------------------------------------------------------
@@ -891,10 +950,9 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
 
   /// Removes a movement — asking first only when it would take logged work.
   ///
-  /// With nothing ticked it goes at once, with Undo: an empty card is cheap to
-  /// lose and cheap to get back. With sets ticked the lifter is asked, naming
-  /// what goes, because that is an hour's evidence one mistap away from a
-  /// ✕ that sits beside the swap icon.
+  /// With nothing logged it goes at once, with Undo: it is cheap to lose and
+  /// cheap to get back. With sets logged the lifter is asked, naming what
+  /// goes, because that is an hour's evidence.
   Future<void> _removeExercise(SessionExercise exercise) async {
     final logged = exercise.sets.where((s) => s.isCompleted).length;
     if (logged > 0) {
@@ -949,7 +1007,24 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
         if (n.trim().isNotEmpty) n.trim(),
     ];
     if (chosen.isEmpty) return;
-    await _enqueue(() => widget.recorder.addExercises(chosen));
+    await _taking(
+      () => _enqueue(() => widget.recorder.addExercises(chosen)),
+      // Added in the middle of something, it waits its turn.
+      only: nextSpot(_session) == null,
+    );
+  }
+
+  /// Does [change], and takes up the first lift it brought in.
+  Future<void> _taking(
+    Future<void> Function() change, {
+    bool only = true,
+  }) async {
+    final before = <String>{for (final e in _session.exercises) e.id};
+    await change();
+    if (!mounted || !only) return;
+    for (final lift in _session.exercises) {
+      if (!before.contains(lift.id)) return _take(spotOn(lift));
+    }
   }
 
   /// Asks the coach for something else, and applies what the lifter picks —
@@ -969,120 +1044,35 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
     );
     if (choice == null || !mounted) return;
 
-    await _enqueue(
-      () => widget.recorder.replaceExercise(
-        exercise.id,
-        choice.name,
-        sets: choice.sets,
-        reps: choice.reps,
-        weightKg: choice.target?.kilograms,
+    await _taking(
+      () => _enqueue(
+        () => widget.recorder.replaceExercise(
+          exercise.id,
+          choice.name,
+          sets: choice.sets,
+          reps: choice.reps,
+          weightKg: choice.target?.kilograms,
+        ),
       ),
     );
     widget.onSwapped?.call(exercise.name, choice);
   }
 
-  /// A hold on [exercise] has lasted: fold it to its header, to be carried.
-  /// The lift comes on the next frame, once the fold is laid out — see
-  /// [HoldToMove].
-  ///
-  /// **The fold is a cut, and has to be.** The list measures the card on that
-  /// next frame, and a card halfway through animating shut is measured
-  /// halfway. So the card's [AnimatedSize] is replaced by a fresh one
-  /// ([_folds]), which lays its first child out at that child's own size with
-  /// nothing to animate from; the card itself keeps its [GlobalKey], so
-  /// nothing under the finger is rebuilt. Opening again is animated as usual,
-  /// by that same fresh one.
-  ///
-  /// The tick is [AppHaptics.tap], the suite's acknowledgement of a finger:
-  /// the card saying it felt the hold, before anything has moved. Nothing on
-  /// the drop: the card settling into its place says that, and the order
-  /// changing is not the end of anything.
-  void _hold(SessionExercise exercise) {
-    _settle?.cancel();
-    _settle = null;
-    _giveBack?.cancel();
-    _giveBack = null;
-    final open = _cards[exercise.id]?.currentContext?.size?.height ?? 0;
-    setState(() {
-      _held = exercise.id;
-      _folds[exercise.id] = (_folds[exercise.id] ?? 0) + 1;
-      // The whole card's height until the fold can be measured: more room
-      // than it gives up, which is the safe side to be wrong on.
-      _carries++;
-      _slack = open;
-    });
-    // Measured on the frame that lays the fold out, before the lift — which
-    // waits for the same frame.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _held != exercise.id) return;
-      final folded = _cards[exercise.id]?.currentContext?.size?.height;
-      if (folded == null) return;
-      setState(() => _slack = math.max(0, open - folded));
-    });
-    unawaited(AppHaptics.tap());
-  }
-
-  /// The finger that held [exercise] has gone. Opened again at once, unless
-  /// it was dropped: then [_landing] opens it, after the landing.
-  void _letGo(SessionExercise exercise) {
-    if (_settle != null || _held != exercise.id) return;
-    _putDown();
-  }
-
-  /// A carried movement let go: it opens again once it has landed.
-  ///
-  /// The list flies it into its place, and what it flies is this card, so the
-  /// card waits for the landing ([_landingTime]). Opened sooner, it would grow
-  /// in mid-air over its neighbours, and the room held for it at the foot of
-  /// the list would go while it was still in the air — the list scrolled
-  /// back by it, in the test that found it, as the card landed.
-  void _landing(int index) {
-    _settle?.cancel();
-    _settle = Timer(_landingTime, () {
-      _settle = null;
-      _putDown();
-    });
-  }
-
-  /// Opens the carried card where it is, and gives back the room held for
-  /// it once it has opened ([_slack]): by then the list is its full length
-  /// again without it.
-  void _putDown() {
-    if (!mounted) return;
-    setState(() => _held = null);
-    _giveBack?.cancel();
-    _giveBack = Timer(AppMotion.base, () {
-      _giveBack = null;
-      if (mounted) setState(() => _slack = 0);
-    });
-  }
-
-  /// A little past the 250 ms Flutter's reorderable list takes to fly a
-  /// dropped item back into the list (`_DragInfo.startDrag`), so the landing
-  /// has been drawn before the card opens. The framework's number, not a
-  /// design choice, so not a motion token.
-  static const Duration _landingTime = Duration(milliseconds: 300);
-
-  /// Puts a dropped movement where it was dropped — on screen at once, and
-  /// through the same queue as every other write, so it is on disk before the
-  /// next change, survives the app being killed, and is backed up with the
-  /// session at Finish like any other edit.
+  /// Puts a dragged lift where it was dropped (decision 0005): on screen at
+  /// once, and through the same queue as every other write, so it is on disk
+  /// before the next change, survives the app being killed, and is backed up
+  /// with the session at Finish like any other edit.
   ///
   /// Also what a screen reader's Move up, Move down, Move to the start and
-  /// Move to the end call, which the list gives every card.
-  ///
-  /// [to] is the list's answer, which counts the slot **before** the movement
-  /// left it: moving down, it is one past where the movement lands. The
-  /// recorder wants where it lands.
+  /// Move to the end call, which the sheet gives every row.
   void _moved(int from, int to) {
-    final exercises = _session.exercises;
-    if (from < 0 || from >= exercises.length) return;
-    final target = to > from ? to - 1 : to;
-    if (target == from) return;
-    final id = exercises[from].id;
+    final id = _session.exercises[from].id;
+    // Where the lifter was does not change with the order: held by id, or by
+    // whichever lift came first, which may just have become another.
+    _hold(_spot);
     _change(
-      (s) => s.withExerciseMoved(id, target),
-      () => widget.recorder.moveExercise(id, target),
+      (s) => s.withExerciseMoved(id, to),
+      () => widget.recorder.moveExercise(id, to),
     );
   }
 
@@ -1111,13 +1101,15 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
     }
     final left = exercise.sets.where((s) => !s.isCompleted).toList();
     final aimed = (left.isNotEmpty ? left : exercise.sets).firstOrNull;
-    await _enqueue(
-      () => widget.recorder.replaceExercise(
-        exercise.id,
-        name,
-        sets: left.isNotEmpty ? left.length : exercise.sets.length,
-        reps: aimed?.reps,
-        weightKg: _previousFor(name)?.sets.firstOrNull?.weightKg,
+    await _taking(
+      () => _enqueue(
+        () => widget.recorder.replaceExercise(
+          exercise.id,
+          name,
+          sets: left.isNotEmpty ? left.length : exercise.sets.length,
+          reps: aimed?.reps,
+          weightKg: _previousFor(name)?.sets.firstOrNull?.weightKg,
+        ),
       ),
     );
   }
@@ -1297,7 +1289,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
     await _writes;
     if (!mounted) return;
     if (_session.completedSets == 0) {
-      _say('Tick at least one set — or delete the session from its page.');
+      _say('Log at least one set, or delete the session from its page.');
       return;
     }
     if (_session.untickedSets > 0) {
@@ -1357,14 +1349,11 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
 
   @override
   Widget build(BuildContext context) {
-    final canFinish = _session.completedSets > 0;
     final keyboardUp = MediaQuery.viewInsetsOf(context).bottom > 0;
-    final editing = _focusedKey != null;
-    final full = _session.exercises.length >= SessionLimits.movements;
-    final top = MediaQuery.paddingOf(context).top;
     final empty = _session.exercises.isEmpty;
+    final spot = _spot;
 
-    // Back, by arrow or gesture, and Discard all pop — each takes this
+    // Back, by arrow or gesture, and Discard all pop: each takes this
     // screen's Undo with it (see [_dropMessages]).
     return PopScope(
       // Editing, back is Done: it saves, then leaves.
@@ -1377,98 +1366,42 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
         }
       },
       child: Scaffold(
-        backgroundColor: AppColors.bg,
-        // **A soft light, not a photograph (R13).** The design review found
-        // the gym photo behind the session busy under a list of numbers; the
-        // references sit a workout on a dark gradient with one light, which
-        // gives the glass heading and bar something to blur without anything
-        // to read past. The light drifts at a fraction of the scroll — the
-        // depth cue that says the list is in front of it.
-        body: AnimatedBuilder(
-          animation: _scroll,
-          builder: (context, child) => GlowBackdrop(
-            light: Alignment(0.55, -1.05 - _scrollOffset.clamp(0, 600) / 1500),
-            child: child,
-          ),
+        backgroundColor: AppColors.groundLive,
+        // In the scaffold's own place for it, so a message floats above the
+        // button that logs a set and never over it.
+        bottomNavigationBar: spot == null || keyboardUp ? null : _buttons(spot),
+        body: _fitted(
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
+              _header(),
               Expanded(
-                child: Stack(
-                  children: <Widget>[
-                    Positioned.fill(
-                      child: empty
-                          ? Padding(
-                              padding: EdgeInsets.only(top: top + _barHeight),
-                              child: _EmptyState(
-                                editing: widget.editing,
-                                onAdd: _addExercises,
-                                onOpenLibrary: widget.library == null
-                                    ? null
-                                    : _openLibrary,
-                                onDiscard: _confirmDiscard,
-                              ),
-                            )
-                          : _list(context, full: full, top: top),
-                    ),
-                    Positioned(
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      child: _TopBar(
+                child: spot == null || empty
+                    ? EmptySession(
                         editing: widget.editing,
-                        scroll: _scroll,
-                        // Folded from the start when there is no list to
-                        // scroll — the empty state has no large title.
-                        alwaysFolded: empty,
-                        onBack: () => Navigator.of(context).maybePop(),
-                        name: _session.name,
-                        startedAt: _session.startedAt,
-                        clock: _clock,
-                        canFinish: canFinish,
-                        onFinish: _finish,
-                        // In the bar, beside Finish (9): it was the dock's
-                        // resting state, which kept a pane of glass across
-                        // the foot of the screen for a button used a few
-                        // times a session.
-                        onAdd: full ? null : _addExercises,
-                      ),
-                    ),
-                    if (!(editing && keyboardUp))
-                      Positioned(
-                        left: 0,
-                        right: 0,
-                        bottom: 0,
-                        child: _Foot(
-                          coach: widget.onOpenCoach == null
-                              ? null
-                              : CoachReveal(
-                                  key: ValueKey<int>(_bubbles),
-                                  note: _bubble,
-                                  onTap: widget.onOpenCoach,
-                                  onFinished: () {
-                                    if (mounted) setState(() => _bubble = null);
-                                  },
-                                ),
-                          dock: widget.editing || _rest == null
-                              ? null
-                              : _Dock(
-                                  rest: _rest!,
-                                  clock: _clock,
-                                  onAdjust: _adjustRest,
-                                  onDismiss: () => setState(() => _rest = null),
-                                ),
+                        onAdd: _addExercises,
+                        onOpenLibrary: widget.library == null
+                            ? null
+                            : _openLibrary,
+                        onDiscard: _confirmDiscard,
+                      )
+                    : SessionLayout(
+                        sheet: _sheet(spot),
+                        foot: Padding(
+                          padding: EdgeInsets.fromLTRB(_margin, 8, _margin, 0),
+                          child: _foot(spot, keyboardUp: keyboardUp),
                         ),
                       ),
-                  ],
-                ),
               ),
-              // Below the list rather than over it, so a field brought into
-              // view is never brought in under the bar.
-              if (editing && keyboardUp)
-                _KeyboardBar(
+              // Below the sheet and the dials rather than over them, so what
+              // is typed is never under this bar.
+              if (_typing && keyboardUp)
+                SessionKeyboardBar(
                   onPrevious: () => _moveFocus(-1),
                   onNext: () => _moveFocus(1),
-                  onLogSet: _logFocusedSet,
+                  onLogSet: spot?.set?.isCompleted ?? true
+                      ? null
+                      : _logFocusedSet,
                   onDone: () => FocusManager.instance.primaryFocus?.unfocus(),
                 ),
             ],
@@ -1478,529 +1411,182 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
     );
   }
 
-  /// The top bar's height below the status bar. The list starts under it.
-  static const double _barHeight = 56;
+  /// On a short phone the text stops growing at a third over its size. Past
+  /// that the sheet was one lift with its squares cut off, and what is in hand
+  /// was scrolled out of sight. A taller phone has the room and grows it all;
+  /// so do the menus, on any phone.
+  Widget _fitted({required Widget child}) => MediaQuery.withClampedTextScaling(
+    maxScaleFactor: _short ? 1.3 : double.infinity,
+    child: SafeArea(bottom: false, child: child),
+  );
 
-  /// Room at the foot of the list for the dock to float over the last card.
-  static const double _dockRoom = 120;
+  bool get _short => MediaQuery.sizeOf(context).height < 700;
 
-  double get _scrollOffset => _scroll.hasClients ? _scroll.offset : 0;
+  bool get _cramped =>
+      _short && MediaQuery.textScalerOf(context).scale(10) > 11.5;
 
-  /// The heading, the movements, and the foot — with the movements in a list
-  /// that reorders in place.
-  ///
-  /// **A card is held and dragged where it sits** (29 October 2026). The order
-  /// used to be changed from a button at the foot of this list, in a sheet of
-  /// one-line rows, on the reasoning that the cards are tall and full of
-  /// fields: the wrong surface for a long press. Matthew found the separate
-  /// screen clumsy in use. What answers the old reasoning now is
-  /// *where* a card is held — its picture and name, never its sets (see
-  /// [ExerciseCard]) — and the platform's delayed start, so a drag that is
-  /// already moving still scrolls. And the card is carried folded to its
-  /// header, not at its full height ([HoldToMove] says why).
-  ///
-  /// The heading and the foot ride along as the list's header and footer, so
-  /// the screen scrolls as one piece exactly as before; only the cards move.
-  Widget _list(
-    BuildContext context, {
-    required bool full,
-    required double top,
-  }) {
-    final exercises = _session.exercises;
-    // One movement has nowhere to go, so nothing on it can be held.
-    final movable = exercises.length > 1;
-    return ReorderableListView.builder(
-      scrollController: _scroll,
-      // Dragging the list puts the keyboard away — the second of three ways
-      // out, with a tap elsewhere and Done.
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: EdgeInsets.fromLTRB(
-        AppSpacing.lg,
-        top + _barHeight,
-        AppSpacing.lg,
-        _dockRoom + MediaQuery.paddingOf(context).bottom,
-      ),
-      // Each card says where it is held. On a phone the default makes the
-      // whole card the handle, set rows and all — exactly what the card's
-      // own rule is there to prevent.
-      buildDefaultDragHandles: false,
-      onReorderEnd: _landing,
-      onReorder: _moved,
-      proxyDecorator: (child, index, animation) => liftedWhileDragged(
-        child,
-        animation,
-        gapBelow: ExerciseCard.gapBelow(
-          collapsed: index < exercises.length && _isCollapsed(exercises[index]),
-        ),
-      ),
-      header: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          _LargeTitle(
-            editing: widget.editing,
-            name: _session.name,
-            startedAt: _session.startedAt,
-            clock: _clock,
-            volumeKg: _session.volumeKg,
-            massUnit: widget.massUnit,
-            completedSets: _session.completedSets,
-            movements: exercises.length,
+  /// A phone narrower than this has thinner margins, so three squares still
+  /// stand beside a lift's name.
+  bool get _narrow => MediaQuery.sizeOf(context).width < 360;
+
+  double get _margin => _narrow ? AppSpacing.lg : AppSpacing.screen;
+
+  Widget _header() => SessionHeader(
+    session: _session,
+    editing: widget.editing,
+    clock: _clock,
+    onBack: () => Navigator.of(context).maybePop(),
+    onMenu: _sessionMenu,
+    onAdd: _session.exercises.length >= SessionLimits.movements
+        ? null
+        : _addExercises,
+    onOpenCoach: widget.onOpenCoach,
+    onFinish: _session.completedSets > 0 ? _finish : null,
+  );
+
+  Widget _sheet(SetSpot spot) {
+    final lifts = _session.exercises;
+    // Lit by the walkthrough, which says a lift is held to be moved.
+    return WalkthroughTarget(
+      id: WalkthroughSpot.movement,
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: _margin),
+        child: SetSheet(
+          lines: sessionLines(
+            _session,
+            widget.massUnit,
+            spot: spot,
+            previous: _previousFor,
           ),
-          const SizedBox(height: AppSpacing.lg),
-        ],
-      ),
-      itemCount: exercises.length,
-      itemBuilder: (context, i) {
-        final exercise = exercises[i];
-        // Animated, because ticking the last set collapses the card under
-        // the lifter's finger. A jump cut there reads as the card having been
-        // deleted. Not when it folds to be carried, which is why it is keyed
-        // by fold — see [_hold].
-        return KeyedSubtree(
-          key: ValueKey<String>(exercise.id),
-          child: AnimatedSize(
-            key: ValueKey<int>(_folds[exercise.id] ?? 0),
-            duration: AppMotion.base,
-            curve: AppMotion.snappy,
-            alignment: Alignment.topCenter,
-            child: _card(exercise, i, movable: movable),
-          ),
-        );
-      },
-      footer: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          if (full)
-            Padding(
-              padding: const EdgeInsets.only(top: AppSpacing.xs),
-              child: Text(
-                '${SessionLimits.movements} movements is the most one session '
-                'holds.',
-                textAlign: TextAlign.center,
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: AppColors.textTertiary),
-              ),
-            ),
-          const SizedBox(height: AppSpacing.xl),
-          // Destructive, so it sits at the bottom of the list rather than in
-          // the chrome. Not while editing: a session that happened is deleted
-          // from its page, softly, with Undo.
-          if (!widget.editing)
-            Center(
-              child: AppTextButton(
-                label: 'Discard session',
-                onPressed: _confirmDiscard,
-                style: TextButton.styleFrom(foregroundColor: AppColors.danger),
-              ),
-            ),
-          // The room held while a movement is carried ([_slack]). Fresh for
-          // each carry, so it is there in full on the frame the card folds;
-          // eased away once the card has opened again.
-          AnimatedSize(
-            key: ValueKey<int>(_carries),
-            duration: AppMotion.base,
-            curve: AppMotion.snappy,
-            alignment: Alignment.topCenter,
-            child: SizedBox(height: _slack),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// One movement's card, at [index] in the list.
-  Widget _card(SessionExercise exercise, int index, {required bool movable}) =>
-      ExerciseCard(
-        key: _cards.putIfAbsent(
-          exercise.id,
-          () => GlobalKey(debugLabel: 'card ${exercise.id}'),
-        ),
-        exercise: exercise,
-        catalogue: _lookup.find(exercise.name),
-        massUnit: widget.massUnit,
-        previous: _previousFor(exercise.name),
-        reason: _reasonFor(exercise),
-        isCollapsed: _isCollapsed(exercise),
-        onToggleCollapsed: () => _toggleCollapsed(exercise),
-        onOpenStats: () => _openStats(exercise.name),
-        onSwap: () => _swap(exercise),
-        onAddSet: () => _addSet(exercise),
-        onRemove: () => _removeExercise(exercise),
-        onToggle: _toggle,
-        onCommit: _commit,
-        focusFor: _node,
-        onCycleSetType: _cycleType,
-        onSetMenu: (set) => _setMenu(exercise, set),
-        onRemoveSet: (set) => _removeSet(exercise, set),
-        onRejected: _refused,
-        reorderIndex: movable ? index : null,
-        isHeld: _held == exercise.id,
-        onHeld: () => _hold(exercise),
-        onLetGo: () => _letGo(exercise),
-      );
-}
-
-/// Previous, next, *Log set*, Done — above the keyboard, while a number is
-/// being typed. Glass, like the dock whose place it takes.
-///
-/// **The iOS number pad has no return key**, and Flutter does not put a field
-/// away when you tap elsewhere on a phone. With neither, the only way to close
-/// the keyboard was to leave the screen. This is the third way out, and the
-/// fast path through a set: type the weight, next, type the reps, log it.
-class _KeyboardBar extends StatelessWidget {
-  const _KeyboardBar({
-    required this.onPrevious,
-    required this.onNext,
-    required this.onLogSet,
-    required this.onDone,
-  });
-
-  final VoidCallback onPrevious;
-  final VoidCallback onNext;
-  final VoidCallback onLogSet;
-  final VoidCallback onDone;
-
-  @override
-  Widget build(BuildContext context) {
-    // Part of the field's own tap region. Without it, pressing the bar counted
-    // as a tap outside the field: the field let go on the pointer-down, the
-    // bar — shown only while a field has focus — was gone before the tap
-    // landed, and nothing on it could ever be pressed.
-    return TextFieldTapRegion(
-      child: GlassSurface.bar(
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-        child: Row(
-          children: <Widget>[
-            AppIconButton(
-              icon: Icons.keyboard_arrow_up,
-              onPressed: onPrevious,
-              tooltip: 'Previous field',
-              color: AppColors.textSecondary,
-            ),
-            AppIconButton(
-              icon: Icons.keyboard_arrow_down,
-              onPressed: onNext,
-              tooltip: 'Next field',
-              color: AppColors.textSecondary,
-            ),
-            const Spacer(),
-            AppTextButton(label: 'Log set', onPressed: onLogSet),
-            AppTextButton(
-              label: 'Done',
-              onPressed: onDone,
-              style: TextButton.styleFrom(
-                foregroundColor: AppColors.textPrimary,
-              ),
-            ),
-          ],
+          endHeader: widget.massUnit.suffix,
+          endWidth: _narrow ? 50 : 60,
+          rowHeight: 48,
+          numbered: allNumbered(_session),
+          onLine: (i) => _take(spotOn(lifts[i])),
+          onSquare: (i, n) => _take((lift: lifts[i], set: lifts[i].sets[n])),
+          onSquareHold: (i, n) => _setMenu(lifts[i], lifts[i].sets[n]),
+          onMove: _moved,
         ),
       ),
     );
   }
-}
 
-/// The bar across the top: back, and **Finish** — and, once the large title
-/// has scrolled under it, the session's name and clock on glass.
-///
-/// At the top of the list it is only its two controls over the photograph:
-/// the large title below says everything, and a pane with nothing under it
-/// yet would be glass over glass. It folds in as the title passes beneath,
-/// the way a navigation bar does.
-class _TopBar extends StatelessWidget {
-  const _TopBar({
-    this.editing = false,
-    required this.scroll,
-    required this.alwaysFolded,
-    required this.onBack,
-    required this.name,
-    required this.startedAt,
-    required this.clock,
-    required this.canFinish,
-    required this.onFinish,
-    required this.onAdd,
-  });
+  Widget _heading(String label, SetSpot spot) => InHandHeading(
+    label: label,
+    onSwap: () => _swap(spot.lift),
+    onMenu: _liftMenu,
+  );
 
-  final ScrollController scroll;
-  final bool alwaysFolded;
-
-  /// Done instead of Finish, and no running clock — see
-  /// [ActiveSessionScreen.editing].
-  final bool editing;
-
-  /// Leaves the session running and goes back. Safe and non-destructive: every
-  /// change is already persisted, the session stays open, and Track offers to
-  /// resume it — which is why this needs no confirmation.
-  final VoidCallback onBack;
-
-  final String name;
-  final DateTime startedAt;
-
-  /// Read by the clock alone — see `_ActiveSessionScreenState._clock`.
-  final ValueListenable<DateTime> clock;
-  final bool canFinish;
-  final VoidCallback onFinish;
-
-  /// Adds movements. Null when the session is full.
-  final VoidCallback? onAdd;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final top = MediaQuery.paddingOf(context).top;
-    return AnimatedBuilder(
-      animation: scroll,
-      builder: (context, _) {
-        final offset = scroll.hasClients ? scroll.offset : 0.0;
-        // Folded once the name in the large title has passed under the bar.
-        final t = alwaysFolded ? 1.0 : ((offset - 28) / 44).clamp(0.0, 1.0);
-        return Stack(
-          children: <Widget>[
-            Positioned.fill(
-              child: IgnorePointer(
-                child: Opacity(
-                  opacity: t,
-                  child: const GlassSurface.bar(child: SizedBox.expand()),
-                ),
-              ),
-            ),
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: Container(
-                height: 1,
-                color: Colors.white.withValues(alpha: 0.08 * t),
-              ),
-            ),
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                AppSpacing.sm,
-                top,
-                AppSpacing.lg,
-                0,
-              ),
-              child: SizedBox(
-                height: _ActiveSessionScreenState._barHeight,
-                child: Row(
-                  children: <Widget>[
-                    AppIconButton(
-                      onPressed: onBack,
-                      icon: backIcon(context),
-                      color: AppColors.textSecondary,
-                      tooltip: editing
-                          ? 'Back — your changes are saved'
-                          : 'Back — the session stays open',
-                    ),
-                    const SizedBox(width: AppSpacing.xs),
-                    Expanded(
-                      child: Opacity(
-                        opacity: t,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            Text(
-                              name,
-                              style: theme.textTheme.titleSmall,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            if (editing)
-                              Text(
-                                'Editing',
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: AppColors.textSecondary,
-                                ),
-                              )
-                            else
-                              ValueListenableBuilder<DateTime>(
-                                valueListenable: clock,
-                                builder: (context, now, _) => Text(
-                                  _clockText(now.difference(startedAt).abs()),
-                                  style: theme.textTheme.labelSmall?.copyWith(
-                                    color: AppColors.textSecondary,
-                                    fontFeatures: const <FontFeature>[
-                                      FontFeature.tabularFigures(),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.xs),
-                    Tooltip(
-                      message: 'Add exercise',
-                      excludeFromSemantics: true,
-                      child: AppTextButton(
-                        label: 'Add',
-                        icon: Icons.add,
-                        onPressed: onAdd,
-                        style: TextButton.styleFrom(
-                          foregroundColor: AppColors.textPrimary,
-                          visualDensity: VisualDensity.compact,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.sm,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.xs),
-                    AppFilledButton(
-                      // Nothing ticked is not a session. Finishing would put an
-                      // empty row in the log and an empty card in the
-                      // cross-app feed.
-                      onPressed: canFinish ? onFinish : null,
-                      label: editing ? 'Done' : 'Finish',
-                      style: FilledButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        minimumSize: const Size(0, 40),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.lg,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        );
-      },
+  Widget _foot(SetSpot spot, {required bool keyboardUp}) {
+    final set = spot.set;
+    final previous = _previousFor(spot.lift.name);
+    final reason = _reasonFor(spot.lift);
+    final best = _best;
+    final dials = SetFoot(
+      heading: _heading(spotLabel(spot), spot),
+      typing: keyboardUp,
+      lines: <String>[
+        // One of the two where large text and a short phone leave room for one:
+        // what is in hand has to stay on the screen with its menu.
+        if (previous != null && (reason == null || !_cramped))
+          lastTimeLine(previous, widget.massUnit),
+        ?reason,
+        if (set == null) 'No sets yet.',
+      ],
+      weight: set == null ? null : _weightDial(set, steps: !keyboardUp),
+      reps: set == null ? null : _repsDial(set, steps: !keyboardUp),
+    );
+    if (best == null || keyboardUp) return dials;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        BestNotice(headline: best.headline, detail: best.detail),
+        dials,
+      ],
     );
   }
-}
 
-/// The name, large, and the session in one line: elapsed · volume · sets ·
-/// movements. It scrolls with the list and hands the name to the bar.
-///
-/// **One line, not a card of four.** The two-by-two card was the fix for four
-/// columns colliding at 390pt ("1410 kg3"); a sentence that wraps cannot
-/// collide, and it gives the list the height the card took.
-class _LargeTitle extends StatelessWidget {
-  const _LargeTitle({
-    this.editing = false,
-    required this.name,
-    required this.startedAt,
-    required this.clock,
-    required this.volumeKg,
-    required this.massUnit,
-    required this.completedSets,
-    required this.movements,
-  });
+  /// The figures stand smaller where there is less to stand in.
+  double get _figure => _short ? 42 : 54;
 
-  final bool editing;
-  final String name;
-  final DateTime startedAt;
-  final ValueListenable<DateTime> clock;
+  Widget _weightDial(SessionSet set, {required bool steps}) => SetDial(
+    label: 'Weight',
+    lessLabel: 'Less weight',
+    moreLabel: 'More weight',
+    onLess: () => _stepWeight(set, -1),
+    onMore: () => _stepWeight(set, 1),
+    steps: steps,
+    field: SetNumberField(
+      setId: set.id,
+      value: set.weightKg == 0
+          ? ''
+          : _plain(Mass.kilograms(set.weightKg).displayValue(widget.massUnit)),
+      field: SetField.weight,
+      massUnit: widget.massUnit,
+      unit: widget.massUnit.suffix,
+      size: _figure,
+      focusNode: _weight,
+      onRejected: _refused,
+      onCommit: (text) =>
+          _commit(set, weightKg: weightFromText(text, widget.massUnit)),
+    ),
+  );
 
-  /// Canonical kilograms. Summed before rounding, then rendered once.
-  final double volumeKg;
-  final MassUnit massUnit;
-  final int completedSets;
-  final int movements;
+  Widget _repsDial(SessionSet set, {required bool steps}) => SetDial(
+    label: 'Reps',
+    lessLabel: 'Fewer reps',
+    moreLabel: 'More reps',
+    onLess: () => _stepReps(set, -1),
+    onMore: () => _stepReps(set, 1),
+    steps: steps,
+    field: SetNumberField(
+      setId: set.id,
+      value: set.reps == 0 ? '' : '${set.reps}',
+      field: SetField.reps,
+      massUnit: widget.massUnit,
+      size: _figure,
+      focusNode: _reps,
+      onRejected: _refused,
+      onCommit: (text) => _commit(set, reps: repsFromText(text)),
+    ),
+  );
 
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    // On glass (8): the session's name and where it stands, as one panel over
-    // the light rather than loose type on the page.
-    return GlassSurface(
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          SectionLabel(editing ? 'Editing' : 'In progress'),
-          const SizedBox(height: AppSpacing.xs),
-          Text(name, style: theme.textTheme.headlineSmall, maxLines: 2),
-          const SizedBox(height: AppSpacing.sm),
-          ValueListenableBuilder<DateTime>(
-            valueListenable: clock,
-            builder: (context, now, _) => Text.rich(
-              TextSpan(
-                children: <InlineSpan>[
-                  TextSpan(
-                    // Editing, the date: which session this is, not how long ago
-                    // it started.
-                    text: editing
-                        ? _dateText(startedAt)
-                        : _clockText(now.difference(startedAt).abs()),
-                    style: const TextStyle(
-                      color: AppColors.textPrimary,
-                      fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
-                    ),
-                  ),
-                  TextSpan(
-                    text: <String>[
-                      '',
-                      if (volumeKg > 0)
-                        Mass.kilograms(volumeKg).label(massUnit),
-                      '$completedSets ${completedSets == 1 ? 'set' : 'sets'}',
-                      '$movements ${movements == 1 ? 'movement' : 'movements'}',
-                    ].join('  ·  '),
-                  ),
-                ],
-              ),
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: AppColors.textSecondary,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
+  static String _plain(double v) =>
+      v == v.roundToDouble() ? '${v.round()}' : '$v';
 
-/// What floats at the foot of the session: the coach's mark, and the rest
-/// timer's dock under it while resting.
-///
-/// **The mark rides above the dock**, as it rides above the nav pill on the
-/// tabs, so the two never cover each other. The dock rises from the bottom
-/// edge when a rest starts and sinks when it ends; the mark moves with it.
-class _Foot extends StatelessWidget {
-  const _Foot({required this.coach, required this.dock});
-
-  final Widget? coach;
-  final Widget? dock;
-
-  @override
-  Widget build(BuildContext context) {
+  Widget _buttons(SetSpot spot) {
+    final set = spot.set;
+    final rest = widget.editing ? null : _rest;
     return SafeArea(
       top: false,
-      minimum: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
-        0,
-        AppSpacing.lg,
-        AppSpacing.lg,
-      ),
+      minimum: EdgeInsets.fromLTRB(_margin, 0, _margin, AppSpacing.lg),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          ?coach,
-          AnimatedSwitcher(
-            duration: AppMotion.base,
-            switchInCurve: AppMotion.entrance,
-            switchOutCurve: AppMotion.exit,
-            transitionBuilder: (child, animation) => SizeTransition(
-              sizeFactor: animation,
-              axisAlignment: 1,
-              child: FadeTransition(opacity: animation, child: child),
+          if (rest != null) ...<Widget>[
+            _Dock(
+              rest: rest,
+              clock: _clock,
+              onAdjust: _adjustRest,
+              onDismiss: () => setState(() => _rest = null),
             ),
-            child: dock == null
-                ? const SizedBox(
-                    key: ValueKey<String>('none'),
-                    width: double.infinity,
-                  )
-                : Padding(
-                    key: const ValueKey<String>('dock'),
-                    padding: const EdgeInsets.only(top: AppSpacing.md),
-                    child: dock,
-                  ),
-          ),
+            const SizedBox(height: 10),
+          ],
+          if (set == null)
+            SlabButton(
+              label: 'Add first set',
+              onPressed: () => _addSet(spot.lift),
+            )
+          else if (set.isCompleted)
+            SlabButton(label: 'Undo set', filled: false, onPressed: _logSet)
+          else
+            // The button the walkthrough's practice set asks for.
+            WalkthroughTarget(
+              id: WalkthroughSpot.setTick,
+              child: SlabButton(label: 'Log set', onPressed: _logSet),
+            ),
         ],
       ),
     );
@@ -2177,89 +1763,4 @@ class _RestRow extends StatelessWidget {
       ),
     );
   }
-}
-
-String _clockText(Duration d) {
-  final h = d.inHours;
-  final m = d.inMinutes.remainder(60).toString().padLeft(2, '0');
-  final sec = d.inSeconds.remainder(60).toString().padLeft(2, '0');
-  return h > 0 ? '$h:$m:$sec' : '$m:$sec';
-}
-
-class _EmptyState extends StatelessWidget {
-  const _EmptyState({
-    this.editing = false,
-    required this.onAdd,
-    required this.onOpenLibrary,
-    required this.onDiscard,
-  });
-
-  final bool editing;
-  final VoidCallback onAdd;
-
-  /// Fills the session from one of the lifter's saved workouts. **Null when
-  /// there is no library** — a build with no on-device database.
-  final VoidCallback? onOpenLibrary;
-
-  /// Discard has to be reachable **here too**: Finish is disabled with nothing
-  /// logged, and backing out leaves the session open.
-  final VoidCallback onDiscard;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.xxl),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Text(
-              editing ? 'Nothing left in this session' : 'The clock is running',
-              style: theme.textTheme.titleMedium,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              editing
-                  ? 'Add a movement, or go back and delete the session.'
-                  : 'Add the first movement when you get to it.',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: AppColors.textSecondary,
-              ),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: AppSpacing.xl),
-            PrimaryButton(label: 'Add exercise', onPressed: onAdd),
-            if (onOpenLibrary != null && !editing) ...<Widget>[
-              const SizedBox(height: AppSpacing.sm),
-              AppOutlinedButton(
-                onPressed: onOpenLibrary,
-                label: 'Your workouts',
-                expand: true,
-              ),
-            ],
-            if (!editing) ...<Widget>[
-              const SizedBox(height: AppSpacing.sm),
-              AppTextButton(
-                label: 'Discard session',
-                onPressed: onDiscard,
-                style: TextButton.styleFrom(foregroundColor: AppColors.danger),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// `Tue 23 Sep` — which session is being edited.
-String _dateText(DateTime d) {
-  const days = <String>['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  const months = <String>[
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-  ];
-  return '${days[d.weekday - 1]} ${d.day} ${months[d.month - 1]}';
 }

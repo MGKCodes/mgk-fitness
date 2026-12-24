@@ -35,16 +35,16 @@ enum WalkthroughSpot {
   /// You's way into Settings.
   settings,
 
-  /// In a session: the tick of the set that is next.
+  /// In a session: *Log set*, for the set in hand.
   setTick,
 
   /// In a session: the rest timer, while it runs.
   rest,
 
-  /// In a session: a movement's swap control.
+  /// In a session: the swap control of the lift in hand.
   swap,
 
-  /// In a session: a movement's picture and name, where it is held to be
+  /// In a session: the sheet, where a movement is held by its name to be
   /// moved (ADR-0005).
   movement,
 }

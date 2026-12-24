@@ -20,6 +20,8 @@ import 'package:mgk_lift/src/features/tracking/domain/workout_library.dart';
 import 'package:mgk_lift/src/features/tracking/presentation/active_session_screen.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
+import '../tracking/session_driver.dart';
+
 /// The walkthrough over the real app (ADR-0006): one control lit at a time,
 /// the tabs changing as it goes, then a practice set in a real session that
 /// nothing keeps.
@@ -127,14 +129,14 @@ void main() {
     // The practice session: a real session screen, one movement.
     await next(tester);
     expect(find.byType(ActiveSessionScreen), findsOneWidget);
-    expect(find.text(kPracticeName), findsWidgets);
+    expect(find.text(kPracticeName.toUpperCase()), findsOneWidget);
     expect(find.text(kPracticeMovement), findsOneWidget);
     expect(said(WalkthroughStep.logASet), findsOneWidget);
 
     // The lifter's own tap, through the hole, logs the set and moves on.
-    await tester.tap(find.byTooltip('Mark done').first);
+    await logSet(tester);
     await tester.pumpAndSettle();
-    expect(find.byTooltip('Mark not done'), findsOneWidget);
+    expect(sheetLines(tester).single.semanticsLabel, contains('1 of 3'));
     expect(said(WalkthroughStep.rest), findsOneWidget);
     expect(find.text('RESTING'), findsOneWidget, reason: 'the timer started');
 
@@ -207,7 +209,7 @@ void main() {
     while (said(WalkthroughStep.logASet).evaluate().isEmpty) {
       await next(tester);
     }
-    await tester.tap(find.byTooltip('Mark done').first);
+    await logSet(tester);
     await tester.pumpAndSettle();
     await skip(tester);
 
@@ -257,7 +259,7 @@ void main() {
     expect(ended, 2);
   });
 
-  testWidgets('nothing under the veil takes a tap but the lit tick', (
+  testWidgets('nothing under the veil takes a tap but the lit button', (
     tester,
   ) async {
     await shell(tester);
@@ -273,14 +275,15 @@ void main() {
 
     await tester.pumpWidget(const SizedBox.shrink());
     await shell(tester, from: WalkthroughStep.logASet);
-    // The second set's tick is not the one lit.
-    await tester.tap(find.byTooltip('Mark done').at(1), warnIfMissed: false);
+    // The second set's square is not what is lit.
+    await tester.tap(square(kPracticeMovement, 'set 2'), warnIfMissed: false);
     await tester.pumpAndSettle();
-    expect(find.byTooltip('Mark not done'), findsNothing);
+    expect(heading('$kPracticeMovement, set 1 of 3'), findsOneWidget);
+    expect(sheetLines(tester).single.semanticsLabel, contains('0 of 3'));
     expect(said(WalkthroughStep.logASet), findsOneWidget);
 
     // Next moves on without the tap, for anybody who would rather not; with
-    // no set ticked there is no rest to point at, so that step is passed.
+    // no set logged there is no rest to point at, so that step is passed.
     await next(tester);
     expect(said(WalkthroughStep.rest), findsNothing);
     expect(onCard(kSwapLineByHand), findsOneWidget);
@@ -298,7 +301,7 @@ void main() {
       history: history,
       restAlerts: alerts,
     );
-    await tester.tap(find.byTooltip('Mark done').first);
+    await logSet(tester);
     await tester.pumpAndSettle();
     expect(find.text('RESTING'), findsOneWidget);
 

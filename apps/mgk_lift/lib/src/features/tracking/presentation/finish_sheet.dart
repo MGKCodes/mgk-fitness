@@ -63,7 +63,7 @@ class FinishDecision {
 /// **Finish used to be a single tap with no way back**, on a button in the
 /// header, and it kept every unticked set as though it had happened. Unticked
 /// sets are now dropped (decision D3), so this says so **first**, in the one
-/// place the lifter can still do something about it: keep going and tick them.
+/// place the lifter can still do something about it: keep going and log them.
 ///
 /// **Saving is asked here, and only here (R4).** The workout used to learn
 /// from the session on its own, with an Undo on the summary; the summary also
@@ -206,7 +206,7 @@ class _FinishSheetState extends State<FinishSheet> {
                     if (unticked > 0)
                       _Dropped(
                         '$unticked ${unticked == 1 ? 'set isn\'t' : 'sets aren\'t'} '
-                        'ticked, so ${unticked == 1 ? 'it won\'t' : 'they won\'t'} '
+                        'logged, so ${unticked == 1 ? 'it won\'t' : 'they won\'t'} '
                         'be saved.',
                       ),
                     if (unticked > 0 && empty > 0)

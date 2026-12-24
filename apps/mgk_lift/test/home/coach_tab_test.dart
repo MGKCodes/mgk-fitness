@@ -499,7 +499,7 @@ void main() {
       );
       await tester.tap(find.text('RESUME SESSION'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byType(CoachButton));
+      await tester.tap(find.byTooltip('Ask the coach'));
       await tester.pumpAndSettle();
 
       expect(find.byType(CoachSheet), findsOneWidget);

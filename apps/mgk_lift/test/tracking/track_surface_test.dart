@@ -1132,7 +1132,7 @@ void main() {
       await tester.tap(find.text('Blank session'));
       await tester.pumpAndSettle();
       expect(find.byType(ActiveSessionScreen), findsOneWidget);
-      expect(find.text('Add exercise'), findsOneWidget);
+      expect(find.text('ADD EXERCISE'), findsOneWidget);
 
       // And backing out leaves Track offering it back.
       await tester.tap(find.byIcon(Icons.arrow_back));

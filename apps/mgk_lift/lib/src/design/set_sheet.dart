@@ -1,8 +1,10 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
+import '../features/tracking/presentation/lifted_while_dragged.dart';
 import 'figure_tile.dart';
 import 'lift_type.dart';
 
@@ -50,6 +52,7 @@ class SheetLine {
     this.struck = false,
     this.quietEnd = false,
     this.semanticsLabel,
+    this.id,
   });
 
   final String name;
@@ -74,6 +77,10 @@ class SheetLine {
   /// What a screen reader says for the row. Without one it says the name and
   /// the last column.
   final String? semanticsLabel;
+
+  /// Which lift this is, whatever its name and wherever it stands: a sheet
+  /// whose lifts can be moved needs it to follow one from place to place.
+  final Object? id;
 }
 
 /// A session as a training log: a row to a lift, a square to a set.
@@ -88,6 +95,13 @@ class SheetLine {
 /// squares on the name's row. The whole sheet then stands each lift's squares
 /// on a row of their own under its name, so no square is drawn too small to
 /// read or press and every lift is still laid out the same way.
+///
+/// ## A sheet whose lifts can be moved
+///
+/// Given [onMove], a lift is held by its name and dragged to another place
+/// (decision 0005). The rows then scroll inside the height the sheet is given,
+/// under its column heads, because the list has to scroll itself when a lift
+/// is carried to an edge. They keep the [SheetLine.strong] lift in view.
 class SetSheet extends StatelessWidget {
   const SetSheet({
     super.key,
@@ -97,6 +111,9 @@ class SetSheet extends StatelessWidget {
     this.rowHeight = 44,
     this.onSquare,
     this.onLine,
+    this.onSquareHold,
+    this.onMove,
+    this.numbered = true,
   });
 
   final List<SheetLine> lines;
@@ -116,6 +133,17 @@ class SetSheet extends StatelessWidget {
 
   /// Pressing a lift's name.
   final void Function(int line)? onLine;
+
+  /// Holding a square, on a sheet whose squares are pressed.
+  final void Function(int line, int square)? onSquareHold;
+
+  /// A lift was dragged, or moved by a screen reader: the row it was, then the
+  /// row it lands on. Needs a height that is bounded and lines with an id.
+  final void Function(int from, int to)? onMove;
+
+  /// Whether the columns are numbered. Off where a warm-up has a square, and
+  /// the third square is the second set.
+  final bool numbered;
 
   static const double _cell = 40;
   static const double _smallestCell = 28;
@@ -137,6 +165,23 @@ class SetSheet extends StatelessWidget {
             : math.min(_cell, room / columns - _gap);
         final stacked = fits < _smallestCell || scale > 1.3;
         final cell = stacked ? _cell : fits;
+        if (onMove != null) {
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              _header(columns, cell, stacked),
+              Flexible(
+                child: _MovingRows(
+                  lines: lines,
+                  height: box.maxHeight,
+                  onMove: onMove!,
+                  row: (i) => _row(i, lines[i], columns, cell, stacked),
+                ),
+              ),
+            ],
+          );
+        }
         return Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -158,7 +203,7 @@ class SetSheet extends StatelessWidget {
         child: Row(
           children: <Widget>[
             const Spacer(),
-            if (!stacked)
+            if (!stacked && numbered)
               for (var set = 1; set <= columns; set++)
                 SizedBox(
                   width: cell + _gap,
@@ -324,23 +369,38 @@ class SetSheet extends StatelessWidget {
         ? words
         : PressScale(
             onTap: () => tap(index),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: rowHeight),
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: words,
+            // A name that is held to be moved is under a thumb that may only
+            // be scrolling, so it does not tick on the way down.
+            haptic: onMove == null,
+            // Pressed anywhere in its column, not only on the letters.
+            child: ColoredBox(
+              color: Colors.transparent,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: rowHeight),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  heightFactor: 1,
+                  child: words,
+                ),
               ),
             ),
           );
-    if (!readsEnd) return pressable;
-    return Semantics(
+    if (!readsEnd) return _held(index, pressable);
+    final said = Semantics(
       label: line.semanticsLabel ?? '${line.name}, ${line.end}',
       button: tap != null,
       onTap: tap == null ? null : () => tap(index),
       excludeSemantics: true,
       child: pressable,
     );
+    return _held(index, said);
   }
+
+  /// [name] as the place its lift is held to be moved. One lift has nowhere
+  /// to go, so nothing on it can be held.
+  Widget _held(int index, Widget name) => onMove == null || lines.length < 2
+      ? name
+      : ReorderableDelayedDragStartListener(index: index, child: name);
 
   /// A square with the room round it that a finger needs.
   Widget _slot(int line, int index, SheetSquare square, double cell) {
@@ -350,22 +410,152 @@ class SetSheet extends StatelessWidget {
     );
     final tap = onSquare;
     if (tap == null) return drawn;
+    final hold = onSquareHold;
     return Semantics(
       button: true,
       selected: square.state == SquareState.now,
       label: square.semanticsLabel ?? 'Set ${index + 1}, ${square.text}',
       onTap: () => tap(line, index),
+      onLongPress: hold == null ? null : () => hold(line, index),
       excludeSemantics: true,
-      child: PressScale(
-        onTap: () => tap(line, index),
-        focusRadius: _SquareBox.radius,
-        child: SizedBox(
-          height: rowHeight,
-          child: Center(widthFactor: 1, child: drawn),
+      child: GestureDetector(
+        onLongPress: hold == null ? null : () => hold(line, index),
+        child: PressScale(
+          onTap: () => tap(line, index),
+          focusRadius: _SquareBox.radius,
+          child: ColoredBox(
+            color: Colors.transparent,
+            child: SizedBox(
+              height: rowHeight,
+              child: Center(widthFactor: 1, child: drawn),
+            ),
+          ),
         ),
       ),
     );
   }
+}
+
+/// The rows of a sheet whose lifts can be moved, scrolling in the height they
+/// are given with the lift being done in view.
+class _MovingRows extends StatefulWidget {
+  const _MovingRows({
+    required this.lines,
+    required this.height,
+    required this.onMove,
+    required this.row,
+  });
+
+  final List<SheetLine> lines;
+  final double height;
+  final void Function(int from, int to) onMove;
+  final Widget Function(int index) row;
+
+  @override
+  State<_MovingRows> createState() => _MovingRowsState();
+}
+
+class _MovingRowsState extends State<_MovingRows> {
+  final ScrollController _scroll = ScrollController();
+  final Map<Object, GlobalKey> _rows = <Object, GlobalKey>{};
+
+  Object _id(int index) => widget.lines[index].id ?? index;
+
+  static Object? _strong(List<SheetLine> lines) {
+    for (final (i, line) in lines.indexed) {
+      if (line.strong) return line.id ?? i;
+    }
+    return null;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _reveal(still: true);
+  }
+
+  @override
+  void didUpdateWidget(_MovingRows old) {
+    super.didUpdateWidget(old);
+    // Only when something moved it. A lifter who has scrolled away to look at
+    // another lift is not brought back by the next rebuild.
+    if (_strong(old.lines) != _strong(widget.lines) ||
+        old.lines.length != widget.lines.length ||
+        old.height != widget.height) {
+      _reveal();
+    }
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  /// Scrolls by as little as brings the lift being done into view.
+  void _reveal({bool still = false}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      final id = _strong(widget.lines);
+      final row = id == null ? null : _rows[id]?.currentContext;
+      final box = row?.findRenderObject();
+      if (box == null || !box.attached) return;
+      final viewport = RenderAbstractViewport.of(box);
+      final position = _scroll.position;
+      final atTop = viewport.getOffsetToReveal(box, 0).offset;
+      final atFoot = viewport.getOffsetToReveal(box, 1).offset;
+      var to = position.pixels;
+      if (to < atFoot) to = atFoot;
+      if (to > atTop) to = atTop;
+      to = to.clamp(position.minScrollExtent, position.maxScrollExtent);
+      if ((to - position.pixels).abs() < 0.5) return;
+      if (still || (MediaQuery.maybeDisableAnimationsOf(context) ?? false)) {
+        _scroll.jumpTo(to);
+      } else {
+        _scroll.animateTo(
+          to,
+          duration: AppMotion.base,
+          curve: AppMotion.standard,
+        );
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => ReorderableListView.builder(
+    scrollController: _scroll,
+    shrinkWrap: true,
+    padding: EdgeInsets.zero,
+    keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+    // Every row is built, however long the session: the one being done has to
+    // be there to be measured and scrolled to.
+    scrollCacheExtent: const ScrollCacheExtent.pixels(8000),
+    // A lift is held by its name and nothing else (see [SetSheet._held]).
+    buildDefaultDragHandles: false,
+    onReorderStart: (_) => AppHaptics.tap(),
+    onReorderItem: (from, to) {
+      if (from != to) widget.onMove(from, to);
+    },
+    proxyDecorator: (child, index, animation) => liftedWhileDragged(
+      DecoratedBox(
+        decoration: const BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: AppRadius.cardAll,
+        ),
+        child: child,
+      ),
+      animation,
+    ),
+    itemCount: widget.lines.length,
+    itemBuilder: (context, i) => KeyedSubtree(
+      key: ValueKey<Object>(_id(i)),
+      child: KeyedSubtree(
+        key: _rows.putIfAbsent(_id(i), GlobalKey.new),
+        child: widget.row(i),
+      ),
+    ),
+    footer: Container(height: 1, color: AppColors.hairline),
+  );
 }
 
 class _SquareBox extends StatelessWidget {

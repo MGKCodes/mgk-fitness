@@ -4,12 +4,12 @@ import 'package:mgk_lift/src/core/database/app_database.dart';
 import 'package:mgk_lift/src/features/tracking/data/drift_session_recorder.dart';
 import 'package:mgk_lift/src/features/tracking/domain/session.dart';
 import 'package:mgk_lift/src/features/tracking/presentation/active_session_screen.dart';
-// Prefixed: drift generates its own `SetRow` for the sets table.
-import 'package:mgk_lift/src/features/tracking/presentation/exercise_card.dart'
-    as card;
+import 'package:mgk_lift/src/design/design.dart';
 import 'package:mgk_lift/src/features/tracking/presentation/finish_sheet.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
+
+import 'session_driver.dart';
 
 /// The session screen after the 2026-09-28 audit: typing, the keyboard,
 /// removal, the Finish sheet and the limits. Every test here describes a
@@ -69,11 +69,6 @@ void main() {
 
   Future<List<SetRow>> storedSets() => db.select(db.exerciseSets).get();
 
-  Future<void> leaveField(WidgetTester tester) async {
-    FocusManager.instance.primaryFocus?.unfocus();
-    await tester.pumpAndSettle();
-  }
-
   group('typing', () {
     testWidgets('a number is saved when the field is left, not per keystroke', (
       tester,
@@ -104,8 +99,8 @@ void main() {
       await tester.pump();
       expect(tester.testTextInput.isVisible, isTrue);
 
-      // The session's name, well away from every field.
-      await tester.tapAt(tester.getCenter(find.text('IN PROGRESS')));
+      // The sheet's head, well away from both numbers.
+      await tester.tapAt(tester.getCenter(find.text('KG')));
       await tester.pumpAndSettle();
 
       // The iOS number pad has no key for this, and Flutter does not do it on
@@ -162,33 +157,31 @@ void main() {
     });
   });
 
-  group('ticking', () {
-    testWidgets('a tick needs reps', (tester) async {
+  group('logging', () {
+    testWidgets('a set needs reps', (tester) async {
       await bench(<(int, double, bool)>[(0, 60, false)]);
       await tester.pumpWidget(await screen());
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byTooltip('Mark done'));
+      await tester.tap(slab('Log set'));
       await tester.pumpAndSettle();
 
-      // An empty set ticked is a logged set of nothing.
+      // An empty set logged is a logged set of nothing.
       expect((await storedSets()).single.isCompleted, isFalse);
       expect(find.text('Add the reps first.'), findsOneWidget);
     });
 
-    testWidgets('the set to do next is the loud row; done ones recede', (
+    testWidgets('the set to do next is the one in hand; done ones recede', (
       tester,
     ) async {
       await bench(<(int, double, bool)>[(5, 80, true), (5, 80, false)]);
       await tester.pumpWidget(await screen());
       await tester.pumpAndSettle();
 
-      final rows = tester
-          .widgetList<card.SetRow>(find.byType(card.SetRow))
-          .toList();
-      // It was the other way round: done sets took the lighter fill.
-      expect(rows[0].isNext, isFalse);
-      expect(rows[1].isNext, isTrue);
+      expect(
+        sheetLines(tester).single.squares.map((s) => s.state),
+        <SquareState>[SquareState.done, SquareState.now],
+      );
     });
   });
 
@@ -203,20 +196,22 @@ void main() {
       await tester.pumpWidget(await screen());
       await tester.pumpAndSettle();
 
-      final labels = <String>[
-        for (final row in tester.widgetList<card.SetRow>(
-          find.byType(card.SetRow),
-        ))
-          row.label,
-      ];
       // Seen on the emulator before: W, 2, 3.
-      expect(labels, <String>['W', '1', '2']);
+      expect(square('Barbell Bench Press', 'warm-up'), findsOneWidget);
+      expect(square('Barbell Bench Press', 'set 1'), findsOneWidget);
+      expect(square('Barbell Bench Press', 'set 2'), findsOneWidget);
+      expect(square('Barbell Bench Press', 'set 3'), findsNothing);
+      // The columns are not numbered then: the third square is the second
+      // set.
+      expect(tester.widget<SetSheet>(find.byType(SetSheet)).numbered, isFalse);
+      expect(heading('Barbell Bench Press, warm-up'), findsOneWidget);
     });
   });
 
   group('removing', () {
-    testWidgets('a swipe that starts over a number removes the set; Undo '
-        'puts it back', (tester) async {
+    testWidgets('the menu removes the set in hand; Undo puts it back', (
+      tester,
+    ) async {
       final sets = await bench(<(int, double, bool)>[
         (5, 80, false),
         (5, 80, false),
@@ -224,10 +219,7 @@ void main() {
       await tester.pumpWidget(await screen());
       await tester.pumpAndSettle();
 
-      // From over the weight field — which a TextField used to swallow, so the
-      // swipe only worked from the 28px label column.
-      await tester.drag(find.byType(TextField).first, const Offset(-600, 0));
-      await tester.pumpAndSettle();
+      await liftMenu(tester, 'Remove set 1');
       expect(await storedSets(), hasLength(1));
 
       await tester.tap(find.text('Undo'));
@@ -237,21 +229,16 @@ void main() {
       expect(back.map((s) => s.id), contains(sets.first.id));
     });
 
-    testWidgets('holding the label opens the set menu', (tester) async {
+    testWidgets("holding a square opens the set's own menu", (tester) async {
       await bench(<(int, double, bool)>[(5, 80, false), (5, 80, false)]);
       await tester.pumpWidget(await screen());
       await tester.pumpAndSettle();
 
-      await tester.longPress(
-        find.descendant(
-          of: find.byType(card.SetRow).first,
-          matching: find.text('1'),
-        ),
-      );
+      await tester.longPress(square('Barbell Bench Press', 'set 2'));
       await tester.pumpAndSettle();
       expect(find.text('Warm-up'), findsOneWidget);
 
-      await tester.tap(find.text('Remove set'));
+      await tester.tap(find.text('Remove set 2'));
       await tester.pumpAndSettle();
       expect(await storedSets(), hasLength(1));
     });
@@ -263,8 +250,7 @@ void main() {
       await tester.pumpWidget(await screen());
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byTooltip('Remove Barbell Bench Press'));
-      await tester.pumpAndSettle();
+      await liftMenu(tester, 'Remove Barbell Bench Press');
       expect(find.text('Remove Barbell Bench Press?'), findsOneWidget);
       expect(find.text('Its 1 logged set goes with it.'), findsOneWidget);
 
@@ -272,8 +258,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(await db.select(db.exercises).get(), hasLength(1));
 
-      await tester.tap(find.byTooltip('Remove Barbell Bench Press'));
-      await tester.pumpAndSettle();
+      await liftMenu(tester, 'Remove Barbell Bench Press');
       await tester.tap(find.text('Remove'));
       await tester.pumpAndSettle();
       expect(await db.select(db.exercises).get(), isEmpty);
@@ -286,8 +271,7 @@ void main() {
       await tester.pumpWidget(await screen());
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byTooltip('Remove Barbell Bench Press'));
-      await tester.pumpAndSettle();
+      await liftMenu(tester, 'Remove Barbell Bench Press');
       expect(await db.select(db.exercises).get(), isEmpty);
 
       await tester.tap(find.text('Undo'));
@@ -305,11 +289,11 @@ void main() {
       await tester.pumpWidget(await screen());
       await tester.pumpAndSettle();
 
-      await tester.tap(find.widgetWithText(FilledButton, 'Finish'));
+      await tester.tap(headerButton('Finish'));
       await tester.pumpAndSettle();
       expect(find.byType(FinishSheet), findsOneWidget);
       expect(
-        find.text("1 set isn't ticked, so it won't be saved."),
+        find.text("1 set isn't logged, so it won't be saved."),
         findsOneWidget,
       );
 
@@ -334,11 +318,11 @@ void main() {
       await tester.pumpWidget(await screen());
       await tester.pumpAndSettle();
 
-      await tester.tap(find.widgetWithText(FilledButton, 'Finish'));
+      await tester.tap(headerButton('Finish'));
       await tester.pumpAndSettle();
 
       // Seen on the emulator: movements added and never started went without
-      // a word, while a single unticked set was called out.
+      // a word, while a single set left was called out.
       expect(
         find.text("1 movement has nothing logged, so it won't be kept."),
         findsOneWidget,
@@ -351,7 +335,7 @@ void main() {
       await tester.pumpWidget(await screen());
       await tester.pumpAndSettle();
 
-      await tester.tap(find.widgetWithText(FilledButton, 'Finish'));
+      await tester.tap(headerButton('Finish'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Keep going'));
       await tester.pumpAndSettle();
@@ -361,7 +345,7 @@ void main() {
   });
 
   group('limits', () {
-    testWidgets('the twenty-first set cannot be added, and the card says why', (
+    testWidgets('the twenty-first set cannot be added, and the menu says why', (
       tester,
     ) async {
       await bench(<(int, double, bool)>[
@@ -369,17 +353,12 @@ void main() {
       ]);
       await tester.pumpWidget(await screen());
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        find.text('20 sets is the most one movement holds.'),
-        300,
-        // The list's own; every number field has a Scrollable inside it too.
-        scrollable: find.byType(Scrollable).first,
-      );
+      await liftMenu(tester);
+      expect(find.text('20 sets is the most one lift holds.'), findsOneWidget);
 
-      final add = tester.widget<AppTextButton>(
-        find.widgetWithText(AppTextButton, 'Add set'),
-      );
-      expect(add.onPressed, isNull);
+      await tester.tap(find.text('Add a set'));
+      await tester.pumpAndSettle();
+      expect(await storedSets(), hasLength(20));
     });
   });
 
@@ -412,7 +391,7 @@ void main() {
       await tester.pumpWidget(await screen(log: <Session>[lastWeek]));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Add first set'));
+      await tester.tap(slab('Add first set'));
       await tester.pumpAndSettle();
 
       // It started at 0 × 0 while "Last time · 80 kg × 8" sat above it.
@@ -444,6 +423,35 @@ void main() {
       final first = (await storedSets()).firstWhere((s) => s.setNumber == 1);
       expect(first.reps, 6);
       expect(first.isCompleted, isTrue);
+    });
+
+    testWidgets('goes on to the next set, each number kept by its own set', (
+      tester,
+    ) async {
+      await bench(<(int, double, bool)>[(5, 85, false), (5, 85, false)]);
+      await tester.pumpWidget(await screen(keyboard: 300));
+      await tester.pumpAndSettle();
+
+      await tester.showKeyboard(repsField);
+      await tester.pumpAndSettle();
+      tester.testTextInput.enterText('6');
+      await tester.pump();
+      await tester.tap(find.byTooltip('Next field'));
+      await tester.pumpAndSettle();
+      expect(heading('Barbell Bench Press, set 2 of 2'), findsOneWidget);
+      expect(tester.testTextInput.isVisible, isTrue);
+
+      tester.testTextInput.enterText('90');
+      await tester.pump();
+      await tester.tap(find.byTooltip('Previous field'));
+      await tester.pumpAndSettle();
+      expect(heading('Barbell Bench Press, set 1 of 2'), findsOneWidget);
+      expect(find.widgetWithText(TextField, '6'), findsOneWidget);
+
+      final sets = await storedSets()
+        ..sort((a, b) => a.setNumber.compareTo(b.setNumber));
+      expect(sets.map((s) => s.reps), <int>[6, 5]);
+      expect(sets.map((s) => s.weightKg), <double>[85, 90]);
     });
 
     testWidgets('Done closes the keyboard', (tester) async {

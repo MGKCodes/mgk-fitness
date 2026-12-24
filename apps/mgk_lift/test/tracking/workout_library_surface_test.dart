@@ -12,6 +12,8 @@ import 'package:mgk_lift/src/features/tracking/presentation/finish_sheet.dart';
 import 'package:mgk_lift/src/features/tracking/presentation/track_controller.dart';
 import 'package:mgk_lift/src/features/tracking/presentation/workout_library_screen.dart';
 
+import 'session_driver.dart';
+
 /// A three-entry catalogue. The real one is 266 movements and loading it into
 /// every widget test is work no assertion here depends on.
 final ExerciseLookup _lookup = ExerciseLookup(<Exercise>[
@@ -79,18 +81,17 @@ void main() {
   /// From an empty session: the library, then the row's own button, which
   /// fills the session with it — no preview between.
   Future<void> useWorkout(WidgetTester tester, String name) async {
-    await tester.tap(find.text('Your workouts'));
+    await tester.tap(slab('Your workouts'));
     await tester.pumpAndSettle();
     await tester.tap(inRow(name, find.widgetWithText(SmallPill, 'Use')));
     await tester.pumpAndSettle();
   }
 
-  /// Types reps into the first set and ticks it.
+  /// Types reps into the first set, which is in hand, and logs it.
   Future<void> logFirstSet(WidgetTester tester) async {
-    // Weight, then reps, per set — so the reps of the first set are field 1.
-    await tester.enterText(find.byType(TextField).at(1), '5');
+    await tester.enterText(repsField, '5');
     await leaveField(tester);
-    await tester.tap(find.byTooltip('Mark done').first);
+    await logSet(tester);
     await tester.pumpAndSettle();
   }
 
@@ -104,7 +105,7 @@ void main() {
       // The whole point of retiring `_useTemplate`: the second action on a
       // blank session opens the lifter's own saved workouts, and there is no
       // longer any route from here straight into one of the fifteen.
-      expect(find.text('Your workouts'), findsOneWidget);
+      expect(slab('Your workouts'), findsOneWidget);
       expect(find.text('Use a template'), findsNothing);
     });
 
@@ -116,8 +117,8 @@ void main() {
 
       // A build with no on-device database. An action that cannot work is
       // worse than no action.
-      expect(find.text('Your workouts'), findsNothing);
-      expect(find.text('Add exercise'), findsOneWidget);
+      expect(slab('Your workouts'), findsNothing);
+      expect(slab('Add exercise'), findsOneWidget);
     });
 
     testWidgets('an empty library offers the three starters, and no builder', (
@@ -126,7 +127,7 @@ void main() {
       await tester.pumpWidget(await screen(withLibrary: library));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Your workouts'));
+      await tester.tap(slab('Your workouts'));
       await tester.pumpAndSettle();
 
       expect(find.text('Nothing saved yet'), findsOneWidget);
@@ -154,7 +155,7 @@ void main() {
 
       await tester.pumpWidget(await screen(withLibrary: library));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Your workouts'));
+      await tester.tap(slab('Your workouts'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Push'));
       await tester.pumpAndSettle();
@@ -223,7 +224,7 @@ void main() {
       bool? save,
       String? name,
     }) async {
-      await tester.tap(find.widgetWithText(FilledButton, 'Finish').first);
+      await tester.tap(headerButton('Finish'));
       await tester.pumpAndSettle();
       if (save != null) {
         final toggle = tester.widget<Switch>(inSheet(find.byType(Switch)));
@@ -252,11 +253,10 @@ void main() {
       await tester.pumpWidget(await screen(withLibrary: library));
       await tester.pumpAndSettle();
       await useWorkout(tester, 'Push');
-      await tester.tap(find.byTooltip('Remove Cable Fly'));
-      await tester.pumpAndSettle();
+      await removeLift(tester, 'Cable Fly');
       await logFirstSet(tester);
 
-      await tester.tap(find.widgetWithText(FilledButton, 'Finish').first);
+      await tester.tap(headerButton('Finish'));
       await tester.pumpAndSettle();
       expect(inSheet(find.text('Save to Push for next time')), findsOneWidget);
       expect(inSheet(find.text('− Cable Fly')), findsOneWidget);
@@ -295,8 +295,7 @@ void main() {
       await tester.tap(find.text('Start from Track'));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byTooltip('Remove Cable Fly'));
-      await tester.pumpAndSettle();
+      await removeLift(tester, 'Cable Fly');
       await logFirstSet(tester);
       await finishWith(tester);
 
@@ -310,8 +309,7 @@ void main() {
       await tester.pumpWidget(await screen(withLibrary: library));
       await tester.pumpAndSettle();
       await useWorkout(tester, 'Push');
-      await tester.tap(find.byTooltip('Remove Cable Fly'));
-      await tester.pumpAndSettle();
+      await removeLift(tester, 'Cable Fly');
       await logFirstSet(tester);
       await finishWith(tester, save: false);
 
@@ -329,7 +327,7 @@ void main() {
       // One set of bench and nothing else: a short day, not a new workout.
       await logFirstSet(tester);
 
-      await tester.tap(find.widgetWithText(FilledButton, 'Finish').first);
+      await tester.tap(headerButton('Finish'));
       await tester.pumpAndSettle();
       expect(inSheet(find.byType(Switch)), findsNothing);
       await tester.tap(inSheet(find.widgetWithText(FilledButton, 'Finish')));
@@ -348,8 +346,7 @@ void main() {
       await tester.pumpWidget(await screen(withLibrary: library));
       await tester.pumpAndSettle();
       await useWorkout(tester, 'Push');
-      await tester.tap(find.byTooltip('Remove Cable Fly'));
-      await tester.pumpAndSettle();
+      await removeLift(tester, 'Cable Fly');
       await logFirstSet(tester);
       // Edited elsewhere while this session ran.
       final edited = saved.copyWith(
@@ -360,7 +357,7 @@ void main() {
       );
       await library.update(edited);
 
-      await tester.tap(find.widgetWithText(FilledButton, 'Finish').first);
+      await tester.tap(headerButton('Finish'));
       await tester.pumpAndSettle();
       expect(inSheet(find.text('Save to Push anyway')), findsOneWidget);
       expect(
@@ -384,8 +381,7 @@ void main() {
       await tester.pumpWidget(await screen(withLibrary: library));
       await tester.pumpAndSettle();
       await useWorkout(tester, 'Push');
-      await tester.tap(find.byTooltip('Remove Cable Fly'));
-      await tester.pumpAndSettle();
+      await removeLift(tester, 'Cable Fly');
       await logFirstSet(tester);
       await library.update(
         saved.copyWith(
@@ -409,12 +405,11 @@ void main() {
       await tester.pumpWidget(await screen(withLibrary: library));
       await tester.pumpAndSettle();
       await useWorkout(tester, 'Push');
-      await tester.tap(find.byTooltip('Remove Cable Fly'));
-      await tester.pumpAndSettle();
+      await removeLift(tester, 'Cable Fly');
       await logFirstSet(tester);
       await library.remove(saved.id);
 
-      await tester.tap(find.widgetWithText(FilledButton, 'Finish').first);
+      await tester.tap(headerButton('Finish'));
       await tester.pumpAndSettle();
       expect(
         inSheet(find.text("Save today's session as a new workout")),
@@ -449,7 +444,7 @@ void main() {
       await tester.pumpWidget(await screen(withLibrary: library));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.widgetWithText(FilledButton, 'Finish').first);
+      await tester.tap(headerButton('Finish'));
       await tester.pumpAndSettle();
       expect(inSheet(find.text('Save as a workout')), findsOneWidget);
       expect(
@@ -485,7 +480,7 @@ void main() {
       await tester.pumpWidget(await screen(withLibrary: library));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.widgetWithText(FilledButton, 'Finish').first);
+      await tester.tap(headerButton('Finish'));
       await tester.pumpAndSettle();
       await tester.tap(inSheet(find.byType(Switch)));
       await tester.pumpAndSettle();
@@ -509,16 +504,17 @@ void main() {
       expect(find.text('Chest day is in your workouts.'), findsOneWidget);
     });
 
-    testWidgets('the running list no longer offers to save', (tester) async {
+    testWidgets('the running session does not offer to save', (tester) async {
       await recorder.start();
       await recorder.addExercise('Barbell Bench Press');
       await tester.pumpWidget(await screen(withLibrary: library));
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        find.text('Discard session'),
-        300,
-        scrollable: find.byType(Scrollable).first,
-      );
+      await liftMenu(tester);
+      expect(find.textContaining('your workouts'), findsNothing);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      await sessionMenu(tester);
+      expect(find.text('Discard session'), findsOneWidget);
 
       expect(find.text('Save to your workouts'), findsNothing);
     });
@@ -528,14 +524,13 @@ void main() {
       await tester.pumpWidget(await screen(withLibrary: library));
       await tester.pumpAndSettle();
       await useWorkout(tester, 'Push');
-      await tester.tap(find.byTooltip('Remove Cable Fly'));
-      await tester.pumpAndSettle();
+      await removeLift(tester, 'Cable Fly');
       await logFirstSet(tester);
       await finishWith(tester, save: false);
       final finished = (await DriftSessionHistory(db).all()).single;
 
       // The same session, opened again to correct it, with a set added and
-      // left unticked — so Done has something to say about it.
+      // not logged — so Done has something to say about it.
       final editor = DriftSessionRecorder.editing(db, finished.id);
       // A new app, not the old one with a new home: the old navigator would
       // keep the summary on top.
@@ -552,12 +547,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      // Its one movement is done, so its card starts folded.
-      await tester.tap(find.text('Barbell Bench Press').first);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Add set').first);
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, 'Done').first);
+      await liftMenu(tester, 'Add a set');
+      await tester.tap(headerButton('Done'));
       await tester.pumpAndSettle();
 
       expect(find.byType(FinishSheet), findsOneWidget);
@@ -888,24 +879,4 @@ void main() {
       expect(find.widgetWithText(TextField, 'Push'), findsOneWidget);
     });
   });
-}
-
-/// Finishes the session on screen: Finish in the header, then Finish on the
-/// sheet that now asks first.
-Future<void> finishSession(WidgetTester tester) async {
-  await tester.tap(find.widgetWithText(FilledButton, 'Finish').first);
-  await tester.pumpAndSettle();
-  await tester.tap(
-    find.descendant(
-      of: find.byType(FinishSheet),
-      matching: find.widgetWithText(FilledButton, 'Finish'),
-    ),
-  );
-  await tester.pumpAndSettle();
-}
-
-/// Leaves the focused field, which is when its value is saved.
-Future<void> leaveField(WidgetTester tester) async {
-  FocusManager.instance.primaryFocus?.unfocus();
-  await tester.pumpAndSettle();
 }

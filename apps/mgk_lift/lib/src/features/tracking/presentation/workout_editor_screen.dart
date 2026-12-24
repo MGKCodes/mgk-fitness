@@ -328,7 +328,7 @@ class _WorkoutEditorScreenState extends State<WorkoutEditorScreen> {
 ///
 /// **Two ways to pick it up.** The handle drags at a touch, as it always has.
 /// Holding the name lifts it too, because that is how a movement is moved in
-/// the running session, where there is no handle (see `ExerciseCard`): a
+/// the running session, where there is no handle (see `SetSheet`): a
 /// lifter who learnt it there finds it works here. The second line is left
 /// alone — it is a stepper and a field, which have their own uses for a
 /// finger.

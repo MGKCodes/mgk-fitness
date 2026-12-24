@@ -16,6 +16,8 @@ import 'package:mgk_lift/src/features/tracking/presentation/session_summary_scre
 import 'package:mgk_lift/src/features/tracking/presentation/track_surface.dart';
 import 'package:mgk_lift/src/features/tracking/presentation/workout_library_screen.dart';
 
+import '../tracking/session_driver.dart';
+
 /// Counts runs, and answers what it is told to.
 class CountingBackup implements BackupService {
   int runs = 0;
@@ -304,11 +306,11 @@ void main() {
       // The Today card's button, which reads Resume with a session open.
       await tester.tap(find.text('RESUME SESSION'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Mark done').first);
+      await tester.tap(slab('Log set'));
       await tester.pump(const Duration(seconds: 5));
       expect(backup.runs, atLaunch, reason: 'logging never touches backup');
 
-      await tester.tap(find.widgetWithText(FilledButton, 'Finish').first);
+      await tester.tap(headerButton('Finish'));
       await tester.pumpAndSettle();
       await tester.tap(
         find.descendant(

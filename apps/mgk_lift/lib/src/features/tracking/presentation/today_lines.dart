@@ -19,7 +19,7 @@ SheetLine _opening(OpeningLift lift, MassUnit unit) {
   final sets = next.sets;
   final kg = sets.isEmpty ? 0.0 : sets.first.weightKg;
   final reps = sets.isEmpty ? 0 : sets.first.reps;
-  final weight = _shown(kg, unit);
+  final weight = weightShown(kg, unit);
 
   final from = next.from;
   final up = next.call == ProgressionCall.up && from != null;
@@ -64,13 +64,13 @@ SheetLine _open(SessionExercise exercise, MassUnit unit) {
   final kg = left.isNotEmpty
       ? left.first.weightKg
       : exercise.topSet?.weightKg ?? 0;
-  final weight = _shown(kg, unit);
+  final weight = weightShown(kg, unit);
   return SheetLine(
     name: exercise.name,
     squares: <SheetSquare>[
       for (final s in sets)
         SheetSquare(
-          _written(s),
+          setWritten(s),
           s.isCompleted ? SquareState.done : SquareState.planned,
         ),
     ],
@@ -92,11 +92,11 @@ List<SheetLine> doneLines(Session session, MassUnit unit) => <SheetLine>[
 
 SheetLine _done(SessionExercise exercise, MassUnit unit) {
   final sets = exercise.workingSets.toList();
-  final weight = _shown(exercise.topSet?.weightKg ?? 0, unit);
+  final weight = weightShown(exercise.topSet?.weightKg ?? 0, unit);
   return SheetLine(
     name: exercise.name,
     squares: <SheetSquare>[
-      for (final s in sets) SheetSquare(_written(s), SquareState.done),
+      for (final s in sets) SheetSquare(setWritten(s), SquareState.done),
     ],
     end: weight,
     semanticsLabel: <String>[
@@ -108,7 +108,7 @@ SheetLine _done(SessionExercise exercise, MassUnit unit) {
 }
 
 /// The reps, or a timed set's time.
-String _written(SessionSet set) {
+String setWritten(SessionSet set) {
   if (set.reps > 0) return '${set.reps}';
   final seconds = set.durationS ?? 0;
   if (seconds <= 0) return '';
@@ -116,5 +116,5 @@ String _written(SessionSet set) {
   return '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
 }
 
-String _shown(double kg, MassUnit unit) =>
+String weightShown(double kg, MassUnit unit) =>
     kg <= 0 ? '' : weightOf(Mass.kilograms(kg).displayValue(unit));

@@ -12,6 +12,8 @@ import 'package:mgk_lift/src/features/tracking/domain/session.dart';
 import 'package:mgk_lift/src/features/tracking/domain/session_recorder.dart';
 import 'package:mgk_lift/src/features/tracking/presentation/session_summary_screen.dart';
 
+import '../tracking/session_driver.dart';
+
 /// Phase 6 — history you can fix: every session, each one openable, editable
 /// with the session screen's own rules, and deletable with Undo.
 void main() {
@@ -307,14 +309,17 @@ void main() {
       await tester.tap(find.text('Edit session'));
       await tester.pumpAndSettle();
 
-      expect(find.text('EDITING'), findsOneWidget);
+      expect(find.textContaining('Editing, '), findsOneWidget);
+      await sessionMenu(tester);
       expect(find.text('Discard session'), findsNothing);
-      // Tick the second set: no rest timer while editing.
-      await tester.tap(find.byTooltip('Mark done').first);
+      await tester.tapAt(const Offset(10, 10));
       await tester.pumpAndSettle();
-      expect(find.text('RESTING'), findsNothing);
+      // Log the second set: no rest while editing, and none to start.
+      expect(find.textContaining(RegExp('^REST')), findsNothing);
+      await logSet(tester);
+      expect(find.textContaining(RegExp('^REST')), findsNothing);
 
-      await tester.tap(find.widgetWithText(FilledButton, 'Done'));
+      await tester.tap(headerButton('Done'));
       await tester.pumpAndSettle();
 
       // Back on the session's page, as it now is.
