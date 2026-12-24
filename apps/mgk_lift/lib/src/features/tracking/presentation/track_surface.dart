@@ -7,8 +7,8 @@ import 'package:mgk_units/mgk_units.dart';
 import '../../../design/design.dart';
 import '../../coaching/domain/coach_note.dart';
 import '../../onboarding/domain/walkthrough_spot.dart';
+import '../../planning/domain/plan_week.dart';
 import '../../planning/domain/standing_plan.dart';
-import '../../stats/domain/training_stats.dart';
 import '../../sync/presentation/backup_messages.dart';
 import '../../sync/presentation/backup_scheduler.dart';
 import '../domain/progression.dart';
@@ -319,19 +319,12 @@ class TrackSurface extends StatelessWidget {
   ///
   /// Null when that is not true of what is on screen: no plan, a rest day, a
   /// session that is not one of the plan's, or more done than were planned.
-  /// Sessions outside the plan are not counted, so an extra one on Sunday does
-  /// not make Monday's the second of four.
+  /// Counted by [PlanWeek], as Plan counts the week.
   String? _count(_TodayState day, List<Session> finished) {
     final plan = this.plan;
     if (plan == null) return null;
 
-    bool isPlans(Session s) =>
-        (s.templateId != null && plan.workoutIds.contains(s.templateId)) ||
-        plan.dayOrder.any((d) => d.toLowerCase() == s.name.toLowerCase());
-    final monday = TrainingStats.startOfWeek(_now);
-    bool thisWeek(Session s) =>
-        !TrainingStats.startOfWeek(s.startedAt).isBefore(monday);
-    final before = finished.where((s) => thisWeek(s) && isPlans(s));
+    final before = PlanWeek.sessions(plan, finished, _now);
 
     final int number;
     switch (day.kind) {
@@ -339,11 +332,13 @@ class TrackSurface extends StatelessWidget {
         number = before.length + 1;
       case _TodayKind.open:
         final open = day.open!;
-        if (!isPlans(open) || !thisWeek(open)) return null;
+        if (!PlanWeek.isPlans(plan, open) || !PlanWeek.isThisWeek(open, _now)) {
+          return null;
+        }
         number = before.length + 1;
       case _TodayKind.done:
         final done = day.done!;
-        if (!isPlans(done)) return null;
+        if (!PlanWeek.isPlans(plan, done)) return null;
         number = before
             .where((s) => !s.startedAt.isAfter(done.startedAt))
             .length;
