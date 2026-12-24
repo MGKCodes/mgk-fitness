@@ -12,9 +12,8 @@ import '../domain/coach_note.dart';
 /// somebody reads those twice: once when the screen opens and again with the
 /// bar in front of them. So it stays where it was put.
 ///
-/// It draws no surface of its own. The caller puts it inside the card it
-/// belongs to (Track's Today) or gives it one (the summary), so a note about
-/// today's session reads as part of today's session.
+/// It draws no surface of its own: the summary gives it one. Today says its
+/// note in a `CoachFrame` instead (decision 0012).
 class CoachNoteBlock extends StatelessWidget {
   const CoachNoteBlock({super.key, required this.note, this.onAsk});
 

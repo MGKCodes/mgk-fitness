@@ -400,7 +400,7 @@ void main() {
       await logBench();
       await pumpShell(tester);
 
-      await tester.tap(find.text('Start upper'));
+      await tester.tap(find.text('START SESSION'));
       await tester.pumpAndSettle();
       expect(find.byType(ActiveSessionScreen), findsOneWidget);
 

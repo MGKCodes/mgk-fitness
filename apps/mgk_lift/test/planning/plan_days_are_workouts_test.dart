@@ -154,7 +154,7 @@ void main() {
       tab: LiftTab.today,
     );
 
-    await tester.tap(find.text('Start push'));
+    await tester.tap(find.text('START SESSION'));
     await tester.pumpAndSettle();
     expect(find.byType(ActiveSessionScreen), findsOneWidget);
 
@@ -196,8 +196,8 @@ void main() {
       tab: LiftTab.today,
     );
 
-    expect(find.text('Start push'), findsNothing);
-    expect(find.text('Start another session'), findsOneWidget);
+    expect(find.text('START SESSION'), findsNothing);
+    expect(find.text('START ANOTHER SESSION'), findsOneWidget);
   });
 
   testWidgets('changing the workout changes the day', (tester) async {

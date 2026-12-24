@@ -92,7 +92,7 @@ void main() {
 
     // Today, its one button lit.
     expect(said(WalkthroughStep.today), findsOneWidget);
-    expect(find.text('Start a session'), findsOneWidget);
+    expect(find.text('START A SESSION'), findsOneWidget);
 
     // The same button again, as the way to the workouts (TR3).
     await next(tester);
@@ -102,7 +102,11 @@ void main() {
     await next(tester);
     expect(said(WalkthroughStep.plan), findsOneWidget);
     expect(find.text('Train with a coach'), findsOneWidget);
-    expect(find.text('Ready when you are'), findsNothing, reason: 'Plan shows');
+    expect(
+      find.text('Ready when you are.'),
+      findsNothing,
+      reason: 'Plan shows',
+    );
 
     // A build with no server has no coach, so no tab to point at.
     await next(tester);
@@ -151,8 +155,8 @@ void main() {
     // Today, with nothing of the practice anywhere.
     expect(overlay(), findsNothing);
     expect(find.byType(ActiveSessionScreen), findsNothing);
-    expect(find.text('Ready when you are'), findsOneWidget);
-    expect(find.text('Resume session'), findsNothing);
+    expect(find.text('Ready when you are.'), findsOneWidget);
+    expect(find.text('RESUME SESSION'), findsNothing);
     expect(store.seen, isTrue);
     expect(await PhoneTrainingData(db).isEmpty(), isTrue);
     expect(await db.select(db.workouts).get(), isEmpty);
@@ -209,8 +213,8 @@ void main() {
 
     expect(overlay(), findsNothing);
     expect(find.byType(ActiveSessionScreen), findsNothing);
-    expect(find.text('Ready when you are'), findsOneWidget);
-    expect(find.text('Resume session'), findsNothing);
+    expect(find.text('Ready when you are.'), findsOneWidget);
+    expect(find.text('RESUME SESSION'), findsNothing);
     expect(store.seen, isTrue);
     expect(await PhoneTrainingData(db).isEmpty(), isTrue);
   });
@@ -224,7 +228,7 @@ void main() {
 
     await skip(tester);
     expect(overlay(), findsNothing);
-    expect(find.text('Ready when you are'), findsOneWidget);
+    expect(find.text('Ready when you are.'), findsOneWidget);
     expect(ended, 1);
   });
 
@@ -239,7 +243,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(overlay(), findsNothing);
     expect(find.byType(LiftShell), findsOneWidget, reason: 'not left the app');
-    expect(find.text('Ready when you are'), findsOneWidget);
+    expect(find.text('Ready when you are.'), findsOneWidget);
     expect(ended, 1);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -249,7 +253,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(overlay(), findsNothing);
     expect(find.byType(ActiveSessionScreen), findsNothing);
-    expect(find.text('Ready when you are'), findsOneWidget);
+    expect(find.text('Ready when you are.'), findsOneWidget);
     expect(ended, 2);
   });
 
@@ -335,7 +339,7 @@ void main() {
       ),
     );
     await shell(tester, recorder: open);
-    expect(find.text('Resume session'), findsOneWidget);
+    expect(find.text('RESUME SESSION'), findsOneWidget);
     expect(said(WalkthroughStep.today), findsOneWidget);
 
     await next(tester);
@@ -408,7 +412,11 @@ void main() {
 
     expect(find.byType(SettingsScreen), findsNothing);
     expect(said(WalkthroughStep.today), findsOneWidget);
-    expect(find.text('Ready when you are'), findsOneWidget, reason: 'on Today');
+    expect(
+      find.text('Ready when you are.'),
+      findsOneWidget,
+      reason: 'on Today',
+    );
 
     await skip(tester);
     expect(overlay(), findsNothing);

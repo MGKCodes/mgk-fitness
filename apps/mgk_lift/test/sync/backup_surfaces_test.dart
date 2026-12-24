@@ -302,7 +302,7 @@ void main() {
 
       // Resume the open session and log a set: nothing goes up.
       // The Today card's button, which reads Resume with a session open.
-      await tester.tap(find.text('Resume session'));
+      await tester.tap(find.text('RESUME SESSION'));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Mark done').first);
       await tester.pump(const Duration(seconds: 5));

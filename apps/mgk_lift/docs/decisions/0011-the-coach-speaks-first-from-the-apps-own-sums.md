@@ -58,6 +58,9 @@ Today card, and above the breakdown on the summary.
 
 ## Consequences
 
+- Since 3.0.0 (24 December 2026) Today draws its note in a `CoachFrame`
+  between the sheet and the button, the question still written out in full,
+  and the summary still uses `CoachNoteBlock`.
 - Only a planned day gets a note before it: the app has to know what the
   session will be. Somebody with no plan gets the note after a session and
   none before.

@@ -98,7 +98,7 @@ void main() {
       // button lit and the coach's first line beside it.
       expect(welcome(), findsNothing);
       expect(find.byType(LiftShell), findsOneWidget);
-      expect(find.text('Ready when you are'), findsOneWidget);
+      expect(find.text('Ready when you are.'), findsOneWidget);
       expect(onCard(WalkthroughStep.today.line), findsOneWidget);
       // It asks nothing: no name, no permission.
       expect(find.byType(TextField), findsNothing);
@@ -108,7 +108,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(walkthrough(), findsNothing);
-      expect(find.text('Ready when you are'), findsOneWidget);
+      expect(find.text('Ready when you are.'), findsOneWidget);
       // Signed out, so nothing backs up, and Track does not say it will.
       expect(find.text(signedOutLine), findsOneWidget);
       expect(store.seen, isTrue);
@@ -133,7 +133,7 @@ void main() {
 
       expect(welcome(), findsNothing);
       expect(walkthrough(), findsNothing);
-      expect(find.text('Ready when you are'), findsOneWidget);
+      expect(find.text('Ready when you are.'), findsOneWidget);
       expect(store.marks, 1, reason: 'recorded once, not on every launch');
     });
 

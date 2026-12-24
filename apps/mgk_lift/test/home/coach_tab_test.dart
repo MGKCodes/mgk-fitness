@@ -299,7 +299,7 @@ void main() {
       expect(names(tester), <String>['Today', 'Plan', 'You']);
       expect(selected(tester), 'Today');
       expect(find.byType(CoachDoor), findsNothing);
-      expect(find.text('Ready when you are'), findsOneWidget);
+      expect(find.text('Ready when you are.'), findsOneWidget);
     });
   });
 
@@ -434,7 +434,7 @@ void main() {
         tester,
         subscribed(coach: coach, transcript: _CountedTranscript()),
       );
-      await tester.tap(find.text(_question));
+      await tester.tap(find.textContaining(_question));
       await tester.pumpAndSettle();
 
       expect(selected(tester), 'Coach');
@@ -444,7 +444,7 @@ void main() {
 
       // The conversation is already open this time.
       await openTab(tester, 'Today');
-      await tester.tap(find.text(_question));
+      await tester.tap(find.textContaining(_question));
       await tester.pumpAndSettle();
       expect(selected(tester), 'Coach');
       expect(coach.asked, <String>[_question, _question]);
@@ -472,7 +472,7 @@ void main() {
 
         await tester.tap(shellTab('Today'));
         await tester.pump(const Duration(seconds: 1));
-        await tester.tap(find.text(_question));
+        await tester.tap(find.textContaining(_question));
         await tester.pump(const Duration(seconds: 1));
         expect(coach.asked, <String>['First']);
 
@@ -497,7 +497,7 @@ void main() {
         subscribed(coach: coach, open: _open()),
         size: const Size(393, 852),
       );
-      await tester.tap(find.text('Resume session'));
+      await tester.tap(find.text('RESUME SESSION'));
       await tester.pumpAndSettle();
       await tester.tap(find.byType(CoachButton));
       await tester.pumpAndSettle();
@@ -515,7 +515,7 @@ void main() {
       tester,
     ) async {
       await pump(tester, subscribed(open: _open()), size: const Size(393, 852));
-      await tester.tap(find.text('Resume session'));
+      await tester.tap(find.text('RESUME SESSION'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Finish'));
       await tester.pumpAndSettle();

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_lift/preview/fakes.dart';
+import 'package:mgk_lift/src/design/design.dart';
 import 'package:mgk_lift/src/features/auth/data/fake_auth.dart';
 import 'package:mgk_lift/src/features/auth/domain/account.dart';
 import 'package:mgk_lift/src/features/coaching/data/supabase_coach.dart';
@@ -131,14 +132,19 @@ void main() {
         ],
       );
 
-      expect(find.text('Push'), findsWidgets);
-      expect(find.text('$bench goes up today'), findsOneWidget);
+      expect(find.text('PUSH'), findsOneWidget);
+      final said = tester.widget<CoachFrame>(find.byType(CoachFrame));
       expect(
-        find.text('62.5 kg, from 60 kg. You got all 3 sets of 8 last time.'),
-        findsOneWidget,
+        said.line,
+        '$bench goes up today. '
+        '62.5 kg, from 60 kg. You got all 3 sets of 8 last time.',
       );
+      // And the sheet above it says the same weight.
+      final line = tester.widget<SetSheet>(find.byType(SetSheet)).lines.single;
+      expect(line.end, '62.5');
+      expect(line.mark, '+2.5');
       // Good news is a statement. Nothing to send.
-      expect(find.text('Ask your coach'), findsNothing);
+      expect(said.onTap, isNull);
     });
 
     testWidgets('nobody who has not bought the coach is', (tester) async {
@@ -150,7 +156,7 @@ void main() {
           did(7, bench, 60, <int>[8, 8, 8]),
         ],
       );
-      expect(find.byType(CoachNoteBlock), findsNothing);
+      expect(find.byType(CoachFrame), findsNothing);
     });
 
     testWidgets('nor anybody signed out', (tester) async {
@@ -162,7 +168,7 @@ void main() {
           did(7, bench, 60, <int>[8, 8, 8]),
         ],
       );
-      expect(find.byType(CoachNoteBlock), findsNothing);
+      expect(find.byType(CoachFrame), findsNothing);
     });
 
     testWidgets('an ordinary session is not remarked on', (tester) async {
@@ -172,7 +178,7 @@ void main() {
           did(7, bench, 60, <int>[8, 6, 5]),
         ],
       );
-      expect(find.byType(CoachNoteBlock), findsNothing);
+      expect(find.byType(CoachFrame), findsNothing);
     });
 
     testWidgets('a rest day has no note', (tester) async {
@@ -184,23 +190,30 @@ void main() {
           did(7, bench, 60, <int>[8, 8, 8]),
         ],
       );
-      expect(find.byType(CoachNoteBlock), findsNothing);
+      expect(find.byType(CoachFrame), findsNothing);
     });
 
     testWidgets('the question under a note is sent as the lifter asked it, '
         'in a conversation of its own', (tester) async {
       final coach = await pumpShell(tester, log: stuck());
 
-      expect(find.text('$bench has not moved in 3 sessions'), findsOneWidget);
-      expect(find.text('The set to beat is still 60 kg × 8.'), findsOneWidget);
+      expect(
+        find.textContaining('$bench has not moved in 3 sessions.'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('The set to beat is still 60 kg × 8.'),
+        findsOneWidget,
+      );
       const question =
           'My barbell bench press has not moved in 3 sessions. '
           'What should I change?';
-      expect(find.text(question), findsOneWidget);
+      // In full, because it is exactly what is sent.
+      expect(find.textContaining(question), findsOneWidget);
       // Nothing is asked of the coach until it is tapped.
       expect(coach.asked, isEmpty);
 
-      await tester.tap(find.text(question));
+      await tester.tap(find.byType(CoachFrame));
       await tester.pumpAndSettle();
 
       // On the Coach tab, not on a sheet over Today.

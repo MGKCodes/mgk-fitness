@@ -23,27 +23,23 @@ void main() {
   ) async {
     await tester.pumpWidget(const MgkLiftApp());
 
-    // SectionLabel uppercases its text — the eyebrow is a decision made once in
-    // mgk_ui, not something each screen restates.
-    // The Today card names the day, since the headline under it says what
-    // today is for.
+    // The date is over the photograph, since the black word under it says what
+    // today is for. Small labels and the day's name are drawn in capitals.
     expect(find.text('LIFT'), findsOneWidget);
     expect(
       find.textContaining(
-        RegExp(
-          r'^TODAY · (MONDAY|TUESDAY|WEDNESDAY|THURSDAY|FRIDAY|SATURDAY|SUNDAY) ',
-        ),
+        RegExp(r'^(MON|TUE|WED|THU|FRI|SAT|SUN) \d{1,2} [A-Z]{3}$'),
       ),
       findsOneWidget,
     );
-    expect(find.text('Ready when you are'), findsOneWidget);
+    expect(find.text('Ready when you are.'), findsOneWidget);
 
     // The font is the trap worth guarding: mgk_ui ships Inter as a package
     // font, so the family is `packages/mgk_ui/Inter`. Writing the bare string
     // 'Inter' resolves to nothing and falls back to the platform default —
     // wrong in a way only visible by eye, never by a crash.
     final BuildContext context = tester.element(
-      find.text('Ready when you are'),
+      find.text('Ready when you are.'),
     );
     expect(
       Theme.of(context).textTheme.bodyMedium?.fontFamily,
@@ -72,7 +68,7 @@ void main() {
 
     await tester.tap(find.text('Today'));
     await tester.pumpAndSettle();
-    expect(find.text('Ready when you are'), findsOneWidget);
+    expect(find.text('Ready when you are.'), findsOneWidget);
   });
 
   testWidgets('the Coach tab is absent until a coach exists', (
@@ -272,10 +268,10 @@ void trackContentTests() {
 
     // The headline is the session's own name, and the line under it says
     // how far in and since when.
-    expect(find.text('Push'), findsOneWidget);
+    expect(find.text('PUSH'), findsOneWidget);
     expect(find.textContaining('1 set in'), findsOneWidget);
     expect(find.textContaining('Left open yesterday'), findsOneWidget);
-    expect(find.text('Resume session'), findsOneWidget);
+    expect(find.text('RESUME SESSION'), findsOneWidget);
   });
 
   testWidgets('it reports recent training rather than nothing', (

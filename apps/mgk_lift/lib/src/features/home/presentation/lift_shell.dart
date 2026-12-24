@@ -1112,6 +1112,8 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
                     // So the first session's line promises a backup only to
                     // somebody who has an account to back up to.
                     isSignedIn: account != null,
+                    opensWith: _opensWith,
+                    massUnit: _units.mass,
                     noteFor: _coached ? _noteBefore : null,
                     onAskCoach: _askCoach,
                   ),
@@ -1223,11 +1225,16 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
           child: IgnorePointer(
             child: DecoratedBox(
               decoration: BoxDecoration(
-                gradient: PhotoGround.gradient(AppColors.bg, <ScrimStop>[
-                  (0, 0),
-                  (_fade / (_fade + IconTabBar.heightOf(context)), 1),
-                  (1, 1),
-                ]),
+                gradient: PhotoGround.gradient(
+                  // Today stands on the darker ground (decision 0012). The
+                  // other tabs move to it as they are rebuilt.
+                  shown == LiftTab.today ? AppColors.ground : AppColors.bg,
+                  <ScrimStop>[
+                    (0, 0),
+                    (_fade / (_fade + IconTabBar.heightOf(context)), 1),
+                    (1, 1),
+                  ],
+                ),
               ),
             ),
           ),
@@ -1530,6 +1537,38 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
         reps: reps != null && reps > 0 ? reps : null,
         equipment: _catalogue.find(name)?.equipment,
       );
+
+  /// What [day]'s session opens with, for Today's sheet.
+  ///
+  /// The two ways [_openPlannedSession] starts a day, asked the same way: a
+  /// day with a saved workout behind it opens as that workout, and one
+  /// without as the plan's own slots.
+  List<OpeningLift> _opensWith(String day) {
+    final plan = _planAsLifted;
+    if (plan == null) return const <OpeningLift>[];
+    final now = widget.today ?? DateTime.now();
+    String? equipmentOf(String name) => _catalogue.find(name)?.equipment;
+    final id = plan.workoutFor(day);
+    if (id != null) {
+      for (final workout in _saved) {
+        if (workout.id != id) continue;
+        return openingLifts(
+          workout.movements,
+          _log,
+          now: now,
+          unit: _units.mass,
+          equipmentOf: equipmentOf,
+        );
+      }
+    }
+    return SessionPrescription.openings(
+      plan.slots[day] ?? const <MovementSlot>[],
+      log: _log,
+      now: now,
+      unit: _units.mass,
+      equipmentOf: equipmentOf,
+    );
+  }
 
   /// What the coach says about [day] before it is started. See
   /// [CoachNotes.before].

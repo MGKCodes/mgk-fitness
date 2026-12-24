@@ -12,8 +12,8 @@
 library;
 
 enum WalkthroughSpot {
-  /// Today's one action: *Start a session*, or whatever the Today card offers
-  /// in its place (*Resume session*, *Start push*, *Start a session anyway*).
+  /// Today's one action: *Start a session*, or whatever the day offers
+  /// in its place (*Resume session*, *Start session*, *Start a session anyway*).
   start,
 
   /// Whatever on Today opens *Your workouts*. Usually the same button as
