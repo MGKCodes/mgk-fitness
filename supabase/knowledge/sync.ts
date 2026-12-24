@@ -43,15 +43,20 @@ interface Doc {
  * dependency and a surface area, and everything here is a string, a date or a
  * list of strings. If a file needs more than that, the file is doing too much.
  */
-export function parse(text: string, path: string): Doc {
-  const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/.exec(text);
+export function parse(raw: string, path: string): Doc {
+  // One line ending, whatever the checkout has. Git on Windows hands these
+  // files over with `\r\n`, and a body synced from there carried a carriage
+  // return on every line into the table and so into every prompt: the same
+  // document, different bytes, depending on whose machine ran the sync.
+  const text = raw.replace(/\r\n/g, "\n");
+  const m = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(text);
   if (!m) throw new Error(`${path}: no front matter`);
 
   const meta: Record<string, string | string[]> = {};
   let key: string | null = null;
 
-  for (const raw of m[1].split(/\r?\n/)) {
-    const line = raw.trimEnd();
+  for (const row of m[1].split("\n")) {
+    const line = row.trimEnd();
     if (!line.trim()) continue;
 
     const listItem = /^\s+-\s+(.*)$/.exec(line);

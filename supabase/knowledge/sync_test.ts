@@ -36,6 +36,15 @@ Deno.test("front matter and body come apart", () => {
   assertEquals(d.body.endsWith("two paragraphs."), true);
 });
 
+Deno.test("a Windows checkout syncs the same document", () => {
+  // Same file, checked out with `\r\n`. What reaches the table must not
+  // depend on that.
+  const windows = good.replace(/\r?\n/g, "\r\n");
+  const unix = good.replace(/\r\n/g, "\n");
+  assertEquals(parse(windows, "x.md"), parse(unix, "x.md"));
+  assertEquals(parse(windows, "x.md").body.includes("\r"), false);
+});
+
 Deno.test("a claim without a date is refused", () => {
   // The whole point of the table is that a claim can be audited. An undated one
   // is folklore, and folklore is what this replaced.
