@@ -79,6 +79,7 @@ class ActiveSessionScreen extends StatefulWidget {
     this.onOpenCoach,
     this.noteAfter,
     this.onAskCoach,
+    this.onFeelKept,
     this.startRestOnOpen = false,
     this.restElapsedOnOpen = Duration.zero,
     this.now,
@@ -164,6 +165,10 @@ class ActiveSessionScreen extends StatefulWidget {
 
   /// Sends the summary note's question to the coach.
   final ValueChanged<String>? onAskCoach;
+
+  /// Called when an answer to "How did it feel?" has been kept, so the caller
+  /// can reload the log it works the next session out from.
+  final VoidCallback? onFeelKept;
 
   /// Opens already resting. **For the preview harness only** — rest is never
   /// restored from disk, so a screenshot of the bar is otherwise unreachable
@@ -1224,12 +1229,24 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
           log: widget.log,
           backup: widget.backup,
           onOpenCoach: widget.onOpenCoach,
-          coachNote: widget.noteAfter?.call(finished),
+          noteAfter: widget.noteAfter,
           onAskCoach: widget.onAskCoach,
+          // This screen has gone by the time it is called, so it is made from
+          // what outlives it.
+          onFeel: _keepsFeel(widget.recorder, finished.id, widget.onFeelKept),
         ),
       ),
     );
   }
+
+  static Future<void> Function(SessionFeel? feel) _keepsFeel(
+    SessionRecorder recorder,
+    String sessionId,
+    VoidCallback? onKept,
+  ) => (feel) async {
+    await recorder.setFeel(sessionId, feel);
+    onKept?.call();
+  };
 
   /// What Finish can offer about a workout, or null when there is nothing to
   /// ask: a session from a saved workout whose movements did not change, one

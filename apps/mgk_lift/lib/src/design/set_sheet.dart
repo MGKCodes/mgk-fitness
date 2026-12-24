@@ -51,6 +51,7 @@ class SheetLine {
     this.mark,
     this.struck = false,
     this.quietEnd = false,
+    this.under,
     this.semanticsLabel,
     this.id,
   });
@@ -73,6 +74,10 @@ class SheetLine {
 
   /// The last column said quietly: `same`.
   final bool quietEnd;
+
+  /// A second, quiet line in the last column: what the lift was done at, under
+  /// the change on last time.
+  final String? under;
 
   /// What a screen reader says for the row. Without one it says the name and
   /// the last column.
@@ -114,9 +119,14 @@ class SetSheet extends StatelessWidget {
     this.onSquareHold,
     this.onMove,
     this.numbered = true,
+    this.nameLines = 2,
   });
 
   final List<SheetLine> lines;
+
+  /// The most lines a lift's name takes before it is cut. More suits a sheet
+  /// that is read and not worked down.
+  final int nameLines;
 
   /// What heads the last column.
   final String endHeader;
@@ -253,23 +263,47 @@ class SetSheet extends StatelessWidget {
         _slot(index, i, line.squares[i], cell),
     ];
     final name = _name(index, line, readsEnd: pressed);
-    final end = SizedBox(
-      width: endWidth,
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        alignment: AlignmentDirectional.centerEnd,
-        child: Text(
-          line.end,
-          maxLines: 1,
-          style: LiftType.text(
-            line.strong ? 17 : 16,
-            weight: line.strong ? LiftType.heavy : LiftType.regular,
-            color: line.quietEnd || line.struck
-                ? AppColors.textLabel
-                : AppColors.textPrimary,
-          ),
+    final ended = FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: AlignmentDirectional.centerEnd,
+      child: Text(
+        line.end,
+        maxLines: 1,
+        style: LiftType.text(
+          line.strong ? 17 : 16,
+          weight: line.strong ? LiftType.heavy : LiftType.regular,
+          color: line.quietEnd || line.struck
+              ? AppColors.textLabel
+              : AppColors.textPrimary,
+          height: line.under == null ? null : 1.15,
         ),
       ),
+    );
+    final under = line.under;
+    final end = SizedBox(
+      width: endWidth,
+      child: under == null
+          ? ended
+          : Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: <Widget>[
+                  if (line.end.isNotEmpty) ended,
+                  Text(
+                    under,
+                    textAlign: TextAlign.right,
+                    style: LiftType.text(
+                      13,
+                      weight: LiftType.medium,
+                      color: AppColors.textLabel,
+                      height: 1.2,
+                    ),
+                  ),
+                ],
+              ),
+            ),
     );
 
     final Widget body;
@@ -343,7 +377,7 @@ class SetSheet extends StatelessWidget {
       child: mark == null
           ? Text(
               line.name,
-              maxLines: 2,
+              maxLines: nameLines,
               overflow: TextOverflow.ellipsis,
               style: style,
             )

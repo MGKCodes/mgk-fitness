@@ -121,7 +121,7 @@ class SessionHeader extends StatelessWidget {
               onPressed: onAdd,
               color: AppColors.textPrimary,
             ),
-            if (onOpenCoach != null) _CoachMark(onPressed: onOpenCoach!),
+            if (onOpenCoach != null) CoachMark(onPressed: onOpenCoach!),
             AppTextButton(
               label: editing ? 'Done' : 'Finish',
               onPressed: onFinish,
@@ -221,8 +221,9 @@ class _SmallRest extends StatelessWidget {
   }
 }
 
-class _CoachMark extends StatelessWidget {
-  const _CoachMark({required this.onPressed});
+/// The coach at the head of a screen that covers the tabs.
+class CoachMark extends StatelessWidget {
+  const CoachMark({super.key, required this.onPressed});
 
   final VoidCallback onPressed;
 

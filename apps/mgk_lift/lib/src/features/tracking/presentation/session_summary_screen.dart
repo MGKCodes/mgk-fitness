@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
 
+import '../../../design/design.dart';
 import '../../coaching/domain/coach_note.dart';
 import '../../coaching/presentation/coach_note_block.dart';
 import '../../stats/presentation/exercise_stats_screen.dart';
@@ -11,6 +14,12 @@ import '../data/exercise_lookup.dart';
 import '../domain/previous_performance.dart';
 import '../domain/session.dart';
 import '../domain/session_summary.dart';
+import 'feel_choice.dart';
+import 'session_header.dart';
+import 'session_lines.dart';
+import 'set_foot.dart';
+import 'summary_lines.dart';
+import 'today_words.dart';
 
 /// What a session was, shown once, immediately after it ends.
 ///
@@ -20,15 +29,14 @@ import '../domain/session_summary.dart';
 /// nowhere on screen, and the only way to look at it was to go and find the
 /// session again on Profile.
 ///
-/// It reads as a record rather than a celebration. The totals are the same four
-/// the running header carried — so the numbers a lifter watched climb are the
-/// numbers they land on, rather than a different four appearing at the end —
-/// and the breakdown below is what was actually logged, set by set.
+/// It reads as a record rather than a celebration: the total lifted, the
+/// session as the sheet it was logged on with each lift held against last
+/// time, what that means for the next one, and one question (decision 0014).
 ///
 /// **Pushed with `pushReplacement`, not on top.** The session screen underneath
 /// is showing a session that no longer exists: its clock would tick, and its
 /// Finish button would call `finish()` on a recorder with nothing open. Backing
-/// out of this therefore lands on Track, which is where the lifter is going
+/// out of this therefore lands on Today, which is where the lifter is going
 /// anyway.
 class SessionSummaryScreen extends StatefulWidget {
   const SessionSummaryScreen({
@@ -42,21 +50,32 @@ class SessionSummaryScreen extends StatefulWidget {
     this.onDelete,
     this.onOpenMovement,
     this.coachNote,
+    this.noteAfter,
     this.onAskCoach,
+    this.onFeel,
   });
 
-  /// What the session means for the next one, from the coach, above the
-  /// breakdown. Null says nothing, which is most sessions and everybody who
-  /// has not bought the coach. Never shown from the log: it is about the next
-  /// session as it stood then, and that session has since happened.
+  /// What the session means for the next one, from the coach. Null says
+  /// nothing, which is most sessions and everybody who has not bought the
+  /// coach. Never shown from the log: it is about the next session as it stood
+  /// then, and that session has since happened.
   final CoachNote? coachNote;
+
+  /// Works that note out from the session, and again when how it felt is
+  /// answered, because the answer can change what the next one opens with.
+  /// Stands in for [coachNote] when that is not given.
+  final CoachNote? Function(Session session)? noteAfter;
 
   /// Sends the note's question to the coach.
   final ValueChanged<String>? onAskCoach;
 
+  /// Keeps the answer to "How did it feel?", or null for one taken back. Null
+  /// does not ask, and neither does a session opened from the log.
+  final Future<void> Function(SessionFeel? feel)? onFeel;
+
   /// Opened from the log rather than from Finish: the same layout, read, with
-  /// **Edit** and **Delete** where Finish's actions were. Either being set is
-  /// what makes it the history's view of the session.
+  /// **Edit** and **Delete** at its foot. Either being set is what makes it the
+  /// history's view of the session.
   final VoidCallback? onEdit;
   final VoidCallback? onDelete;
 
@@ -74,12 +93,13 @@ class SessionSummaryScreen extends StatefulWidget {
   /// rather than as an error.
   final List<Session> log;
 
-  /// Whether this session is backed up, in the pill at the top. Null is a
-  /// build with no server, where there is nothing to say beyond the log.
+  /// Whether this session is backed up, under its name. Null is a build with
+  /// no server, where there is nothing to say beyond the log.
   final BackupHooks? backup;
 
-  /// Opens the coach, from the mark. **Null hides the mark** rather than
-  /// showing one that leads nowhere — there is no coach in an offline build.
+  /// Opens the coach, from the mark at the top. **Null hides the mark** rather
+  /// than showing one that leads nowhere — there is no coach in an offline
+  /// build.
   final VoidCallback? onOpenCoach;
 
   /// Opens a movement's stats (R9), from its name. Null opens them here, over
@@ -94,6 +114,27 @@ class SessionSummaryScreen extends StatefulWidget {
 class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
   static final ExerciseLookup _lookup = ExerciseLookup();
 
+  late final SessionSummary _summary = SessionSummary.of(
+    widget.session,
+    log: widget.log,
+  );
+
+  /// Each lift as it was last time. Leaves this session out, or "last time"
+  /// would be the sets on the same row.
+  late final Map<String, PreviousPerformance?> _previous =
+      <String, PreviousPerformance?>{
+        for (final e in widget.session.exercises)
+          e.name: PreviousPerformance.of(
+            widget.log,
+            e.name,
+            excludeSessionId: widget.session.id,
+          ),
+      };
+
+  late SessionFeel? _feel = widget.session.feel;
+  late CoachNote? _note =
+      widget.coachNote ?? widget.noteAfter?.call(widget.session);
+
   void _openMovement(String name) {
     final open = widget.onOpenMovement;
     if (open != null) return open(name);
@@ -105,11 +146,6 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
       massUnit: widget.massUnit,
     );
   }
-
-  late final SessionSummary _summary = SessionSummary.of(
-    widget.session,
-    log: widget.log,
-  );
 
   /// Leaves the summary, then opens the coach.
   ///
@@ -134,25 +170,217 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
     ask(question);
   }
 
-  /// What the mark says as the summary arrives: the session's new bests (13,
-  /// R7), then it closes. Null says nothing — most sessions set no best, and
-  /// the mark is not there to fill the silence.
-  /// Cleared once said, so the mark goes back to resting rather than holding
-  /// a line nobody can see.
-  late CoachLine? _bests = _bestsLine(_summary, widget.massUnit);
+  void _show(SessionFeel? feel) => setState(() {
+    _feel = feel;
+    if (widget.noteAfter case final noteAfter?) {
+      _note = noteAfter(widget.session.withFeel(feel));
+    }
+  });
 
-  static CoachLine? _bestsLine(SessionSummary summary, MassUnit unit) {
-    final bests = summary.personalBests;
+  /// Shows the answer and what it changes at once, and keeps it behind that.
+  Future<void> _answer(SessionFeel? feel) async {
+    final before = _feel;
+    _show(feel);
+    try {
+      await widget.onFeel?.call(feel);
+    } on Object {
+      // Shown and not kept, it would promise a weight the next session does
+      // not open with. Unless they have answered again since.
+      if (!mounted || _feel != feel) return;
+      _show(before);
+      AppToast.show(context, 'That was not saved. Try again.');
+    }
+  }
+
+  void _leave() => unawaited(Navigator.of(context).maybePop());
+
+  /// A phone narrower than this has thinner margins, as in the session.
+  bool get _narrow => MediaQuery.sizeOf(context).width < 360;
+  double get _margin => _narrow ? AppSpacing.lg : AppSpacing.screen;
+  bool get _large => MediaQuery.textScalerOf(context).scale(10) > 13;
+
+  @override
+  Widget build(BuildContext context) {
+    final history = widget.fromHistory;
+    final bottom = MediaQuery.paddingOf(context).bottom;
+    final side = EdgeInsets.symmetric(horizontal: _margin);
+
+    return Scaffold(
+      backgroundColor: AppColors.groundLive,
+      // In the scaffold's own place for it, so what Finish did to the saved
+      // workout is said above the button and never over it.
+      bottomNavigationBar: history
+          ? null
+          : Padding(
+              padding: EdgeInsets.fromLTRB(
+                _margin,
+                8,
+                _margin,
+                // The strip the phone keeps for itself is the gap.
+                bottom > 0 ? bottom : 12,
+              ),
+              // One way out (12). Nothing is owed here: the workout was asked
+              // about at Finish, and the question above is never required.
+              child: SlabButton(label: 'Done', onPressed: _leave),
+            ),
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            _header(),
+            Expanded(
+              child: CustomScrollView(
+                slivers: <Widget>[
+                  SliverPadding(
+                    padding: side,
+                    sliver: SliverToBoxAdapter(child: _record()),
+                  ),
+                  // What comes next sits at the foot, over the button, when
+                  // the session leaves room.
+                  SliverPadding(
+                    padding: side,
+                    sliver: SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Column(
+                        mainAxisAlignment: history
+                            ? MainAxisAlignment.start
+                            : MainAxisAlignment.end,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: history ? _past(bottom) : _next(),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _header() {
+    final history = widget.fromHistory;
+    final backup = widget.backup;
+    return _Header(
+      title: history
+          ? '${_summary.name}, ${shortDate(widget.session.startedAt)}'
+          : '${_summary.name}, done',
+      margin: _margin,
+      history: history,
+      onLeave: _leave,
+      onOpenCoach: widget.onOpenCoach == null || history ? null : _openCoach,
+      // At the top, where it is seen first (14): backing up, and then gone; or
+      // why not, with the one thing that fixes it.
+      backup: backup == null || history
+          ? null
+          : _BackupLine(hooks: backup, session: widget.session),
+    );
+  }
+
+  /// What was done: the total, the figures and the sheet.
+  Widget _record() {
+    PreviousPerformance? previous(String lift) => _previous[lift];
+    final lifts = widget.session.exercises;
+    final compared = comparesWithLast(widget.session, previous: previous);
+    final noLoad = _summary.volume == Mass.zero;
+    final best = _best();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        _total(),
+        const SizedBox(height: 8),
+        // One height, though a long time is drawn smaller to fit.
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              for (final (i, (label, figure)) in <(String, String)>[
+                ('Time', _clock(_summary.duration)),
+                // It leads, with no load to lead with.
+                if (!noLoad) ('Sets', '${_summary.workingSets}'),
+                ('Lifts', '${_summary.movements}'),
+              ].indexed) ...<Widget>[
+                if (i > 0) const SizedBox(width: 8),
+                Expanded(
+                  child: FigureTile(
+                    label: label,
+                    figure: figure,
+                    minHeight: 66,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        if (best != null) ...<Widget>[const SizedBox(height: 10), best],
+        if (lifts.isNotEmpty) ...<Widget>[
+          const SizedBox(height: 8),
+          SetSheet(
+            lines: finishedLines(
+              widget.session,
+              widget.massUnit,
+              previous: previous,
+            ),
+            endHeader: compared ? 'vs last' : '',
+            endWidth: _large ? 128 : 72,
+            nameLines: 3,
+            numbered: allNumbered(widget.session),
+            onLine: (i) => _openMovement(lifts[i].name),
+          ),
+        ],
+      ],
+    );
+  }
+
+  /// One number leads: the load moved, or the sets for a session with no load
+  /// in it, which then carries its own word so a bare "6" is not left to be
+  /// guessed at.
+  Widget _total() {
+    final noLoad = _summary.volume == Mass.zero;
+    final sets = _summary.workingSets;
+    final total = noLoad
+        ? sets.toDouble()
+        : _summary.volume.displayValue(widget.massUnit);
+    final unit = noLoad
+        ? (sets == 1 ? 'set' : 'sets')
+        : widget.massUnit.suffix.toUpperCase();
+    // Whole numbers on the way up, so only the figure it lands on can have a
+    // decimal.
+    String written(double n) =>
+        n == total ? weightOf(total) : n.round().toString();
+    HeroFigure hero(String figure) => HeroFigure(
+      figure,
+      size: 72,
+      unit: unit,
+      semanticsLabel:
+          '${written(total)} ${noLoad ? unit : '${widget.massUnit.suffix} lifted'}',
+    );
+    // Counted up on arrival only. Opening last Tuesday from the log is looking
+    // something up.
+    if (widget.fromHistory) return hero(written(total));
+    return CountUp(
+      value: total,
+      format: written,
+      builder: (text, _) => hero(text),
+    );
+  }
+
+  /// The session's new bests (R7), as the rest between sets says one. Null
+  /// says nothing, which is most sessions.
+  Widget? _best() {
+    final bests = _summary.personalBests;
     if (bests.isEmpty) return null;
     if (bests.length == 1) {
       final b = bests.single;
-      return CoachLine(
+      return BestNotice(
         headline: 'New best: ${b.movement}',
-        detail: bestDetail(b.set, b.beat, unit),
+        detail: bestDetail(b.set, b.beat, widget.massUnit),
       );
     }
     final names = <String>[for (final b in bests) b.movement];
-    return CoachLine(
+    return BestNotice(
       headline: '${bests.length} new bests',
       detail:
           '${names.take(names.length - 1).join(', ')} and ${names.last}, '
@@ -160,309 +388,42 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final backup = widget.backup;
-    final bottom = MediaQuery.paddingOf(context).bottom;
-    final mark = widget.onOpenCoach != null && !widget.fromHistory;
+  /// What it means for the next session.
+  List<Widget> _next() => <Widget>[
+    if (_note case final note?) ...<Widget>[
+      const SizedBox(height: 12),
+      CoachNoteBlock(
+        note: note,
+        onAsk: widget.onAskCoach == null ? null : _askCoach,
+      ),
+    ],
+    if (widget.onFeel != null) ...<Widget>[
+      const SizedBox(height: 12),
+      FeelChoice(chosen: _feel, onChoose: _answer),
+    ],
+    const SizedBox(height: 4),
+  ];
 
-    return Scaffold(
-      backgroundColor: AppColors.bg,
-      // The session's own light (R13): the screen it was logged on, ended.
-      body: GlowBackdrop(
-        child: Stack(
-          children: <Widget>[
-            SafeArea(
-              bottom: false,
-              child: Column(
-                children: <Widget>[
-                  _Header(
-                    onBack: () => Navigator.of(context).maybePop(),
-                    summary: _summary,
-                    massUnit: widget.massUnit,
-                    // Run's two titles for the same two moments: the thing
-                    // arriving, and a record looked up later.
-                    title: widget.fromHistory
-                        ? 'Session summary'
-                        : 'Session complete',
-                    // From the log, the date is the point: which Tuesday it was.
-                    when: widget.fromHistory
-                        ? _dayLabel(widget.session.startedAt)
-                        : 'Just now',
-                    justFinished: !widget.fromHistory,
-                    backTooltip: widget.fromHistory ? 'Back' : 'Done',
-                    // At the top, where it is seen first (14): backing up, and
-                    // then gone; or why not, with the one thing that fixes it.
-                    backup: backup == null || widget.fromHistory
-                        ? null
-                        : _BackupPill(hooks: backup, session: widget.session),
-                  ),
-                  Expanded(
-                    child: ListView(
-                      padding: EdgeInsets.fromLTRB(
-                        AppSpacing.lg,
-                        AppSpacing.sm,
-                        AppSpacing.lg,
-                        AppSpacing.xxl +
-                            bottom +
-                            (mark ? kCoachMarkClearance : 0),
-                      ),
-                      children: <Widget>[
-                        if (widget.coachNote case final note?
-                            when !widget.fromHistory) ...<Widget>[
-                          Entrance(
-                            child: AppCard(
-                              padding: const EdgeInsets.all(AppSpacing.md),
-                              child: CoachNoteBlock(
-                                note: note,
-                                onAsk: widget.onAskCoach == null
-                                    ? null
-                                    : _askCoach,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: AppSpacing.lg),
-                        ],
-                        const SectionLabel('What you did'),
-                        const SizedBox(height: AppSpacing.sm),
-                        for (final (i, exercise)
-                            in widget.session.exercises.indexed)
-                          Entrance(
-                            index: 1 + i,
-                            child: _MovementCard(
-                              exercise: exercise,
-                              massUnit: widget.massUnit,
-                              onOpenStats: () => _openMovement(exercise.name),
-                              // Excludes this session, or "last time" would be
-                              // the sets immediately above it on the same card.
-                              previous: PreviousPerformance.of(
-                                widget.log,
-                                exercise.name,
-                                excludeSessionId: widget.session.id,
-                              ),
-                            ),
-                          ),
-                        const SizedBox(height: AppSpacing.xl),
-                        if (widget.fromHistory) ...<Widget>[
-                          if (widget.onEdit != null)
-                            AppOutlinedButton(
-                              label: 'Edit session',
-                              icon: Icons.edit_outlined,
-                              onPressed: widget.onEdit,
-                              expand: true,
-                            ),
-                          const SizedBox(height: AppSpacing.sm),
-                          if (widget.onDelete != null)
-                            Center(
-                              child: AppTextButton(
-                                label: 'Delete session',
-                                onPressed: widget.onDelete,
-                                style: TextButton.styleFrom(
-                                  foregroundColor: AppColors.danger,
-                                ),
-                              ),
-                            ),
-                        ] else
-                          // One way out (12). Nothing is left pending here any
-                          // more — the workout was asked about at Finish — so
-                          // the button says what the screen is: done.
-                          PrimaryButton(
-                            label: 'Done',
-                            onPressed: () => Navigator.of(context).maybePop(),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            // The mark, as on every other screen, saying the session's new
-            // bests and closing (13, R7). It no longer has to count as Finish
-            // (R4): a tap is the conversation, nothing more.
-            if (mark)
-              Positioned(
-                left: AppSpacing.lg,
-                right: AppSpacing.lg,
-                bottom: AppSpacing.lg + bottom,
-                child: CoachReveal(
-                  note: _bests,
-                  onTap: _openCoach,
-                  onFinished: () {
-                    if (mounted) setState(() => _bests = null);
-                  },
-                ),
-              ),
-          ],
+  /// What can be done to a session that is over.
+  List<Widget> _past(double bottom) => <Widget>[
+    const SizedBox(height: AppSpacing.xl),
+    if (widget.onEdit != null)
+      SlabButton(
+        label: 'Edit session',
+        filled: false,
+        onPressed: widget.onEdit,
+      ),
+    const SizedBox(height: AppSpacing.sm),
+    if (widget.onDelete != null)
+      Center(
+        child: AppTextButton(
+          label: 'Delete session',
+          onPressed: widget.onDelete,
+          style: TextButton.styleFrom(foregroundColor: AppColors.danger),
         ),
       ),
-    );
-  }
-}
-
-/// Which session this was, and the four totals.
-///
-/// **The same four the running header carried, in the same two-by-two grid.**
-/// Four across collided at 390pt on that header — "1410 kg" and the set count
-/// shared a cell and rendered as `1410 kg3` — and the fix was the grid rather
-/// than the type, because `shrinkToFit` cannot help when the box itself is too
-/// narrow. Repeating the layout here is not tidiness: it is the same four
-/// numbers at the same width, so it is the same collision.
-///
-/// Fixed rather than scrolling with the breakdown. The name and the totals are
-/// the answer to "what did I just do"; scrolling to the third movement should
-/// not take them off screen.
-///
-/// **Laid out as Run's finished run is** (4 October 2026): a title bar saying
-/// what this moment is, then a card that opens on when and what — "Just now ·
-/// Push", as Run's says "Just now · Outdoor run" — over one large figure.
-class _Header extends StatelessWidget {
-  const _Header({
-    required this.onBack,
-    required this.summary,
-    required this.massUnit,
-    this.title = 'Session complete',
-    this.when = 'Just now',
-    this.justFinished = true,
-    this.backTooltip = 'Done',
-    this.backup,
-  });
-
-  final String title;
-
-  /// "Just now", or the day, before the session's name on the card.
-  final String when;
-
-  /// Whether the figure counts up. Only on arrival, as Run's distance does:
-  /// opening last Tuesday from the log is looking something up.
-  final bool justFinished;
-
-  final String backTooltip;
-
-  /// Where backup stands, above the totals. Null says nothing.
-  final Widget? backup;
-
-  /// Goes back to Track. Safe and unguarded: the session is finished and
-  /// written, and nothing on this screen is in flight.
-  final VoidCallback onBack;
-
-  final SessionSummary summary;
-  final MassUnit massUnit;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final noLoad = summary.volume == Mass.zero;
-    // One number leads: the load moved, or the sets for a session with no
-    // load in it, which then carries its own word so a bare "6" is not left
-    // to be guessed at.
-    String figure(double n) {
-      if (!noLoad) return Mass.kilograms(n).label(massUnit);
-      final sets = n.round();
-      return '$sets set${sets == 1 ? '' : 's'}';
-    }
-
-    final value = noLoad
-        ? summary.workingSets.toDouble()
-        : summary.volume.kilograms;
-    final heroStyle = theme.textTheme.displayMedium?.copyWith(
-      fontWeight: FontWeight.w700,
-      fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
-    );
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        // A title bar, as Run's run screen has: the same height, glyph and
-        // type as every other title in either app.
-        AppBar(
-          primary: false,
-          automaticallyImplyLeading: false,
-          backgroundColor: Colors.transparent,
-          surfaceTintColor: Colors.transparent,
-          scrolledUnderElevation: 0,
-          leading: AppIconButton(
-            onPressed: onBack,
-            icon: backIcon(context),
-            tooltip: backTooltip,
-          ),
-          title: Text(title),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.lg,
-            0,
-            AppSpacing.lg,
-            AppSpacing.md,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              if (backup case final pill?) ...<Widget>[
-                Align(alignment: Alignment.centerLeft, child: pill),
-                const SizedBox(height: AppSpacing.md),
-              ],
-              // On glass, and louder (12): one number leads and the other
-              // three sit under it. The grid of four equal cells read as a
-              // form.
-              GlassSurface(
-                padding: const EdgeInsets.all(AppSpacing.lg),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      '$when  ·  ${summary.name}',
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: AppColors.textSecondary,
-                        letterSpacing: 1,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 6),
-                    if (justFinished)
-                      CountUp(value: value, format: figure, style: heroStyle)
-                    else
-                      Text(figure(value), style: heroStyle),
-                    const SizedBox(height: AppSpacing.md),
-                    Row(
-                      children: <Widget>[
-                        Expanded(
-                          child: StatBlock(
-                            // "Duration", not "Elapsed": nothing is elapsing any
-                            // more.
-                            label: 'Duration',
-                            value: _clock(summary.duration),
-                            shrinkToFit: true,
-                          ),
-                        ),
-                        if (summary.volume != Mass.zero)
-                          Expanded(
-                            child: StatBlock.counting(
-                              label: 'Sets',
-                              count: summary.workingSets.toDouble(),
-                              format: (n) => '${n.round()}',
-                              shrinkToFit: true,
-                            ),
-                          ),
-                        Expanded(
-                          child: StatBlock.counting(
-                            label: 'Movements',
-                            count: summary.movements.toDouble(),
-                            format: (n) => '${n.round()}',
-                            shrinkToFit: true,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
+    SizedBox(height: AppSpacing.lg + bottom),
+  ];
 
   static String _clock(Duration d) {
     final h = d.inHours;
@@ -472,145 +433,84 @@ class _Header extends StatelessWidget {
   }
 }
 
-class _MovementCard extends StatelessWidget {
-  const _MovementCard({
-    required this.exercise,
-    required this.massUnit,
-    required this.previous,
-    required this.onOpenStats,
+/// Which session this was, and the way out.
+class _Header extends StatelessWidget {
+  const _Header({
+    required this.title,
+    required this.margin,
+    required this.history,
+    required this.onLeave,
+    required this.onOpenCoach,
+    required this.backup,
   });
 
-  final SessionExercise exercise;
+  /// `Push, done`, or `Push, Wed 23 Sep` from the log.
+  final String title;
+  final double margin;
 
-  /// From the name: the movement over time.
-  final VoidCallback onOpenStats;
-  final MassUnit massUnit;
+  /// From the log there is a page to go back to, so the way out is an arrow.
+  final bool history;
 
-  /// What they did on this movement last time, or null if they never have.
-  /// Null renders nothing rather than "no history" — a first session should not
-  /// be a screen full of blanks.
-  final PreviousPerformance? previous;
+  /// Safe and unguarded: the session is finished and written, and nothing on
+  /// this screen is owed.
+  final VoidCallback onLeave;
+
+  final VoidCallback? onOpenCoach;
+
+  /// Where backup stands, under the name. Null says nothing.
+  final Widget? backup;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final logged = exercise.sets.where((s) => s.isCompleted).toList();
-    final last = previous;
-
+    final name = Semantics(
+      header: true,
+      label: title,
+      excludeSemantics: true,
+      child: Text(
+        title.toUpperCase(),
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: LiftType.cap(color: AppColors.textPrimary),
+      ),
+    );
     return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-      child: AppCard(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Semantics(
-              button: true,
-              hint: 'Shows ${exercise.name} over time',
-              onTap: onOpenStats,
-              child: PressScale(
-                haptic: false,
-                onTap: onOpenStats,
-                child: Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Text(
-                        exercise.name,
-                        style: theme.textTheme.titleMedium,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    const Icon(
-                      Icons.chevron_right,
-                      size: 20,
-                      color: AppColors.textTertiary,
-                    ),
-                  ],
+      padding: EdgeInsets.only(
+        left: history ? 8 : margin,
+        // The cross is drawn in the middle of its 48, so this lines it up with
+        // the edge of the sheet.
+        right: history ? margin : margin - 13,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              if (history)
+                AppIconButton(
+                  onPressed: onLeave,
+                  icon: backIcon(context),
+                  color: AppColors.textLabel,
+                  tooltip: 'Back',
                 ),
-              ),
-            ),
-            if (last != null) ...<Widget>[
-              const SizedBox(height: 2),
-              Text(
-                'Last time · ${_shortDate(last.on)} · '
-                '${_setLabel(last.best, massUnit)}',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: AppColors.textTertiary,
+              Expanded(child: name),
+              if (onOpenCoach case final open?) CoachMark(onPressed: open),
+              if (!history)
+                AppIconButton(
+                  onPressed: onLeave,
+                  icon: Icons.close,
+                  color: AppColors.textPrimary,
+                  tooltip: 'Close',
                 ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
             ],
-            const SizedBox(height: AppSpacing.sm),
-            if (logged.isEmpty)
-              Text(
-                'Nothing logged',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: AppColors.textSecondary,
-                ),
-              )
-            else
-              for (final set in logged)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 3),
-                  child: Row(
-                    children: <Widget>[
-                      // The same 28pt marker column the live set row uses, so
-                      // the numbers line up between the screen you logged on
-                      // and the screen you read back.
-                      SizedBox(
-                        width: 28,
-                        child: Text(
-                          exercise.labelFor(set),
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: AppColors.textTertiary,
-                            fontWeight: set.setType == SetType.working
-                                ? FontWeight.w400
-                                : FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.sm),
-                      Expanded(
-                        child: Text(
-                          _setLabel(set, massUnit),
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            fontFeatures: const <FontFeature>[
-                              FontFeature.tabularFigures(),
-                            ],
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-          ],
-        ),
+          ),
+          ?backup,
+        ],
       ),
     );
   }
 }
 
-/// `85 kg × 6`, or `10 reps` where there was no load.
-///
-/// An unweighted set is a real one — a press-up, a chin-up before anybody adds
-/// a belt — and `0 kg × 10` reads as a bug rather than as bodyweight.
-String _setLabel(SessionSet set, MassUnit unit) => set.weightKg == 0
-    ? '${set.reps} reps'
-    : '${Mass.kilograms(set.weightKg).label(unit)} × ${set.reps}';
-
-String _shortDate(DateTime d) => '${d.day} ${_months[d.month - 1]}';
-
-const List<String> _months = <String>[
-  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
-  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-];
-
-/// Where this session stands, as a pill at the top of the summary (14).
+/// Where this session stands, under its name (14).
 ///
 /// *Backing up…*, then **gone** once it has: a line that says "Backed up."
 /// for as long as the screen is open is a line nobody needs. On a failure, the
@@ -619,14 +519,14 @@ const List<String> _months = <String>[
 /// sell. The words are [sessionBackupMessage]'s.
 ///
 /// **Live.** Finish is a checkpoint, and the run it starts lands a couple of
-/// seconds after this screen does, so the pill changes under the lifter's eyes.
-class _BackupPill extends StatelessWidget {
-  const _BackupPill({required this.hooks, required this.session});
+/// seconds after this screen does, so the line changes under the lifter's eyes.
+class _BackupLine extends StatelessWidget {
+  const _BackupLine({required this.hooks, required this.session});
 
   final BackupHooks hooks;
   final Session session;
 
-  /// The message without the reassurance every state opens with: the pill is
+  /// The message without the reassurance every state opens with: the line is
   /// what backup is doing, and the session being on the phone is the summary's
   /// whole premise.
   static String _short(String text) {
@@ -636,7 +536,6 @@ class _BackupPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return ValueListenableBuilder<BackupStatus>(
       valueListenable: hooks.status,
       builder: (context, status, _) {
@@ -646,89 +545,71 @@ class _BackupPill extends StatelessWidget {
           finishedAt: session.endedAt ?? session.startedAt,
         );
         final done = message.text == 'Backed up.';
-        final action = switch (message.action) {
-          BackupAction.retry when hooks.onRetry != null => (
-            'Retry',
-            hooks.onRetry,
-          ),
-          BackupAction.signIn when hooks.onSignIn != null => (
-            'Sign in',
-            hooks.onSignIn,
-          ),
-          _ => null,
-        };
-        final trouble =
-            status.retrying ||
-            status.state == BackupState.expired ||
-            status.state == BackupState.failed;
-        return AnimatedSwitcher(
+        return AnimatedSize(
           duration: AppMotion.base,
+          curve: AppMotion.standard,
+          alignment: Alignment.topCenter,
           child: done
-              ? const SizedBox(key: ValueKey<String>('done'))
-              : GlassSurface(
-                  key: ValueKey<String>(message.text),
-                  borderRadius: BorderRadius.circular(AppRadius.pill),
-                  padding: EdgeInsets.fromLTRB(
-                    AppSpacing.md,
-                    AppSpacing.xs,
-                    action == null ? AppSpacing.md : AppSpacing.xs,
-                    AppSpacing.xs,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Icon(
-                        trouble
-                            ? Icons.cloud_off_outlined
-                            : status.state == BackupState.running
-                            ? Icons.cloud_upload_outlined
-                            : Icons.smartphone_outlined,
-                        size: 16,
-                        color: AppColors.textSecondary,
-                      ),
-                      const SizedBox(width: AppSpacing.sm),
-                      Flexible(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            vertical: AppSpacing.xs,
-                          ),
-                          child: Text(
-                            _short(message.text),
-                            style: theme.textTheme.bodySmall,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ),
-                      if (action case (final label, final onTap))
-                        AppTextButton(
-                          label: label,
-                          onPressed: onTap,
-                          style: TextButton.styleFrom(
-                            visualDensity: VisualDensity.compact,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpacing.sm,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
+              ? const SizedBox(width: double.infinity)
+              : _line(status, message),
         );
       },
     );
   }
-}
 
-/// `Tuesday 23 Sep` — the day a past session happened.
-String _dayLabel(DateTime d) {
-  const days = <String>[
-    'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', //
-    'Sunday',
-  ];
-  const months = <String>[
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-  ];
-  return '${days[d.weekday - 1]} ${d.day} ${months[d.month - 1]}';
+  Widget _line(BackupStatus status, BackupMessage message) {
+    final action = switch (message.action) {
+      BackupAction.retry when hooks.onRetry != null => ('Retry', hooks.onRetry),
+      BackupAction.signIn when hooks.onSignIn != null => (
+        'Sign in',
+        hooks.onSignIn,
+      ),
+      _ => null,
+    };
+    final trouble =
+        status.retrying ||
+        status.state == BackupState.expired ||
+        status.state == BackupState.failed;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Row(
+        children: <Widget>[
+          Icon(
+            trouble
+                ? Icons.cloud_off_outlined
+                : status.state == BackupState.running
+                ? Icons.cloud_upload_outlined
+                : Icons.smartphone_outlined,
+            size: 16,
+            color: AppColors.textLabel,
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                _short(message.text),
+                style: LiftType.text(
+                  14,
+                  color: AppColors.textQuiet,
+                  height: 1.3,
+                ),
+              ),
+            ),
+          ),
+          if (action case (final label, final onTap))
+            AppTextButton(
+              label: label,
+              onPressed: onTap,
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.textPrimary,
+                padding: const EdgeInsets.symmetric(horizontal: 13),
+                minimumSize: const Size(48, 48),
+                textStyle: LiftType.text(15, weight: LiftType.bold),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }

@@ -50,7 +50,13 @@ SheetLine _line(
     end: weight,
     squares: <SheetSquare>[
       for (final set in lift.sets)
-        _square(lift, set, unit, inHand: set.id == inHand, previous: previous),
+        setSquare(
+          lift,
+          set,
+          unit,
+          inHand: set.id == inHand,
+          previous: previous,
+        ),
     ],
     semanticsLabel: <String>[
       lift.name,
@@ -62,7 +68,9 @@ SheetLine _line(
   );
 }
 
-SheetSquare _square(
+/// One set as its square: solid white when it was more than the same set last
+/// time, for the session as it is done and for the page it ends on.
+SheetSquare setSquare(
   SessionExercise lift,
   SessionSet set,
   MassUnit unit, {

@@ -596,6 +596,7 @@ class PreviewApp extends StatelessWidget {
         session: _finishedSession(),
         log: sampleLog(previewNow),
         onOpenCoach: () {},
+        onFeel: (_) async {},
       ),
       // The same session with 95 on the bench instead of 85, which is the only
       // difference between these two screens: 95 × 5 estimates at 110.8 kg
@@ -604,6 +605,7 @@ class PreviewApp extends StatelessWidget {
         session: _finishedSession(benchTopKg: 95),
         log: sampleLog(previewNow),
         onOpenCoach: () {},
+        onFeel: (_) async {},
       ),
       // The question the summary no longer asks, where it is asked now (R3,
       // R4): a session from Wednesday push with Cable Fly taken out and Dips

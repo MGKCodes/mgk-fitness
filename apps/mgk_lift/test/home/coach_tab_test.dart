@@ -26,6 +26,7 @@ import 'package:mgk_lift/src/features/tracking/data/in_memory_session_recorder.d
 import 'package:mgk_lift/src/features/tracking/domain/session.dart';
 import 'package:mgk_lift/src/features/tracking/domain/workout_library.dart';
 import 'package:mgk_lift/src/features/tracking/presentation/active_session_screen.dart';
+import 'package:mgk_lift/src/features/tracking/presentation/session_summary_screen.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
 import '../support/shell_tabs.dart';
@@ -519,15 +520,15 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Finish'));
       await tester.pumpAndSettle();
-      if (find.text('Session complete').evaluate().isEmpty) {
+      if (find.byType(SessionSummaryScreen).evaluate().isEmpty) {
         await tester.tap(find.text('Finish').last);
         await tester.pumpAndSettle();
       }
-      expect(find.text('Session complete'), findsOneWidget);
+      expect(find.byType(SessionSummaryScreen), findsOneWidget);
 
-      await tester.tap(find.byType(CoachButton));
+      await tester.tap(find.byTooltip('Ask the coach'));
       await tester.pumpAndSettle();
-      expect(find.text('Session complete'), findsNothing);
+      expect(find.byType(SessionSummaryScreen), findsNothing);
       expect(find.byType(CoachSheet), findsNothing);
       expect(selected(tester), 'Coach');
       expect(find.byType(CoachScreen), findsOneWidget);

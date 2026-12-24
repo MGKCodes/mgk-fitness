@@ -15,7 +15,11 @@ class FigureTile extends StatelessWidget {
     required this.figure,
     this.unit,
     this.semanticsLabel,
+    this.minHeight = 74,
   });
+
+  /// The least it stands. A page short of room can ask for less.
+  final double minHeight;
 
   final String label;
   final String figure;
@@ -35,7 +39,7 @@ class FigureTile extends StatelessWidget {
           (unit == null ? '$label, $figure' : '$label, $figure $unit'),
       excludeSemantics: true,
       child: Container(
-        constraints: const BoxConstraints(minHeight: 74),
+        constraints: BoxConstraints(minHeight: minHeight),
         padding: const EdgeInsets.fromLTRB(12, 10, 10, 8),
         decoration: const BoxDecoration(
           color: AppColors.surface,

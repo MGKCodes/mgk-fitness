@@ -359,7 +359,7 @@ abstract final class CoachNotes {
     final rest = held.length - named.length;
     return CoachNote(
       kind: CoachNoteKind.held,
-      headline: '${held.length} lifts stay where they are $when',
+      headline: '${held.length} lifts stay put $when',
       detail:
           '${_list(<String>[...named, if (rest > 0) '$rest more'])}. '
           'Each reached its reps on every set $then, and you said it was '

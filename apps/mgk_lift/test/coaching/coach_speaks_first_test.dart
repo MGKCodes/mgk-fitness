@@ -14,8 +14,8 @@ import 'package:mgk_lift/src/features/planning/domain/standing_plan_store.dart';
 import 'package:mgk_lift/src/features/planning/domain/week_of_workouts.dart';
 import 'package:mgk_lift/src/features/tracking/domain/session.dart';
 import 'package:mgk_lift/src/features/tracking/domain/workout_library.dart';
+import 'package:mgk_lift/src/features/tracking/presentation/feel_choice.dart';
 import 'package:mgk_lift/src/features/tracking/presentation/session_summary_screen.dart';
-import 'package:mgk_ui/mgk_ui.dart';
 
 /// The coach speaks first: a note on Today before a planned session and on
 /// the summary after one, for a subscriber, leading to a question.
@@ -254,27 +254,26 @@ void main() {
       ),
     );
 
-    testWidgets('the note is above what was done', (tester) async {
+    testWidgets('the note is under what was done, over the question', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         MaterialApp(
           home: SessionSummaryScreen(
             session: finished,
             coachNote: note,
             onAskCoach: (_) {},
+            onFeel: (_) async {},
           ),
         ),
       );
       await tester.pumpAndSettle();
 
       final said = tester.getTopLeft(find.text(note.headline)).dy;
-      final did = tester
-          .getTopLeft(
-            find.byWidgetPredicate(
-              (w) => w is SectionLabel && w.text == 'What you did',
-            ),
-          )
-          .dy;
-      expect(said, lessThan(did));
+      final did = tester.getBottomLeft(find.byType(SetSheet)).dy;
+      final asked = tester.getTopLeft(find.byType(FeelChoice)).dy;
+      expect(said, greaterThan(did));
+      expect(said, lessThan(asked));
     });
 
     testWidgets('asking leaves the summary first, then asks', (tester) async {
@@ -295,7 +294,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(asked, <String>[note.ask!]);
-      expect(find.text('Session complete'), findsNothing);
+      expect(find.byType(SessionSummaryScreen), findsNothing);
     });
 
     testWidgets('a session looked up from the log has no note', (tester) async {

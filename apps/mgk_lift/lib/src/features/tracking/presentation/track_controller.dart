@@ -32,9 +32,14 @@ class TrackController {
     this.restLengths,
     this.noteAfter,
     this.onAskCoach,
+    this.onFeelKept,
   });
 
   final SessionRecorder recorder;
+
+  /// Told once the answer to "How did it feel?" is kept, so the caller's log
+  /// has it before the next session is worked out from it.
+  final VoidCallback? onFeelKept;
 
   /// What the coach says on the summary a session ends on, about the session
   /// as it was finished. Null, or a null answer, says nothing.
@@ -90,6 +95,7 @@ class TrackController {
           onOpenCoach: onOpenCoach,
           noteAfter: noteAfter,
           onAskCoach: onAskCoach,
+          onFeelKept: onFeelKept,
         ),
       ),
     );
@@ -146,6 +152,7 @@ class TrackController {
           onOpenCoach: onOpenCoach,
           noteAfter: noteAfter,
           onAskCoach: onAskCoach,
+          onFeelKept: onFeelKept,
         ),
       ),
     );
@@ -198,6 +205,7 @@ class TrackController {
           onOpenCoach: onOpenCoach,
           noteAfter: noteAfter,
           onAskCoach: onAskCoach,
+          onFeelKept: onFeelKept,
         ),
       ),
     );

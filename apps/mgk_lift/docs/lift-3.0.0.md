@@ -54,7 +54,7 @@ screen.
 | L1 | The shell: four tabs, the coach as one, the walkthrough's steps | Done |
 | L2 | Today | Done |
 | L3 | A set, and the rest between sets | Done |
-| L4 | Finished, with "How did it feel?" | |
+| L4 | Finished, with "How did it feel?" | Done |
 | L5 | Plan | |
 | L6 | Coach: the conversation, and a proposed change as rows of the sheet | |
 | L7 | You | |

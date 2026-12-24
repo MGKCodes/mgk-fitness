@@ -1933,6 +1933,7 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
       restLengths: widget.restLengths,
       noteAfter: _noteAfter,
       onAskCoach: _askCoach,
+      onFeelKept: () => unawaited(_refreshLog()),
     ).openPlanned(
       context,
       day,
@@ -1975,6 +1976,7 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
       restLengths: widget.restLengths,
       noteAfter: _noteAfter,
       onAskCoach: _askCoach,
+      onFeelKept: () => unawaited(_refreshLog()),
     ).openSession(
       context,
       massUnit: _units.mass,
@@ -2139,6 +2141,7 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
       restLengths: widget.restLengths,
       noteAfter: _noteAfter,
       onAskCoach: _askCoach,
+      onFeelKept: () => unawaited(_refreshLog()),
     ).openWorkout(
       context,
       workout,

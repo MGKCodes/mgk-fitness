@@ -246,11 +246,12 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Session summary'), findsOneWidget);
-      expect(find.text('Wednesday 23 Sep  ·  Push'), findsOneWidget);
+      expect(find.text('PUSH, WED 23 SEP'), findsOneWidget);
+      expect(find.byTooltip('Back'), findsOneWidget);
+      expect(find.byTooltip('Ask the coach'), findsNothing);
       expect(find.text('Back to Track'), findsNothing);
       expect(find.text('Talk it over with your coach'), findsNothing);
-      await tester.tap(find.text('Edit session'));
+      await tester.tap(slab('Edit session'));
       await tester.tap(find.text('Delete session'));
       expect(edits, 1);
       expect(deletes, 1);
@@ -306,7 +307,7 @@ void main() {
       await finished('past', rows: 2, ticked: 1);
       await openFromProfile(tester);
 
-      await tester.tap(find.text('Edit session'));
+      await tester.tap(slab('Edit session'));
       await tester.pumpAndSettle();
 
       expect(find.textContaining('Editing, '), findsOneWidget);
@@ -323,7 +324,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Back on the session's page, as it now is.
-      expect(find.text('Edit session'), findsOneWidget);
+      expect(slab('Edit session'), findsOneWidget);
       final log = await DriftSessionHistory(db).all();
       expect(log.single.completedSets, 2);
     });
