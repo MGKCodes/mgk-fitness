@@ -1,0 +1,8 @@
+/// Lift's own pieces, over the suite's shared base (decision 0012).
+library;
+
+export 'figure_tile.dart';
+export 'lift_type.dart';
+export 'loaded_bar.dart';
+export 'set_sheet.dart';
+export 'slab_button.dart';
