@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:mgk_ui/mgk_ui.dart';
-
-import '../../purchases/presentation/restore_button.dart';
 import 'package:mgk_units/mgk_units.dart';
 
+import '../../../design/design.dart';
 import '../../planning/domain/standing_plan.dart';
 import '../../planning/presentation/standing_plan_surface.dart';
+import '../../purchases/presentation/restore_button.dart';
+import '../../tracking/domain/session.dart';
+import '../../tracking/domain/template_movement.dart';
+import '../../tracking/presentation/today_opening.dart';
 
 /// **Plan** — what the coach has you working toward. The paid surface.
 ///
-/// Unlike Track, this one **needs a connection and says so**. Plan generation
+/// Unlike Today, this one **needs a connection and says so**. Plan generation
 /// and every coach turn are model calls, so there is no honest offline story
 /// here: the last plan can be read from disk, but building one
 /// cannot happen without a network.
@@ -46,6 +49,8 @@ class PlanSurface extends StatelessWidget {
     this.onSwapSlot,
     this.onEditDay,
     this.onEditWeek,
+    this.log = const <Session>[],
+    this.opensWith,
   });
 
   /// Starts the coach conversation that produces a plan. Null when the coach is
@@ -100,7 +105,7 @@ class PlanSurface extends StatelessWidget {
   /// "what is today" logic is testable without waiting for Thursday.
   final DateTime? today;
 
-  /// Goes to Track, where today's session starts (R8: nothing starts here).
+  /// Goes to Today, where today's session starts (R8: nothing starts here).
   final VoidCallback? onGoToTrack;
 
   /// Brings another day's session forward to today — *Do it today*.
@@ -121,19 +126,10 @@ class PlanSurface extends StatelessWidget {
   /// rearranges it; with none it is the way to a plan without the coach.
   final VoidCallback? onEditWeek;
 
-  /// Asks the coach to change the week ahead. Null hides the action.
-
-  static const EdgeInsets _padding = EdgeInsets.fromLTRB(
-    AppSpacing.lg,
-    AppSpacing.xl,
-    AppSpacing.lg,
-    AppSpacing.xxl,
-  );
-
-  /// Whether the live-block layout is in play, which lays out differently from
-  /// the two copy states.
-  /// Whether there is a live plan to show rather than an offer or an invitation.
-  bool get isBlock => isEntitled && plan != null;
+  /// The log, and what a day's session opens with: what Today is given, so
+  /// the two tabs agree. See [StandingPlanSurface.log].
+  final List<Session> log;
+  final List<OpeningLift> Function(String day)? opensWith;
 
   /// No price on the button: it opens the sales screen, where both tiers are
   /// priced by the store and either can be chosen.
@@ -168,56 +164,49 @@ class PlanSurface extends StatelessWidget {
         onEditWeek: onEditWeek,
         onChangeSplit: onBuildPlan,
         isBuilding: isBuilding,
+        log: log,
+        opensWith: opensWith,
+        coachIsOff: coachIsOff,
       );
     }
 
-    return PhotoBackdrop(
-      image: 'assets/images/backgrounds/hero_paywall.webp',
-      // `grounded`, not `quiet`. Quiet is nearly opaque, and on this image it
-      // erased the photograph entirely — a flat dark screen next to Track,
-      // where the same treatment is the most striking thing in the app. With no
-      // accent colour, this photography *is* the brand (ADR-0009), and the
-      // surface asking for money is the last place to throw it away.
-      //
-      // Grounded is light at the top where the headline sits and heavy at the
-      // base, so the photo is present behind the pitch and gone under the price.
-      scrim: ScrimStrength.grounded,
+    final inset = MediaQuery.paddingOf(context).bottom;
+    const top = AppSpacing.xl;
+    final foot = AppSpacing.xxl + inset;
+    return PhotoGround(
+      // With no accent colour, this photography is the brand (ADR-0009), and
+      // the surface asking for money is the last place to throw it away. It
+      // is present behind the title and gone under the words.
+      image: const AssetImage('assets/images/backgrounds/hero_paywall.webp'),
+      height: MediaQuery.sizeOf(context).height * 0.62,
+      scrim: const <ScrimStop>[(0, 0.3), (0.3, 0.45), (0.75, 0.93), (1, 1)],
       child: SafeArea(
-        // Centred when the content is shorter than the screen, scrolling when
-        // it is longer. A plain ListView top-anchors, which is what left the
-        // "paid, no plan yet" state as a third of a screen of content above
-        // nine hundred pixels of nothing — the same fault the offer had.
+        bottom: false,
+        // Low on the screen, by the thumb, and scrolling when large text or a
+        // short phone makes it taller than that.
         child: LayoutBuilder(
-          builder: (context, constraints) => SingleChildScrollView(
-            padding: _padding,
+          builder: (context, box) => SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(
+              AppSpacing.screen,
+              top,
+              AppSpacing.screen,
+              foot,
+            ),
             child: ConstrainedBox(
-              // Never below zero. Before the first real layout — the tab is
-              // built offstage in the shell's stack — the height can be less
-              // than the padding, and a negative minimum threw on every launch.
+              // Never below zero. Before the first real layout, with the tab
+              // built offstage in the shell's stack, the height can be less
+              // than the padding, and a negative minimum threw on every
+              // launch.
               constraints: BoxConstraints(
-                minHeight: constraints.hasBoundedHeight
-                    ? (constraints.maxHeight - _padding.vertical).clamp(
-                        0,
-                        double.infinity,
-                      )
+                minHeight: box.hasBoundedHeight
+                    ? (box.maxHeight - top - foot).clamp(0, double.infinity)
                     : 0,
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                // Centred for the two states that are a fixed lump of copy —
-                // the offer and "no plan yet" — and TOP-ALIGNED for the live
-                // block, which is a list. Centring a list marooned two sessions
-                // in the middle of the screen with seven hundred pixels of
-                // nothing under them, and would push five off the bottom. It is
-                // the same fault this file already records fixing for the offer.
-                mainAxisAlignment: isBlock
-                    ? MainAxisAlignment.start
-                    : MainAxisAlignment.center,
+                mainAxisAlignment: MainAxisAlignment.end,
                 // Only two states reach here: the live plan returns above.
-                children: switch (isEntitled) {
-                  false => _offer(context),
-                  true => _entitled(context),
-                },
+                children: isEntitled ? _entitled() : _offer(),
               ),
             ),
           ),
@@ -226,250 +215,219 @@ class PlanSurface extends StatelessWidget {
     );
   }
 
-  /// Paid, with a live block. What the surface exists to show.
-  ///
-  /// The week the lifter is IN, not the whole block. A twelve-week plan
-  /// rendered in full is a document; what somebody opens Plan to find out is
-
   /// Paid, but no plan yet (16): what happens next, in three steps, and one
   /// button. "Build a plan" alone was an instruction with no picture of what
   /// followed it.
-  List<Widget> _entitled(BuildContext context) {
-    final theme = Theme.of(context);
+  List<Widget> _entitled() {
+    final own = onEditWeek;
     return <Widget>[
-      const SectionLabel('Plan'),
-      const SizedBox(height: AppSpacing.md),
-      Text('No plan yet', style: theme.textTheme.headlineSmall),
-      const SizedBox(height: AppSpacing.sm),
-      Text(
+      const _Title('No plan yet'),
+      const _Lead(
         'Have the coach build one, or put the workouts you already do on '
         'the days you do them.',
-        style: theme.textTheme.bodyMedium?.copyWith(
-          color: AppColors.textSecondary,
-        ),
       ),
       const SizedBox(height: AppSpacing.xl),
-      const _Step(
-        n: 1,
+      const _Point(
+        mark: _Number(1),
         title: 'Tell the coach your goal and your days',
         body: 'What you are training for, and when you can get to the gym.',
       ),
-      const _Step(
-        n: 2,
+      const _Point(
+        mark: _Number(2),
         title: 'It builds your week',
         body:
             'A split for your days, with sets and reps for each movement. It '
             'runs until you change it.',
       ),
-      const _Step(
-        n: 3,
-        title: "Your session appears on Today",
+      const _Point(
+        mark: _Number(3),
+        title: 'Your session appears on Today',
         body: 'Started from there, like any other. Plan is the calendar.',
-        isLast: true,
       ),
-      const SizedBox(height: AppSpacing.xl),
+      const SizedBox(height: AppSpacing.sm),
       if (isBuilding) ...<Widget>[
-        const PrimaryButton(label: 'Building your plan…', onPressed: null),
+        Semantics(
+          liveRegion: true,
+          child: Text(
+            'Building your plan…',
+            style: LiftType.text(17, weight: LiftType.heavy),
+          ),
+        ),
         const SizedBox(height: AppSpacing.md),
         const LinearProgressIndicator(),
-        const SizedBox(height: AppSpacing.sm),
+        const SizedBox(height: AppSpacing.md),
         const _Note(
-          text:
-              'Your coach is putting the week together. It can take a '
-              'minute, and you can carry on using the app.',
+          'Your coach is putting the week together. It can take a '
+          'minute, and you can carry on using the app.',
         ),
       ] else ...<Widget>[
-        PrimaryButton(label: 'Build a plan', onPressed: onBuildPlan),
-        // The other way in, and the one for somebody who already has a
-        // routine: no questions, no AI request, their own workouts.
-        if (onEditWeek != null) ...<Widget>[
-          const SizedBox(height: AppSpacing.sm),
-          AppOutlinedButton(
-            label: 'Use my own workouts',
-            icon: Icons.calendar_today_outlined,
-            onPressed: onEditWeek,
-            expand: true,
+        SlabButton(label: 'Build a plan', onPressed: onBuildPlan),
+        if (onBuildPlan == null) ...<Widget>[
+          const SizedBox(height: AppSpacing.md),
+          _Note(
+            coachIsOff
+                // Says where the switch is, because a note that only states
+                // the state leaves somebody hunting for what changes it.
+                ? 'The AI coach is off. Turn it back on in Settings to build '
+                      'a plan. Building one sends your answers to an AI '
+                      'provider.'
+                : 'Your coach needs a connection. Tracking carries on without '
+                      'one.',
           ),
         ],
-      ],
-      if (!isBuilding && onBuildPlan == null) ...<Widget>[
-        const SizedBox(height: AppSpacing.sm),
-        _Note(
-          text: coachIsOff
-              // Says where the switch is, because a note that only states the
-              // state leaves somebody hunting for the thing that changes it.
-              ? 'The AI coach is off. Turn it back on in Settings to build a '
-                    'plan — building one sends your answers to an AI provider.'
-              : 'Your coach needs a connection. Tracking carries on without '
-                    'one.',
-        ),
+        // The other way in, and the one for somebody who already has a
+        // routine: no questions, no AI request, their own workouts.
+        if (own != null) ...<Widget>[
+          const SizedBox(height: AppSpacing.xs),
+          QuietAction(label: 'Use my own workouts', onPressed: own),
+        ],
       ],
     ];
   }
 
   /// Not paid: what Plan is for, and the way to the sales screen.
-  List<Widget> _offer(BuildContext context) {
-    final theme = Theme.of(context);
-    return <Widget>[
-      const SectionLabel('Plan'),
-      const SizedBox(height: AppSpacing.md),
-      Text('Train with a coach', style: theme.textTheme.headlineSmall),
-      const SizedBox(height: AppSpacing.sm),
-      Text(
-        'Plan is where your week lives: a split built around your goal and '
-        'the days you can train. It comes with a subscription.',
-        style: theme.textTheme.bodyMedium?.copyWith(
-          color: AppColors.textSecondary,
-        ),
+  List<Widget> _offer() => <Widget>[
+    const _Title('Train with a coach'),
+    const _Lead(
+      'Plan is where your week lives: a split built around your goal and '
+      'the days you can train. It comes with a subscription.',
+    ),
+    const SizedBox(height: AppSpacing.xl),
+    // Two things, both of which ship: lift_plan builds the week, and a
+    // session opens on what the last one earned (`Progression`).
+    const _Point(
+      mark: Icon(
+        Icons.calendar_month_outlined,
+        size: 22,
+        color: AppColors.textSoft,
       ),
-      const SizedBox(height: AppSpacing.xl),
-      // Two things, both of which ship: lift_plan builds the week, and a
-      // session opens on what the last one earned (`Progression`).
-      const _Point(
-        icon: Icons.calendar_month_outlined,
-        title: 'A week, not a list',
-        body:
-            'A split for what you are training for, on the days you said '
-            'you can train. It runs until you change it.',
-      ),
-      const _Point(
-        icon: Icons.trending_up,
-        title: 'Numbers from your numbers',
-        body:
-            'Targets come from what you have actually lifted — read off '
-            'your log, not from a table.',
-        isLast: true,
-      ),
-      const SizedBox(height: AppSpacing.xl),
-      PrimaryButton(label: _buyLabel, onPressed: onSubscribe),
-      RestorePurchasesButton(onRestore: onRestore),
-      const SizedBox(height: AppSpacing.md),
-      const _Note(
-        text:
-            'Tracking stays free, whatever you choose. Cancel whenever; your '
-            'log stays yours.',
-      ),
-    ];
-  }
+      title: 'A week, not a list',
+      body:
+          'A split for what you are training for, on the days you said '
+          'you can train. It runs until you change it.',
+    ),
+    const _Point(
+      mark: Icon(Icons.trending_up, size: 22, color: AppColors.textSoft),
+      title: 'Numbers from your numbers',
+      body:
+          'Targets come from what you have actually lifted, read off '
+          'your log and not from a table.',
+    ),
+    const SizedBox(height: AppSpacing.sm),
+    SlabButton(label: _buyLabel, onPressed: onSubscribe),
+    RestorePurchasesButton(onRestore: onRestore),
+    const SizedBox(height: AppSpacing.md),
+    const _Note(
+      'Tracking stays free, whatever you choose. Cancel whenever; your '
+      'log stays yours.',
+    ),
+  ];
 }
 
-/// One thing the coach does. Icon, claim, and the concrete version of it —
-/// a bare claim is marketing, the example is what makes it credible.
-class _Point extends StatelessWidget {
-  const _Point({
-    required this.icon,
-    required this.title,
-    required this.body,
-    this.isLast = false,
-  });
-
-  final IconData icon;
-  final String title;
-  final String body;
-  final bool isLast;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: EdgeInsets.only(bottom: isLast ? 0 : AppSpacing.lg),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Icon(icon, size: 20, color: AppColors.textSecondary),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Text(title, style: theme.textTheme.titleSmall),
-                const SizedBox(height: 2),
-                Text(
-                  body,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// A quiet aside. Used for the honest caveats rather than the sales copy.
-class _Note extends StatelessWidget {
-  const _Note({required this.text});
+/// The screen's name for itself, under a small *Plan*.
+class _Title extends StatelessWidget {
+  const _Title(this.text);
 
   final String text;
 
   @override
-  Widget build(BuildContext context) {
-    return Text(
-      text,
-      textAlign: TextAlign.center,
-      style: Theme.of(
-        context,
-      ).textTheme.bodySmall?.copyWith(color: AppColors.textTertiary),
-    );
-  }
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: <Widget>[
+      const CapLabel('Plan', color: AppColors.textPrimary),
+      const SizedBox(height: AppSpacing.sm),
+      Semantics(header: true, child: DayName(text)),
+      const SizedBox(height: AppSpacing.md),
+    ],
+  );
 }
 
-/// One of the three steps to a plan: a number, what happens, and what that
-/// means.
-class _Step extends StatelessWidget {
-  const _Step({
-    required this.n,
-    required this.title,
-    required this.body,
-    this.isLast = false,
-  });
+class _Lead extends StatelessWidget {
+  const _Lead(this.text);
 
-  final int n;
-  final String title;
-  final String body;
-  final bool isLast;
+  final String text;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: EdgeInsets.only(bottom: isLast ? 0 : AppSpacing.lg),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Container(
-            width: 28,
-            height: 28,
-            alignment: Alignment.center,
-            decoration: const BoxDecoration(
-              color: AppColors.elevated,
-              shape: BoxShape.circle,
-            ),
-            child: Text('$n', style: theme.textTheme.labelLarge),
-          ),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Text(title, style: theme.textTheme.titleSmall),
-                const SizedBox(height: 2),
-                Text(
-                  body,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: AppColors.textSecondary,
-                  ),
+  Widget build(BuildContext context) => Text(
+    text,
+    style: LiftType.text(17, color: AppColors.textBody, height: 1.4),
+  );
+}
+
+/// A quiet aside. Used for the honest caveats rather than the sales copy.
+class _Note extends StatelessWidget {
+  const _Note(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    text,
+    style: LiftType.text(14, color: AppColors.textLabel, height: 1.4),
+  );
+}
+
+/// One of the three steps to a plan, in a square as a set is.
+class _Number extends StatelessWidget {
+  const _Number(this.n);
+
+  final int n;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 28,
+    height: 28,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      border: Border.all(color: AppColors.choiceEdge),
+      borderRadius: const BorderRadius.all(Radius.circular(8)),
+    ),
+    child: Text(
+      '$n',
+      textScaler: TextScaler.noScaling,
+      style: LiftType.text(15, weight: LiftType.heavy),
+    ),
+  );
+}
+
+/// A mark, a claim, and the concrete version of it. A bare claim is
+/// marketing; the example is what makes it credible.
+class _Point extends StatelessWidget {
+  const _Point({required this.mark, required this.title, required this.body});
+
+  final Widget mark;
+  final String title;
+  final String body;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        SizedBox(width: 28, child: Center(heightFactor: 1, child: mark)),
+        const SizedBox(width: AppSpacing.md),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                title,
+                style: LiftType.text(16, weight: LiftType.semi, height: 1.3),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                body,
+                style: LiftType.text(
+                  15,
+                  color: AppColors.textBody,
+                  height: 1.35,
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ],
-      ),
-    );
-  }
+        ),
+      ],
+    ),
+  );
 }

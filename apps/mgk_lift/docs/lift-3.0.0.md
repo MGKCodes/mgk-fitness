@@ -55,7 +55,7 @@ screen.
 | L2 | Today | Done |
 | L3 | A set, and the rest between sets | Done |
 | L4 | Finished, with "How did it feel?" | Done |
-| L5 | Plan | |
+| L5 | Plan | Done |
 | L6 | Coach: the conversation, and a proposed change as rows of the sheet | |
 | L7 | You | |
 | L8 | The screens behind those: workouts, history, a movement, settings, sign in, the sales screen | |

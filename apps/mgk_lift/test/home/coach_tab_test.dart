@@ -551,15 +551,7 @@ void main() {
         ]) {
           await tester.pumpWidget(const SizedBox.shrink());
           await pump(tester, shell, size: size);
-          for (final tab in <String>[
-            'Today',
-            // At both at once Plan's day heading, the weekday beside the
-            // session's name, runs over its card. That row is the screen's
-            // own and not the tabs'; L5 rebuilds it.
-            if (size.width > 320 || scale < 2) 'Plan',
-            'Coach',
-            'You',
-          ]) {
+          for (final tab in <String>['Today', 'Plan', 'Coach', 'You']) {
             await openTab(tester, tab);
             expect(tester.takeException(), isNull, reason: '$tab, $what');
           }

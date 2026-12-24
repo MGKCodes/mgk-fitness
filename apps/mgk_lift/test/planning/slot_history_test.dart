@@ -388,8 +388,10 @@ void main() {
       await logBench();
       await pumpShell(tester, tab: LiftTab.plan);
 
-      expect(find.text('last time 80 kg × 5'), findsOneWidget);
+      expect(find.text('last 80\u00a0×\u00a05'), findsOneWidget);
       expect(find.text('first time'), findsOneWidget);
+      // And beside it, the weight the session after it opens on.
+      expect(find.text('82.5'), findsOneWidget);
     });
 
     testWidgets('the planned session after it opens on the next weight', (

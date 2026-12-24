@@ -103,7 +103,7 @@ void main() {
     // Plan, on its own tab: the free offer is what is behind the veil.
     await next(tester);
     expect(said(WalkthroughStep.plan), findsOneWidget);
-    expect(find.text('Train with a coach'), findsOneWidget);
+    expect(find.text('TRAIN WITH A COACH'), findsOneWidget);
     expect(
       find.text('Ready when you are.'),
       findsNothing,
@@ -271,7 +271,7 @@ void main() {
     await tester.tap(find.text('Today'), warnIfMissed: false);
     await tester.pumpAndSettle();
     expect(said(WalkthroughStep.plan), findsOneWidget);
-    expect(find.text('Train with a coach'), findsOneWidget);
+    expect(find.text('TRAIN WITH A COACH'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await shell(tester, from: WalkthroughStep.logASet);

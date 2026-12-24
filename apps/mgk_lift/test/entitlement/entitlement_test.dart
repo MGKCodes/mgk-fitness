@@ -158,7 +158,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.textContaining('Start coaching'),
+        find.textContaining('START COACHING'),
         findsNothing,
         reason: 'an entitled account was still being sold the thing it owns',
       );
@@ -180,7 +180,7 @@ void main() {
       await tester.tap(find.text('Plan'));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('Start coaching'), findsOneWidget);
+      expect(find.textContaining('START COACHING'), findsOneWidget);
     });
 
     testWidgets('no gate leaves the caller\'s answer alone', (
@@ -195,7 +195,7 @@ void main() {
       await tester.tap(find.text('Plan'));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('Start coaching'), findsNothing);
+      expect(find.textContaining('START COACHING'), findsNothing);
     });
   });
 }

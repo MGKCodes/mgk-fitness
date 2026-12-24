@@ -1139,6 +1139,10 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
                   // Both need somewhere to save to and workouts to save.
                   onEditDay: _canEditWeek ? _editDay : null,
                   onEditWeek: _canEditWeek ? _editWeek : null,
+                  // The same log and the same openings Today is given, so the
+                  // two tabs cannot disagree about the week or a weight.
+                  log: _log,
+                  opensWith: _opensWith,
                   // Adapting a WEEK no longer has a subject: a standing plan
                   // has no weeks. What the feature was for is real and moves to
                   // the post-session review, where the coach reads what
@@ -1226,9 +1230,9 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
             child: DecoratedBox(
               decoration: BoxDecoration(
                 gradient: PhotoGround.gradient(
-                  // Today stands on the darker ground (decision 0012). The
-                  // other tabs move to it as they are rebuilt.
-                  shown == LiftTab.today ? AppColors.ground : AppColors.bg,
+                  // Today and Plan stand on the darker ground (decision
+                  // 0012). You moves to it when it is rebuilt.
+                  shown == LiftTab.you ? AppColors.bg : AppColors.ground,
                   <ScrimStop>[
                     (0, 0),
                     (_fade / (_fade + IconTabBar.heightOf(context)), 1),
@@ -2059,7 +2063,7 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
     return plan;
   }
 
-  /// *Change your week*, and *Use my own workouts* where there is no plan:
+  /// *Edit the week*, and *Use my own workouts* where there is no plan:
   /// which saved workout falls on which day.
   Future<void> _editWeek() async {
     final library = widget.library;

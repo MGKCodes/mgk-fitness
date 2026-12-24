@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_lift/src/core/database/app_database.dart';
+import 'package:mgk_lift/src/design/design.dart';
 import 'package:mgk_lift/src/features/home/domain/lift_tab.dart';
 import 'package:mgk_lift/src/features/home/presentation/lift_shell.dart';
 import 'package:mgk_lift/src/features/planning/domain/standing_plan.dart';
@@ -142,9 +143,12 @@ void main() {
     expect(find.byType(WeekEditorScreen), findsNothing);
     expect(find.text('Push / Pull'), findsOneWidget);
     expect(find.text('Bench Press'), findsOneWidget);
-    expect(find.text('4 × 6'), findsOneWidget);
+    final lines = tester.widget<SetSheet>(find.byType(SetSheet)).lines;
+    expect(lines.first.squares.map((s) => s.text), <String>[
+      for (var i = 0; i < 4; i++) '6',
+    ]);
     // Dips has no rep target on the workout, and is not given one here.
-    expect(find.text('3 sets'), findsOneWidget);
+    expect(lines.last.squares.map((s) => s.text), <String>['', '', '']);
   });
 
   testWidgets('a day starts as its workout', (tester) async {
@@ -264,7 +268,7 @@ void main() {
     final plans = InMemoryStandingPlanStore(_coachPlan);
     await pumpShell(tester, plans);
 
-    await tester.tap(find.text('Change your week'));
+    await tester.tap(find.text('EDIT THE WEEK'));
     await tester.pumpAndSettle();
     // Lower is on Thursday, and on offer everywhere beside the workouts.
     await tester.tap(chip('Thursday', 'Rest'));
@@ -285,7 +289,7 @@ void main() {
   testWidgets('a week that was not changed cannot be saved', (tester) async {
     await pumpShell(tester, InMemoryStandingPlanStore(weekOfPushPull()));
 
-    await tester.tap(find.text('Change your week'));
+    await tester.tap(find.text('EDIT THE WEEK'));
     await tester.pumpAndSettle();
 
     final save = tester.widget<PrimaryButton>(find.byType(PrimaryButton));

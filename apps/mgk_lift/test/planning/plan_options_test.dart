@@ -201,7 +201,7 @@ void main() {
 
   /// Through the questions to whatever comes after them.
   Future<void> answerIntake(WidgetTester tester) async {
-    await tester.tap(find.text('Build a plan'));
+    await tester.tap(find.text('BUILD A PLAN'));
     await tester.pumpAndSettle();
     // One tap answers the first question, and the coach's reply to it
     // carries the rest.
@@ -333,7 +333,7 @@ void main() {
     expect(plans.calls, isEmpty);
 
     // Back in: the questions are not asked again.
-    await tester.tap(find.text('Build a plan'));
+    await tester.tap(find.text('BUILD A PLAN'));
     await tester.pumpAndSettle();
     expect(find.text('Build my plan'), findsOneWidget);
   });

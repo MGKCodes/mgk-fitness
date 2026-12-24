@@ -55,7 +55,7 @@ void main() {
 
     await tester.tap(find.text('Plan'));
     await tester.pumpAndSettle();
-    expect(find.text('Train with a coach'), findsOneWidget);
+    expect(find.text('TRAIN WITH A COACH'), findsOneWidget);
 
     await tester.tap(find.text('You'));
     await tester.pumpAndSettle();
@@ -205,7 +205,7 @@ void main() {
     await askForTheCoach(tester);
 
     expect(find.byType(CoachScreen), findsNothing);
-    expect(find.text('Train with a coach'), findsOneWidget);
+    expect(find.text('TRAIN WITH A COACH'), findsOneWidget);
   });
 }
 
