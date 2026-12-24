@@ -99,7 +99,7 @@ void main() {
       expect(welcome(), findsNothing);
       expect(find.byType(LiftShell), findsOneWidget);
       expect(find.text('Ready when you are'), findsOneWidget);
-      expect(onCard(WalkthroughStep.track.line), findsOneWidget);
+      expect(onCard(WalkthroughStep.today.line), findsOneWidget);
       // It asks nothing: no name, no permission.
       expect(find.byType(TextField), findsNothing);
       expect(store.seen, isFalse, reason: 'not until it is over');

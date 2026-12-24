@@ -8,15 +8,17 @@ import 'package:mgk_lift/src/features/auth/data/fake_auth.dart';
 import 'package:mgk_lift/src/features/auth/presentation/sign_in_screen.dart';
 import 'package:mgk_lift/src/features/auth/domain/account.dart';
 import 'package:mgk_lift/src/features/coaching/data/supabase_coach.dart';
-import 'package:mgk_lift/src/features/coaching/presentation/coach_sheet.dart';
+import 'package:mgk_lift/src/features/coaching/presentation/coach_screen.dart';
 import 'package:mgk_lift/src/features/entitlement/domain/entitlement.dart';
 import 'package:mgk_lift/src/features/purchases/domain/purchases.dart';
 import 'package:mgk_lift/src/features/purchases/presentation/sales_screen.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
+import 'support/shell_tabs.dart';
+
 void main() {
   trackContentTests();
-  testWidgets('the shell opens on Track and takes its theme from mgk_ui', (
+  testWidgets('the shell opens on Today and takes its theme from mgk_ui', (
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(const MgkLiftApp());
@@ -50,7 +52,7 @@ void main() {
     expect(AppTheme.fontFamily, 'packages/mgk_ui/Inter');
   });
 
-  testWidgets('all three surfaces are reachable from the bar', (
+  testWidgets('the three surfaces are reachable from the bar', (
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(const MgkLiftApp());
@@ -59,107 +61,65 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Train with a coach'), findsOneWidget);
 
-    await tester.tap(find.text('Profile'));
+    await tester.tap(find.text('You'));
     await tester.pumpAndSettle();
-    // With no log, Profile holds its figures open and says what will build
+    // With no log, You holds its figures open and says what will build
     // there, as Run's does, rather than showing blocks reading zero.
     expect(
       find.textContaining('Log your first session and your totals'),
       findsOneWidget,
     );
 
-    await tester.tap(find.text('Track'));
+    await tester.tap(find.text('Today'));
     await tester.pumpAndSettle();
     expect(find.text('Ready when you are'), findsOneWidget);
   });
 
-  testWidgets('the coach mark is absent until a coach exists', (
+  testWidgets('the Coach tab is absent until a coach exists', (
     WidgetTester tester,
   ) async {
-    // The rule Run established: absent rather than inert. A mark that cannot
-    // open anything is worse than no mark, so this is asserted rather than left
+    // The rule Run established: absent rather than inert. A tab that cannot
+    // open anything is worse than no tab, so this is asserted rather than left
     // to reviewer memory.
     await tester.pumpWidget(const MaterialApp(home: LiftShell()));
-    expect(find.byType(CoachButton), findsNothing);
+    expect(shellTab('Coach'), findsNothing);
 
     await tester.pumpWidget(MaterialApp(home: LiftShell(coach: FakeCoach())));
     await tester.pumpAndSettle();
-    expect(find.byType(CoachButton), findsOneWidget);
+    expect(shellTab('Coach'), findsOneWidget);
   });
 
   testWidgets('the bar floats and shares its component with Run', (
     WidgetTester tester,
   ) async {
     // Both apps hand-wrote the same `NavigationBar` until 2026-09-08 and
-    // neither knew the other had drifted; `mgk_ui` carried no navigation
-    // widget at all. It floats now (ADR-0033), so it no longer reserves its
-    // own height and the shell reserves for it instead — which is why the
-    // Scaffold slot being empty is worth asserting rather than assuming.
+    // neither knew the other had drifted. It floats (ADR-0033), so it does not
+    // reserve its own height and the shell reserves for it instead — which is
+    // why the Scaffold slot being empty is worth asserting.
     await tester.pumpWidget(const MaterialApp(home: LiftShell()));
     await tester.pumpAndSettle();
 
-    expect(find.byType(FloatingNavBar), findsOneWidget);
+    expect(find.byType(IconTabBar), findsOneWidget);
     expect(
       tester.widget<Scaffold>(find.byType(Scaffold).first).bottomNavigationBar,
       isNull,
     );
-    // Lift's first tab is Track, not Home. The component takes destinations as
-    // data precisely so this stays true of one app and not the other.
-    expect(find.text('Track'), findsOneWidget);
   });
 
-  testWidgets('and the coach mark clears it rather than sitting on it', (
-    WidgetTester tester,
-  ) async {
+  testWidgets('no mark floats over any tab', (WidgetTester tester) async {
+    // It covered the last row of whatever was under it. The coach is a tab,
+    // one tap from each of the others (decision 0013).
     await tester.pumpWidget(MaterialApp(home: LiftShell(coach: FakeCoach())));
     await tester.pumpAndSettle();
 
-    expect(
-      tester.getRect(find.byType(CoachButton)).bottom,
-      lessThanOrEqualTo(tester.getRect(find.byType(FloatingNavBar)).top),
-    );
-  });
-
-  testWidgets('the coach mark does not compete with the screen\'s own action', (
-    WidgetTester tester,
-  ) async {
-    // Found by screenshotting Track: full-width, the mark sat directly under
-    // "Start a session" as a second pill of the same size and weight, and the
-    // eye could not tell which one was the point of the screen. The coach is
-    // permanently available; it is not what you came here to do.
-    //
-    // Now the shared mark from mgk_ui — a 44px rounded square, which cannot
-    // compete on width — so the assertion is a quarter rather than a half, and
-    // it is the letter dropping the label that is really being pinned here.
-    await tester.pumpWidget(MaterialApp(home: LiftShell(coach: FakeCoach())));
-    await tester.pumpAndSettle();
-
-    final markWidth = tester.getSize(find.byType(CoachButton)).width;
-    final screenWidth = tester.getSize(find.byType(LiftShell)).width;
-    expect(markWidth, lessThan(screenWidth / 4));
-  });
-
-  testWidgets('the coach mark floats over every surface, not just one', (
-    WidgetTester tester,
-  ) async {
-    // This is the whole point of a mark rather than a dock (Run's ADR-0017):
-    // a dock can only live on one screen, so the coach would be present on a
-    // third of the app and absent from the rest.
-    await tester.pumpWidget(MaterialApp(home: LiftShell(coach: FakeCoach())));
-    await tester.pumpAndSettle();
-
-    for (final String tab in <String>['Plan', 'Profile', 'Track']) {
-      await tester.tap(find.text(tab));
-      await tester.pumpAndSettle();
-      expect(
-        find.byType(CoachButton),
-        findsOneWidget,
-        reason: 'the coach mark vanished on $tab',
-      );
+    for (final String tab in <String>['Plan', 'Coach', 'You', 'Today']) {
+      await openTab(tester, tab);
+      expect(find.byType(CoachButton), findsNothing, reason: 'on $tab');
+      expect(shellTab('Coach'), findsOneWidget, reason: 'on $tab');
     }
   });
 
-  testWidgets('the mark opens the coach when the account can use it', (
+  testWidgets('the tab is the conversation when the account can use it', (
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(
@@ -175,12 +135,11 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byType(CoachButton));
-    await tester.pumpAndSettle();
-    expect(find.byType(CoachSheet), findsOneWidget);
+    await askForTheCoach(tester);
+    expect(find.byType(CoachScreen), findsOneWidget);
   });
 
-  testWidgets('signed out, the mark asks for an account before a message', (
+  testWidgets('signed out, the door asks for an account before a message', (
     WidgetTester tester,
   ) async {
     // Sending first and being refused afterwards means the lifter typed
@@ -193,21 +152,18 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byType(CoachButton));
-    await tester.pumpAndSettle();
+    await askForTheCoach(tester);
 
-    expect(find.byType(CoachSheet), findsNothing);
+    expect(find.byType(CoachScreen), findsNothing);
     expect(find.byType(SignInScreen), findsOneWidget);
   });
 
   for (final signedIn in <bool>[false, true]) {
     testWidgets(
-      'unsubscribed and ${signedIn ? 'signed in' : 'signed out'}, the mark '
+      'unsubscribed and ${signedIn ? 'signed in' : 'signed out'}, the door '
       'opens the sales screen (R6)',
       (WidgetTester tester) async {
-        // Nothing on the coach is free. The mark used to send the signed-out
-        // to sign in and everybody else to the Plan tab, behind whatever
-        // screen they were on; one screen sells now, from every door.
+        // Nothing on the coach is free. One screen sells, from every door.
         await tester.pumpWidget(
           MaterialApp(
             home: LiftShell(
@@ -226,17 +182,16 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await tester.tap(find.byType(CoachButton));
-        await tester.pumpAndSettle();
+        await askForTheCoach(tester);
 
         expect(find.byType(SalesScreen), findsOneWidget);
-        expect(find.byType(CoachSheet), findsNothing);
+        expect(find.byType(CoachScreen), findsNothing);
         expect(find.byType(SignInScreen), findsNothing);
       },
     );
   }
 
-  testWidgets('on the free tier the mark goes to the offer, not a refusal', (
+  testWidgets('on the free tier the door goes to the offer, not a refusal', (
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(
@@ -251,10 +206,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byType(CoachButton));
-    await tester.pumpAndSettle();
+    await askForTheCoach(tester);
 
-    expect(find.byType(CoachSheet), findsNothing);
+    expect(find.byType(CoachScreen), findsNothing);
     expect(find.text('Train with a coach'), findsOneWidget);
   });
 }

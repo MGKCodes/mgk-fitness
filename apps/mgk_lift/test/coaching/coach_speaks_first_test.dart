@@ -7,6 +7,7 @@ import 'package:mgk_lift/src/features/coaching/data/supabase_coach.dart';
 import 'package:mgk_lift/src/features/coaching/domain/coach_note.dart';
 import 'package:mgk_lift/src/features/coaching/presentation/coach_note_block.dart';
 import 'package:mgk_lift/src/features/coaching/presentation/coach_screen.dart';
+import 'package:mgk_lift/src/features/coaching/presentation/coach_sheet.dart';
 import 'package:mgk_lift/src/features/home/presentation/lift_shell.dart';
 import 'package:mgk_lift/src/features/planning/domain/standing_plan_store.dart';
 import 'package:mgk_lift/src/features/planning/domain/week_of_workouts.dart';
@@ -15,7 +16,7 @@ import 'package:mgk_lift/src/features/tracking/domain/workout_library.dart';
 import 'package:mgk_lift/src/features/tracking/presentation/session_summary_screen.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
-/// The coach speaks first: a note on Track before a planned session and on
+/// The coach speaks first: a note on Today before a planned session and on
 /// the summary after one, for a subscriber, leading to a question.
 
 const bench = 'Barbell Bench Press';
@@ -118,7 +119,7 @@ void main() {
     return coach;
   }
 
-  group('on Track, before a planned session', () {
+  group('on Today, before a planned session', () {
     testWidgets('a subscriber is told what the app has worked out', (
       tester,
     ) async {
@@ -202,7 +203,9 @@ void main() {
       await tester.tap(find.text(question));
       await tester.pumpAndSettle();
 
+      // On the Coach tab, not on a sheet over Today.
       expect(find.byType(CoachScreen), findsOneWidget);
+      expect(find.byType(CoachSheet), findsNothing);
       expect(coach.asked, <String>[question]);
       expect(coach.askedIn.single, isNotEmpty);
       expect(

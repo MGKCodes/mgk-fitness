@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_lift/src/features/auth/data/fake_auth.dart';
 import 'package:mgk_lift/src/features/auth/domain/account.dart';
 import 'package:mgk_lift/src/features/coaching/data/supabase_coach.dart';
-import 'package:mgk_lift/src/features/coaching/presentation/coach_sheet.dart';
+import 'package:mgk_lift/src/features/coaching/presentation/coach_screen.dart';
 import 'package:mgk_lift/src/features/entitlement/domain/entitlement.dart';
 import 'package:mgk_lift/src/features/home/presentation/lift_shell.dart';
 import 'package:mgk_lift/src/features/legal/domain/disclaimer_store.dart';
@@ -12,7 +12,8 @@ import 'package:mgk_lift/src/features/legal/presentation/legal_screen.dart';
 import 'package:mgk_lift/src/features/legal/presentation/medical_disclaimer_screen.dart';
 import 'package:mgk_lift/src/features/purchases/domain/purchases.dart';
 import 'package:mgk_lift/src/features/purchases/presentation/sales_screen.dart';
-import 'package:mgk_ui/mgk_ui.dart';
+
+import '../support/shell_tabs.dart';
 
 /// **The coach asks for the medical disclaimer first** (5 October 2026, as
 /// Run's always has). The coach answers questions about sore shoulders and
@@ -43,22 +44,19 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> tapTheMark(WidgetTester tester) async {
-    await tester.tap(find.byType(CoachButton));
-    await tester.pumpAndSettle();
-  }
-
-  testWidgets('the mark asks for it before the coach opens', (tester) async {
+  testWidgets('the Coach tab asks for it before the coach opens', (
+    tester,
+  ) async {
     final store = InMemoryDisclaimerStore();
     await pumpShell(tester, store: store);
 
-    await tapTheMark(tester);
+    await askForTheCoach(tester);
     expect(find.byType(MedicalDisclaimerScreen), findsOneWidget);
-    expect(find.byType(CoachSheet), findsNothing);
+    expect(find.byType(CoachScreen), findsNothing);
 
     await tester.tap(find.text('I understand'));
     await tester.pumpAndSettle();
-    expect(find.byType(CoachSheet), findsOneWidget);
+    expect(find.byType(CoachScreen), findsOneWidget);
     expect(store.acknowledgeCount, 1);
   });
 
@@ -67,9 +65,9 @@ void main() {
   ) async {
     await pumpShell(tester, store: InMemoryDisclaimerStore(acknowledged: true));
 
-    await tapTheMark(tester);
+    await askForTheCoach(tester);
     expect(find.byType(MedicalDisclaimerScreen), findsNothing);
-    expect(find.byType(CoachSheet), findsOneWidget);
+    expect(find.byType(CoachScreen), findsOneWidget);
   });
 
   testWidgets('Not now opens nothing, records nothing, and asks again', (
@@ -78,13 +76,13 @@ void main() {
     final store = InMemoryDisclaimerStore();
     await pumpShell(tester, store: store);
 
-    await tapTheMark(tester);
+    await askForTheCoach(tester);
     await tester.tap(find.text('Not now'));
     await tester.pumpAndSettle();
-    expect(find.byType(CoachSheet), findsNothing);
+    expect(find.byType(CoachScreen), findsNothing);
     expect(store.acknowledgeCount, 0);
 
-    await tapTheMark(tester);
+    await askForTheCoach(tester);
     expect(find.byType(MedicalDisclaimerScreen), findsOneWidget);
   });
 
@@ -97,7 +95,7 @@ void main() {
       subscribed: false,
     );
 
-    await tapTheMark(tester);
+    await askForTheCoach(tester);
     expect(find.byType(MedicalDisclaimerScreen), findsOneWidget);
     expect(find.byType(SalesScreen), findsNothing);
 

@@ -263,7 +263,7 @@ class PlanSurface extends StatelessWidget {
       ),
       const _Step(
         n: 3,
-        title: "Today's session appears on Track",
+        title: "Your session appears on Today",
         body: 'Started from there, like any other. Plan is the calendar.',
         isLast: true,
       ),

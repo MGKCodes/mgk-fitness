@@ -137,13 +137,10 @@ class ActiveSessionScreen extends StatefulWidget {
   /// claiming a movement they replaced.
   final void Function(String replaced, PlannedMovement with_)? onSwapped;
 
-  /// Opens the coach, from the summary this screen ends on.
-  ///
-  /// Nothing on the *running* screen uses it: mid-session the coach is reached
-  /// from the mark floating over the shell, exactly as it is everywhere else,
-  /// and a second entry point here would be a second answer to a question that
-  /// already has one. **Null hides the action**, which is the same rule
-  /// [planner] and [library] follow.
+  /// Opens the coach, from the mark at this screen's foot and from the summary
+  /// it ends on: the tabs are covered here, so the Coach tab is out of reach.
+  /// **Null hides the action**, which is the same rule [planner] and [library]
+  /// follow.
   final VoidCallback? onOpenCoach;
 
   /// What the coach says on the summary, worked out from the session as it

@@ -17,7 +17,7 @@ import '../domain/purchases.dart';
 /// **It replaced a sheet, and the three places that each sold differently.**
 /// The C sent a signed-out lifter to sign in and an unsubscribed one to the
 /// Plan tab; Plan's empty state was a pitch with a price table; Photos had its
-/// own. Now the C wherever it is, Plan's button and Photos' button all open
+/// own. Now the Coach tab, Plan's button and Photos' button all open
 /// this, and it returns what happened so the door can open onto what was just
 /// bought.
 ///

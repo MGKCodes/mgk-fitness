@@ -5,13 +5,12 @@ import 'package:mgk_units/mgk_units.dart';
 import '../domain/coach.dart';
 import 'coach_screen.dart';
 
-/// The coach, as a sheet that comes up over whatever you were doing.
+/// The coach, as a sheet over a session.
 ///
-/// **Not a fourth destination.** Track, Plan and Profile are the app — three
-/// full pages, one nav bar. The coach is not a place you navigate to and come
-/// back from; it is something you pull up, say a thing to, and drop. Pushing it
-/// as a route said the opposite: a back arrow to a screen you had never left,
-/// and a nav bar that vanished while you talked.
+/// The conversation lives on the Coach tab (decision 0013). A screen pushed
+/// over the shell covers the tabs, so from inside a session the coach still
+/// comes up as this: something you pull up, say a thing to, and drop, with
+/// the session under it.
 ///
 /// ## Why the glass needs the photograph
 ///

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_lift/src/core/database/app_database.dart';
+import 'package:mgk_lift/src/features/home/domain/lift_tab.dart';
 import 'package:mgk_lift/src/features/home/presentation/lift_shell.dart';
 import 'package:mgk_lift/src/features/planning/domain/coach_planner.dart';
 import 'package:mgk_lift/src/features/planning/domain/intake_flow.dart';
@@ -191,7 +192,7 @@ void main() {
           planner: planner,
           isEntitled: true,
           today: monday,
-          initialTab: 1,
+          initialTab: LiftTab.plan,
         ),
       ),
     );

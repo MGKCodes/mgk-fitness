@@ -51,7 +51,7 @@ screen.
 | | Piece | State |
 |---|---|---|
 | L0 | The design pieces | Done |
-| L1 | The shell: four tabs, the coach as one, the walkthrough's steps | |
+| L1 | The shell: four tabs, the coach as one, the walkthrough's steps | Done |
 | L2 | Today | |
 | L3 | A set, and the rest between sets | |
 | L4 | Finished, with "How did it feel?" | |

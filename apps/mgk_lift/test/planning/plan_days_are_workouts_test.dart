@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_lift/src/core/database/app_database.dart';
+import 'package:mgk_lift/src/features/home/domain/lift_tab.dart';
 import 'package:mgk_lift/src/features/home/presentation/lift_shell.dart';
 import 'package:mgk_lift/src/features/planning/domain/standing_plan.dart';
 import 'package:mgk_lift/src/features/planning/domain/standing_plan_store.dart';
@@ -78,7 +79,7 @@ void main() {
   Future<void> pumpShell(
     WidgetTester tester,
     InMemoryStandingPlanStore plans, {
-    int tab = 1,
+    LiftTab tab = LiftTab.plan,
   }) async {
     tester.view.physicalSize = const Size(430 * 3, 1800 * 3);
     tester.view.devicePixelRatio = 3;
@@ -150,7 +151,7 @@ void main() {
     await pumpShell(
       tester,
       InMemoryStandingPlanStore(weekOfPushPull()),
-      tab: 0,
+      tab: LiftTab.today,
     );
 
     await tester.tap(find.text('Start push'));
@@ -192,7 +193,7 @@ void main() {
     await pumpShell(
       tester,
       InMemoryStandingPlanStore(weekOfPushPull()),
-      tab: 0,
+      tab: LiftTab.today,
     );
 
     expect(find.text('Start push'), findsNothing);

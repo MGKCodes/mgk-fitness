@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_lift/src/core/database/app_database.dart';
+import 'package:mgk_lift/src/features/home/domain/lift_tab.dart';
 import 'package:mgk_lift/src/features/home/presentation/lift_shell.dart';
 import 'package:mgk_lift/src/features/planning/domain/session_prescription.dart';
 import 'package:mgk_lift/src/features/planning/domain/slot_history.dart';
@@ -359,7 +360,10 @@ void main() {
       await recorder.finish(at: DateTime(2026, 10, 22, 19));
     }
 
-    Future<void> pumpShell(WidgetTester tester, {int tab = 0}) async {
+    Future<void> pumpShell(
+      WidgetTester tester, {
+      LiftTab tab = LiftTab.today,
+    }) async {
       tester.view.physicalSize = const Size(430 * 3, 1400 * 3);
       tester.view.devicePixelRatio = 3;
       addTearDown(tester.view.reset);
@@ -382,7 +386,7 @@ void main() {
       tester,
     ) async {
       await logBench();
-      await pumpShell(tester, tab: 1);
+      await pumpShell(tester, tab: LiftTab.plan);
 
       expect(find.text('last time 80 kg × 5'), findsOneWidget);
       expect(find.text('first time'), findsOneWidget);

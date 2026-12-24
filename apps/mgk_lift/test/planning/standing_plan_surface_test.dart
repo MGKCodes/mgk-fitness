@@ -94,18 +94,18 @@ void main() {
   });
 
   testWidgets('nothing starts here (R8)', (tester) async {
-    // Today's session starts from Track, like every session. Two front doors
+    // Today's session starts from Today, like every session. Two front doors
     // to the same session could disagree.
     await pump(tester, onGoToTrack: () {}, onDoToday: (_) {});
     expect(find.textContaining('Start'), findsNothing);
   });
 
-  testWidgets("today says what today is, and goes to Track", (tester) async {
+  testWidgets("today says what today is, and goes to Today", (tester) async {
     var went = 0;
     await pump(tester, onGoToTrack: () => went++, onDoToday: (_) {});
 
-    expect(find.text('Push is on Track, ready to start.'), findsOneWidget);
-    await tester.tap(find.text('Go to Track'));
+    expect(find.text('Push is on Today, ready to start.'), findsOneWidget);
+    await tester.tap(find.text('Go to Today'));
     await tester.pumpAndSettle();
     expect(went, 1);
   });
@@ -127,14 +127,11 @@ void main() {
     tester,
   ) async {
     await pump(tester, onGoToTrack: () {}, onDoToday: (_) {}, movedDay: 'Pull');
-    expect(
-      find.text('Pull is on Track today, brought forward.'),
-      findsOneWidget,
-    );
+    expect(find.text('Pull is on Today, brought forward.'), findsOneWidget);
 
     await tester.tap(find.text('W'));
     await tester.pumpAndSettle();
-    expect(find.text('On Track today.'), findsOneWidget);
+    expect(find.text('On Today.'), findsOneWidget);
     expect(find.text('Do it today'), findsNothing);
   });
 

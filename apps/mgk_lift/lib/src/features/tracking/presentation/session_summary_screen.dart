@@ -113,25 +113,24 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
 
   /// Leaves the summary, then opens the coach.
   ///
-  /// **In that order.** The coach is a sheet over whatever surface you were on,
-  /// and its gates — sign in, or the paid tier — redirect rather than refuse.
-  /// Opening it from on top of this screen would put those redirects behind the
-  /// summary, where a lifter would see the tap do nothing at all. Popping first
-  /// also matches what the action means: the record has been read, and the
-  /// conversation is the next thing rather than a layer over it.
-  void _openCoach() {
+  /// **In that order, and the first finished before the second starts.** The
+  /// coach is a tab under this screen, so the shell has to be what is showing
+  /// by the time it is asked: over this screen it would open its sheet
+  /// instead. It also matches what the action means: the record has been read,
+  /// and the conversation is the next thing rather than a layer over it.
+  Future<void> _openCoach() async {
     final open = widget.onOpenCoach;
     if (open == null) return;
-    Navigator.of(context).maybePop();
+    await Navigator.of(context).maybePop();
     open();
   }
 
   /// Leaves the summary, then asks. The same order as [_openCoach], for the
   /// same reason.
-  void _askCoach(String question) {
+  Future<void> _askCoach(String question) async {
     final ask = widget.onAskCoach;
     if (ask == null) return;
-    Navigator.of(context).maybePop();
+    await Navigator.of(context).maybePop();
     ask(question);
   }
 

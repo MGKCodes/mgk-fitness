@@ -163,12 +163,9 @@ class TrackSurface extends StatelessWidget {
             AppSpacing.xl,
             AppSpacing.xl,
             AppSpacing.xl,
-            // The nav bar and the coach's mark float over this tab. The shell
-            // says how much room they take (as the bottom padding); the
-            // device's own inset is under that.
-            AppSpacing.lg * 2 +
-                MediaQuery.paddingOf(context).bottom +
-                MediaQuery.viewPaddingOf(context).bottom,
+            // The tabs float over this one. The shell says how much room they
+            // take, the phone's own inset included, as the bottom padding.
+            AppSpacing.lg * 2 + MediaQuery.paddingOf(context).bottom,
           ),
           children: <Widget>[
             Entrance(child: _Header(now: now)),

@@ -2,6 +2,7 @@ import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_lift/src/core/database/app_database.dart';
+import 'package:mgk_lift/src/features/home/domain/lift_tab.dart';
 import 'package:mgk_lift/src/features/home/presentation/lift_shell.dart';
 import 'package:mgk_lift/src/features/stats/data/drift_session_history.dart';
 import 'package:mgk_lift/src/features/stats/presentation/history_screen.dart';
@@ -271,7 +272,7 @@ void main() {
               idFactory: () => 'e-${++n}',
             ),
             history: DriftSessionHistory(db),
-            initialTab: 2,
+            initialTab: LiftTab.you,
           ),
         ),
       );

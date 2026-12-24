@@ -112,7 +112,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('It builds your week'), findsOneWidget);
-      expect(find.text("Today's session appears on Track"), findsOneWidget);
+      expect(find.text("Your session appears on Today"), findsOneWidget);
     });
 
     testWidgets('says why the button is dead when the coach is unreachable', (

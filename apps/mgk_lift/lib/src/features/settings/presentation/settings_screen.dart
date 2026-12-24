@@ -133,7 +133,7 @@ class SettingsScreen extends StatefulWidget {
   /// something absent is a control with nothing behind it.
   ///
   /// The value is held by the shell rather than here, because turning the coach
-  /// off has to remove the mark floating over every surface, not just change a
+  /// off has to remove the Coach tab from under every surface, not just change a
   /// row on this screen.
   final bool? useCoach;
 
@@ -685,7 +685,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 'Your messages, a summary of your recent training, and your '
                     'injury notes if you gave any, and only once you have '
                     'agreed. Off takes that back: none of it leaves the app, '
-                    'and the coach mark goes away with it — logging, plans '
+                    'and the Coach tab goes away with it — logging, plans '
                     'you already have, photos and syncing all keep working.',
               ),
             ),

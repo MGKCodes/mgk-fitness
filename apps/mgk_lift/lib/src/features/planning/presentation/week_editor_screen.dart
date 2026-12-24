@@ -115,7 +115,7 @@ class _WeekEditorScreenState extends State<WeekEditorScreen> {
                     Text(
                       _choices.isEmpty
                           ? 'You have no saved workouts yet. Save one from '
-                                'Track, then come back and put it on a day.'
+                                'Today, then come back and put it on a day.'
                           : 'Pick the workout for each day you train. What is '
                                 'in a workout is changed in the workout itself.',
                       style: theme.textTheme.bodyMedium?.copyWith(

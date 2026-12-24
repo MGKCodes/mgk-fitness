@@ -11,6 +11,7 @@ import '../../auth/presentation/sign_in_screen.dart';
 import '../../coaching/domain/ai_consent.dart';
 import '../../coaching/domain/coach.dart';
 import '../../coaching/domain/coach_note.dart';
+import '../../coaching/domain/coach_questions.dart';
 import '../../coaching/domain/consent_gate.dart';
 import '../../entitlement/domain/entitlement.dart';
 import '../../purchases/domain/manage_subscription.dart';
@@ -18,6 +19,8 @@ import '../../purchases/domain/purchases.dart';
 import '../../purchases/presentation/sales_screen.dart';
 import '../../coaching/domain/coach_memory.dart';
 import '../../coaching/presentation/ai_consent_sheet.dart';
+import '../../coaching/presentation/coach_door.dart';
+import '../../coaching/presentation/coach_screen.dart';
 import '../../coaching/presentation/coach_sheet.dart';
 import '../../coaching/presentation/plan_surface.dart';
 import '../../legal/domain/account_deleter.dart';
@@ -67,22 +70,22 @@ import '../../tracking/presentation/track_surface.dart';
 import '../../tracking/presentation/workout_editor_screen.dart';
 import '../../tracking/data/exercise_lookup.dart';
 import '../../tracking/presentation/workout_library_screen.dart';
+import '../domain/lift_tab.dart';
 
-/// The authenticated app: Track / Plan / Profile, with the coach floating over
-/// all three.
+/// The app: Today, Plan, Coach and You (decision 0013).
 ///
 /// Deliberately the same shape as `mgk_run`'s `HomeShell`, because the two apps
-/// are one product rather than two apps sharing a palette. Three surfaces, three
-/// time horizons:
+/// are one product rather than two apps sharing a palette:
 ///
-///   Track    now      — the session you are in, or the one you are about to do
-///   Plan     ahead    — what the coach has you working toward (paid)
-///   Profile  behind   — the log, progress photos, settings
+///   Today  now     the session you are in, or the one you are about to do
+///   Plan   ahead   what you are working toward
+///   Coach          the conversation, or the door to it
+///   You    behind  the log, progress photos, settings
 ///
-/// **The coach is a mark at the shell, not a dock inside a tab** (Run's
-/// ADR-0017). A dock can only exist on one screen, so the coach would be present
-/// on a third of the app and absent from the rest. Floating it means the answer
-/// to "can I ask about this?" is always yes, wherever you are.
+/// **The coach is a tab, and was a mark floating over the other three.** It is
+/// still one tap from anywhere: a line from the coach on Today opens the tab
+/// with its question asked. Only from a screen pushed over the shell, where
+/// the tabs are covered, does it come up as a sheet. See [_LiftShellState._openCoach].
 ///
 /// Everything is injected. The real Drift + Supabase stack is wired only in
 /// `main.dart`, so tests and previews pass fakes and this file stays free of
@@ -117,11 +120,11 @@ class LiftShell extends StatefulWidget {
     this.localData,
     this.restAlerts,
     this.restLengths,
-    this.initialTab = 0,
+    this.initialTab = LiftTab.today,
     this.today,
     this.walkthroughOnOpen = false,
     this.onWalkthroughEnded,
-    this.walkthroughFrom = WalkthroughStep.track,
+    this.walkthroughFrom = WalkthroughStep.today,
   });
 
   /// Opens with the walkthrough playing over the shell (ADR-0006): what
@@ -146,8 +149,8 @@ class LiftShell extends StatefulWidget {
   /// one link in the chain that did not pass it on. That made every shell
   /// screenshot drift with the day it was taken — a plan that has something for
   /// today on Thursday and nothing on Saturday — so the harness rendered the
-  /// surfaces bare to keep them still, and lost the nav bar and the coach mark
-  /// doing it. One parameter buys back both.
+  /// surfaces bare to keep them still, and lost the nav bar doing it. One
+  /// parameter buys it back.
   final DateTime? today;
 
   /// Owns a session while it is happening. **Null disables starting one**,
@@ -174,8 +177,8 @@ class LiftShell extends StatefulWidget {
   /// which is a real state (a new account) rather than an error.
   final SessionHistory? history;
 
-  /// The conversation. **Null hides the mark entirely** rather than showing an
-  /// inert one — a mark that cannot open anything is worse than no mark.
+  /// The conversation. **Null leaves the Coach tab out entirely** rather than
+  /// showing one that cannot open anything.
   final CoachService? coach;
 
   /// What was said before, so opening the coach resumes rather than restarts.
@@ -260,8 +263,8 @@ class LiftShell extends StatefulWidget {
   /// session's length.
   final RestLengths? restLengths;
 
-  /// Whether the coach has an observation the lifter has not seen. Drives the
-  /// unread dot only; the mark itself is always available when [onOpenCoach] is.
+  /// Whether the coach has an observation the lifter has not seen: the dot on
+  /// the Coach tab, and nothing else.
   final bool hasCoachNote;
 
   /// Where progress photos are stored. **Null hides the entry point** rather
@@ -312,59 +315,56 @@ class LiftShell extends StatefulWidget {
 
   /// Which surface to open on. Exists so a preview can address a tab directly —
   /// tapping Flutter's canvas from an automation harness is unreliable.
-  final int initialTab;
+  final LiftTab initialTab;
 
   @override
   State<LiftShell> createState() => _LiftShellState();
 }
 
 class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
-  late int _index = widget.initialTab;
+  /// The tab asked for. What is on screen is [_shown].
+  late LiftTab _tab = widget.initialTab;
 
-  /// By name rather than by literal, so re-ordering the bar cannot silently send
-  /// someone to the wrong surface. Only the two that are navigated to *in code*
-  /// need one — Profile is reachable from the bar alone, and a constant nothing
-  /// references is just another thing to keep in step with the list.
-  static const int _trackTab = 0;
-  static const int _planTab = 1;
+  /// Whether there is a Coach tab. **Off means absent, not inert**: with the
+  /// coach switched off, or no server behind it, there are three tabs.
+  bool get _hasCoach => _useCoach && widget.coach != null;
 
-  /// Navigated to in code since the walkthrough, which shows Profile's tab and
-  /// its Settings button.
-  static const int _profileTab = 2;
+  /// The tabs on the bar, in order.
+  List<LiftTab> get _tabs => <LiftTab>[
+    for (final tab in LiftTab.values)
+      if (tab != LiftTab.coach || _hasCoach) tab,
+  ];
+
+  /// The tab on screen: [_tab], or Today when that one has gone.
+  LiftTab get _shown =>
+      _tab == LiftTab.coach && !_hasCoach ? LiftTab.today : _tab;
+
+  /// Whether the Coach tab has been opened since launch. The conversation is
+  /// not built before it is, because building it reads the stored one from the
+  /// server, and most launches are to log a session.
+  late bool _coachOpened = widget.initialTab == LiftTab.coach;
+
+  /// Which building of the conversation is on the Coach tab. Raised to build
+  /// it again from what is stored; see [_rereadConversation].
+  int _conversation = 0;
+
+  /// When the Coach tab was last left, for [coachSessionWindow].
+  DateTime? _leftCoachAt;
+
+  /// Questions asked on other tabs, on their way to the conversation.
+  final CoachQuestions _questions = CoachQuestions();
+
+  /// Whether this phone has accepted the medical disclaimer, for the Coach tab
+  /// to know which of its two faces to show. With no store nothing is asked.
+  late bool _disclaimed = widget.disclaimers == null;
 
   /// The controls the walkthrough can light, by name. Handed down from the
-  /// shell, so the tabs, the bar and the C register here; and to the
+  /// shell, so the tabs and the surfaces register here; and to the
   /// practice session the walkthrough pushes, which is not below the shell.
   final WalkthroughTargets _walkthroughTargets = WalkthroughTargets();
 
   /// The walkthrough, while it is running over the shell.
   LiftWalkthrough? _walkthrough;
-
-  /// Vertical room the floating mark occupies, handed to the surfaces through
-  /// MediaQuery so their SafeArea absorbs it. Only applied when there is a mark.
-  ///
-  /// **Derived, not typed in.** It was 64 — the old 56px circle plus its gap —
-  /// and stayed 64 when the mark changed size, which is how a reserve and the
-  /// thing it reserves for drift apart. `kCoachMarkExtent` already includes the
-  /// overhang of the unread dot, so this is that plus the inset the mark is
-  /// positioned at, and it follows the mark from now on.
-  static const double _coachMarkReserve = kCoachMarkExtent + AppSpacing.lg;
-
-  /// Everything floating at the foot: the nav pill, the gap above it, and the
-  /// mark when there is one.
-  ///
-  /// **The nav bar floats now** (ADR-0033), so the `Scaffold` no longer takes
-  /// its height off the body and the reserve has to. Reserved here rather than
-  /// at each surface for the reason the mark's own reserve gives: the mark is
-  /// conditional, so three surfaces reserving it themselves left dead space
-  /// above the bar whenever the coach was absent.
-  ///
-  /// Run does the opposite — it pads inside each scroll view — because its
-  /// surfaces had already stopped absorbing a bottom inset. Two mechanisms for
-  /// one problem, deliberately: each app's surfaces already handled insets one
-  /// way, and changing that was the larger risk.
-  double _floatingChromeReserve(bool hasCoach) =>
-      kNavPillHeight + AppSpacing.md + (hasCoach ? _coachMarkReserve : 0);
 
   /// Held at the shell rather than on a surface, because Track logs in these
   /// units and Profile reports in them — one load, so the two cannot disagree.
@@ -495,18 +495,18 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
   PlanIntake? _unbuiltIntake;
 
   /// Whether the coach is switched on. Held here rather than in Settings
-  /// because it governs the mark floating over every surface and whether
-  /// Plan can build anything — both of which outlive the screen that
-  /// flips it.
+  /// because it governs whether there is a Coach tab and whether Plan can
+  /// build anything — both of which outlive the screen that flips it.
   ///
   /// Starts true and is corrected by the load. The window is a frame or two
-  /// on a device that has already opted out, and it costs nothing: the mark
+  /// on a device that has already opted out, and it costs nothing: the tab
   /// being briefly present sends nothing, and every path that would send is
   /// behind a tap that cannot happen that fast.
   bool _useCoach = true;
 
   /// Whether the account holds a yes to the coach sending, for Settings to say
-  /// what is happening now. Null until read, and with no store to read.
+  /// what is happening now and the Coach tab to know whether it is open. Null
+  /// until read, and with no store to read.
   bool? _coachConsented;
 
   /// What the paid surfaces are rendered against. Starts at whatever was passed
@@ -525,7 +525,7 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
     super.initState();
     unawaited(_loadUnits());
     unawaited(_loadCoachPreference());
-    unawaited(_readCoachConsent());
+    unawaited(_readDisclaimer());
     unawaited(_refreshSession());
     unawaited(_refreshLog());
     unawaited(_refreshSaved());
@@ -572,7 +572,11 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
         setState(() {
           // Answers kept from a failed build belong to whoever gave them: a
           // goal and an injury are not to be offered to the next account.
-          if (account?.id != _account?.id) _unbuiltIntake = null;
+          if (account?.id != _account?.id) {
+            _unbuiltIntake = null;
+            // Nor is a yes to the coach, which is read again below.
+            _coachConsented = null;
+          }
           _account = account;
           if (account == null) {
             _mayUse = null;
@@ -607,6 +611,8 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
         unawaited(_refreshEntitlement(signedOut: account == null));
       });
     }
+    // After the account is known, since the answer is that account's.
+    unawaited(_readCoachConsent());
   }
 
   @override
@@ -617,6 +623,7 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
     unawaited(_librarySub?.cancel());
     _backup?.dispose();
     _logFeed.dispose();
+    _questions.dispose();
     super.dispose();
   }
 
@@ -676,15 +683,15 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
     setState(() => _movedDay = day);
   }
 
-  /// *Do it today*: [day]'s session becomes Track's for today, and Track is
+  /// *Do it today*: [day]'s session becomes Today's, and Today is
   /// where the lifter is taken, because that is where it starts.
   Future<void> _doToday(String day) async {
     await _movedDays.write(day, widget.today ?? DateTime.now());
     if (!mounted) return;
     setState(() => _movedDay = day);
-    _go(_trackTab);
+    _go(LiftTab.today);
     unawaited(AppHaptics.selection());
-    _say('$day is on Track for today.');
+    _say('$day is on Today.');
   }
 
   /// Resolves what the paid surfaces should show.
@@ -941,13 +948,13 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
   ///
   /// **Off is a withdrawal, on is not a yes.** The switch has always promised
   /// that off means nothing leaves the app, and since 2.0.1 the promise is
-  /// kept where the server can check it too. On only brings the mark back:
+  /// kept where the server can check it too. On only brings the tab back:
   /// agreeing is a decision made in front of what is sent, which is the sheet
   /// the coach shows before its first request, not a switch flicked in a list.
   Future<void> _setUseCoach(bool enabled) async {
     // Applied immediately, not after the write — the same call the units
     // control makes, and more clearly right here: somebody turning the
-    // coach off wants the mark gone now, not once a plugin has answered.
+    // coach off wants the tab gone now, not once a plugin has answered.
     setState(() => _useCoach = enabled);
     await widget.coachPreference?.save(enabled: enabled);
     final consent = widget.aiConsent;
@@ -964,14 +971,31 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
   Future<void> _readCoachConsent() async {
     final consent = widget.aiConsent;
     if (consent == null) return;
+    final asked = _account?.id;
     final granted = await consentGiven(consent);
-    if (mounted) setState(() => _coachConsented = granted);
+    // An answer about an account that has since gone is not the next one's.
+    if (!mounted || asked != _account?.id) return;
+    setState(() => _coachConsented = granted);
   }
+
+  Future<void> _readDisclaimer() async {
+    final store = widget.disclaimers;
+    if (store == null) return;
+    final accepted = await store.isAcknowledged();
+    if (mounted && accepted) setState(() => _disclaimed = true);
+  }
+
+  /// Whether the Coach tab holds the conversation. The gates of [_openCoach],
+  /// all of them already passed; otherwise the tab is the door to them.
+  bool get _coachReady =>
+      _coached &&
+      _disclaimed &&
+      (widget.aiConsent == null || _coachConsented == true);
 
   /// The coach's permission, asked when there is none: true to carry on.
   ///
   /// **Only with an account.** The answer is kept on one, and with nobody
-  /// signed in nothing can be sent anyway: the coach mark opens the sales
+  /// signed in nothing can be sent anyway: the Coach tab opens the sales
   /// screen, which signs them in, and the next request asks. Answering true
   /// there is not a yes; it leaves the refusal to the clients, which refuse
   /// a signed-out request on their own.
@@ -1009,10 +1033,6 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    // Off means absent, not inert. main.dart already makes this call when
-    // there is no server — "the mark stays absent rather than inert" — and
-    // an inert mark is a promise the app then refuses to keep.
-    final coach = _useCoach ? widget.coach : null;
     final account = _account;
     if (account != null && _mayUse == false) {
       return AnotherAccountScreen(
@@ -1032,34 +1052,41 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
       },
       child: WalkthroughScope(
         targets: _walkthroughTargets,
-        child: _scaffold(context, coach: coach, account: account),
+        child: _scaffold(context, account: account),
       ),
     );
   }
 
-  Widget _scaffold(
-    BuildContext context, {
-    required CoachService? coach,
-    required Account? account,
-  }) {
+  Widget _scaffold(BuildContext context, {required Account? account}) {
+    final media = MediaQuery.of(context);
+    // The keyboard takes the tabs' place. Riding up with it, they would sit
+    // between the keyboard and the message being written.
+    final typing = media.viewInsets.bottom > 0;
+    final shown = _shown;
     return Scaffold(
       body: Stack(
         children: <Widget>[
-          // The room the mark needs is reserved *here*, by the thing that knows
-          // whether there is a mark. Each surface reserving it itself meant
-          // dead space above the nav bar whenever the coach was absent — and
-          // three places to remember to keep in step.
+          // The tabs float over the surfaces, so the room they take is
+          // reserved here, as the bottom inset every surface already clears.
+          // It holds the phone's own inset too, which the bar pads for.
           MediaQuery(
-            data: MediaQuery.of(context).copyWith(
-              padding: MediaQuery.of(
-                context,
-              ).padding.copyWith(bottom: _floatingChromeReserve(coach != null)),
-            ),
+            data: media
+                // The Scaffold has already made room for the keyboard.
+                .removeViewInsets(removeBottom: true)
+                .copyWith(
+                  padding: media.padding.copyWith(
+                    bottom: typing ? 0 : IconTabBar.heightOf(context),
+                  ),
+                ),
             // Every tab kept alive, as an IndexedStack keeps them, and the
             // change between them drawn: a short shift and a fade, in step
-            // with the nav bar's selection travelling. Shared with Run.
+            // with the bar. Shared with Run.
+            //
+            // **Always all four, in their own places**, the coach's empty
+            // when there is none: a tab that left the list would hand its
+            // place, and the state kept in it, to the one after.
             child: TabStack(
-              index: _index,
+              index: shown.index,
               children: <Widget>[
                 _withBackup(
                   (backup) => TrackSurface(
@@ -1081,7 +1108,7 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
                         ? null
                         : _openPlannedSession,
                     onOpenSession: _openPastSession,
-                    onOpenPlan: () => _go(_planTab),
+                    onOpenPlan: () => _go(LiftTab.plan),
                     // So the first session's line promises a backup only to
                     // somebody who has an account to back up to.
                     isSignedIn: account != null,
@@ -1104,7 +1131,7 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
                   // reason. Only when a planner exists: with no server
                   // the connection line is the true one.
                   coachIsOff: !_useCoach && widget.planner != null,
-                  onGoToTrack: () => _go(_trackTab),
+                  onGoToTrack: () => _go(LiftTab.today),
                   onDoToday: _doToday,
                   movedDay: _movedDay,
                   // Both need somewhere to save to and workouts to save.
@@ -1116,6 +1143,7 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
                   // happened and the lifter's own answer changes the next
                   // session. See docs/plan-model.md.
                 ),
+                if (_hasCoach) _coachTab() else const SizedBox.shrink(),
                 ProfileSurface(
                   log: _log,
                   onOpenSession: _openPastSession,
@@ -1133,82 +1161,142 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
               ],
             ),
           ),
-          // **Floating, not `Scaffold.bottomNavigationBar`** (ADR-0033), and
-          // shared with Run rather than hand-written a second time — the two
-          // apps kept separate copies of the same construct until this.
-          Positioned(
-            left: AppSpacing.lg,
-            right: AppSpacing.lg,
-            bottom: AppSpacing.lg + MediaQuery.paddingOf(context).bottom,
-            child: FloatingNavBar(
-              selectedIndex: _index,
-              onSelected: _go,
-              destinations: const <NavPillDestination>[
-                // "Track", not "Home". In Run the front page is a summary of
-                // the day; here it is the thing you are actually doing in the
-                // gym, and the label should say so. The component takes its
-                // destinations as data for exactly this reason.
-                NavPillDestination(
-                  icon: Icons.fitness_center_outlined,
-                  selectedIcon: Icons.fitness_center,
-                  label: 'Track',
-                ),
-                NavPillDestination(
-                  icon: Icons.calendar_month_outlined,
-                  selectedIcon: Icons.calendar_month,
-                  label: 'Plan',
-                  walkthroughId: WalkthroughSpot.planTab,
-                ),
-                NavPillDestination(
-                  icon: Icons.person_outline,
-                  selectedIcon: Icons.person,
-                  label: 'Profile',
-                  walkthroughId: WalkthroughSpot.profileTab,
-                ),
-              ],
-            ),
-          ),
-
-          // Over every surface, which is the entire point.
-          //
-          // Right-aligned and only as wide as its label, **not** stretched to
-          // the margins. Full-width it sat directly under Track's "Start a
-          // session" button as a second pill of the same size and weight, and
-          // the eye could not tell which one was the point of the screen. The
-          // coach is permanently available, not the thing you came here to do.
-          if (coach != null)
-            Positioned(
-              right: AppSpacing.lg,
-              // Above the nav pill (main's floating bar) rather than level with
-              // it: the pill spans the margins, so the mark rides one step over.
-              bottom:
-                  AppSpacing.lg +
-                  MediaQuery.paddingOf(context).bottom +
-                  kNavPillHeight +
-                  AppSpacing.md,
-              child: WalkthroughTarget(
-                id: WalkthroughSpot.coach,
-                child: CoachButton(
-                  hasUnread: widget.hasCoachNote,
-                  onTap: _openCoach,
-                ),
-              ),
-            ),
+          // **Floating, not `Scaffold.bottomNavigationBar`** (ADR-0033), so a
+          // surface scrolls behind the tabs and fades out under them.
+          if (!typing)
+            Positioned(left: 0, right: 0, bottom: 0, child: _bar(shown)),
         ],
       ),
     );
   }
 
-  void _go(int index) {
-    if (index == _index) return;
-    setState(() => _index = index);
+  /// How far above the tabs a surface starts to fade.
+  static const double _fade = 28;
+
+  /// The tabs, on a fade into the ground: the bar has nothing of its own
+  /// behind it, and a list would otherwise run through its names.
+  Widget _bar(LiftTab shown) {
+    final tabs = _tabs;
+    final bar = IconTabBar(
+      selectedIndex: tabs.indexOf(shown),
+      onSelected: (i) => _go(tabs[i]),
+      unread: <int>{
+        if (widget.hasCoachNote && _hasCoach) tabs.indexOf(LiftTab.coach),
+      },
+      destinations: <NavPillDestination>[
+        for (final tab in tabs)
+          switch (tab) {
+            LiftTab.today => const NavPillDestination(
+              icon: Icons.fitness_center_outlined,
+              selectedIcon: Icons.fitness_center_outlined,
+              label: 'Today',
+            ),
+            LiftTab.plan => const NavPillDestination(
+              icon: Icons.calendar_month_outlined,
+              selectedIcon: Icons.calendar_month_outlined,
+              label: 'Plan',
+              walkthroughId: WalkthroughSpot.planTab,
+            ),
+            LiftTab.coach => const NavPillDestination(
+              icon: Icons.forum_outlined,
+              selectedIcon: Icons.forum_outlined,
+              label: 'Coach',
+              walkthroughId: WalkthroughSpot.coachTab,
+            ),
+            LiftTab.you => const NavPillDestination(
+              icon: Icons.person_outline,
+              selectedIcon: Icons.person_outline,
+              label: 'You',
+              walkthroughId: WalkthroughSpot.youTab,
+            ),
+          },
+      ],
+    );
+    // The Coach tab ends above the bar, on its own ground: its field and its
+    // button are there, and a fade would dim them.
+    if (shown == LiftTab.coach) return bar;
+    return Stack(
+      children: <Widget>[
+        // Drawn over the surface and not in its way: what shows through the
+        // fade can still be tapped.
+        Positioned.fill(
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: PhotoGround.gradient(AppColors.bg, <ScrimStop>[
+                  (0, 0),
+                  (_fade / (_fade + IconTabBar.heightOf(context)), 1),
+                  (1, 1),
+                ]),
+              ),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: _fade),
+          child: bar,
+        ),
+      ],
+    );
+  }
+
+  /// The Coach tab: the conversation once every gate is behind the lifter,
+  /// and until then the door to them.
+  Widget _coachTab() {
+    final coach = _gatedCoach;
+    if (coach == null || !_coachOpened) return const SizedBox.shrink();
+    if (!_coachReady) {
+      return CoachDoor(
+        owned: _entitled && _account != null,
+        onOpen: () => unawaited(_openCoach()),
+      );
+    }
+    return ColoredBox(
+      color: AppColors.ground,
+      child: SafeArea(
+        bottom: false,
+        child: CoachScreen(
+          // Another account's conversation is another conversation.
+          key: ValueKey<(String?, int)>((_account?.id, _conversation)),
+          coach: coach,
+          transcript: widget.transcript,
+          questions: _questions,
+          asTab: true,
+          massUnit: _units.mass,
+        ),
+      ),
+    );
+  }
+
+  /// Builds the conversation on the Coach tab again, from what is stored.
+  ///
+  /// The tab stays built, and what it shows can go out of date behind it: a
+  /// question asked from the sheet over a session is not on it, and a
+  /// conversation left for longer than [coachSessionWindow] is over.
+  void _rereadConversation() => setState(() => _conversation++);
+
+  /// Shows [tab]. Does nothing for one that is not on the bar.
+  void _go(LiftTab tab) {
+    if (tab == _shown || !_tabs.contains(tab)) return;
+    if (_shown == LiftTab.coach) _leftCoachAt = DateTime.now();
+    setState(() {
+      _tab = tab;
+      if (tab == LiftTab.coach) _coachOpened = true;
+    });
+    if (tab != LiftTab.coach) return;
+    // The permission may have been taken back on another phone since.
+    if (_account != null) unawaited(_readCoachConsent());
+    final left = _leftCoachAt;
+    if (left != null && DateTime.now().difference(left) > coachSessionWindow) {
+      _rereadConversation();
+    }
   }
 
   /// Plays the walkthrough over the shell, from [from].
   ///
   /// Not over the question about another account's training, which stands
   /// in the shell's place: none of what the walkthrough points at is there.
-  void _startWalkthrough({WalkthroughStep from = WalkthroughStep.track}) {
+  void _startWalkthrough({WalkthroughStep from = WalkthroughStep.today}) {
     if (!mounted || _walkthrough != null) return;
     if (_account != null && _mayUse == false) return;
     final walkthrough = LiftWalkthrough(
@@ -1216,9 +1304,10 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
       overlay: Overlay.of(context, rootOverlay: true),
       targets: _walkthroughTargets,
       goTo: (place) => _go(switch (place) {
-        WalkthroughPlace.plan => _planTab,
-        WalkthroughPlace.profile => _profileTab,
-        WalkthroughPlace.track || WalkthroughPlace.practice => _trackTab,
+        WalkthroughPlace.plan => LiftTab.plan,
+        WalkthroughPlace.coach => LiftTab.coach,
+        WalkthroughPlace.you => LiftTab.you,
+        WalkthroughPlace.today || WalkthroughPlace.practice => LiftTab.today,
       }),
       massUnit: () => _units.mass,
       isSignedIn: () => _account != null,
@@ -1340,12 +1429,16 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
 
   /// The medical disclaimer, once on this phone: true to carry on.
   ///
-  /// Pushed over the shell rather than shown in the sheet, because it is a
+  /// Pushed over the shell rather than shown on the tab, because it is a
   /// page to read and accept, and a full page is how Run asks it. "Not now"
   /// opens nothing and records nothing, so the next tap asks again.
   Future<bool> _acceptedDisclaimer() async {
     final store = widget.disclaimers;
-    if (store == null || await store.isAcknowledged()) return true;
+    if (store == null) return true;
+    if (await store.isAcknowledged()) {
+      if (mounted && !_disclaimed) setState(() => _disclaimed = true);
+      return true;
+    }
     if (!mounted) return false;
     final accepted = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
@@ -1358,10 +1451,17 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
     );
     if (accepted != true) return false;
     await store.acknowledge();
+    if (mounted) setState(() => _disclaimed = true);
     return true;
   }
 
-  /// Opens the coach, or the thing that has to happen first.
+  /// Opens the coach, or the thing that has to happen first, and sends [ask]
+  /// as the lifter's own question once it is open.
+  ///
+  /// **The tab, or a sheet over whatever covers the tabs.** From one of the
+  /// shell's own tabs, and from a summary, which closes itself first, this
+  /// goes to the Coach tab. From inside a session it stays a sheet, so the
+  /// session is still under it.
   ///
   /// **Checked before the message, not after it.** Sending a question and
   /// getting "sign in" or "that is a paid feature" back means the lifter typed
@@ -1379,9 +1479,7 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
     // What somebody is about to be able to ask is the reason it is said.
     if (!await _acceptedDisclaimer() || !mounted) return;
     // Nothing on the coach is free (R6): for anybody unsubscribed, signed out
-    // included, the mark opens the sales screen, wherever it is tapped. It
-    // used to send the signed-out to sign in and the rest to the Plan tab —
-    // behind whatever screen they were on, from the session and the summary.
+    // included, the coach opens the sales screen, wherever it is asked for.
     if (_account == null || !_entitled) {
       if (_flow != null) {
         await _startPurchase();
@@ -1391,22 +1489,28 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
       if (_account == null) {
         await _openSignIn();
       } else {
-        _go(_planTab);
+        _go(LiftTab.plan);
       }
       return;
     }
-    // A sheet over the surface you were on, not a fourth destination pushed on
-    // top of it. See CoachSheet for why the difference is more than presentation.
+    final covered = !(ModalRoute.of(context)?.isCurrent ?? true);
+    if (!covered) {
+      _go(LiftTab.coach);
+      if (ask != null) _questions.ask(ask);
+      return;
+    }
     await CoachSheet.show(
       context,
       coach: coach,
       transcript: widget.transcript,
       ask: ask,
     );
+    // What was said on the sheet belongs on the tab too.
+    if (mounted) _rereadConversation();
   }
 
   /// Opens the coach on [question], sent as the lifter's own: the one under a
-  /// note on Track or on the summary. Through the same gates as the mark.
+  /// note on Today or on the summary. Through the same gates as the tab.
   void _askCoach(String question) => unawaited(_openCoach(ask: question));
 
   /// Whether the coach speaks first here: bought, signed in, and switched on.
@@ -1629,7 +1733,7 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
         _planCheckedAt = DateTime.now();
         _planOffline = false;
         _planReads++;
-        _index = _planTab;
+        _tab = LiftTab.plan;
         // Kept after a template, so "Change the split" retries with the same
         // answers rather than asking them all again.
         _unbuiltIntake = built.fromCoach ? null : intake;
@@ -1758,7 +1862,7 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
     if (!mounted) return;
     setState(() {
       _unbuiltIntake = null;
-      _index = _planTab;
+      _tab = LiftTab.plan;
     });
   }
 
@@ -1929,7 +2033,7 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
     );
     if (chosen == null || !mounted) return;
     final savedPlan = await _saveWeek(chosen);
-    if (savedPlan != null && mounted) setState(() => _index = _planTab);
+    if (savedPlan != null && mounted) setState(() => _tab = LiftTab.plan);
   }
 
   /// *Edit Push*: the workout behind the day, in the workouts' own editor.

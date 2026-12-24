@@ -122,12 +122,14 @@ class _StandingPlanSurfaceState extends State<StandingPlanSurface> {
       image: 'assets/images/backgrounds/hero_home.webp',
       scrim: ScrimStrength.grounded,
       child: SafeArea(
+        // The list runs on behind the tabs and clears them at its end.
+        bottom: false,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(
+          padding: EdgeInsets.fromLTRB(
             AppSpacing.lg,
             AppSpacing.xl,
             AppSpacing.lg,
-            AppSpacing.xxl * 2,
+            AppSpacing.xxl * 2 + MediaQuery.paddingOf(context).bottom,
           ),
           children: <Widget>[
             const SectionLabel('Your plan'),
@@ -608,11 +610,11 @@ class _DayDetail extends StatelessWidget {
         const SizedBox(height: AppSpacing.xs),
         Text(
           movedDay != null && movedDay != day
-              ? '$todays is on Track today, brought forward.'
-              : '$todays is on Track, ready to start.',
+              ? '$todays is on Today, brought forward.'
+              : '$todays is on Today, ready to start.',
           style: quiet,
         ),
-        if (onGoToTrack != null) link('Go to Track', onGoToTrack),
+        if (onGoToTrack != null) link('Go to Today', onGoToTrack),
       ];
     }
     final d = day;
@@ -620,8 +622,8 @@ class _DayDetail extends StatelessWidget {
     if (d == movedDay) {
       return <Widget>[
         const SizedBox(height: AppSpacing.xs),
-        Text('On Track today.', style: quiet),
-        if (onGoToTrack != null) link('Go to Track', onGoToTrack),
+        Text('On Today.', style: quiet),
+        if (onGoToTrack != null) link('Go to Today', onGoToTrack),
       ];
     }
     if (onDoToday == null) return const <Widget>[];

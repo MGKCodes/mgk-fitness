@@ -7,7 +7,7 @@ import '../domain/ai_consent.dart';
 
 /// Where the lifter is asked whether their training may go to the AI provider.
 ///
-/// **Before anything is sent, and before the price.** The coach mark, *Build a
+/// **Before anything is sent, and before the price.** The Coach tab, *Build a
 /// plan* and a swap mid-session all come through here first (issue #10). It
 /// sits after the account, because the answer is kept on one, and before the
 /// sales screen, so nobody pays for a coach and then declines to let it see

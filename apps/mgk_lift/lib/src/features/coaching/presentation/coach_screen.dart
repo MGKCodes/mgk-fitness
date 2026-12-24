@@ -4,7 +4,9 @@ import 'package:mgk_units/mgk_units.dart';
 
 import '../../legal/domain/legal_copy.dart';
 import '../../legal/presentation/legal_document_screen.dart';
+import '../../../design/design.dart';
 import '../domain/coach.dart';
+import '../domain/coach_questions.dart';
 import 'coach_history_sheet.dart';
 
 /// The conversation.
@@ -32,6 +34,8 @@ class CoachScreen extends StatefulWidget {
     this.transcript,
     this.opener,
     this.ask,
+    this.questions,
+    this.asTab = false,
     this.massUnit = MassUnit.kilograms,
   });
 
@@ -60,6 +64,15 @@ class CoachScreen extends StatefulWidget {
   /// about last. Sent after the stored conversation is drawn, so it lands under
   /// it and not above.
   final String? ask;
+
+  /// Questions asked elsewhere while this screen stays open, each sent as
+  /// [ask] is: the Coach tab, which a note on Today asks from another tab.
+  final CoachQuestions? questions;
+
+  /// Drawn as the Coach tab rather than as a sheet: under Lift's own heading,
+  /// with no handle to drag and no close, since there is nothing to go back
+  /// to (decision 0013).
+  final bool asTab;
 
   /// What the lifter works in. Only the asked-for values read it — height and
   /// weight are offered in the system they already use everywhere else, and
@@ -107,6 +120,8 @@ class _CoachScreenState extends State<CoachScreen> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    _ask = widget.ask;
+    widget.questions?.addListener(_sendAsk);
     WidgetsBinding.instance.addObserver(this);
     final transcript = widget.transcript;
     if (transcript != null) {
@@ -118,11 +133,29 @@ class _CoachScreenState extends State<CoachScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) => _sendAsk());
   }
 
-  /// Sends [CoachScreen.ask], once.
+  /// [CoachScreen.ask], until it has been sent.
+  String? _ask;
+
+  /// Sends whatever question is waiting, once: [CoachScreen.ask], then
+  /// [CoachScreen.questions].
+  ///
+  /// Left waiting while the stored conversation is being read, so it lands
+  /// under it, and while the coach is answering, which takes one question at a
+  /// time. Both call this again when they are done.
   void _sendAsk() {
-    final ask = widget.ask;
-    if (ask == null || !mounted) return;
+    if (!mounted || _resuming || _waiting) return;
+    final ask = _ask ?? widget.questions?.take();
+    _ask = null;
+    if (ask == null) return;
     _sendText(ask, startsSession: true);
+  }
+
+  @override
+  void didUpdateWidget(CoachScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.questions == widget.questions) return;
+    oldWidget.questions?.removeListener(_sendAsk);
+    widget.questions?.addListener(_sendAsk);
   }
 
   /// The session boundary, applied on the way back in.
@@ -189,6 +222,7 @@ class _CoachScreenState extends State<CoachScreen> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    widget.questions?.removeListener(_sendAsk);
     WidgetsBinding.instance.removeObserver(this);
     _input.dispose();
     _scroll.dispose();
@@ -256,6 +290,7 @@ class _CoachScreenState extends State<CoachScreen> with WidgetsBindingObserver {
       });
     }
     _toBottom();
+    _sendAsk();
   }
 
   void _toBottom() {
@@ -371,50 +406,128 @@ class _CoachScreenState extends State<CoachScreen> with WidgetsBindingObserver {
     'Was this week enough?',
   ];
 
+  /// Opens the past conversations. **Null where there is nowhere to look**:
+  /// with no transcript wired there are none, and a control that opens an
+  /// empty list is a promise the app cannot keep.
+  VoidCallback? get _openHistory {
+    final transcript = widget.transcript;
+    if (transcript == null) return null;
+    return () => PastConversationsSheet.show(
+      context,
+      transcript: transcript,
+      liveConversationId: _conversationId,
+    );
+  }
+
+  /// The disclosure, at the point of use (Guideline 5.1.2(i)). Shown
+  /// mid-intake as well, unlike history: the questionnaire is where the injury
+  /// notes are typed, so it is the last moment the answer is worth having.
+  void _openDisclosure() => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => const LegalDocumentScreen(document: aiDisclosure),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
-    // **No Scaffold and no AppBar.** The coach is not a page any more — it is
-    // the sheet that slides up over whichever of the three surfaces you were
-    // on, so the chrome it needs is a drag handle rather than a title bar with
-    // a back arrow to a place you never left. Material, because the composer is
-    // a TextField and ink has to land somewhere.
+    // **No Scaffold and no AppBar.** The coach is a tab of the shell, which has
+    // the Scaffold, or a sheet over a session, which is dragged away. Neither
+    // has a back arrow to a place you never left.
     //
     // The suite's coach sheet (5 October 2026): Lift's design, now in mgk_ui
     // so Run's coach is drawn by the same pieces. [CoachSheet] paints the
     // photograph and the glass behind this.
     return CoachSheetLayout(
-      bar: CoachTopBar(
-        // "[icon] Coach", as Run's says it: the icon is what tells the two
-        // apps' coaches apart.
-        icon: const AssetImage('assets/images/brand/app_icon.png'),
-        progress: _progress,
-        // Only where there is somewhere to look. With no transcript wired
-        // there are no past conversations, and a control that opens an empty
-        // list is a promise the app cannot keep.
-        onHistory: widget.transcript == null
-            ? null
-            : () => PastConversationsSheet.show(
-                context,
-                transcript: widget.transcript!,
-                liveConversationId: _conversationId,
-              ),
-        // The disclosure, at the point of use (Guideline 5.1.2(i)). Shown
-        // mid-intake as well, unlike history: the questionnaire is where the
-        // injury notes are typed, so it is the last moment the answer is
-        // worth having.
-        onDisclosure: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => const LegalDocumentScreen(document: aiDisclosure),
-          ),
-        ),
-        disclosureTooltip: aiDisclosure.title,
-        onClose: () => Navigator.of(context).maybePop(),
-      ),
+      bar: widget.asTab
+          ? _TabHeading(
+              progress: _progress,
+              onHistory: _openHistory,
+              onDisclosure: _openDisclosure,
+            )
+          : CoachTopBar(
+              // "[icon] Coach", as Run's says it: the icon is what tells the
+              // two apps' coaches apart.
+              icon: const AssetImage('assets/images/brand/app_icon.png'),
+              progress: _progress,
+              onHistory: _openHistory,
+              onDisclosure: _openDisclosure,
+              disclosureTooltip: aiDisclosure.title,
+              onClose: () => Navigator.of(context).maybePop(),
+            ),
       conversation: _conversation(context),
       footer: CoachComposer(
         controller: _input,
         enabled: !_waiting,
         onSend: _send,
+      ),
+    );
+  }
+}
+
+/// The head of the Coach tab: the coach's mark and its name, and the two ways
+/// off to the side of the conversation.
+///
+/// The height of [CoachTopBar], which is the room the conversation leaves at
+/// its top, and solid until its foot, so a line scrolling under it goes out
+/// rather than showing through the name.
+class _TabHeading extends StatelessWidget {
+  const _TabHeading({
+    required this.progress,
+    required this.onHistory,
+    required this.onDisclosure,
+  });
+
+  final (int, int)? progress;
+  final VoidCallback? onHistory;
+  final VoidCallback onDisclosure;
+
+  @override
+  Widget build(BuildContext context) {
+    final steps = progress;
+    return Container(
+      height: CoachTopBar.height,
+      padding: const EdgeInsets.only(
+        left: AppSpacing.screen,
+        right: AppSpacing.sm,
+      ),
+      decoration: BoxDecoration(
+        gradient: PhotoGround.gradient(AppColors.ground, const <ScrimStop>[
+          (0, 1),
+          (0.8, 1),
+          (1, 0),
+        ]),
+      ),
+      child: Row(
+        children: <Widget>[
+          const CoachBadge(size: 28),
+          const SizedBox(width: 10),
+          const Expanded(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: CapLabel('Coach', color: AppColors.textPrimary),
+            ),
+          ),
+          if (steps != null) ...<Widget>[
+            StepProgress(step: steps.$1, total: steps.$2),
+            const SizedBox(width: AppSpacing.md),
+          ],
+          if (onHistory != null && steps == null)
+            AppIconButton(
+              icon: Icons.history,
+              size: 20,
+              color: AppColors.textSecondary,
+              tooltip: 'Previous conversations',
+              onPressed: onHistory,
+            ),
+          AppIconButton(
+            icon: Icons.info_outline,
+            size: 20,
+            color: AppColors.textSecondary,
+            tooltip: aiDisclosure.title,
+            onPressed: onDisclosure,
+          ),
+        ],
       ),
     );
   }
