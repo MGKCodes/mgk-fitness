@@ -6,11 +6,15 @@
 ///     flutter test test/plates/lift_account.dart
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mgk_auth/mgk_auth.dart' show EmailFailure;
 import 'package:mgk_lift/src/design/design.dart';
 import 'package:mgk_lift/src/features/auth/data/fake_auth.dart';
 import 'package:mgk_lift/src/features/auth/domain/account.dart';
+import 'package:mgk_lift/src/features/auth/presentation/sign_in_screen.dart';
 import 'package:mgk_lift/src/features/coaching/data/supabase_coach_memory.dart';
 import 'package:mgk_lift/src/features/legal/data/account_deletion_service.dart';
 import 'package:mgk_lift/src/features/settings/domain/unit_preferences.dart';
@@ -20,15 +24,18 @@ import 'package:mgk_lift/src/features/settings/presentation/settings_screen.dart
 import 'package:mgk_lift/src/features/sync/domain/sync_status.dart';
 import 'package:mgk_lift/src/features/sync/presentation/backup_scheduler.dart';
 import 'package:mgk_lift/src/features/tracking/domain/rest_alerts.dart';
+import 'package:mgk_ui/mgk_ui.dart' show EmailSignInSteps;
 
 import '../tracking/phone_sizes.dart' show bringIntoView;
 import 'plate.dart';
 
 final DateTime _now = DateTime(2027, 1, 14, 18, 30);
 
+const String _address = 'sam@example.com';
+
 const Account _sam = Account(
   id: 'u',
-  email: 'sam@example.com',
+  email: _address,
   name: 'Sam Lifter',
 );
 
@@ -53,6 +60,7 @@ Future<void> _draw(
   }
 
   // Nothing of the plate before this one is left in it.
+  tester.view.resetViewInsets();
   await tester.pumpWidget(const SizedBox());
   await plate(
     tester,
@@ -242,4 +250,112 @@ void main() {
     await _draw(tester, '4-credits-full', const CreditsScreen());
     await _tight(tester, '4-credits-small-large-text', const CreditsScreen());
   });
+
+  SignInScreen signIn(FakeAuth auth, {bool email = false, int pending = 0}) =>
+      SignInScreen(
+        auth: auth,
+        emailFirst: email,
+        pendingWorkouts: pending,
+        clock: () => _now,
+      );
+
+  Future<void> press(WidgetTester tester, Finder button) async {
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+  }
+
+  Future<void> address(WidgetTester tester, String email) async {
+    await tester.enterText(find.byKey(EmailSignInSteps.emailFieldKey), email);
+    await press(tester, find.widgetWithText(FilledButton, 'Continue'));
+  }
+
+  Future<void> create(WidgetTester tester) async {
+    await address(tester, _address);
+    await tester.enterText(
+      find.byKey(EmailSignInSteps.passwordFieldKey),
+      'lifting-1',
+    );
+    await press(tester, find.widgetWithText(FilledButton, 'Create account'));
+  }
+
+  testWidgets('sign in, the choices', (tester) async {
+    await _draw(tester, '5-signin-choices', signIn(FakeAuth(), pending: 9));
+    await _draw(
+      tester,
+      '5-signin-failed',
+      signIn(FakeAuth(failWith: AuthFailure.unavailable)),
+      then: () => press(tester, find.text('Continue with Google')),
+    );
+    await _draw(
+      tester,
+      '5-signin-waiting',
+      signIn(_SlowAuth()),
+      then: () => press(tester, find.text('Continue with Apple')),
+    );
+    await _tight(
+      tester,
+      '5-signin-small-large-text',
+      signIn(FakeAuth(), pending: 9),
+    );
+  });
+  testWidgets('sign in, with an address', (tester) async {
+    await _draw(
+      tester,
+      '5-signin-email',
+      signIn(FakeAuth(), email: true),
+      keyboard: 300,
+    );
+    await _draw(
+      tester,
+      '5-signin-email-failed',
+      signIn(FakeAuth(emailFailure: EmailFailure.unavailable), email: true),
+      then: () => address(tester, _address),
+    );
+    await _draw(
+      tester,
+      '5-signin-create',
+      signIn(FakeAuth(), email: true),
+      then: () async {
+        await address(tester, _address);
+        await tester.enterText(
+          find.byKey(EmailSignInSteps.passwordFieldKey),
+          'lifting',
+        );
+      },
+    );
+    await _draw(
+      tester,
+      '5-signin-code',
+      signIn(FakeAuth(), email: true),
+      then: () => create(tester),
+    );
+    await _draw(
+      tester,
+      '5-signin-name',
+      signIn(FakeAuth(), email: true),
+      then: () async {
+        await create(tester);
+        await tester.enterText(
+          find.byKey(EmailSignInSteps.codeFieldKey),
+          FakeAuth.code,
+        );
+      },
+    );
+    await _tight(
+      tester,
+      '5-signin-create-small-large-text',
+      signIn(FakeAuth(), email: true),
+      then: () => address(tester, _address),
+    );
+  });
+}
+
+/// Apple's sheet is up and has not answered.
+class _SlowAuth extends FakeAuth {
+  @override
+  Future<ProviderOutcome> signInWithApple() =>
+      Completer<ProviderOutcome>().future;
 }
