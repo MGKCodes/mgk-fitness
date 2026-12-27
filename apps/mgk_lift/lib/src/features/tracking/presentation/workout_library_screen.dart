@@ -442,12 +442,16 @@ class _WorkoutRow extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           // At large text the name takes the width, and what can be done to
-          // it a line of its own.
-          if (large) ...<Widget>[
+          // it a line of its own. Open, that is only the dots, which would
+          // stand alone under the name: they stay beside it.
+          if (large && !expanded) ...<Widget>[
             words,
             Align(alignment: AlignmentDirectional.centerEnd, child: actions),
           ] else
             Row(
+              crossAxisAlignment: large
+                  ? CrossAxisAlignment.start
+                  : CrossAxisAlignment.center,
               children: <Widget>[
                 Expanded(child: words),
                 const SizedBox(width: AppSpacing.sm),

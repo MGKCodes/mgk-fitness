@@ -126,6 +126,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text(_two.reply), findsOneWidget);
+    expect(find.text('3 sets of 10'), findsWidgets);
+    expect(find.textContaining('×'), findsNothing);
     expect(
       tester
           .widgetList<ExerciseThumb>(find.byType(ExerciseThumb))

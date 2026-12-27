@@ -797,6 +797,34 @@ void main() {
       });
     }
 
+    testWidgets('open at a large text size, the dots stay beside the name', (
+      tester,
+    ) async {
+      final push = await library.save(
+        name: 'Push',
+        movements: moves(<String>['A']),
+      );
+      for (final (openAt, beside) in <(String?, bool)>[
+        (null, false),
+        (push.id, true),
+      ]) {
+        await tester.pumpWidget(const SizedBox());
+        await pumpPhone(
+          tester,
+          WorkoutLibraryScreen(
+            library: library,
+            lookup: _lookup,
+            openAt: openAt,
+          ),
+          size: const Size(320, 568),
+          text: 2,
+        );
+        final name = tester.getRect(find.text('Push'));
+        final dots = tester.getRect(find.byTooltip('More for Push'));
+        expect(dots.top < name.bottom, beside);
+      }
+    });
+
     testWidgets('opened to start something: a blank session leads', (
       tester,
     ) async {

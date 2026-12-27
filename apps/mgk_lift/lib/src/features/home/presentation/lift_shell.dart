@@ -7,6 +7,7 @@ import 'package:mgk_ui/mgk_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../design/confirm_sheet.dart';
+import '../../../design/lift_theme.dart';
 import '../../auth/domain/account.dart';
 import '../../auth/presentation/sign_in_screen.dart';
 import '../../coaching/domain/ai_consent.dart';
@@ -1049,11 +1050,14 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final account = _account;
     if (account != null && _mayUse == false) {
-      return AnotherAccountScreen(
-        email: account.email,
-        whatIsHere: 'The sessions, workouts and photos',
-        onErase: _eraseForAccount,
-        onSignOut: _signOut,
+      // Drawn and worded in mgk_ui for both apps, and set in Lift's type.
+      return LiftTheme(
+        child: AnotherAccountScreen(
+          email: account.email,
+          whatIsHere: 'The sessions, workouts and photos',
+          onErase: _eraseForAccount,
+          onSignOut: _signOut,
+        ),
       );
     }
     // Back, while the walkthrough is over the shell, is its Skip: the shell is

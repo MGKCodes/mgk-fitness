@@ -259,7 +259,10 @@ void main() {
     expect(planner.asked, <bool>[false]);
     expect(find.textContaining('a fourth set'), findsOneWidget);
     // Worked out by the app from the two, not taken from the reply.
-    expect(find.text('Barbell Row: 3 × 8 to 4 × 8'), findsOneWidget);
+    expect(
+      find.text('Barbell Row: 3 sets of 8 to 4 sets of 8'),
+      findsOneWidget,
+    );
     // Push and legs are as they were. Dips was given reps only because the
     // coach must write some, and that is not a change.
     expect(find.text('No changes'), findsNWidgets(2));

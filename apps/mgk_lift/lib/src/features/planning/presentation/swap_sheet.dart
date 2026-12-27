@@ -138,8 +138,7 @@ class _SwapSheetState extends State<SwapSheet> {
             _OptionRow(
               name: option.name,
               drawing: _lookup.find(option.name)?.startImage,
-              does: option.render(widget.unit),
-              said: _said(option),
+              does: _inWords(option),
               why: i < verdict.why.length ? verdict.why[i] : '',
               // Tapping an option IS the confirmation here, which is why this
               // sheet passes no footer.
@@ -155,8 +154,8 @@ class _SwapSheetState extends State<SwapSheet> {
     );
   }
 
-  /// `3 × 8 @ 57.5 kg`, as it is said out loud.
-  String _said(PlannedMovement option) => option
+  /// `3 sets of 8 at 57.5 kg`.
+  String _inWords(PlannedMovement option) => option
       .render(widget.unit)
       .replaceAll(' × ', option.sets == 1 ? ' set of ' : ' sets of ')
       .replaceAll(' @ ', ' at ');
@@ -169,7 +168,6 @@ class _OptionRow extends StatelessWidget {
     required this.name,
     required this.drawing,
     required this.does,
-    required this.said,
     required this.why,
     required this.onTap,
   });
@@ -177,7 +175,6 @@ class _OptionRow extends StatelessWidget {
   final String name;
   final String? drawing;
   final String does;
-  final String said;
 
   /// The coach's reason, or empty.
   final String why;
@@ -187,7 +184,7 @@ class _OptionRow extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
     container: true,
     button: true,
-    label: <String>[name, said, if (why.isNotEmpty) why].join(', '),
+    label: <String>[name, does, if (why.isNotEmpty) why].join(', '),
     onTap: onTap,
     excludeSemantics: true,
     child: PressScale(

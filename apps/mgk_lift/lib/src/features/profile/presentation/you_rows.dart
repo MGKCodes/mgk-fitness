@@ -54,12 +54,44 @@ class YouMostTrained extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, box) => _rows(
+        // The count needs a unit. A bare "3" beside a lift could be sessions,
+        // sets or kilos. Where the two labels do not share a line they read as
+        // one phrase, so it goes, and a row still says it to a screen reader.
+        unit: _fits(context, box.maxWidth) ? const CapLabel(_unit) : null,
+      ),
+    );
+  }
+
+  static const String _label = 'Most trained';
+  static const String _unit = 'Sessions';
+
+  /// Whether both labels stand on one line of [width].
+  static bool _fits(BuildContext context, double width) {
+    double widthOf(String text) {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: text.toUpperCase(),
+          style: DefaultTextStyle.of(context).style.merge(LiftType.cap()),
+        ),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 1,
+      )..layout();
+      final width = painter.width;
+      painter.dispose();
+      return width;
+    }
+
+    return widthOf(_label) + AppSpacing.md + widthOf(_unit) <= width;
+  }
+
+  Widget _rows({required Widget? unit}) {
     final open = onOpen;
     return LiftRows(
-      label: 'Most trained',
-      // The count needs a unit. A bare "3" beside a lift could be sessions,
-      // sets or kilos.
-      end: const CapLabel('Sessions'),
+      label: _label,
+      end: unit,
       rows: <Widget>[
         if (rows.isEmpty)
           const LiftRow(name: 'The lifts you do most go here.', quiet: true),

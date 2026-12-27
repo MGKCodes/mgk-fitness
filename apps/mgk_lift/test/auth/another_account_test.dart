@@ -13,6 +13,8 @@ import 'package:mgk_lift/src/features/legal/data/account_deletion_service.dart';
 import 'package:mgk_lift/src/features/sync/domain/sync_status.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
+import '../tracking/phone_sizes.dart';
+
 /// Counts the runs, so a test can say backup did not move.
 class _CountingBackup implements BackupService {
   int runs = 0;
@@ -94,6 +96,34 @@ void main() {
       expect(backup.runs, before);
       expect(training.erasures, 0);
     });
+
+    for (final phone in kTightPhones) {
+      testWidgets('is in Lift\'s type, and fits at ${phone.name}', (
+        tester,
+      ) async {
+        tester.view
+          ..devicePixelRatio = 1
+          ..physicalSize = phone.size;
+        addTearDown(tester.view.reset);
+        tester.platformDispatcher.textScaleFactorTestValue = phone.text;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await pumpShell(tester);
+        auth.arrive('second@example.com');
+        await tester.pumpAndSettle();
+        final screen = find.byType(AnotherAccountScreen);
+        expect(
+          Theme.of(
+            tester.element(
+              find.descendant(of: screen, matching: find.byType(Scaffold)),
+            ),
+          ).scaffoldBackgroundColor,
+          AppColors.ground,
+        );
+        await scrollThrough(tester);
+        expect(tester.takeException(), isNull);
+        expect(find.text('Sign out').hitTestable(), findsOneWidget);
+      });
+    }
 
     testWidgets('erasing hands the phone over, then backs up', (tester) async {
       await pumpShell(tester);

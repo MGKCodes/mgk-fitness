@@ -14,7 +14,9 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mgk_auth/mgk_auth.dart';
 import 'package:mgk_lift/preview/fakes.dart';
+import 'package:mgk_lift/src/features/auth/data/fake_auth.dart';
 import 'package:mgk_lift/src/features/coaching/data/supabase_coach_memory.dart';
 import 'package:mgk_lift/src/features/coaching/domain/coach_memory.dart';
 import 'package:mgk_lift/src/features/coaching/presentation/coach_memory_screen.dart';
@@ -153,6 +155,15 @@ final SavedWorkout _push = SavedWorkout(
   ],
   savedAt: DateTime(2026, 12, 3),
 );
+
+/// Training that belongs to somebody else.
+class _Kept implements LocalTrainingData {
+  @override
+  Future<bool> isEmpty() async => false;
+
+  @override
+  Future<void> eraseAll() async {}
+}
 
 final Directory _photos = Directory('${Directory.systemTemp.path}/lift-plates');
 
@@ -424,6 +435,26 @@ void main() {
           then: () => tester.tap(find.text('open')),
         );
       });
+    });
+
+    testWidgets('another account$suffix', (tester) async {
+      final auth = FakeAuth();
+      addTearDown(auth.dispose);
+      await _draw(
+        tester,
+        '4-another-account$suffix',
+        LiftShell(
+          recorder: InMemorySessionRecorder(),
+          auth: auth,
+          today: _now,
+          localData: LocalDataGuard(
+            owner: InMemoryLocalDataOwner('first-lifter'),
+            data: _Kept(),
+          ),
+        ),
+        phone: phone,
+        then: () async => auth.arrive('second@example.com'),
+      );
     });
 
     group('photos$suffix', () {

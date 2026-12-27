@@ -37,6 +37,8 @@ by `test/plates/lift_pieces.dart`.
 | `SetSheet`, `SheetLine`, `SheetSquare` | A session as lifts down and sets across |
 | `SlabButton` | The button. One filled to a screen |
 | `FigureTile`, `MoveChip` | The figures that sum a session up, and the mark that says a lift moved |
+| `showConfirmSheet` | The one question before something is deleted or thrown away |
+| `showLiftSheet`, `MenuSheet` | A sheet on plain ground, and what a "More" button opens on it |
 | `CoachFrame` | The coach's line, opening the conversation |
 | `LoadedBar`, with `BarLoad` in `tracking/domain` | The bar as it has to be loaded |
 
@@ -58,7 +60,7 @@ screen.
 | L5 | Plan | Done |
 | L6 | Coach: the conversation, and a proposed change as rows of the sheet | Done, but for a proposed change in the conversation, which needs the coach function |
 | L7 | You | Done, but for health, which is H1 |
-| L8 | The screens behind those: workouts, history, a movement, settings, sign in, the sales screen | History, a lift's stats, workouts, adding a lift, finishing, and the plan's screens (the plans on offer, the questions, the week's editor, swapping a lift), settings, the account, its name, credits, sign in, the welcome, the medical disclaimer, the sales screen, the legal documents and deleting an account done; photos, the menus inside a session and the confirm dialogs left. The steps of signing in, the sales screen's cards and the deletion choice are drawn in mgk_ui and take only Lift's type, fields and buttons |
+| L8 | The screens behind those: workouts, history, a movement, settings, sign in, the sales screen, photos, the menus and the questions asked before something goes | Done. The steps of signing in, the sales screen's cards, the deletion choice and the question asked of a second account are drawn in mgk_ui and take only Lift's type, fields and buttons |
 | H1 | Health: the ask, and what is read | |
 | H2 | Heart rate in a session, and the workout saved to Health | |
 

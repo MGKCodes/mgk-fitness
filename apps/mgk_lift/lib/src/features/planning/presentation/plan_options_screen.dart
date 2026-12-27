@@ -318,7 +318,7 @@ class _PlanOptionsScreenState extends State<PlanOptionsScreen> {
                 for (final name in changes.added) 'Adds $name',
                 for (final name in changes.removed) 'Drops $name',
                 for (final c in changes.changed)
-                  '${c.name}: ${c.from} to ${c.to}',
+                  '${c.name}: ${_inWords(c.from)} to ${_inWords(c.to)}',
                 if (changes.reordered) 'Changes the order',
               ];
       }
@@ -343,6 +343,13 @@ class _PlanOptionsScreenState extends State<PlanOptionsScreen> {
     ];
   }
 }
+
+/// `3 × 8` as `3 sets of 8`. A prescription with no reps, `3 sets`, is words
+/// already.
+String _inWords(String prescription) => prescription.replaceAllMapped(
+  RegExp(r'(\d+) × (\d+)'),
+  (m) => '${countOf(int.parse(m[1]!), 'set')} of ${m[2]}',
+);
 
 /// One of the plans on offer, under a rule of its own.
 class _Option extends StatelessWidget {
@@ -438,12 +445,6 @@ class _DayRow extends StatelessWidget {
 
   final _Day day;
 
-  /// `Barbell Row: 3 × 8 to 4 × 8`, as it is said out loud.
-  static String _said(String line) => line.replaceAllMapped(
-    RegExp(r'(\d+) × (\d+)'),
-    (m) => '${countOf(int.parse(m[1]!), 'set')} of ${m[2]}',
-  );
-
   @override
   Widget build(BuildContext context) {
     final large = isLargeText(context);
@@ -484,7 +485,7 @@ class _DayRow extends StatelessWidget {
         weekday,
         day.name,
         countOf(day.lifts, 'lift'),
-        for (final line in day.under) _said(line),
+        ...day.under,
       ].join(', '),
       excludeSemantics: true,
       child: Container(

@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_lift/src/design/design.dart';
 import 'package:mgk_lift/src/features/profile/presentation/profile_surface.dart';
+import 'package:mgk_lift/src/features/profile/presentation/you_rows.dart';
 import 'package:mgk_lift/src/features/profile/presentation/you_weeks.dart';
+import 'package:mgk_lift/src/features/stats/domain/training_stats.dart';
 import 'package:mgk_lift/src/features/tracking/domain/session.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
@@ -344,6 +346,38 @@ void main() {
 
       // Once over the count in all, once over the table's column.
       expect(find.text('SESSIONS'), findsNWidgets(2));
+    });
+
+    testWidgets('the label goes where it would fall under the heading', (
+      WidgetTester tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      for (final (text, shown) in const <(double, bool)>[
+        (1, true),
+        (3, false),
+      ]) {
+        tester.platformDispatcher.textScaleFactorTestValue = text;
+        await tester.pumpWidget(
+          wrap(
+            Scaffold(
+              body: SizedBox(
+                width: 345,
+                child: const YouMostTrained(
+                  rows: <ExerciseCount>[
+                    ExerciseCount(name: 'Barbell Row', sessions: 1),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('SESSIONS'), shown ? findsOneWidget : findsNothing);
+        // Said by the row either way.
+        expect(find.bySemanticsLabel(RegExp(r', 1 session$')), findsOneWidget);
+      }
+      semantics.dispose();
     });
 
     testWidgets('a row opens its movement', (WidgetTester tester) async {
