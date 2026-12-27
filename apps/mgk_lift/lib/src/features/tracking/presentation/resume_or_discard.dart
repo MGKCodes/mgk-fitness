@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:mgk_ui/mgk_ui.dart';
 
 import '../../../design/design.dart';
 
@@ -19,42 +18,25 @@ Future<OpenSessionChoice?> askResumeOrDiscard(
   required String openName,
   required String wantedName,
 }) {
-  return showDialog<OpenSessionChoice>(
+  return showConfirmSheet<OpenSessionChoice>(
     context: context,
-    builder: (context) => AlertDialog(
-      // At a large text size the question and its answers are taller than a
-      // small phone.
-      scrollable: true,
-      title: Text('$openName is still open'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Text(
-            'Resume it, or discard it and start $wantedName? Discarding drops '
-            "every set you have logged in $openName, and it can't be undone.",
-          ),
-          const SizedBox(height: AppSpacing.xl),
-          SlabButton(
-            // A long name would shrink the word that matters. The title has
-            // it in full.
-            label: openName.length > 14 ? 'Resume it' : 'Resume $openName',
-            onPressed: () =>
-                Navigator.of(context).pop(OpenSessionChoice.resume),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          AppTextButton(
-            label: 'Discard it',
-            onPressed: () =>
-                Navigator.of(context).pop(OpenSessionChoice.discardAndStart),
-            style: TextButton.styleFrom(foregroundColor: AppColors.danger),
-          ),
-          AppTextButton(
-            label: 'Cancel',
-            onPressed: () => Navigator.of(context).pop(),
-          ),
-        ],
+    question: '$openName is still open',
+    explanation:
+        'Resume it, or discard it and start $wantedName? Discarding drops '
+        "every set you have logged in $openName, and it can't be undone.",
+    choices: <ConfirmChoice<OpenSessionChoice>>[
+      ConfirmChoice<OpenSessionChoice>.main(
+        // A long name would shrink the word that matters. The question has it
+        // in full.
+        openName.length > 14 ? 'Resume it' : 'Resume $openName',
+        OpenSessionChoice.resume,
       ),
-    ),
+      ConfirmChoice<OpenSessionChoice>.danger(
+        'Discard it',
+        OpenSessionChoice.discardAndStart,
+        said: 'Discard it and start $wantedName',
+      ),
+      const ConfirmChoice<OpenSessionChoice>('Cancel', null),
+    ],
   );
 }

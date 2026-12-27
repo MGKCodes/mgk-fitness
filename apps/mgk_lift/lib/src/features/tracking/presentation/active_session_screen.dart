@@ -983,26 +983,19 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
   Future<void> _removeExercise(SessionExercise exercise) async {
     final logged = exercise.sets.where((s) => s.isCompleted).length;
     if (logged > 0) {
-      final ok = await showDialog<bool>(
+      final ok = await showConfirmSheet<bool>(
         context: context,
-        builder: (dialog) => AlertDialog(
-          backgroundColor: AppColors.surface,
-          title: Text('Remove ${exercise.name}?'),
-          content: Text(
+        question: 'Remove ${exercise.name}?',
+        explanation:
             'Its $logged logged ${logged == 1 ? 'set goes' : 'sets go'} with it.',
+        choices: <ConfirmChoice<bool>>[
+          const ConfirmChoice<bool>('Keep it', false),
+          ConfirmChoice<bool>.danger(
+            'Remove',
+            true,
+            said: 'Remove ${exercise.name}',
           ),
-          actions: <Widget>[
-            AppTextButton(
-              label: 'Keep it',
-              onPressed: () => Navigator.of(dialog).pop(false),
-            ),
-            AppTextButton(
-              label: 'Remove',
-              onPressed: () => Navigator.of(dialog).pop(true),
-              style: TextButton.styleFrom(foregroundColor: AppColors.danger),
-            ),
-          ],
-        ),
+        ],
       );
       if (ok != true || !mounted) return;
     }
@@ -1355,26 +1348,19 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
   }
 
   Future<void> _confirmDiscard() async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showConfirmSheet<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        title: const Text('Discard this session?'),
-        content: const Text(
+      question: 'Discard this session?',
+      explanation:
           'Everything you have logged in it is deleted. This cannot be undone.',
+      choices: <ConfirmChoice<bool>>[
+        const ConfirmChoice<bool>('Keep going', false),
+        ConfirmChoice<bool>.danger(
+          'Discard',
+          true,
+          said: 'Discard this session',
         ),
-        actions: <Widget>[
-          AppTextButton(
-            label: 'Keep going',
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-          ),
-          AppTextButton(
-            label: 'Discard',
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: TextButton.styleFrom(foregroundColor: AppColors.danger),
-          ),
-        ],
-      ),
+      ],
     );
     if (confirmed != true) return;
     await _settleFields();

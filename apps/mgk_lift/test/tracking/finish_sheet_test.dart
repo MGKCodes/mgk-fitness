@@ -206,9 +206,11 @@ void main() {
           text: phone.text,
         );
         expect(tester.takeException(), isNull);
-        await tester.ensureVisible(find.text('Cancel'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Cancel'));
+        // Pinned: no scrolling to reach any of them.
+        for (final answer in <String>['Resume Legs', 'Discard it', 'Cancel']) {
+          expect(slab(answer).hitTestable(), findsOneWidget);
+        }
+        await tester.tap(slab('Cancel'));
         await tester.pumpAndSettle();
         expect(given.single, isNull);
       });

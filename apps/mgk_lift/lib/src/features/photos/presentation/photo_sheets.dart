@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
+import '../../../design/design.dart';
 import '../domain/progress_photo.dart';
 
 /// The three small decisions progress photos ask for, out of the two screens
@@ -103,25 +104,13 @@ Future<String?> showPhotoActionsSheet(
 /// Blunt on purpose. There is no copy anywhere else, and a photo of your own
 /// body from eight months ago cannot be retaken.
 Future<bool?> confirmPhotoDelete(BuildContext context) {
-  return showDialog<bool>(
+  return showConfirmSheet<bool>(
     context: context,
-    builder: (dialogContext) => AlertDialog(
-      backgroundColor: AppColors.surface,
-      title: const Text('Delete this photo?'),
-      content: const Text(
-        'It is only on this device, so this cannot be undone.',
-      ),
-      actions: <Widget>[
-        AppTextButton(
-          label: 'Keep it',
-          onPressed: () => Navigator.of(dialogContext).pop(false),
-        ),
-        AppFilledButton(
-          label: 'Delete',
-          onPressed: () => Navigator.of(dialogContext).pop(true),
-          style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
-        ),
-      ],
-    ),
+    question: 'Delete this photo?',
+    explanation: 'It is only on this device, so this cannot be undone.',
+    choices: <ConfirmChoice<bool>>[
+      const ConfirmChoice<bool>('Keep it', false),
+      ConfirmChoice<bool>.danger('Delete', true, said: 'Delete this photo'),
+    ],
   );
 }

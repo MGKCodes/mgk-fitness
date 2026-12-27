@@ -4,6 +4,8 @@ import 'package:mgk_lift/src/features/coaching/data/supabase_coach_memory.dart';
 import 'package:mgk_lift/src/features/coaching/domain/coach_memory.dart';
 import 'package:mgk_lift/src/features/coaching/presentation/coach_memory_screen.dart';
 
+import '../tracking/session_driver.dart';
+
 Widget wrap(Widget child) => MaterialApp(home: child);
 
 final CoachMemory _remembered = CoachMemory(
@@ -79,7 +81,7 @@ void main() {
 
       await tester.tap(find.text('Forget everything'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Keep it'));
+      await tester.tap(slab('Keep it'));
       await tester.pumpAndSettle();
 
       expect(store.cleared, isFalse);
@@ -95,7 +97,7 @@ void main() {
 
       await tester.tap(find.text('Forget everything'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Forget'));
+      await tester.tap(slab('Forget'));
       await tester.pumpAndSettle();
 
       expect(store.cleared, isTrue);

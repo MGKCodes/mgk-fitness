@@ -870,7 +870,7 @@ void main() {
 
       await tester.tap(find.widgetWithText(SlabTag, 'START'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Discard it'));
+      await tester.tap(slab('Discard it'));
       await tester.pumpAndSettle();
 
       final outcome = popped.single! as StartWorkout;
@@ -886,7 +886,7 @@ void main() {
 
       await tester.tap(find.widgetWithText(SlabTag, 'START'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Cancel'));
+      await tester.tap(slab('Cancel'));
       await tester.pumpAndSettle();
 
       expect(popped, isEmpty);
@@ -900,7 +900,7 @@ void main() {
       await more(tester, 'Push', 'Delete');
 
       expect(find.text('Delete Push?'), findsOneWidget);
-      await tester.tap(find.widgetWithText(TextButton, 'Delete'));
+      await tester.tap(slab('Delete'));
       await tester.pumpAndSettle();
 
       expect(await library.all(), isEmpty);
@@ -917,7 +917,7 @@ void main() {
       await openLibrary(tester);
 
       await more(tester, 'Push', 'Delete');
-      await tester.tap(find.widgetWithText(TextButton, 'Keep it'));
+      await tester.tap(slab('Keep it'));
       await tester.pumpAndSettle();
 
       expect(await library.all(), hasLength(1));

@@ -69,27 +69,18 @@ class _CoachMemoryScreenState extends State<CoachMemoryScreen> {
   Future<void> _forget() async {
     // Confirmed first, and named plainly. This is not undoable and it is not
     // the same as deleting the account, so the dialog has to say both.
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showConfirmSheet<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Forget everything?'),
-        content: const Text(
+      question: 'Forget everything?',
+      explanation:
           'Your coach will lose what it has learned about you, and the '
           'conversations behind it. Your training log is not touched, and your '
           'account stays as it is.\n\n'
           'It starts learning again from your next conversation.',
-        ),
-        actions: <Widget>[
-          AppTextButton(
-            label: 'Keep it',
-            onPressed: () => Navigator.of(context).pop(false),
-          ),
-          AppTextButton(
-            label: 'Forget',
-            onPressed: () => Navigator.of(context).pop(true),
-          ),
-        ],
-      ),
+      choices: <ConfirmChoice<bool>>[
+        const ConfirmChoice<bool>('Keep it', false),
+        ConfirmChoice<bool>.danger('Forget', true, said: 'Forget everything'),
+      ],
     );
     if (confirmed != true || !mounted) return;
 

@@ -245,7 +245,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Discard changes?'), findsOneWidget);
 
-      await tester.tap(find.widgetWithText(TextButton, 'Keep editing'));
+      await tester.tap(slab('Keep editing'));
       await tester.pumpAndSettle();
       expect(find.text('EDIT WORKOUT'), findsOneWidget);
     });
@@ -258,7 +258,7 @@ void main() {
 
       await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(TextButton, 'Discard'));
+      await tester.tap(slab('Discard'));
       await tester.pumpAndSettle();
 
       expect(find.text('under'), findsOneWidget);

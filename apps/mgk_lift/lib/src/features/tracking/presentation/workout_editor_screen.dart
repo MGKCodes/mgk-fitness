@@ -132,24 +132,14 @@ class _WorkoutEditorScreenState extends State<WorkoutEditorScreen> {
       Navigator.of(context).pop();
       return;
     }
-    final discard = await showDialog<bool>(
+    final discard = await showConfirmSheet<bool>(
       context: context,
-      builder: (dialog) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        title: const Text('Discard changes?'),
-        content: const Text('What you changed here will not be saved.'),
-        actions: <Widget>[
-          AppTextButton(
-            label: 'Keep editing',
-            onPressed: () => Navigator.of(dialog).pop(false),
-          ),
-          AppTextButton(
-            label: 'Discard',
-            onPressed: () => Navigator.of(dialog).pop(true),
-            style: TextButton.styleFrom(foregroundColor: AppColors.danger),
-          ),
-        ],
-      ),
+      question: 'Discard changes?',
+      explanation: 'What you changed here will not be saved.',
+      choices: <ConfirmChoice<bool>>[
+        const ConfirmChoice<bool>('Keep editing', false),
+        ConfirmChoice<bool>.danger('Discard', true, said: 'Discard changes'),
+      ],
     );
     if (discard == true && mounted) Navigator.of(context).pop();
   }

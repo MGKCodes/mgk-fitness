@@ -426,7 +426,7 @@ void main() {
 
       await tester.tap(find.text('Delete session'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(TextButton, 'Delete'));
+      await tester.tap(slab('Delete'));
       await tester.pumpAndSettle();
 
       expect(await DriftSessionHistory(db).all(), isEmpty);

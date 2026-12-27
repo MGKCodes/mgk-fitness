@@ -6,6 +6,7 @@ import 'package:mgk_auth/mgk_auth.dart' show LocalDataGuard;
 import 'package:mgk_ui/mgk_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../design/confirm_sheet.dart';
 import '../../auth/domain/account.dart';
 import '../../auth/presentation/sign_in_screen.dart';
 import '../../coaching/domain/ai_consent.dart';
@@ -2329,27 +2330,20 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
   Future<void> _deletePastSession(Session session) async {
     final history = widget.history;
     if (history == null) return;
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showConfirmSheet<bool>(
       context: context,
-      builder: (dialog) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        title: Text('Delete ${session.name}?'),
-        content: const Text(
+      question: 'Delete ${session.name}?',
+      explanation:
           'It comes out of your log and every total. You can undo it for a '
           'few seconds.',
+      choices: <ConfirmChoice<bool>>[
+        const ConfirmChoice<bool>('Keep it', false),
+        ConfirmChoice<bool>.danger(
+          'Delete',
+          true,
+          said: 'Delete ${session.name}',
         ),
-        actions: <Widget>[
-          AppTextButton(
-            label: 'Keep it',
-            onPressed: () => Navigator.of(dialog).pop(false),
-          ),
-          AppTextButton(
-            label: 'Delete',
-            onPressed: () => Navigator.of(dialog).pop(true),
-            style: TextButton.styleFrom(foregroundColor: AppColors.danger),
-          ),
-        ],
-      ),
+      ],
     );
     if (confirmed != true || !mounted) return;
     await history.remove(session.id);

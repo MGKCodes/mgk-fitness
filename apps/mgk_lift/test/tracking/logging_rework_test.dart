@@ -254,12 +254,12 @@ void main() {
       expect(find.text('Remove Barbell Bench Press?'), findsOneWidget);
       expect(find.text('Its 1 logged set goes with it.'), findsOneWidget);
 
-      await tester.tap(find.text('Keep it'));
+      await tester.tap(slab('Keep it'));
       await tester.pumpAndSettle();
       expect(await db.select(db.exercises).get(), hasLength(1));
 
       await liftMenu(tester, 'Remove Barbell Bench Press');
-      await tester.tap(find.text('Remove'));
+      await tester.tap(slab('Remove'));
       await tester.pumpAndSettle();
       expect(await db.select(db.exercises).get(), isEmpty);
     });

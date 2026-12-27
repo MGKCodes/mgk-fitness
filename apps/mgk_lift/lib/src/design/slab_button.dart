@@ -13,10 +13,12 @@ class SlabButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.filled = true,
+    this.danger = false,
+    this.semanticsLabel,
     this.compact = false,
     this.busy = false,
     this.capitals = true,
-  });
+  }) : assert(!(filled && danger), 'A filled button is not a red one.');
 
   /// Written in ordinary case, drawn in capitals unless [capitals] is off.
   final String label;
@@ -26,6 +28,13 @@ class SlabButton extends StatelessWidget {
 
   /// White with dark text, or an outline for the other answer beside it.
   final bool filled;
+
+  /// Takes something away: its word and its edge in red. Never with [filled].
+  final bool danger;
+
+  /// What a screen reader says, where the word alone does not say what it is
+  /// done to: `Delete Push`.
+  final String? semanticsLabel;
 
   /// A pair of answers inside a screen, a step shorter than its main action.
   final bool compact;
@@ -44,11 +53,15 @@ class SlabButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final enabled = !busy && onPressed != null;
-    final ink = filled ? AppColors.onPrimary : AppColors.textPrimary;
+    final ink = danger
+        ? AppColors.danger
+        : filled
+        ? AppColors.onPrimary
+        : AppColors.textPrimary;
     return Semantics(
       button: true,
       enabled: enabled,
-      label: label,
+      label: semanticsLabel ?? label,
       value: busy ? 'Working' : null,
       liveRegion: busy,
       onTap: enabled ? onPressed : null,
@@ -70,7 +83,11 @@ class SlabButton extends StatelessWidget {
             ),
             decoration: BoxDecoration(
               color: filled ? AppColors.textPrimary : null,
-              border: filled ? null : Border.all(color: AppColors.choiceEdge),
+              border: filled
+                  ? null
+                  : Border.all(
+                      color: danger ? AppColors.danger : AppColors.choiceEdge,
+                    ),
               borderRadius: radius,
             ),
             child: Center(

@@ -238,27 +238,20 @@ class _WorkoutLibraryScreenState extends State<WorkoutLibraryScreen> {
   }
 
   Future<void> _delete(SavedWorkout workout) async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showConfirmSheet<bool>(
       context: context,
-      builder: (dialog) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        title: Text('Delete ${workout.name}?'),
-        content: const Text(
+      question: 'Delete ${workout.name}?',
+      explanation:
           'The sessions you did from it stay in your log. Only the saved '
           'workout goes.',
+      choices: <ConfirmChoice<bool>>[
+        const ConfirmChoice<bool>('Keep it', false),
+        ConfirmChoice<bool>.danger(
+          'Delete',
+          true,
+          said: 'Delete ${workout.name}',
         ),
-        actions: <Widget>[
-          AppTextButton(
-            label: 'Keep it',
-            onPressed: () => Navigator.of(dialog).pop(false),
-          ),
-          AppTextButton(
-            label: 'Delete',
-            onPressed: () => Navigator.of(dialog).pop(true),
-            style: TextButton.styleFrom(foregroundColor: AppColors.danger),
-          ),
-        ],
-      ),
+      ],
     );
     if (confirmed != true || !mounted) return;
     await widget.library.remove(workout.id);

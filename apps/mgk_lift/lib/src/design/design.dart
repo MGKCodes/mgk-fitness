@@ -2,6 +2,7 @@
 library;
 
 export 'choice_tag.dart';
+export 'confirm_sheet.dart';
 export 'figure_tile.dart';
 export 'lift_field.dart';
 export 'lift_rows.dart';
