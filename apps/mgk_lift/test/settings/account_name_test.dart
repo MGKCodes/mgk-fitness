@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mgk_lift/src/design/design.dart';
 import 'package:mgk_lift/src/features/auth/data/fake_auth.dart';
 import 'package:mgk_lift/src/features/auth/domain/account.dart';
 import 'package:mgk_lift/src/features/home/presentation/lift_shell.dart';
 import 'package:mgk_lift/src/features/settings/domain/unit_preferences.dart';
+import 'package:mgk_lift/src/features/settings/presentation/account_head.dart';
 import 'package:mgk_lift/src/features/settings/presentation/account_name_sheet.dart';
 import 'package:mgk_lift/src/features/settings/presentation/account_screen.dart';
 import 'package:mgk_lift/src/features/settings/presentation/settings_screen.dart';
@@ -43,7 +45,7 @@ void main() {
     addTearDown(auth.dispose);
     await pumpTall(tester, _settings(auth));
 
-    final card = find.byType(ProfileCard);
+    final card = find.byType(AccountHead);
     expect(
       find.descendant(of: card, matching: find.text('Sam Lee')),
       findsOneWidget,
@@ -73,12 +75,12 @@ void main() {
     await tester.pumpAndSettle();
 
     // Headed by the name, with the address under it, and a row to change it.
-    expect(find.text('Account'), findsOneWidget);
+    expect(find.text('ACCOUNT'), findsOneWidget);
     expect(find.text('Sam Lee'), findsNWidgets(2));
     expect(find.text('lifter@example.com'), findsOneWidget);
-    expect(find.widgetWithText(SettingsRow, 'Name'), findsOneWidget);
+    expect(find.widgetWithText(LiftRow, 'Name'), findsOneWidget);
 
-    await tester.tap(find.widgetWithText(SettingsRow, 'Name'));
+    await tester.tap(find.widgetWithText(LiftRow, 'Name'));
     await tester.pumpAndSettle();
     final field = tester.widget<TextField>(
       find.byKey(AccountNameSheet.fieldKey),
@@ -86,7 +88,7 @@ void main() {
     expect(field.controller?.text, 'Sam Lee');
 
     await tester.enterText(find.byKey(AccountNameSheet.fieldKey), ' Sam ');
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.text('SAVE'));
     await tester.pumpAndSettle();
 
     expect(auth.namesWritten, <String?>['Sam']);
@@ -98,7 +100,7 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(
-      find.descendant(of: find.byType(ProfileCard), matching: find.text('Sam')),
+      find.descendant(of: find.byType(AccountHead), matching: find.text('Sam')),
       findsOneWidget,
     );
   });
@@ -113,10 +115,10 @@ void main() {
       AccountScreen(email: 'lifter@example.com', name: 'Sam Lee', auth: auth),
     );
 
-    await tester.tap(find.widgetWithText(SettingsRow, 'Name'));
+    await tester.tap(find.widgetWithText(LiftRow, 'Name'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(AccountNameSheet.fieldKey), '   ');
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.text('SAVE'));
     await tester.pumpAndSettle();
 
     expect(auth.namesWritten, <String?>[null]);
@@ -160,10 +162,10 @@ void main() {
       AccountScreen(email: 'lifter@example.com', name: 'Sam Lee', auth: auth),
     );
 
-    await tester.tap(find.widgetWithText(SettingsRow, 'Name'));
+    await tester.tap(find.widgetWithText(LiftRow, 'Name'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(AccountNameSheet.fieldKey), 'Sam');
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.text('SAVE'));
     await tester.pumpAndSettle();
 
     expect(find.text('Your name did not save. Try again.'), findsOneWidget);
@@ -182,7 +184,7 @@ void main() {
     tester,
   ) async {
     await pumpTall(tester, const AccountScreen(email: 'lifter@example.com'));
-    expect(find.widgetWithText(SettingsRow, 'Name'), findsNothing);
+    expect(find.widgetWithText(LiftRow, 'Name'), findsNothing);
   });
 
   testWidgets('the shell passes the signed-in account\'s name to Settings', (
@@ -208,7 +210,7 @@ void main() {
 
     expect(
       find.descendant(
-        of: find.byType(ProfileCard),
+        of: find.byType(AccountHead),
         matching: find.text('Sam Lee'),
       ),
       findsOneWidget,

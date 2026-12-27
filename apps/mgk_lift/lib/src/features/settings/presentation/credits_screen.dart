@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
+import '../../../design/design.dart';
+
 /// Where the app says whose work it is built on.
 ///
 /// **This screen is a licence condition, not a courtesy.** The exercise
@@ -23,47 +25,57 @@ class CreditsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Credits')),
+      backgroundColor: AppColors.ground,
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.xl,
-            AppSpacing.lg,
-            AppSpacing.xl,
-            AppSpacing.xxl,
-          ),
-          children: const <Widget>[
-            _Credit(
-              label: 'Exercise illustrations',
-              body:
-                  'Adapted from the Everkinetic open exercise dataset by Greg '
-                  'Priday, redrawn in a consistent line style with an image '
-                  'model. The poses and compositions are theirs.',
-              notice:
-                  'Original images © Everkinetic, licensed CC BY-SA 4.0.\n'
-                  'These adaptations are likewise offered under CC BY-SA 4.0.\n'
-                  'Provided as-is, without warranties of any kind.',
-              links: <String>[
-                'github.com/everkinetic/data',
-                'creativecommons.org/licenses/by-sa/4.0/',
-              ],
-            ),
-            SizedBox(height: AppSpacing.xl),
-            _Credit(
-              label: 'Typeface',
-              body: 'Inter, by Rasmus Andersson.',
-              notice: 'SIL Open Font License 1.1.',
-              links: <String>['rsms.me/inter'],
-            ),
-            SizedBox(height: AppSpacing.xl),
-            _Credit(
-              label: 'This app',
-              body:
-                  'MGK Lift is open source. The code is AGPL-3.0 — if you run a '
-                  'modified version as a service, you have to publish your '
-                  'changes.',
-              notice: 'Built by Matthew Kay under MGKCodes.',
-              links: <String>['github.com/MGKCodes/mgk-fitness'],
+        // The page runs on to the foot of the phone and clears it at its end.
+        bottom: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            const PageHead('Credits'),
+            Expanded(
+              child: ListView(
+                padding: EdgeInsets.fromLTRB(
+                  AppSpacing.screen,
+                  AppSpacing.sm,
+                  AppSpacing.screen,
+                  MediaQuery.paddingOf(context).bottom + AppSpacing.xxl,
+                ),
+                children: const <Widget>[
+                  _Credit(
+                    label: 'Exercise illustrations',
+                    body:
+                        'Adapted from the Everkinetic open exercise dataset by Greg '
+                        'Priday, redrawn in a consistent line style with an image '
+                        'model. The poses and compositions are theirs.',
+                    notice:
+                        'Original images © Everkinetic, licensed CC BY-SA 4.0.\n'
+                        'These adaptations are likewise offered under CC BY-SA 4.0.\n'
+                        'Provided as-is, without warranties of any kind.',
+                    links: <String>[
+                      'github.com/everkinetic/data',
+                      'creativecommons.org/licenses/by-sa/4.0/',
+                    ],
+                  ),
+                  SizedBox(height: AppSpacing.xxl),
+                  _Credit(
+                    label: 'Typeface',
+                    body: 'Inter, by Rasmus Andersson.',
+                    notice: 'SIL Open Font License 1.1.',
+                    links: <String>['rsms.me/inter'],
+                  ),
+                  SizedBox(height: AppSpacing.xxl),
+                  _Credit(
+                    label: 'This app',
+                    body:
+                        'MGK Lift is open source. The code is AGPL-3.0: if you run a '
+                        'modified version as a service, you have to publish your '
+                        'changes.',
+                    notice: 'Built by Matthew Kay under MGKCodes.',
+                    links: <String>['github.com/MGKCodes/mgk-fitness'],
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -91,39 +103,38 @@ class _Credit extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Column(
-      // Stretch, not start: the notice cards otherwise size to their longest
-      // line, so three credits of different lengths give three different card
-      // widths down the page.
+      // Stretch, not start: the notices otherwise size to their longest line,
+      // so three credits of different lengths give three different widths down
+      // the page.
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        SectionLabel(label),
+        CapLabel(label),
         const SizedBox(height: AppSpacing.sm),
         Text(
           body,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: AppColors.textSecondary,
-            height: 1.4,
-          ),
+          style: LiftType.text(16, color: AppColors.textBody, height: 1.4),
         ),
         const SizedBox(height: AppSpacing.md),
-        AppCard(
+        Container(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          decoration: BoxDecoration(
+            border: Border.all(color: AppColors.choiceEdge),
+            borderRadius: CoachFrame.radius,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              SelectableText(
-                notice,
-                style: theme.textTheme.bodySmall?.copyWith(height: 1.5),
-              ),
+              SelectableText(notice, style: LiftType.text(15, height: 1.45)),
               const SizedBox(height: AppSpacing.sm),
               for (final link in links)
                 SelectableText(
                   link,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: AppColors.textTertiary,
-                    height: 1.5,
+                  style: LiftType.text(
+                    15,
+                    color: AppColors.textLabel,
+                    height: 1.45,
                   ),
                 ),
             ],

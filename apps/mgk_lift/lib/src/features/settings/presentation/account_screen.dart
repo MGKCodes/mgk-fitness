@@ -2,20 +2,22 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
+import '../../../design/design.dart';
 import '../../auth/domain/account.dart';
 import '../../legal/domain/account_deleter.dart';
 import '../../legal/presentation/delete_account_screen.dart';
 import '../../sync/presentation/backup_card.dart';
 import '../../sync/presentation/backup_scheduler.dart';
+import 'account_head.dart';
 import 'account_name_sheet.dart';
 
 /// The account, as a profile: who it is, where its backup stands, what it is
 /// paying for, and the two ways out of it.
 ///
-/// One tap behind the card at the top of Settings (19), and laid out as Run's
-/// account screen is, because it is the same account: the person centred at
-/// the top, then groups, then the ways out as buttons at the foot with a line
-/// under each saying what it does. The index shows who is signed in and what
+/// One tap behind the head of Settings (19), and in the order Run's account
+/// screen has, because it is the same account: the person at the top, then
+/// groups, then the ways out as buttons at the foot with a line under each
+/// saying what it does. The index shows who is signed in and what
 /// they pay for; the things somebody does to their account, which are rare and
 /// some of them for good, are a screen further in rather than rows on the page
 /// opened most.
@@ -105,11 +107,7 @@ class _AccountScreenState extends State<AccountScreen> {
     final onSignOut = widget.onSignOut;
     final onManageSubscription = widget.onManageSubscription;
     final onRestorePurchases = widget.onRestorePurchases;
-    final theme = Theme.of(context);
-    final dim = theme.textTheme.bodySmall?.copyWith(
-      color: AppColors.textTertiary,
-      height: 1.4,
-    );
+    final dim = LiftType.text(14, color: AppColors.textLabel, height: 1.4);
     Widget card(BackupStatus status) => BackupCard(
       status: status,
       onSyncNow: widget.onSyncNow,
@@ -122,139 +120,131 @@ class _AccountScreenState extends State<AccountScreen> {
     final name = _name;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Account')),
+      backgroundColor: AppColors.ground,
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.lg,
-            AppSpacing.xl,
-            AppSpacing.lg,
-            AppSpacing.xxl,
-          ),
+        // The page runs on to the foot of the phone and clears it at its end.
+        bottom: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            // Centred rather than in a row: this is the one screen where the
-            // person is the subject.
-            Center(
-              child: Column(
+            const PageHead('Account'),
+            Expanded(
+              child: ListView(
+                padding: EdgeInsets.fromLTRB(
+                  AppSpacing.screen,
+                  AppSpacing.sm,
+                  AppSpacing.screen,
+                  MediaQuery.paddingOf(context).bottom + AppSpacing.xxl,
+                ),
                 children: <Widget>[
-                  InitialsAvatar(
+                  AccountHead(
                     initials: name != null
                         ? initialsFor(name)
                         : address.isEmpty
                         ? null
                         : address.characters.first.toUpperCase(),
-                    size: 96,
+                    title: name ?? (address.isEmpty ? 'Signed in' : address),
+                    // The address under a name, as confirmation: it is still
+                    // what somebody signed in as the wrong account notices.
+                    lines: <String>[
+                      if (name != null && address.isNotEmpty) address,
+                    ],
                   ),
-                  const SizedBox(height: AppSpacing.md),
-                  Text(
-                    name ?? (address.isEmpty ? 'Signed in' : address),
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
+
+                  // Shown with nothing in it only where it can be changed: a
+                  // build with no server has no account to name.
+                  if (service != null || name != null) ...<Widget>[
+                    const SizedBox(height: AppSpacing.xl),
+                    LiftRows(
+                      label: 'Profile',
+                      rows: <Widget>[
+                        LiftRow(
+                          name: 'Name',
+                          setting: true,
+                          end: name ?? 'Not set',
+                          onTap: service == null
+                              ? null
+                              : () => _rename(service),
+                        ),
+                      ],
                     ),
-                    textAlign: TextAlign.center,
-                  ),
-                  // The address under a name, as confirmation: it is still
-                  // what somebody signed in as the wrong account notices.
-                  if (name != null && address.isNotEmpty) ...<Widget>[
-                    const SizedBox(height: 2),
-                    Text(address, style: dim, textAlign: TextAlign.center),
+                  ],
+
+                  const SizedBox(height: AppSpacing.xxl),
+                  const CapLabel('Backup'),
+                  const SizedBox(height: AppSpacing.md),
+                  // Live, so a run started here is reported as it happens.
+                  if (backup case final backup?)
+                    ValueListenableBuilder<BackupStatus>(
+                      valueListenable: backup,
+                      builder: (context, status, _) => card(status),
+                    )
+                  else
+                    card(const BackupStatus()),
+
+                  if (planLabel != null) ...<Widget>[
+                    const SizedBox(height: AppSpacing.xxl),
+                    LiftRows(
+                      label: 'Coaching',
+                      rows: <Widget>[
+                        LiftRow(name: 'Plan', setting: true, end: planLabel),
+                        if (onManageSubscription != null)
+                          LiftRow(
+                            name: 'Manage subscription',
+                            onTap: onManageSubscription,
+                          ),
+                        if (onRestorePurchases != null)
+                          LiftRow(
+                            name: 'Restore purchases',
+                            onTap: () => onRestorePurchases(),
+                          ),
+                      ],
+                    ),
+                  ],
+
+                  const SizedBox(height: AppSpacing.xxl),
+                  if (onSignOut != null) ...<Widget>[
+                    SlabButton(
+                      label: 'Sign out',
+                      filled: false,
+                      onPressed: () {
+                        Navigator.of(context).pop();
+                        onSignOut();
+                      },
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    // Says what survives, because the fear this button
+                    // triggers is that signing out is a way to lose something.
+                    Text('Your training stays on this phone.', style: dim),
+                  ],
+                  if (service != null && delete != null) ...<Widget>[
+                    const SizedBox(height: AppSpacing.xl),
+                    LiftTheme(
+                      child: DestructiveButton(
+                        label: 'Delete account',
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => DeleteAccountScreen(
+                              auth: service,
+                              deleter: delete,
+                              onAccountGone: widget.onAccountGone,
+                              eraseThisPhone: widget.eraseThisPhone,
+                              onManageSubscription: onManageSubscription,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      'This app only, or your whole account. It cannot be '
+                      'undone.',
+                      style: dim,
+                    ),
                   ],
                 ],
               ),
             ),
-
-            // Shown with nothing in it only where it can be changed: a build
-            // with no server has no account to name.
-            if (service != null || name != null) ...<Widget>[
-              const SizedBox(height: AppSpacing.xl),
-              SettingsGroup(
-                label: 'Profile',
-                children: <Widget>[
-                  SettingsRow(
-                    title: 'Name',
-                    value: name ?? 'Not set',
-                    onTap: service == null ? null : () => _rename(service),
-                  ),
-                ],
-              ),
-            ],
-
-            const SizedBox(height: AppSpacing.xl),
-            const Padding(
-              padding: EdgeInsets.fromLTRB(
-                AppSpacing.xl,
-                0,
-                AppSpacing.xl,
-                AppSpacing.sm,
-              ),
-              child: SectionLabel('Backup'),
-            ),
-            // Live, so a run started here is reported as it happens.
-            if (backup case final backup?)
-              ValueListenableBuilder<BackupStatus>(
-                valueListenable: backup,
-                builder: (context, status, _) => card(status),
-              )
-            else
-              card(const BackupStatus()),
-
-            if (planLabel != null) ...<Widget>[
-              const SizedBox(height: AppSpacing.xl),
-              SettingsGroup(
-                label: 'Coaching',
-                children: <Widget>[
-                  SettingsRow(title: 'Plan', value: planLabel),
-                  if (onManageSubscription != null)
-                    SettingsRow(
-                      title: 'Manage subscription',
-                      onTap: onManageSubscription,
-                    ),
-                  if (onRestorePurchases != null)
-                    SettingsRow(
-                      title: 'Restore purchases',
-                      onTap: () => onRestorePurchases(),
-                    ),
-                ],
-              ),
-            ],
-
-            const SizedBox(height: AppSpacing.xxl),
-            if (onSignOut != null) ...<Widget>[
-              AppOutlinedButton(
-                label: 'Sign out',
-                expand: true,
-                onPressed: () {
-                  Navigator.of(context).pop();
-                  onSignOut();
-                },
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              // Says what survives, because the fear this button triggers is
-              // that signing out is a way to lose something.
-              Text('Your training stays on this phone.', style: dim),
-            ],
-            if (service != null && delete != null) ...<Widget>[
-              const SizedBox(height: AppSpacing.xl),
-              DestructiveButton(
-                label: 'Delete account',
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => DeleteAccountScreen(
-                      auth: service,
-                      deleter: delete,
-                      onAccountGone: widget.onAccountGone,
-                      eraseThisPhone: widget.eraseThisPhone,
-                      onManageSubscription: onManageSubscription,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              Text(
-                'This app only, or your whole account. It cannot be undone.',
-                style: dim,
-              ),
-            ],
           ],
         ),
       ),

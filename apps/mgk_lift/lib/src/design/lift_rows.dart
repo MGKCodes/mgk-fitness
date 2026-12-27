@@ -52,6 +52,8 @@ class LiftRow extends StatelessWidget {
     this.end,
     this.under,
     this.quiet = false,
+    this.setting = false,
+    this.ink,
     this.said,
     this.hint,
     this.mark,
@@ -64,6 +66,15 @@ class LiftRow extends StatelessWidget {
 
   /// Set back: a row waiting for something to put in it.
   final bool quiet;
+
+  /// [end] is what something is set to rather than a figure: in an ordinary
+  /// weight, and under the name when the two do not share a line, since a
+  /// setting can be somebody's name.
+  final bool setting;
+
+  /// Colours the row's words, for one that reports something wrong or that
+  /// takes something away.
+  final Color? ink;
 
   /// What a screen reader says for the row. Without one it says its words.
   final String? said;
@@ -87,7 +98,7 @@ class LiftRow extends StatelessWidget {
       style: LiftType.text(
         16,
         weight: quiet ? LiftType.regular : LiftType.semi,
-        color: quiet ? AppColors.textLabel : AppColors.textPrimary,
+        color: ink ?? (quiet ? AppColors.textLabel : AppColors.textPrimary),
         height: 1.2,
       ),
     );
@@ -95,12 +106,18 @@ class LiftRow extends StatelessWidget {
         ? null
         : Text(
             end,
-            style: LiftType.text(
-              17,
-              weight: quiet ? LiftType.regular : LiftType.heavy,
-              color: quiet ? AppColors.textLabel : AppColors.textPrimary,
-              height: 1.2,
-            ),
+            style: setting
+                ? LiftType.text(
+                    16,
+                    color: ink ?? AppColors.textLabel,
+                    height: 1.2,
+                  )
+                : LiftType.text(
+                    17,
+                    weight: quiet ? LiftType.regular : LiftType.heavy,
+                    color: quiet ? AppColors.textLabel : AppColors.textPrimary,
+                    height: 1.2,
+                  ),
           );
     final words = Column(
       mainAxisSize: MainAxisSize.min,
@@ -130,9 +147,10 @@ class LiftRow extends StatelessWidget {
                 ? words
                 // A weight goes under a name it has no room beside. A count
                 // is short enough to keep its column.
-                : isLargeText(context) && end!.length > 4
+                : setting || isLargeText(context) && end!.length > 4
                 ? Wrap(
                     alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     spacing: AppSpacing.md,
                     children: <Widget>[words, figure],
                   )

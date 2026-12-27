@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mgk_lift/src/design/design.dart';
 import 'package:mgk_lift/src/features/coaching/data/supabase_coach_memory.dart';
 import 'package:mgk_lift/src/features/coaching/presentation/coach_memory_screen.dart';
 import 'package:mgk_lift/src/features/settings/domain/unit_preferences.dart';
+import 'package:mgk_lift/src/features/settings/presentation/account_head.dart';
 import 'package:mgk_lift/src/features/settings/presentation/credits_screen.dart';
 import 'package:mgk_lift/src/features/settings/presentation/settings_screen.dart';
 import 'package:mgk_lift/src/features/sync/domain/sync_status.dart';
 import 'package:mgk_lift/src/features/sync/presentation/backup_scheduler.dart';
-import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
 
 Widget wrap(Widget child) => MaterialApp(home: child);
@@ -45,8 +46,8 @@ void main() {
       await tester.pumpAndSettle();
 
       // Two rows, each showing what it is set to (19).
-      expect(find.widgetWithText(SettingsRow, 'Weight'), findsOneWidget);
-      expect(find.widgetWithText(SettingsRow, 'Distance'), findsOneWidget);
+      expect(find.widgetWithText(LiftRow, 'Weight'), findsOneWidget);
+      expect(find.widgetWithText(LiftRow, 'Distance'), findsOneWidget);
       expect(find.text('Kilograms'), findsOneWidget);
       expect(find.text('Kilometres'), findsOneWidget);
 
@@ -142,27 +143,27 @@ void main() {
         ),
       );
 
-      // The suite's profile card: initial, address, plan — above everything
-      // else, and the same card Run's Settings leads with.
-      expect(find.byType(ProfileCard), findsOneWidget);
+      // Initial, address, plan: above everything else, as Run's Settings has
+      // them.
+      expect(find.byType(AccountHead), findsOneWidget);
       expect(find.text('L'), findsOneWidget);
       expect(find.text('Subscribed'), findsOneWidget);
       final card = tester.getTopLeft(find.text('lifter@example.com')).dy;
       expect(card, lessThan(tester.getTopLeft(find.text('Weight')).dy));
       // Sign out, Restore and Sync now are not on the index.
-      expect(find.text('Sign out'), findsNothing);
-      expect(find.text('Sync now'), findsNothing);
+      expect(find.text('SIGN OUT'), findsNothing);
+      expect(find.text('SYNC NOW'), findsNothing);
 
       await tester.tap(find.text('lifter@example.com'));
       await tester.pumpAndSettle();
-      expect(find.text('Account'), findsOneWidget);
-      expect(find.text('Sync now'), findsOneWidget);
+      expect(find.text('ACCOUNT'), findsOneWidget);
+      expect(find.text('SYNC NOW'), findsOneWidget);
 
       await tester.tap(find.text('Restore purchases'));
       await tester.pumpAndSettle();
       expect(restored, 1);
 
-      await tester.tap(find.text('Sign out'));
+      await tester.tap(find.text('SIGN OUT'));
       await tester.pumpAndSettle();
       expect(signedOut, 1);
     });
@@ -184,10 +185,10 @@ void main() {
       // Nothing to report about a backup nobody has.
       expect(find.text('Backup'), findsNothing);
 
-      await tester.tap(find.widgetWithText(ProfileCard, 'Sign in'));
+      await tester.tap(find.widgetWithText(AccountHead, 'Sign in'));
       await tester.pumpAndSettle();
       expect(signIns, 1);
-      expect(find.text('Account'), findsNothing);
+      expect(find.text('ACCOUNT'), findsNothing);
     });
 
     testWidgets('the groups and the foot are named as Run names them', (
@@ -419,7 +420,7 @@ void backupSmoke() {
       ),
     );
     expect(tester.takeException(), isNull);
-    expect(find.widgetWithText(ProfileCard, 'Sign in'), findsOneWidget);
+    expect(find.widgetWithText(AccountHead, 'Sign in'), findsOneWidget);
     expect(find.text('9 sessions are on this phone only.'), findsOneWidget);
   });
 
@@ -441,12 +442,12 @@ void backupSmoke() {
         onSyncNow: () {},
       ),
     );
-    expect(find.widgetWithText(SettingsRow, '2 waiting'), findsOneWidget);
+    expect(find.widgetWithText(LiftRow, '2 waiting'), findsOneWidget);
 
     backup.value = BackupStatus(
       pending: SyncPending(workouts: 0, lastSyncedAt: DateTime.now()),
     );
     await tester.pump();
-    expect(find.widgetWithText(SettingsRow, 'Up to date'), findsOneWidget);
+    expect(find.widgetWithText(LiftRow, 'Up to date'), findsOneWidget);
   });
 }

@@ -43,3 +43,16 @@ Future<void> scrollThrough(WidgetTester tester) async {
     await tester.pumpAndSettle();
   }
 }
+
+/// Scrolls the page until [target] is built and can be pressed: a list builds
+/// only what is near the screen.
+Future<void> bringIntoView(WidgetTester tester, Finder target) async {
+  final list = find
+      .byWidgetPredicate(
+        (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+      )
+      .first;
+  await tester.scrollUntilVisible(target, 120, scrollable: list);
+  await tester.ensureVisible(target);
+  await tester.pumpAndSettle();
+}

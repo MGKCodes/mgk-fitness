@@ -13,7 +13,6 @@ import 'package:mgk_lift/src/features/tracking/presentation/set_number_field.dar
 import 'package:mgk_lift/src/design/design.dart';
 import 'package:mgk_lift/src/features/settings/domain/unit_preferences.dart';
 import 'package:mgk_lift/src/features/settings/presentation/settings_screen.dart';
-import 'package:mgk_ui/mgk_ui.dart';
 
 import 'session_driver.dart';
 
@@ -221,14 +220,14 @@ void main() {
     ) async {
       final alerts = FakeRestAlerts(isAllowed: false);
       await openSettings(tester, alerts);
-      expect(find.widgetWithText(SettingsRow, 'Off'), findsOneWidget);
+      expect(find.widgetWithText(LiftRow, 'Off'), findsOneWidget);
 
       alerts.isAllowed = true;
       await tester.tap(find.text('Rest timer alerts'));
       await tester.pumpAndSettle();
 
       expect(alerts.calls, contains('ask'));
-      expect(find.widgetWithText(SettingsRow, 'On'), findsOneWidget);
+      expect(find.widgetWithText(LiftRow, 'On'), findsOneWidget);
       // What On means, behind the row.
       await tester.tap(find.text('Rest timer alerts'));
       await tester.pumpAndSettle();
@@ -242,7 +241,7 @@ void main() {
       await openSettings(tester, alerts);
       await tester.tap(find.text('Rest timer alerts'));
       await tester.pumpAndSettle();
-      expect(find.widgetWithText(SettingsRow, 'Not allowed'), findsOneWidget);
+      expect(find.widgetWithText(LiftRow, 'Not allowed'), findsOneWidget);
 
       await tester.tap(find.text('Rest timer alerts'));
       await tester.pumpAndSettle();

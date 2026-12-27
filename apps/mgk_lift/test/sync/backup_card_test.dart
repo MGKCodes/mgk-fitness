@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mgk_lift/src/design/design.dart';
 import 'package:mgk_lift/src/features/sync/domain/sync_status.dart';
 import 'package:mgk_lift/src/features/sync/presentation/backup_card.dart';
 import 'package:mgk_lift/src/features/sync/presentation/backup_scheduler.dart';
@@ -85,7 +86,7 @@ void main() {
       await tester.pumpWidget(wrap(BackupCard(status: status(sessions: 3))));
 
       expect(find.text('3 sessions waiting to upload.'), findsOneWidget);
-      expect(find.text('Sync now'), findsOneWidget);
+      expect(find.text('SYNC NOW'), findsOneWidget);
     });
 
     testWidgets('offers to check when there is nothing to send', (
@@ -105,7 +106,7 @@ void main() {
       expect(find.textContaining('3 min ago'), findsOneWidget);
       // "Sync now" either way: the run pushes and pulls regardless, so
       // "check for changes" understated what pressing it does.
-      expect(find.text('Sync now'), findsOneWidget);
+      expect(find.text('SYNC NOW'), findsOneWidget);
     });
 
     testWidgets('reports what the last run actually moved', (
@@ -176,7 +177,7 @@ void main() {
         ),
       );
       expect(find.text('Sign in again to keep backing up.'), findsOneWidget);
-      await tester.tap(find.text('Sign in again'));
+      await tester.tap(find.text('SIGN IN AGAIN'));
       expect(asked, 1);
     });
 
@@ -207,7 +208,7 @@ void main() {
         ),
       );
 
-      final button = tester.widget<OutlinedButton>(find.byType(OutlinedButton));
+      final button = tester.widget<SlabButton>(find.byType(SlabButton));
       expect(button.onPressed, isNull);
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
     });
