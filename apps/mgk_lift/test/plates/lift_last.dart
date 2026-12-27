@@ -8,6 +8,10 @@
 ///     flutter test test/plates/lift_last.dart
 library;
 
+import 'dart:async';
+import 'dart:io';
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_lift/preview/fakes.dart';
@@ -16,7 +20,12 @@ import 'package:mgk_lift/src/features/coaching/domain/coach_memory.dart';
 import 'package:mgk_lift/src/features/coaching/presentation/coach_memory_screen.dart';
 import 'package:mgk_lift/src/features/home/domain/lift_tab.dart';
 import 'package:mgk_lift/src/features/home/presentation/lift_shell.dart';
+import 'package:mgk_lift/src/features/photos/data/in_memory_photo_library.dart';
+import 'package:mgk_lift/src/features/photos/domain/progress_photo.dart';
 import 'package:mgk_lift/src/features/photos/presentation/photo_sheets.dart';
+import 'package:mgk_lift/src/features/photos/presentation/photos_surface.dart';
+import 'package:mgk_lift/src/features/photos/presentation/pose_series_screen.dart';
+import 'package:mgk_lift/src/features/photos/presentation/series_playback_screen.dart';
 import 'package:mgk_lift/src/features/tracking/data/exercise_lookup.dart';
 import 'package:mgk_lift/src/features/tracking/data/in_memory_session_recorder.dart';
 import 'package:mgk_lift/src/features/tracking/domain/session.dart';
@@ -144,6 +153,63 @@ final SavedWorkout _push = SavedWorkout(
   ],
   savedAt: DateTime(2026, 12, 3),
 );
+
+final Directory _photos = Directory('${Directory.systemTemp.path}/lift-plates');
+
+File _file(int n) => File('${_photos.path}/$n.png');
+
+/// Eight plain gradients in the shape of a photograph, each its own colour.
+Future<void> _drawPhotos(WidgetTester tester) => tester.runAsync(() async {
+  _photos.createSync(recursive: true);
+  for (var n = 0; n < 8; n++) {
+    if (_file(n).existsSync()) continue;
+    const size = Size(600, 800);
+    final recorder = ui.PictureRecorder();
+    final hue = 40.0 * n;
+    Canvas(recorder).drawRect(
+      Offset.zero & size,
+      Paint()
+        ..shader = ui.Gradient.linear(
+          Offset.zero,
+          Offset(size.width, size.height),
+          <Color>[
+            HSVColor.fromAHSV(1, hue, 0.35, 0.85).toColor(),
+            HSVColor.fromAHSV(1, hue, 0.5, 0.35).toColor(),
+          ],
+        ),
+    );
+    final image = await recorder.endRecording().toImage(600, 800);
+    final png = await image.toByteData(format: ui.ImageByteFormat.png);
+    _file(n).writeAsBytesSync(png!.buffer.asUint8List());
+  }
+  // Read here, on the real clock: a file first asked for by a screen under
+  // test is never finished being read.
+  for (var n = 0; n < 8; n++) {
+    final done = Completer<void>();
+    FileImage(_file(n))
+        .resolve(ImageConfiguration.empty)
+        .addListener(ImageStreamListener((_, _) => done.complete()));
+    await done.future;
+  }
+});
+
+/// Ten weeks of a pose, up to last week, two of them missed and one skipped.
+List<ProgressPhoto> _shots(Pose pose) {
+  final week = ProgressPhoto.weekOf(_now);
+  var n = 0;
+  return <ProgressPhoto>[
+    for (var ago = 1; ago <= 10; ago++)
+      if (ago != 3 && ago != 6)
+        ProgressPhoto(
+          id: '${pose.stored}-$ago',
+          weekStart: DateTime(week.year, week.month, week.day - 7 * ago),
+          pose: pose,
+          path: _file(n++).path,
+          takenAt: _now,
+          isExcluded: ago == 2,
+        ),
+  ];
+}
 
 void main() {
   for (final (suffix, phone) in <(String, ({Size size, double text}))>[
@@ -356,6 +422,143 @@ void main() {
           ),
           phone: phone,
           then: () => tester.tap(find.text('open')),
+        );
+      });
+    });
+
+    group('photos$suffix', () {
+      PhotosSurface surface(
+        List<ProgressPhoto> photos, {
+        bool isEntitled = true,
+      }) => PhotosSurface(
+        library: InMemoryPhotoLibrary(photos),
+        source: FakePhotoSource(null),
+        isEntitled: isEntitled,
+        onSubscribe: () async => false,
+        onRestore: () async {},
+        now: _now,
+      );
+
+      Future<void> draw(
+        WidgetTester tester,
+        String name,
+        Widget Function() screen, {
+        Future<void> Function()? then,
+      }) async {
+        await _drawPhotos(tester);
+        await _draw(
+          tester,
+          '3-photos-$name$suffix',
+          screen(),
+          phone: phone,
+          then: then,
+        );
+      }
+
+      testWidgets('the poses', (tester) async {
+        await draw(
+          tester,
+          'full',
+          () => surface(<ProgressPhoto>[..._shots(Pose.front)]),
+        );
+      });
+      testWidgets('the poses, at the foot', (tester) async {
+        await draw(
+          tester,
+          'full-foot',
+          () => surface(<ProgressPhoto>[..._shots(Pose.front)]),
+          then: () => tester.drag(
+            find.byType(SingleChildScrollView),
+            const Offset(0, -2000),
+          ),
+        );
+      });
+      testWidgets('nothing taken', (tester) async {
+        await draw(tester, 'empty', () => surface(const <ProgressPhoto>[]));
+      });
+      testWidgets('on offer', (tester) async {
+        await draw(
+          tester,
+          'offer',
+          () => surface(const <ProgressPhoto>[], isEntitled: false),
+        );
+      });
+      testWidgets('lapsed', (tester) async {
+        await draw(
+          tester,
+          'lapsed',
+          () => surface(<ProgressPhoto>[
+            ..._shots(Pose.front),
+          ], isEntitled: false),
+          then: () => tester.drag(
+            find.byType(SingleChildScrollView),
+            const Offset(0, -2000),
+          ),
+        );
+      });
+      testWidgets('where a photo comes from', (tester) async {
+        await draw(
+          tester,
+          'source',
+          () => surface(<ProgressPhoto>[..._shots(Pose.front)]),
+          then: () async {
+            await tester.ensureVisible(slab('Finish it'));
+            await tester.tap(slab('Finish it'));
+          },
+        );
+      });
+
+      PoseSeriesScreen series(List<ProgressPhoto> photos) => PoseSeriesScreen(
+        series: PoseSeries(pose: Pose.front, photos: photos),
+        thisWeek: ProgressPhoto.weekOf(_now),
+        library: InMemoryPhotoLibrary(photos),
+        source: FakePhotoSource(null),
+        onAdd: () {},
+      );
+      testWidgets('one pose', (tester) async {
+        await draw(tester, 'pose', () => series(_shots(Pose.front)));
+      });
+      testWidgets('one pose, its photos', (tester) async {
+        await draw(
+          tester,
+          'pose-grid',
+          () => series(_shots(Pose.front)),
+          then: () =>
+              tester.drag(find.byType(CustomScrollView), const Offset(0, -260)),
+        );
+      });
+      testWidgets('one pose, one photo gone from the phone', (tester) async {
+        await draw(
+          tester,
+          'pose-one',
+          () => series(<ProgressPhoto>[
+            _shots(Pose.front).first.copyWith(path: '/nonexistent.png'),
+          ]),
+        );
+      });
+      testWidgets('one pose, nothing in it', (tester) async {
+        await draw(tester, 'pose-empty', () => series(const <ProgressPhoto>[]));
+      });
+      testWidgets('what can be done to one', (tester) async {
+        await draw(
+          tester,
+          'actions',
+          () => series(_shots(Pose.front)),
+          then: () async {
+            final photo = find.byType(PhotoThumb).first;
+            await tester.ensureVisible(photo);
+            await tester.tap(photo);
+          },
+        );
+      });
+      testWidgets('played back', (tester) async {
+        await draw(
+          tester,
+          'playback',
+          () => SeriesPlaybackScreen(
+            series: PoseSeries(pose: Pose.front, photos: _shots(Pose.front)),
+          ),
+          then: () => tester.tap(find.byType(Slider)),
         );
       });
     });

@@ -4,7 +4,6 @@ import 'package:mgk_units/mgk_units.dart';
 
 import '../../../design/design.dart';
 import '../domain/session.dart';
-import 'menu_sheet.dart';
 import 'session_lines.dart';
 
 /// What was chosen from one of the session's menus.

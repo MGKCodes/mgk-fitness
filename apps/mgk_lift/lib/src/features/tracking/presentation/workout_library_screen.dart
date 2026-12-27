@@ -11,7 +11,6 @@ import '../data/starters.dart';
 import '../domain/session.dart';
 import '../domain/workout_library.dart';
 import '../domain/workout_template.dart';
-import 'menu_sheet.dart';
 import 'resume_or_discard.dart';
 import 'session_row.dart';
 import 'today_words.dart';

@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:mgk_ui/mgk_ui.dart';
 
 import '../../../design/design.dart';
 import '../domain/progress_photo.dart';
+import 'photo_words.dart';
 
 /// The three small decisions progress photos ask for, out of the two screens
 /// that ask them.
@@ -24,29 +24,22 @@ import '../domain/progress_photo.dart';
 /// photo you already took, and the camera is how you do this week — both are
 /// normal and neither is the default.
 Future<bool?> showPhotoSourceSheet(BuildContext context) {
-  return showModalBottomSheet<bool>(
+  return showLiftSheet<bool>(
     context: context,
-    backgroundColor: AppColors.surface,
-    builder: (sheetContext) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          const Padding(
-            padding: EdgeInsets.only(top: AppSpacing.md),
-            child: SheetHandle(bottomSpacing: 0),
-          ),
-          ListTile(
-            leading: const Icon(Icons.photo_camera_outlined),
-            title: const Text('Take a photo'),
-            onTap: () => Navigator.of(sheetContext).pop(true),
-          ),
-          ListTile(
-            leading: const Icon(Icons.photo_library_outlined),
-            title: const Text('Choose from photos'),
-            onTap: () => Navigator.of(sheetContext).pop(false),
-          ),
-        ],
-      ),
+    builder: (sheet) => MenuSheet(
+      title: 'Add a photo',
+      children: <Widget>[
+        MenuRow(
+          Icons.photo_camera_outlined,
+          'Take a photo',
+          onTap: () => Navigator.of(sheet).pop(true),
+        ),
+        MenuRow(
+          Icons.photo_library_outlined,
+          'Choose from photos',
+          onTap: () => Navigator.of(sheet).pop(false),
+        ),
+      ],
     ),
   );
 }
@@ -60,41 +53,26 @@ Future<String?> showPhotoActionsSheet(
   BuildContext context,
   ProgressPhoto photo,
 ) {
-  return showModalBottomSheet<String>(
+  return showLiftSheet<String>(
     context: context,
-    backgroundColor: AppColors.surface,
-    builder: (sheetContext) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          const Padding(
-            padding: EdgeInsets.only(top: AppSpacing.md),
-            child: SheetHandle(bottomSpacing: 0),
-          ),
-          ListTile(
-            leading: Icon(
-              photo.isExcluded
-                  ? Icons.visibility_outlined
-                  : Icons.visibility_off_outlined,
-            ),
-            title: Text(
-              photo.isExcluded
-                  ? 'Include in the sequence'
-                  : 'Skip in the sequence',
-            ),
-            subtitle: const Text('The photo is kept either way'),
-            onTap: () => Navigator.of(sheetContext).pop('exclude'),
-          ),
-          ListTile(
-            leading: const Icon(Icons.delete_outline, color: AppColors.danger),
-            title: const Text(
-              'Delete photo',
-              style: TextStyle(color: AppColors.danger),
-            ),
-            onTap: () => Navigator.of(sheetContext).pop('delete'),
-          ),
-        ],
-      ),
+    builder: (sheet) => MenuSheet(
+      title: 'Week of ${longDay(photo.weekStart)}',
+      children: <Widget>[
+        MenuRow(
+          photo.isExcluded
+              ? Icons.visibility_outlined
+              : Icons.visibility_off_outlined,
+          photo.isExcluded ? 'Include in the sequence' : 'Skip in the sequence',
+          detail: 'The photo is kept either way',
+          onTap: () => Navigator.of(sheet).pop('exclude'),
+        ),
+        MenuRow(
+          Icons.delete_outline,
+          'Delete photo',
+          danger: true,
+          onTap: () => Navigator.of(sheet).pop('delete'),
+        ),
+      ],
     ),
   );
 }

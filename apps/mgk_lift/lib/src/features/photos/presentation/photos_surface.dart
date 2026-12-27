@@ -4,10 +4,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
+import '../../../design/design.dart';
 import '../../purchases/presentation/restore_button.dart';
-
 import '../domain/progress_photo.dart';
 import 'photo_sheets.dart';
+import 'photo_words.dart';
 import 'pose_series_screen.dart';
 
 /// **Progress photos** — one stream per pose, one photo per week.
@@ -179,140 +180,136 @@ class _PhotosSurfaceState extends State<PhotosSurface> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final week = _thisWeek;
-    final series = _tracked.map(_seriesFor).toList();
-    final done = series.where((s) => s.hasPhotoFor(week)).length;
-    final anyPhotos = series.any((s) => s.photos.isNotEmpty);
-
     return Scaffold(
-      appBar: AppBar(title: const Text('Progress photos')),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : SafeArea(
-              // Centred when the content is shorter than the screen, scrolling
-              // when it is longer. The empty state otherwise sat in the top
-              // third above a screen and a half of nothing - the same fault
-              // the Plan surface had.
-              child: LayoutBuilder(
-                builder: (context, constraints) => SingleChildScrollView(
-                  padding: _padding,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: constraints.maxHeight - _padding.vertical,
+      backgroundColor: AppColors.ground,
+      body: SafeArea(
+        // What scrolls runs on to the foot of the phone and clears it at its
+        // end.
+        bottom: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            const PageHead('Progress photos'),
+            Expanded(
+              child: _loading
+                  ? const Center(
+                      child: SizedBox.square(
+                        dimension: 22,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    )
+                  : SingleChildScrollView(
+                      padding: EdgeInsets.only(
+                        top: AppSpacing.sm,
+                        bottom:
+                            MediaQuery.paddingOf(context).bottom +
+                            AppSpacing.xxl,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: _content(),
+                      ),
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      mainAxisAlignment: anyPhotos
-                          ? MainAxisAlignment.start
-                          : MainAxisAlignment.center,
-                      children: <Widget>[
-                        if (anyPhotos) ...<Widget>[
-                          _ThisWeek(
-                            done: done,
-                            total: series.length,
-                            // The nudge does something. "1 of 2 taken" told you
-                            // the state and left you to find the missing pose
-                            // yourself.
-                            onFinish: !_canAdd || done == series.length
-                                ? null
-                                : () => _add(
-                                    series
-                                        .firstWhere((s) => !s.hasPhotoFor(week))
-                                        .pose,
-                                  ),
-                          ),
-                          const SizedBox(height: AppSpacing.xl),
-                          for (final s in series)
-                            _PoseCard(
-                              series: s,
-                              thisWeek: week,
-                              onOpen: () => _open(s),
-                              onAdd: !_canAdd ? null : () => _add(s.pose),
-                            ),
-                          if (_untracked.isNotEmpty) ...<Widget>[
-                            const SizedBox(height: AppSpacing.sm),
-                            const SectionLabel('Also track'),
-                            const SizedBox(height: AppSpacing.sm),
-                            Wrap(
-                              spacing: AppSpacing.sm,
-                              children: <Widget>[
-                                for (final pose in _untracked)
-                                  ActionChip(
-                                    label: Text(pose.label),
-                                    avatar: const Icon(Icons.add, size: 16),
-                                    onPressed: () =>
-                                        setState(() => _added.add(pose)),
-                                  ),
-                              ],
-                            ),
-                          ],
-                          // Why the camera went, for somebody who had it
-                          // yesterday. Without this the screen simply loses a
-                          // button and reads as broken rather than as lapsed.
-                          if (!_entitled) ...<Widget>[
-                            const SizedBox(height: AppSpacing.lg),
-                            _Lapsed(
-                              onSubscribe: widget.onSubscribe == null
-                                  ? null
-                                  : _subscribe,
-                              onRestore: widget.onRestore,
-                            ),
-                          ],
-                          const SizedBox(height: AppSpacing.lg),
-                          Text(
-                            // Says where they are, because "are my photos on a
-                            // server" is the first question anyone sensible
-                            // asks about photographs of their own body.
-                            //
-                            // **This sentence is a promise and it is
-                            // load-bearing.** It used to read "Photos stay on
-                            // this device. Nothing is uploaded", which was true
-                            // until the commit that added the bucket — and that
-                            // commit changed this line, the privacy policy and
-                            // the behaviour together, which is the whole reason
-                            // the note was here.
-                            //
-                            // The second sentence is the one that still costs
-                            // something to keep. `ai-disclosure.md` promises
-                            // the same thing from the other side.
-                            'Stored on this phone and in your $kPlatformName '
-                            'account. Never sent to the coach or any AI '
-                            'provider.',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: AppColors.textTertiary,
-                            ),
-                            textAlign: TextAlign.center,
-                          ),
-                        ] else if (!_entitled)
-                          // Nothing shot and nothing bought: the offer, not an
-                          // empty state with a disabled button.
-                          _Offer(
-                            onSubscribe: widget.onSubscribe == null
-                                ? null
-                                : _subscribe,
-                            onRestore: widget.onRestore,
-                          )
-                        else
-                          _Empty(
-                            poses: _tracked,
-                            onAdd: widget.source == null ? null : _add,
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
             ),
+          ],
+        ),
+      ),
     );
   }
 
-  static const EdgeInsets _padding = EdgeInsets.fromLTRB(
-    AppSpacing.lg,
-    AppSpacing.lg,
-    AppSpacing.lg,
-    AppSpacing.xxl,
-  );
+  List<Widget> _content() {
+    final week = _thisWeek;
+    final series = _tracked.map(_seriesFor).toList();
+    final done = series.where((s) => s.hasPhotoFor(week)).length;
+    final subscribe = widget.onSubscribe == null ? null : _subscribe;
+
+    if (series.every((s) => s.photos.isEmpty)) {
+      return <Widget>[
+        _Margin(
+          child: _entitled
+              ? _Empty(
+                  poses: _tracked,
+                  onAdd: widget.source == null ? null : _add,
+                )
+              // Nothing shot and nothing bought: the offer, not an empty state
+              // with a disabled button.
+              : _Offer(onSubscribe: subscribe, onRestore: widget.onRestore),
+        ),
+      ];
+    }
+
+    return <Widget>[
+      _Margin(
+        child: _ThisWeek(
+          done: done,
+          total: series.length,
+          // The nudge does something. "1 of 2 taken" told you the state and
+          // left you to find the missing pose yourself.
+          onFinish: !_canAdd || done == series.length
+              ? null
+              : () => _add(series.firstWhere((s) => !s.hasPhotoFor(week)).pose),
+        ),
+      ),
+      const SizedBox(height: AppSpacing.xl),
+      for (final s in series)
+        _PoseBlock(
+          series: s,
+          thisWeek: week,
+          onOpen: () => _open(s),
+          onAdd: !_canAdd ? null : () => _add(s.pose),
+        ),
+      _Margin(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            if (_untracked.isNotEmpty) ...<Widget>[
+              const CapLabel('Also track'),
+              const SizedBox(height: AppSpacing.xs),
+              Wrap(
+                spacing: AppSpacing.sm,
+                children: <Widget>[
+                  for (final pose in _untracked)
+                    ChoiceTag(
+                      label: pose.label,
+                      semanticsLabel: 'Also track ${pose.label.toLowerCase()}',
+                      selected: false,
+                      onTap: () => setState(() => _added.add(pose)),
+                    ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.lg),
+            ],
+            // Why the camera went, for somebody who had it yesterday. Without
+            // this the screen simply loses a button and reads as broken rather
+            // than as lapsed.
+            if (!_entitled) ...<Widget>[
+              _Lapsed(onSubscribe: subscribe, onRestore: widget.onRestore),
+              const SizedBox(height: AppSpacing.lg),
+            ],
+            Text(
+              // Says where they are, because "are my photos on a server" is
+              // the first question anyone sensible asks about photographs of
+              // their own body.
+              //
+              // **This sentence is a promise and it is load-bearing.** It used
+              // to read "Photos stay on this device. Nothing is uploaded",
+              // which was true until the commit that added the bucket, and
+              // that commit changed this line, the privacy policy and the
+              // behaviour together, which is the whole reason the note was
+              // here.
+              //
+              // The second sentence is the one that still costs something to
+              // keep. `ai-disclosure.md` promises the same thing from the
+              // other side.
+              'Stored on this phone and in your $kPlatformName account. Never '
+              'sent to the coach or any AI provider.',
+              style: LiftType.text(14, color: AppColors.textLabel, height: 1.4),
+            ),
+          ],
+        ),
+      ),
+    ];
+  }
 
   Future<void> _open(PoseSeries series) async {
     await Navigator.of(context).push(
@@ -321,7 +318,8 @@ class _PhotosSurfaceState extends State<PhotosSurface> {
           series: series,
           thisWeek: _thisWeek,
           library: widget.library,
-          source: widget.source,
+          // Without the paid tier a past week cannot be filled either.
+          source: _canAdd ? widget.source : null,
           onAdd: !_canAdd ? null : () => _add(series.pose),
         ),
       ),
@@ -329,6 +327,32 @@ class _PhotosSurfaceState extends State<PhotosSurface> {
     await _load();
   }
 }
+
+/// The screen's margin, for all but the photographs, which run to its edges.
+class _Margin extends StatelessWidget {
+  const _Margin({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.screen),
+    child: child,
+  );
+}
+
+/// The size of the line a page opens on. At twice the text size the full one
+/// is a word to a line on a small phone.
+double _leading(BuildContext context) => isLargeText(context) ? 20 : 26;
+
+TextStyle _heading(double size) =>
+    LiftType.text(size, weight: LiftType.heavy, height: 1.15);
+
+final TextStyle _prose = LiftType.text(
+  16,
+  color: AppColors.textBody,
+  height: 1.4,
+);
 
 /// Whether this week is done. The whole nudge, in one line.
 class _ThisWeek extends StatelessWidget {
@@ -347,42 +371,35 @@ class _ThisWeek extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final complete = done == total;
-    return AppCard(
-      child: Row(
-        children: <Widget>[
-          Icon(
-            complete ? Icons.check_circle : Icons.radio_button_unchecked,
-            size: 20,
-            color: complete ? AppColors.success : AppColors.textTertiary,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        MergeSemantics(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              const CapLabel('This week'),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                complete ? 'Done' : '$done of $total taken',
+                style: _heading(_leading(context)),
+              ),
+            ],
           ),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                const SectionLabel('This week'),
-                const SizedBox(height: 2),
-                Text(
-                  complete ? 'Done' : '$done of $total taken',
-                  style: theme.textTheme.titleSmall,
-                ),
-              ],
-            ),
-          ),
-          if (onFinish != null)
-            AppTextButton(label: 'Finish it', onPressed: onFinish),
+        ),
+        if (onFinish != null) ...<Widget>[
+          const SizedBox(height: AppSpacing.md),
+          SlabButton(label: 'Finish it', onPressed: onFinish),
         ],
-      ),
+      ],
     );
   }
 }
 
 /// One pose: its most recent photo, how far the series runs, and a way in.
-class _PoseCard extends StatelessWidget {
-  const _PoseCard({
+class _PoseBlock extends StatelessWidget {
+  const _PoseBlock({
     required this.series,
     required this.thisWeek,
     required this.onOpen,
@@ -396,95 +413,135 @@ class _PoseCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final latest = series.latest;
-    final needsThisWeek = !series.hasPhotoFor(thisWeek);
+    final add = onAdd;
+    final tap = latest == null ? add : onOpen;
+    final extent = extentOf(series);
+
+    final words = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Text(series.pose.label, style: _heading(18)),
+        const SizedBox(height: 3),
+        Text(
+          extent,
+          style: LiftType.text(14, color: AppColors.textQuiet, height: 1.3),
+        ),
+      ],
+    );
+    final tag = add == null || series.hasPhotoFor(thisWeek)
+        ? null
+        : SlabTag(
+            label: latest == null ? 'Start' : 'This week',
+            semanticsLabel: latest == null
+                ? 'Start ${series.pose.label.toLowerCase()}'
+                : 'Add this week, ${series.pose.label.toLowerCase()}',
+            onPressed: add,
+          );
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.md),
-      child: AppCard(
-        padding: EdgeInsets.zero,
-        onTap: series.photos.isEmpty ? onAdd : onOpen,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            AspectRatio(
-              // Portrait, matching the grid and matching how a body photo is
-              // actually taken. At 16:9 with BoxFit.cover the card showed a
-              // horizontal band of a standing person - head and legs cropped
-              // out of every single one.
-              aspectRatio: 4 / 3,
+      padding: const EdgeInsets.only(bottom: AppSpacing.xl),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Semantics(
+            container: true,
+            button: tap != null,
+            label: '${series.pose.label}, $extent',
+            onTap: tap,
+            excludeSemantics: true,
+            child: PressScale(
+              // A page is scrolled as often as a photo is pressed.
+              haptic: false,
+              enabled: tap != null,
+              scale: 0.99,
+              onTap: tap,
               child: latest == null
-                  ? ColoredBox(
-                      color: AppColors.elevated,
-                      child: Center(
-                        child: Icon(
-                          // An invitation only when it can be accepted. With
-                          // no way to add — no camera, or no entitlement — the
-                          // add-a-photo icon was a card that looked tappable,
-                          // did nothing, and gave no reason. A plain empty
-                          // frame says "nothing here", which is true.
-                          onAdd == null
-                              ? Icons.photo_outlined
-                              : Icons.add_a_photo_outlined,
-                          color: AppColors.textTertiary,
-                        ),
-                      ),
-                    )
-                  : PhotoThumb(path: latest.path),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(AppSpacing.md),
-              child: Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        Text(
-                          series.pose.label,
-                          style: theme.textTheme.titleSmall,
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          _subtitle(series),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: AppColors.textTertiary,
-                          ),
-                        ),
-                      ],
+                  ? _Margin(child: _NoPhoto(canAdd: add != null))
+                  // Four across to three down, as it is cut everywhere the
+                  // latest of a pose stands for the rest. Opened, it is whole.
+                  : AspectRatio(
+                      aspectRatio: 4 / 3,
+                      child: PhotoThumb(path: latest.path),
                     ),
-                  ),
-                  if (needsThisWeek && onAdd != null)
-                    AppTextButton(
-                      label: series.photos.isEmpty ? 'Start' : 'This week',
-                      onPressed: onAdd,
-                    ),
-                ],
-              ),
             ),
-          ],
-        ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          _Margin(
+            // Beside each other while they fit, and under each other at a
+            // large text size.
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: AppSpacing.md,
+              children: <Widget>[
+                ExcludeSemantics(child: words),
+                ?tag,
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
+}
 
-  static String _subtitle(PoseSeries series) {
-    if (series.photos.isEmpty) return 'Not started';
-    final n = series.photos.length;
-    final weeks = series.spanWeeks;
-    final photos = '$n photo${n == 1 ? '' : 's'}';
-    // Both numbers, because they differ the moment a week is missed and the gap
-    // is the interesting part.
-    return weeks <= 1 ? photos : '$photos over $weeks weeks';
-  }
+/// The frame a pose's first photo will fill.
+class _NoPhoto extends StatelessWidget {
+  const _NoPhoto({required this.canAdd});
+
+  final bool canAdd;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    height: 132,
+    decoration: BoxDecoration(
+      border: Border.all(color: AppColors.choiceEdge),
+      borderRadius: SlabButton.radius,
+    ),
+    child: Icon(
+      // An invitation only when it can be accepted. With no way to add, no
+      // camera or no entitlement, the add-a-photo icon looked tappable, did
+      // nothing, and gave no reason. A plain empty frame says "nothing here",
+      // which is true.
+      canAdd ? Icons.add_a_photo_outlined : Icons.photo_outlined,
+      color: AppColors.textLabel,
+    ),
+  );
+}
+
+/// What the habit is, over the offer and over an empty library alike.
+class _Habit extends StatelessWidget {
+  const _Habit();
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: <Widget>[
+      const SizedBox(height: AppSpacing.lg),
+      Semantics(
+        header: true,
+        child: Text(
+          'Same spot, same light, once a week',
+          style: _heading(_leading(context)),
+        ),
+      ),
+      const SizedBox(height: AppSpacing.sm),
+      Text(
+        'The scale moves for reasons that have nothing to do with training. '
+        'A photo a week does not.',
+        style: _prose,
+      ),
+      const SizedBox(height: AppSpacing.xl),
+    ],
+  );
 }
 
 /// Nothing shot, nothing bought: what the feature is and what it costs.
 ///
 /// An offer rather than an empty state with a dead button. Somebody who has
-/// never had this cannot miss it, so the screen has to say what it would be —
+/// never had this cannot miss it, so the screen has to say what it would be,
 /// and the pitch is the same one the feature actually delivers, which is the
 /// only kind worth making.
 class _Offer extends StatelessWidget {
@@ -495,68 +552,46 @@ class _Offer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xl),
-      child: Column(
-        children: <Widget>[
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        const _Habit(),
+        const _OfferPoint(
+          icon: Icons.grid_on_outlined,
+          title: 'One stream per pose',
+          body:
+              'Front and back to start, sides when you want them. One '
+              'photo a week each, so a year is fifty-two frames rather '
+              'than four hundred.',
+        ),
+        const _OfferPoint(
+          icon: Icons.play_circle_outline,
+          title: 'Play it back',
+          body:
+              'Months of the same angle, in sequence. A bad week can be '
+              'skipped without deleting it.',
+        ),
+        const _OfferPoint(
+          icon: Icons.lock_outline,
+          title: 'Yours alone',
+          body:
+              'Never sent to the coach or any AI provider, and deletable '
+              'one at a time or all at once.',
+        ),
+        const SizedBox(height: 1, child: ColoredBox(color: AppColors.hairline)),
+        const SizedBox(height: AppSpacing.xl),
+        if (onSubscribe != null) ...<Widget>[
+          SlabButton(label: 'Unlock photos', onPressed: onSubscribe),
+          RestorePurchasesButton(onRestore: onRestore),
+        ] else
           Text(
-            'Same spot, same light, once a week',
-            style: theme.textTheme.titleMedium,
-            textAlign: TextAlign.center,
+            // Honest about the state rather than showing a button that does
+            // nothing: a build with no store has nothing to open.
+            'Part of the paid tier, alongside the coach and your plan. '
+            'Subscriptions are not open yet.',
+            style: LiftType.text(14, color: AppColors.textLabel, height: 1.4),
           ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            'The scale moves for reasons that have nothing to do with '
-            'training. A photo a week does not.',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: AppColors.textSecondary,
-            ),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: AppSpacing.xl),
-          const _OfferPoint(
-            icon: Icons.grid_on_outlined,
-            title: 'One stream per pose',
-            body:
-                'Front and back to start, sides when you want them. One '
-                'photo a week each, so a year is fifty-two frames rather '
-                'than four hundred.',
-          ),
-          const _OfferPoint(
-            icon: Icons.play_circle_outline,
-            title: 'Play it back',
-            body:
-                'Months of the same angle, in sequence. A bad week can be '
-                'skipped without deleting it.',
-          ),
-          const _OfferPoint(
-            icon: Icons.lock_outline,
-            title: 'Yours alone',
-            body:
-                'Never sent to the coach or any AI provider, and deletable '
-                'one at a time or all at once.',
-            isLast: true,
-          ),
-          const SizedBox(height: AppSpacing.xl),
-          if (onSubscribe != null) ...<Widget>[
-            PrimaryButton(label: 'Unlock photos', onPressed: onSubscribe),
-            RestorePurchasesButton(onRestore: onRestore),
-          ] else
-            Text(
-              // Honest about the state rather than showing a button that does
-              // nothing. Payments do not exist yet (Phase 3), and a dead
-              // "Subscribe" is worse than a sentence.
-              'Part of the paid tier, alongside the coach and your plan. '
-              'Subscriptions are not open yet.',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: AppColors.textTertiary,
-                height: 1.4,
-              ),
-              textAlign: TextAlign.center,
-            ),
-        ],
-      ),
+      ],
     );
   }
 }
@@ -566,46 +601,51 @@ class _OfferPoint extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.body,
-    this.isLast = false,
   });
 
   final IconData icon;
   final String title;
   final String body;
-  final bool isLast;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: EdgeInsets.only(bottom: isLast ? 0 : AppSpacing.lg),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Icon(icon, size: 20, color: AppColors.textSecondary),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  title,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w600,
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+      decoration: const BoxDecoration(
+        border: Border(top: BorderSide(color: AppColors.hairline)),
+      ),
+      child: MergeSemantics(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Icon(icon, size: 22, color: AppColors.textPrimary),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    title,
+                    style: LiftType.text(
+                      16,
+                      weight: LiftType.semi,
+                      height: 1.25,
+                    ),
                   ),
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  body,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: AppColors.textSecondary,
-                    height: 1.45,
+                  const SizedBox(height: 3),
+                  Text(
+                    body,
+                    style: LiftType.text(
+                      14,
+                      color: AppColors.textQuiet,
+                      height: 1.4,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -624,37 +664,26 @@ class _Lapsed extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return GlassSurface(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.lg,
-        vertical: AppSpacing.md,
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
+      decoration: const BoxDecoration(
+        border: Border.symmetric(
+          horizontal: BorderSide(color: AppColors.hairline),
+        ),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          Text(
-            'Your photos are still here',
-            style: theme.textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.w600,
-            ),
-          ),
+          Text('Your photos are still here', style: _heading(18)),
           const SizedBox(height: AppSpacing.xs),
           Text(
-            'Look at them, play them back, delete them — all of that keeps '
-            'working. Taking new ones is part of the paid tier.',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: AppColors.textSecondary,
-              height: 1.45,
-            ),
+            'You can still look at them, play them back and delete them. '
+            'Taking new ones is part of the paid tier.',
+            style: _prose,
           ),
           if (onSubscribe != null) ...<Widget>[
             const SizedBox(height: AppSpacing.md),
-            AppOutlinedButton(
-              label: 'Resubscribe',
-              onPressed: onSubscribe,
-              expand: true,
-            ),
+            SlabButton(label: 'Resubscribe', onPressed: onSubscribe),
             RestorePurchasesButton(onRestore: onRestore),
           ],
         ],
@@ -671,42 +700,23 @@ class _Empty extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xxl),
-      child: Column(
-        children: <Widget>[
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        const _Habit(),
+        if (onAdd != null)
+          SlabButton(
+            // Names the pose, because tapping this makes a choice on the
+            // lifter's behalf and the button used to keep it to itself.
+            label: 'Start with ${poses.first.label.toLowerCase()}',
+            onPressed: () => onAdd!(poses.first),
+          )
+        else
           Text(
-            'Same spot, same light, once a week',
-            style: theme.textTheme.titleMedium,
-            textAlign: TextAlign.center,
+            'The camera is not available in this build.',
+            style: LiftType.text(14, color: AppColors.textLabel, height: 1.4),
           ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            'The scale moves for reasons that have nothing to do with training. '
-            'A photo a week does not.',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: AppColors.textSecondary,
-            ),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: AppSpacing.xl),
-          if (onAdd != null)
-            PrimaryButton(
-              // Names the pose, because tapping this makes a choice on the
-              // lifter's behalf and the button used to keep it to itself.
-              label: 'Start with ${poses.first.label.toLowerCase()}',
-              onPressed: () => onAdd!(poses.first),
-            )
-          else
-            Text(
-              'The camera is not available in this build.',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: AppColors.textTertiary,
-              ),
-            ),
-        ],
-      ),
+      ],
     );
   }
 }
@@ -749,11 +759,11 @@ class _MissingFile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => const ColoredBox(
-    color: AppColors.elevated,
+    color: AppColors.bg,
     child: Center(
       child: Icon(
         Icons.image_not_supported_outlined,
-        color: AppColors.textTertiary,
+        color: AppColors.textLabel,
       ),
     ),
   );

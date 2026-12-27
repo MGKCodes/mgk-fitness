@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
-import '../../../design/design.dart';
+import 'lift_type.dart';
 
 /// What a "More" button opens: the name of the thing, and what can be done to
 /// it, a row to each.

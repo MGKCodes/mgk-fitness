@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mgk_lift/src/design/design.dart';
 import 'package:mgk_lift/src/features/photos/data/in_memory_photo_library.dart';
 import 'package:mgk_lift/src/features/photos/domain/progress_photo.dart';
 import 'package:mgk_lift/src/features/photos/presentation/photos_surface.dart';
+
+import '../tracking/session_driver.dart';
 
 final DateTime now = DateTime(2026, 8, 7);
 final DateTime thisWeek = ProgressPhoto.weekOf(now);
@@ -48,7 +51,7 @@ void main() {
 
     expect(find.text('Same spot, same light, once a week'), findsOneWidget);
     // Names the pose, because tapping it makes that choice for the lifter.
-    expect(find.text('Start with front'), findsOneWidget);
+    expect(slab('Start with front'), findsOneWidget);
   });
 
   testWidgets('the week strip counts the poses done', (
@@ -149,7 +152,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('1 of 2 taken'), findsOneWidget);
-    expect(find.text('This week'), findsNothing);
+    expect(find.text('THIS WEEK'), findsOneWidget, reason: 'the heading');
+    expect(find.byType(SlabTag), findsNothing);
+    expect(find.byType(SlabButton), findsNothing);
   });
 
   testWidgets('the side poses can be turned on', (WidgetTester tester) async {
@@ -166,9 +171,9 @@ void main() {
     );
 
     expect(find.text('ALSO TRACK'), findsOneWidget);
-    expect(find.widgetWithText(ActionChip, 'Right side'), findsOneWidget);
+    expect(find.widgetWithText(ChoiceTag, 'Right side'), findsOneWidget);
 
-    await tester.tap(find.widgetWithText(ActionChip, 'Right side'));
+    await tester.tap(find.widgetWithText(ChoiceTag, 'Right side'));
     await tester.pumpAndSettle();
 
     expect(find.text('Right side'), findsOneWidget);
@@ -189,7 +194,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Finish it'), findsOneWidget);
+    expect(slab('Finish it'), findsOneWidget);
   });
 
   testWidgets('a finished week has nothing left to offer', (
@@ -209,7 +214,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Finish it'), findsNothing);
+    expect(slab('Finish it'), findsNothing);
   });
 
   testWidgets('says where the photos live', (WidgetTester tester) async {

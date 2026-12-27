@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
+import '../../../design/design.dart';
 import '../domain/progress_photo.dart';
+import 'photo_words.dart';
 import 'photos_surface.dart';
 
 /// The sequence, played back.
@@ -74,80 +76,131 @@ class _SeriesPlaybackScreenState extends State<SeriesPlaybackScreen> {
     });
   }
 
+  void _setSpeed(double speed) {
+    setState(() => _speed = speed);
+    if (_playing) {
+      _timer?.cancel();
+      _playing = false;
+      _toggle();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final frame = _frames[_index];
-    final first = _frames.first;
+    final weeks = _weeksFrom(_frames.first, frame);
+    final day = '${longDay(frame.weekStart)} ${frame.weekStart.year}';
 
     return Scaffold(
-      backgroundColor: AppColors.bg,
-      appBar: AppBar(title: Text(widget.series.pose.label)),
+      backgroundColor: AppColors.ground,
       body: SafeArea(
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
+            PageHead(widget.series.pose.label),
             Expanded(
-              child: Stack(
-                fit: StackFit.expand,
-                children: <Widget>[
-                  PhotoThumb(path: frame.path, fit: BoxFit.contain),
-
-                  // Where in the run this frame is. Over the image because the
-                  // image should have the whole screen.
-                  Positioned(
-                    left: AppSpacing.lg,
-                    top: AppSpacing.lg,
-                    child: _Chip(text: _label(frame)),
-                  ),
-                  if (_index > 0)
-                    Positioned(
-                      right: AppSpacing.lg,
-                      top: AppSpacing.lg,
-                      child: _Chip(text: '+${_weeksFrom(first, frame)} weeks'),
-                    ),
-                ],
+              // Whole, with nothing over it.
+              child: Semantics(
+                image: true,
+                label: '${widget.series.pose.label}, $day',
+                child: PhotoThumb(path: frame.path, fit: BoxFit.contain),
               ),
             ),
-
             Padding(
-              padding: const EdgeInsets.all(AppSpacing.lg),
-              child: Column(
-                children: <Widget>[
-                  // Scrubbing beats autoplay for actually looking at something.
-                  // Playback is the demo; the slider is how anyone compares two
-                  // specific weeks.
-                  Slider(
-                    value: _index.toDouble(),
-                    max: (_frames.length - 1).toDouble(),
-                    divisions: _frames.length - 1,
-                    onChanged: _scrub,
-                  ),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: <Widget>[
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.screen,
+                AppSpacing.sm,
+                AppSpacing.screen,
+                0,
+              ),
+              // Where in the run this frame is. One line whatever the text
+              // size: a second would come out of the photo.
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: <Widget>[
+                    Text(
+                      '${shortDay(frame.weekStart)} ${frame.weekStart.year}',
+                      style: LiftType.text(
+                        18,
+                        weight: LiftType.heavy,
+                        height: 1.2,
+                      ),
+                    ),
+                    if (_index > 0) ...<Widget>[
+                      const SizedBox(width: AppSpacing.md),
                       Text(
-                        '${_index + 1} of ${_frames.length}',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: AppColors.textTertiary,
+                        '+$weeks ${weeks == 1 ? 'week' : 'weeks'}',
+                        semanticsLabel:
+                            '$weeks ${weeks == 1 ? 'week' : 'weeks'} after '
+                            'the first',
+                        style: LiftType.text(
+                          16,
+                          color: AppColors.textSoft,
+                          height: 1.2,
                         ),
                       ),
-                      IconButton.filled(
-                        onPressed: _toggle,
-                        icon: Icon(_playing ? Icons.pause : Icons.play_arrow),
-                        tooltip: _playing ? 'Pause' : 'Play',
-                      ),
-                      _SpeedButton(
-                        speed: _speed,
-                        onChanged: (s) {
-                          setState(() => _speed = s);
-                          if (_playing) {
-                            _timer?.cancel();
-                            _playing = false;
-                            _toggle();
-                          }
-                        },
-                      ),
                     ],
+                  ],
+                ),
+              ),
+            ),
+            // Scrubbing beats autoplay for actually looking at something.
+            // Playback is the demo; the slider is how anyone compares two
+            // specific weeks.
+            SliderTheme(
+              data: SliderTheme.of(context).copyWith(
+                trackHeight: 3,
+                activeTrackColor: AppColors.textPrimary,
+                inactiveTrackColor: AppColors.choiceEdge,
+                activeTickMarkColor: Colors.transparent,
+                inactiveTickMarkColor: Colors.transparent,
+                thumbColor: AppColors.textPrimary,
+                overlayColor: AppColors.rowHighlight,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.screen,
+                  vertical: AppSpacing.md,
+                ),
+              ),
+              child: Slider(
+                value: _index.toDouble(),
+                max: (_frames.length - 1).toDouble(),
+                divisions: _frames.length - 1,
+                semanticFormatterCallback: (value) {
+                  final at = _frames[value.round()].weekStart;
+                  return '${longDay(at)} ${at.year}';
+                },
+                onChanged: _scrub,
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.screen,
+                0,
+                AppSpacing.screen,
+                AppSpacing.md,
+              ),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        '${_index + 1} of ${_frames.length}',
+                        style: LiftType.text(15, color: AppColors.textLabel),
+                      ),
+                    ),
+                  ),
+                  _PlayButton(playing: _playing, onPressed: _toggle),
+                  Expanded(
+                    child: Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: _SpeedButton(speed: _speed, onChanged: _setSpeed),
+                    ),
                   ),
                 ],
               ),
@@ -160,36 +213,46 @@ class _SeriesPlaybackScreenState extends State<SeriesPlaybackScreen> {
 
   static int _weeksFrom(ProgressPhoto a, ProgressPhoto b) =>
       (b.weekStart.difference(a.weekStart).inDays / 7).round();
-
-  static String _label(ProgressPhoto p) {
-    const months = <String>[
-      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-    ];
-    return '${p.weekStart.day} ${months[p.weekStart.month - 1]} '
-        '${p.weekStart.year}';
-  }
 }
 
-class _Chip extends StatelessWidget {
-  const _Chip({required this.text});
+/// Play, or Pause while it runs: a white block, the one thing to press.
+class _PlayButton extends StatelessWidget {
+  const _PlayButton({required this.playing, required this.onPressed});
 
-  final String text;
+  final bool playing;
+  final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: AppColors.bg.withValues(alpha: 0.7),
-      borderRadius: BorderRadius.circular(AppRadius.chip),
-    ),
-    child: Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.md,
-        vertical: AppSpacing.xs,
+  Widget build(BuildContext context) {
+    final label = playing ? 'Pause' : 'Play';
+    return Tooltip(
+      message: label,
+      excludeFromSemantics: true,
+      child: Semantics(
+        button: true,
+        label: label,
+        onTap: onPressed,
+        excludeSemantics: true,
+        child: PressScale(
+          onTap: onPressed,
+          focusRadius: SlabButton.radius,
+          child: Container(
+            width: 72,
+            height: 48,
+            decoration: const BoxDecoration(
+              color: AppColors.textPrimary,
+              borderRadius: SlabButton.radius,
+            ),
+            child: Icon(
+              playing ? Icons.pause : Icons.play_arrow,
+              size: 28,
+              color: AppColors.onPrimary,
+            ),
+          ),
+        ),
       ),
-      child: Text(text, style: Theme.of(context).textTheme.bodySmall),
-    ),
-  );
+    );
+  }
 }
 
 class _SpeedButton extends StatelessWidget {
@@ -208,15 +271,15 @@ class _SpeedButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final next = _steps[(_steps.indexOf(speed) + 1) % _steps.length];
     // Labelled with the current speed, which is what a lifter needs to read
-    // mid-playback; the tooltip carries what tapping does. The tooltip wraps
-    // the button rather than the label, because AppTextButton owns its own
-    // Text — which is the trade for the press feel, and a fair one here.
+    // mid-playback; the tooltip carries what tapping does.
     return Tooltip(
       message: 'Switch to ${_label(next)}',
-      child: AppTextButton(
+      excludeFromSemantics: true,
+      child: ChoiceTag(
         label: _label(speed),
-        onPressed: () => onChanged(next),
-        style: TextButton.styleFrom(foregroundColor: AppColors.textSecondary),
+        semanticsLabel: 'Speed ${_label(speed)}, switch to ${_label(next)}',
+        selected: false,
+        onTap: () => onChanged(next),
       ),
     );
   }
