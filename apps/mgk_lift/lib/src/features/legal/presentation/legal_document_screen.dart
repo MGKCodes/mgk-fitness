@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mgk_ui/mgk_ui.dart' show AppColors;
 
 import '../domain/legal_document.dart';
 import 'legal_document_view.dart';
@@ -20,7 +21,9 @@ class LegalDocumentScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(document.title)),
+      backgroundColor: AppColors.ground,
+      // The way back alone: the document heads its own page.
+      appBar: AppBar(backgroundColor: AppColors.ground),
       body: SafeArea(child: LegalDocumentView(document: document)),
     );
   }

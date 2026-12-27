@@ -89,7 +89,7 @@ void main() {
     final store = InMemoryIntroStore();
     await tester.pumpWidget(MgkLiftApp(database: db, introStore: store));
     await tester.pumpAndSettle();
-    await tester.tap(find.text(kWelcomeStart));
+    await tester.tap(find.text(kWelcomeStart.toUpperCase()));
     await tester.pumpAndSettle();
 
     // Today, its one button lit.
@@ -202,7 +202,7 @@ void main() {
     final store = InMemoryIntroStore();
     await tester.pumpWidget(MgkLiftApp(database: db, introStore: store));
     await tester.pumpAndSettle();
-    await tester.tap(find.text(kWelcomeStart));
+    await tester.tap(find.text(kWelcomeStart.toUpperCase()));
     await tester.pumpAndSettle();
 
     // Into the practice session, a set logged, then Skip.

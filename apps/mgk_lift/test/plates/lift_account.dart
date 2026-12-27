@@ -17,6 +17,8 @@ import 'package:mgk_lift/src/features/auth/domain/account.dart';
 import 'package:mgk_lift/src/features/auth/presentation/sign_in_screen.dart';
 import 'package:mgk_lift/src/features/coaching/data/supabase_coach_memory.dart';
 import 'package:mgk_lift/src/features/legal/data/account_deletion_service.dart';
+import 'package:mgk_lift/src/features/legal/presentation/medical_disclaimer_screen.dart';
+import 'package:mgk_lift/src/features/onboarding/presentation/welcome_screen.dart';
 import 'package:mgk_lift/src/features/settings/domain/unit_preferences.dart';
 import 'package:mgk_lift/src/features/settings/presentation/account_screen.dart';
 import 'package:mgk_lift/src/features/settings/presentation/credits_screen.dart';
@@ -33,11 +35,7 @@ final DateTime _now = DateTime(2027, 1, 14, 18, 30);
 
 const String _address = 'sam@example.com';
 
-const Account _sam = Account(
-  id: 'u',
-  email: _address,
-  name: 'Sam Lifter',
-);
+const Account _sam = Account(id: 'u', email: _address, name: 'Sam Lifter');
 
 /// The whole of a page that scrolls, on a phone's width.
 const Size _long = Size(393, 1300);
@@ -350,6 +348,25 @@ void main() {
       signIn(FakeAuth(), email: true),
       then: () => address(tester, _address),
     );
+  });
+
+  testWidgets('the welcome', (tester) async {
+    final welcome = WelcomeScreen(onGetStarted: () {}, onHaveAccount: () {});
+    await _draw(tester, '6-welcome-full', welcome);
+    await _tight(tester, '6-welcome-small-large-text', welcome);
+  });
+  testWidgets('the medical disclaimer', (tester) async {
+    final gate = MedicalDisclaimerScreen(
+      onAcknowledge: () {},
+      onDecline: () {},
+    );
+    await _draw(tester, '7-disclaimer-gate', gate);
+    await _draw(
+      tester,
+      '7-disclaimer-reference',
+      const MedicalDisclaimerScreen(),
+    );
+    await _tight(tester, '7-disclaimer-small-large-text', gate);
   });
 }
 

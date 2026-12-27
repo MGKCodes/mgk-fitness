@@ -2,17 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
 import '../../../core/brand.dart';
+import '../../../design/design.dart';
+import '../../tracking/presentation/today_opening.dart' show QuietAction;
 import '../domain/walkthrough_script.dart';
 
 /// The first screen a new install shows: the name, one promise, and the way
 /// in.
 ///
-/// **Run's welcome, in Lift's words** (ADR-0006). The same photograph-and-scrim
-/// treatment, the same order down the screen and the same staggered arrival,
-/// so the two apps open alike: wordmark, then the headline, then the line under
-/// it, then the action once the promise has been read. Lift's own photograph,
-/// `hero_onboarding`, the empty gym the coach's sheet is set on, so the room
-/// the lifter first meets the coach in is the room they meet it in again.
+/// **Run's order, in Lift's words and Lift's look** (ADR-0006): wordmark, then
+/// the headline, then the line under it, then the action once the promise has
+/// been read, each arriving after the last. Lift's own photograph,
+/// `hero_onboarding`, the empty gym, drawn as the coach's door draws it, so
+/// the room the lifter first meets is the room they meet the coach in.
 ///
 /// **Shown once per install, and never to somebody upgrading from 2.0.0**;
 /// that is the gate's to decide (`FirstRunGate`), not this screen's.
@@ -34,79 +35,113 @@ class WelcomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final haveAccount = onHaveAccount;
     return Scaffold(
-      body: PhotoBackdrop(
-        image: 'assets/images/backgrounds/hero_onboarding.webp',
-        // Run's welcome's strength and scrim: the headline and the action are
-        // at opposite ends, and `balanced` is heavy at both.
-        opacity: 0.34,
+      backgroundColor: AppColors.ground,
+      body: PhotoGround(
+        image: const AssetImage(
+          'assets/images/backgrounds/hero_onboarding.webp',
+        ),
+        height: MediaQuery.sizeOf(context).height * 0.7,
+        // Dark behind the wordmark, clearest in the middle of the room, and
+        // gone by the words.
+        scrim: const <ScrimStop>[(0, 0.6), (0.35, 0.4), (0.8, 0.92), (1, 1)],
         child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(28, 24, 28, 32),
-            // Staggered for Run's reason: arriving in one frame reads as a
-            // printed page rather than an app opening. `Entrance` plays once
-            // and stands still under reduced motion.
-            child: Column(
-              children: <Widget>[
-                const SizedBox(height: 8),
-                const Entrance(child: _Wordmark()),
-                const Spacer(),
-                Entrance(
-                  index: 1,
-                  offset: 18,
-                  duration: AppMotion.slow,
-                  child: Text(
-                    kWelcomeHeadline,
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.displaySmall?.copyWith(
-                      fontWeight: FontWeight.w600,
-                      height: 1.1,
-                    ),
+          child: LayoutBuilder(
+            builder: (context, box) => SingleChildScrollView(
+              padding: _padding,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: (box.maxHeight - _padding.vertical).clamp(
+                    0.0,
+                    double.infinity,
                   ),
                 ),
-                const SizedBox(height: 16),
-                Entrance(
-                  index: 2,
-                  duration: AppMotion.slow,
-                  child: Text(
-                    kWelcomeLine,
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: AppColors.textSecondary,
-                      height: 1.5,
+                // Staggered for Run's reason: arriving in one frame reads as
+                // a printed page rather than an app opening. `Entrance` plays
+                // once and stands still under reduced motion.
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    const Padding(
+                      padding: EdgeInsets.only(bottom: AppSpacing.xxl),
+                      child: Entrance(child: _Wordmark()),
                     ),
-                  ),
-                ),
-                const Spacer(),
-                // Last, and after a longer beat: the action lands once the
-                // promise has been read, not alongside it.
-                Entrance(
-                  index: 4,
-                  duration: AppMotion.slow,
-                  child: PrimaryButton(
-                    label: kWelcomeStart,
-                    onPressed: onGetStarted,
-                  ),
-                ),
-                if (haveAccount != null) ...<Widget>[
-                  const SizedBox(height: 8),
-                  Entrance(
-                    index: 5,
-                    child: AppTextButton(
-                      label: kWelcomeHaveAccount,
-                      onPressed: haveAccount,
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        Entrance(
+                          index: 1,
+                          offset: 18,
+                          duration: AppMotion.slow,
+                          child: Semantics(
+                            header: true,
+                            // Drawn smaller rather than broken across a line.
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: AlignmentDirectional.centerStart,
+                              child: Text(
+                                kWelcomeHeadline,
+                                style: LiftType.hero(52),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        Entrance(
+                          index: 2,
+                          duration: AppMotion.slow,
+                          child: Text(
+                            kWelcomeLine,
+                            style: LiftType.text(
+                              17,
+                              color: AppColors.textBody,
+                              height: 1.4,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.xl),
+                        // Last, and after a longer beat: the action lands once
+                        // the promise has been read, not alongside it.
+                        Entrance(
+                          index: 4,
+                          duration: AppMotion.slow,
+                          child: SlabButton(
+                            label: kWelcomeStart,
+                            onPressed: onGetStarted,
+                          ),
+                        ),
+                        if (haveAccount != null) ...<Widget>[
+                          const SizedBox(height: AppSpacing.sm),
+                          Entrance(
+                            index: 5,
+                            child: Center(
+                              child: QuietAction(
+                                label: kWelcomeHaveAccount,
+                                onPressed: haveAccount,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
-                  ),
-                ],
-              ],
+                  ],
+                ),
+              ),
             ),
           ),
         ),
       ),
     );
   }
+
+  static const EdgeInsets _padding = EdgeInsets.fromLTRB(
+    AppSpacing.screen,
+    AppSpacing.lg,
+    AppSpacing.screen,
+    AppSpacing.lg,
+  );
 }
 
 /// The app's name, as Run's welcome sets Run's: this is the one screen whose
@@ -119,9 +154,6 @@ class _Wordmark extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Text(
     kAppName.toUpperCase(),
-    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-      fontWeight: FontWeight.w800,
-      letterSpacing: 2,
-    ),
+    style: LiftType.text(20, weight: LiftType.heavy, spacing: 2),
   );
 }

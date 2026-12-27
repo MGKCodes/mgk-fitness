@@ -132,7 +132,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('Get started'), findsOneWidget);
+      expect(find.text('GET STARTED'), findsOneWidget);
 
       await tester.tap(find.text('I already have an account'));
       expect(signIns, 1);

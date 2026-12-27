@@ -91,7 +91,7 @@ void main() {
       expect(find.text(kWelcomeHaveAccount), findsNothing);
       expect(find.byType(LiftShell), findsNothing, reason: 'not built yet');
 
-      await tester.tap(find.text(kWelcomeStart));
+      await tester.tap(find.text(kWelcomeStart.toUpperCase()));
       await tester.pumpAndSettle();
 
       // Straight into the app, with the walkthrough over it: Track, its
@@ -120,7 +120,7 @@ void main() {
       final store = InMemoryIntroStore();
       await tester.pumpWidget(MgkLiftApp(introStore: store));
       await tester.pumpAndSettle();
-      await tester.tap(find.text(kWelcomeStart));
+      await tester.tap(find.text(kWelcomeStart.toUpperCase()));
       await tester.pumpAndSettle();
       await tester.tap(onCard(kWalkthroughSkip));
       await tester.pumpAndSettle();
@@ -145,7 +145,7 @@ void main() {
       final store = InMemoryIntroStore();
       await tester.pumpWidget(MgkLiftApp(introStore: store));
       await tester.pumpAndSettle();
-      await tester.tap(find.text(kWelcomeStart));
+      await tester.tap(find.text(kWelcomeStart.toUpperCase()));
       await tester.pumpAndSettle();
       expect(walkthrough(), findsOneWidget);
 
@@ -252,7 +252,7 @@ void main() {
           return Text(walkthrough ? 'the app, walked through' : 'the app');
         },
       );
-      await tester.tap(find.text(kWelcomeStart));
+      await tester.tap(find.text(kWelcomeStart.toUpperCase()));
       await tester.pumpAndSettle();
       expect(find.text('the app, walked through'), findsOneWidget);
       expect(store.seen, isFalse);
