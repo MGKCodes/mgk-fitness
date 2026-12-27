@@ -46,6 +46,20 @@ Map<String, dynamic> planLengthToJson(RunnerProfile p, DateTime startMonday) {
   };
 }
 
+/// What the coach is told about the long run of a runner who goes out once or
+/// twice a week, and nothing for anyone else.
+///
+/// Its instructions hold the long run to about a third of the week, which the
+/// longest of two runs cannot be. **Sent rather than written into the
+/// instructions**, because builds already in the stores still refuse a long run
+/// over 40%: told the new share, the coach would have its outline refused by
+/// them. They never send this, so they are answered as they were.
+Map<String, dynamic> longRunShareToJson(RunnerProfile p) {
+  final runs = runsAWeek(p);
+  if (runs > 2) return const <String, dynamic>{};
+  return <String, dynamic>{'long_run_share': longRunShare(runs)};
+}
+
 Map<String, dynamic> skeletonWeekToJson(SkeletonWeek w) => <String, dynamic>{
   'index': w.index,
   'phase': phaseToWire(w.phase),

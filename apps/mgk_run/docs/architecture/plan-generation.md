@@ -63,6 +63,15 @@ Applied to the skeleton once, and to each generated week against its slot:
   is laid out in Dart, not proposed by the model.
 - Never two hard sessions on consecutive days.
 - Long run within a sane fraction of weekly volume, with an absolute ceiling.
+  The fraction goes with how many runs a week the runner does: 40% from three
+  runs up, 60% for two, and no limit for one, because the longest of two runs
+  is at least half of them. Held to 40%, no week of one or two runs could pass
+  (found on the first phone build of 2.0.0). The outline's long run follows the
+  same arithmetic: about a third from three runs, 58% for two, all of it for
+  one, and an outline that gives two runs a third is refused.
+- A plan with no race and no distance to reach holds its level. Its outline is
+  laid out in Dart, not proposed by the model, whose instructions describe a
+  block with deloads, a peak and a taper. The model still writes its weeks.
 - Week 1 volume close to the user's stated current volume.
 - Sessions only on days the user said they're available.
 - Session count matches stated days per week — **running** days; strength does

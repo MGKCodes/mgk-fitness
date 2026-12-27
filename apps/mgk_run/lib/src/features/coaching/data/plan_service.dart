@@ -97,6 +97,19 @@ class PlanService {
         modelAttempts: 0,
       );
     }
+    // **Nor is a plan that holds a level** (a rhythm, or a log). Its outline is
+    // the same week again, and the instructions describe a block: deloads, a
+    // peak, a taper. Asked anyway, the model drew a runner keeping fit twice a
+    // week sixteen climbing weeks with a taper into nothing, and it passed,
+    // because the rules for a rhythm do not ask for those things and so do
+    // not refuse them either. The coach still writes each week.
+    if (!shapeOf(profile).progresses) {
+      return PlanResult(
+        buildSkeleton(profile, now: start),
+        PlanSource.rule,
+        modelAttempts: 0,
+      );
+    }
     var violations = const <String>[];
     var attempts = 0;
     for (var attempt = 1; attempt <= maxModelAttempts; attempt++) {
