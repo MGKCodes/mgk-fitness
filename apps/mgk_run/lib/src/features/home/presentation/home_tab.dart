@@ -220,12 +220,13 @@ class HomeTab extends StatelessWidget {
         session != null && (phase == null || phase == RacePhase.approaching);
 
     return _TodayPage(
-      header: _Header(at: at, trailing: _besideTheDate(at)),
       // The question a runner opens the app to answer, and the button with it.
       day: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
+          _DateLine(at: at, countdown: _countdown()),
+          const SizedBox(height: 6),
           Entrance(
             index: 1,
             child: WalkthroughTarget(
@@ -315,16 +316,13 @@ class HomeTab extends StatelessWidget {
     );
   }
 
-  /// How long until the race, or the time of day when there is none to count
-  /// to.
+  /// How long until the race, when there is one to count to.
   ///
   /// Inside the last ten days the race speaks for itself in the day below
   /// ([RaceOutlook]), and saying it here as well would be saying it twice.
-  String _besideTheDate(DateTime at) {
+  String? _countdown() {
     final days = daysToRace;
-    if (days == null || days <= 1 || today?.race != null) {
-      return timeOfDayName(at);
-    }
+    if (days == null || days <= 1 || today?.race != null) return null;
     return '$days days to go';
   }
 }
@@ -332,13 +330,8 @@ class HomeTab extends StatelessWidget {
 /// The tab's ground and its scroll: a photograph across the top, the day at
 /// the foot of the first screen, and the rest under it.
 class _TodayPage extends StatefulWidget {
-  const _TodayPage({
-    required this.header,
-    required this.day,
-    required this.below,
-  });
+  const _TodayPage({required this.day, required this.below});
 
-  final Widget header;
   final Widget day;
   final List<Widget> below;
 
@@ -433,10 +426,9 @@ class _TodayPageState extends State<_TodayPage> {
                         ConstrainedBox(
                           constraints: BoxConstraints(minHeight: first),
                           child: Column(
-                            // From the foot up, so the day's scrim is painted
-                            // before the date and not over it.
-                            verticalDirection: VerticalDirection.up,
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            // The day sits at the foot of the first screen,
+                            // and the photograph has the rest of it.
+                            mainAxisAlignment: MainAxisAlignment.end,
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: <Widget>[
                               CustomPaint(
@@ -454,12 +446,6 @@ class _TodayPageState extends State<_TodayPage> {
                                   ),
                                   child: widget.day,
                                 ),
-                              ),
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: AppSpacing.screen,
-                                ),
-                                child: widget.header,
                               ),
                             ],
                           ),
@@ -541,46 +527,52 @@ class _DayScrim extends CustomPainter {
       old.room != room || old.clearFrom != clearFrom || old.fade != fade;
 }
 
-/// The date, and one thing beside it.
+/// The date, and how long to the race when there is one.
 ///
-/// Two lines when they do not fit on one.
-class _Header extends StatelessWidget {
-  const _Header({required this.at, required this.trailing});
+/// **Over the session, not over the photograph.** It was two things at the top
+/// corners of the screen: the date on the left and, on the right, the countdown
+/// or else the time of day. On a phone they floated in the picture, belonging
+/// to nothing, and "Evening" told a runner what their own window had. The date
+/// is what the session is for, so it sits on it, and the photograph is left
+/// alone.
+class _DateLine extends StatelessWidget {
+  const _DateLine({required this.at, required this.countdown});
 
   final DateTime at;
-  final String trailing;
+  final String? countdown;
 
   @override
-  Widget build(BuildContext context) => ConstrainedBox(
-    constraints: const BoxConstraints(minHeight: 48),
-    child: Center(
-      child: SizedBox(
-        width: double.infinity,
-        child: Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          spacing: AppSpacing.md,
-          runSpacing: 2,
-          children: <Widget>[
-            Semantics(
-              header: true,
-              child: Text(
-                dayAndLongDate(at),
-                style: AppType.text(15, weight: FontWeight.w600),
-              ),
-            ),
-            Text(
-              trailing,
-              style: AppType.text(
-                15,
-                weight: FontWeight.w500,
-                color: AppColors.textSoft,
-              ),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final date = dayAndLongDate(at);
+    final count = countdown;
+    final style = AppType.text(
+      14,
+      weight: FontWeight.w500,
+      color: AppColors.textSoft,
+    );
+    if (count == null) {
+      return Semantics(header: true, child: Text(date, style: style));
+    }
+    final together = '$date  ·  $count';
+    return LayoutBuilder(
+      builder: (context, box) {
+        // On one line with a dot between them, or on two with none: left to
+        // wrap, the dot was the last thing on the first line.
+        final measured = TextPainter(
+          text: TextSpan(text: together, style: style),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          maxLines: 1,
+        )..layout();
+        final fits = measured.width <= box.maxWidth;
+        measured.dispose();
+        return Semantics(
+          header: true,
+          child: Text(fits ? together : '$date\n$count', style: style),
+        );
+      },
+    );
+  }
 }
 
 class _FirstRun extends StatelessWidget {

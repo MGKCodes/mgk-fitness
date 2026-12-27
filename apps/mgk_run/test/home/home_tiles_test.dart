@@ -433,7 +433,9 @@ void main() {
       expect(find.text('Afternoon threshold run'), findsNothing);
     });
 
-    testWidgets('and with no plan the greeting is the header', (tester) async {
+    testWidgets('and with no plan the date is all that heads the day', (
+      tester,
+    ) async {
       await pump(
         tester,
         HomeTab(
@@ -444,7 +446,8 @@ void main() {
         ),
       );
 
-      expect(find.text('Evening'), findsOneWidget);
+      expect(find.text('Monday 24 August'), findsOneWidget);
+      expect(find.text('Evening'), findsNothing);
     });
   });
 

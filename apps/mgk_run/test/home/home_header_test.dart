@@ -108,12 +108,14 @@ void main() {
     expect(find.textContaining('Marathon'), findsNothing);
     expect(find.textContaining('days · week'), findsNothing);
 
-    // What Today says instead: the date, and how long is left, beside each
-    // other on one line. Never the goal's name and never the week's number.
+    // What Today says instead: the date, and how long is left, on one line
+    // over the session. Never the goal's name and never the week's number.
     final now = DateTime.now();
-    expect(find.text(dayAndLongDate(now)), findsOneWidget);
-    expect(find.text('112 days to go'), findsOneWidget);
-    // The countdown takes the greeting's place, so there is one or the other.
+    // One piece of text over the session: the date, then the countdown. On
+    // one line where they fit, and in the test's wide letters they do not.
+    final line = find.textContaining(dayAndLongDate(now));
+    expect(line, findsOneWidget);
+    expect(tester.widget<Text>(line).data, endsWith('112 days to go'));
     expect(greetings.where((g) => find.text(g).evaluate().isNotEmpty), isEmpty);
   });
 
@@ -125,10 +127,11 @@ void main() {
     await pump(tester, profile: parkrunner());
 
     expect(find.textContaining('Your parkrun week'), findsNothing);
-    expect(
-      greetings.where((g) => find.text(g).evaluate().isNotEmpty),
-      hasLength(1),
-    );
+    // The date alone. The time of day used to stand where a countdown would,
+    // at the far corner of the photograph, and was sent back from the first
+    // phone that showed it: "Evening" tells a runner what their window has.
+    expect(find.text(dayAndLongDate(DateTime.now())), findsOneWidget);
+    expect(greetings.where((g) => find.text(g).evaluate().isNotEmpty), isEmpty);
   });
 
   testWidgets('with no plan there is genuinely nothing to count down to', (
@@ -136,12 +139,9 @@ void main() {
   ) async {
     await pump(tester);
 
-    // The greeting survives exactly where it is the best thing available — a
-    // blank here would be colder than a hello.
-    expect(
-      greetings.where((g) => find.text(g).evaluate().isNotEmpty),
-      hasLength(1),
-    );
+    // The date, and no greeting beside it.
+    expect(find.text(dayAndLongDate(DateTime.now())), findsOneWidget);
+    expect(greetings.where((g) => find.text(g).evaluate().isNotEmpty), isEmpty);
   });
 
   testWidgets('Home never explains the app — that moved to the Plan tab', (
