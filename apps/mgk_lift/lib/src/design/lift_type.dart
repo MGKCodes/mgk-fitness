@@ -129,3 +129,7 @@ class HeroFigure extends StatelessWidget {
     );
   }
 }
+
+/// Past this, a row's two ends no longer share a line.
+bool isLargeText(BuildContext context) =>
+    MediaQuery.textScalerOf(context).scale(16) / 16 > 1.3;

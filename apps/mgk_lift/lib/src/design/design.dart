@@ -2,7 +2,9 @@
 library;
 
 export 'figure_tile.dart';
+export 'lift_rows.dart';
 export 'lift_type.dart';
 export 'loaded_bar.dart';
+export 'page_head.dart';
 export 'set_sheet.dart';
 export 'slab_button.dart';
