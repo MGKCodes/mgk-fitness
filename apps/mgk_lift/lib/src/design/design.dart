@@ -1,6 +1,7 @@
 /// Lift's own pieces, over the suite's shared base (decision 0012).
 library;
 
+export 'choice_tag.dart';
 export 'figure_tile.dart';
 export 'lift_field.dart';
 export 'lift_rows.dart';

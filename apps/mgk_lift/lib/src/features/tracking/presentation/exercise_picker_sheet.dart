@@ -538,74 +538,13 @@ class _ChipRow extends StatelessWidget {
           children: <Widget>[
             for (final (i, option) in options.indexed) ...<Widget>[
               if (i > 0) const SizedBox(width: AppSpacing.sm),
-              _FilterTag(
+              ChoiceTag(
                 label: option,
                 selected: option == selected,
                 onTap: () => onTap(option),
               ),
             ],
           ],
-        ),
-      ),
-    );
-  }
-}
-
-/// An outlined tag, filled white while it is on.
-class _FilterTag extends StatelessWidget {
-  const _FilterTag({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: label,
-      onTap: onTap,
-      excludeSemantics: true,
-      child: PressScale(
-        haptic: false,
-        onTap: onTap,
-        // 46 to tap around a 36 tag.
-        child: Container(
-          color: Colors.transparent,
-          padding: const EdgeInsets.symmetric(vertical: 5),
-          child: AnimatedContainer(
-            duration: AppMotion.fast,
-            constraints: const BoxConstraints(minHeight: 36),
-            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 4),
-            decoration: BoxDecoration(
-              color: selected
-                  ? AppColors.textPrimary
-                  : AppColors.textPrimary.withValues(alpha: 0),
-              border: Border.all(
-                color: selected ? AppColors.textPrimary : AppColors.choiceEdge,
-              ),
-              borderRadius: SlabTag.radius,
-            ),
-            child: Center(
-              widthFactor: 1,
-              heightFactor: 1,
-              child: Text(
-                label,
-                maxLines: 1,
-                style: LiftType.text(
-                  14,
-                  weight: selected ? LiftType.bold : LiftType.medium,
-                  color: selected ? AppColors.onPrimary : AppColors.textSoft,
-                  height: 1.2,
-                ),
-              ),
-            ),
-          ),
         ),
       ),
     );

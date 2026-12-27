@@ -1,7 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
+import '../../../design/design.dart';
 import '../../tracking/domain/workout_library.dart';
+import '../../tracking/presentation/lifted_while_dragged.dart';
+import '../../tracking/presentation/today_words.dart';
 import '../domain/week_of_workouts.dart';
 
 /// The week, a day at a time: which saved workout each day is, or rest.
@@ -10,6 +15,10 @@ import '../domain/week_of_workouts.dart';
 /// is what is in the workout, and that is edited where workouts are. All this
 /// screen decides is which workout falls on which day, which is the one thing
 /// a plan knows that a workout does not.
+///
+/// A day is set with one tap on a tag. Held by its handle or its name, what a
+/// day holds is carried to another, and the days between move up or down one,
+/// as the lifts of a workout do in its own editor.
 ///
 /// Pops with the week chosen, by weekday, or null if it was left.
 class WeekEditorScreen extends StatefulWidget {
@@ -40,8 +49,24 @@ class WeekEditorScreen extends StatefulWidget {
   State<WeekEditorScreen> createState() => _WeekEditorScreenState();
 }
 
+/// What one place in the week holds, with a key that goes with it when it is
+/// carried to another day. Keyed by weekday, the list could not animate a
+/// drag: every key would stay where it was.
+class _Slot {
+  _Slot(this.choice) : key = UniqueKey();
+
+  final Key key;
+
+  /// Null is rest.
+  DayChoice? choice;
+}
+
 class _WeekEditorScreenState extends State<WeekEditorScreen> {
-  late final Map<int, DayChoice> _week = <int, DayChoice>{...widget.initial};
+  /// Monday to Sunday.
+  late final List<_Slot> _days = <_Slot>[
+    for (var d = DateTime.monday; d <= DateTime.sunday; d++)
+      _Slot(widget.initial[d]),
+  ];
 
   /// Everything a day can be: the plan's own days first, as they are what is
   /// there now, then every saved workout.
@@ -53,111 +78,116 @@ class _WeekEditorScreenState extends State<WeekEditorScreen> {
     for (final w in widget.saved) DayChoice.workout(w),
   ];
 
-  static const List<String> _names = <String>[
-    'Monday',
-    'Tuesday',
-    'Wednesday',
-    'Thursday',
-    'Friday',
-    'Saturday',
-    'Sunday',
-  ];
+  /// The week chosen, by weekday, without its rest days.
+  Map<int, DayChoice> get _week => <int, DayChoice>{
+    for (final (i, day) in _days.indexed) i + 1: ?day.choice,
+  };
 
-  bool get _changed {
-    if (_week.length != widget.initial.length) return true;
-    for (final e in _week.entries) {
-      if (widget.initial[e.key] != e.value) return true;
+  bool _changedFrom(Map<int, DayChoice> before, Map<int, DayChoice> week) {
+    if (week.length != before.length) return true;
+    for (final e in week.entries) {
+      if (before[e.key] != e.value) return true;
     }
     return false;
   }
 
-  void _set(int weekday, DayChoice? choice) => setState(() {
-    if (choice == null) {
-      _week.remove(weekday);
-    } else {
-      _week[weekday] = choice;
-    }
-  });
-
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final days = _week.length;
+    final week = _week;
+    final changed = _changedFrom(widget.initial, week);
     return Scaffold(
-      backgroundColor: AppColors.bg,
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        flexibleSpace: const GlassSurface.bar(child: SizedBox.expand()),
-        leading: AppIconButton(
-          icon: backIcon(context),
-          tooltip: 'Back',
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        title: const Text('Your week'),
-      ),
-      body: PhotoBackdrop(
-        image: 'assets/images/backgrounds/hero_home.webp',
-        scrim: ScrimStrength.quiet,
-        child: SafeArea(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.lg,
-                    AppSpacing.md,
-                    AppSpacing.lg,
-                    AppSpacing.lg,
-                  ),
-                  children: <Widget>[
-                    Text(
-                      _choices.isEmpty
-                          ? 'You have no saved workouts yet. Save one from '
-                                'Today, then come back and put it on a day.'
-                          : 'Pick the workout for each day you train. What is '
-                                'in a workout is changed in the workout itself.',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: AppColors.textSecondary,
-                        height: 1.4,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                    for (var d = DateTime.monday; d <= DateTime.sunday; d++)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                        child: _DayRow(
-                          name: _names[d - 1],
-                          chosen: _week[d],
-                          choices: _choices,
-                          onChoose: (c) => _set(d, c),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              Padding(
+      backgroundColor: AppColors.ground,
+      body: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            const PageHead('Your week'),
+            Expanded(
+              child: ReorderableListView.builder(
                 padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
+                  AppSpacing.screen,
                   AppSpacing.sm,
-                  AppSpacing.lg,
+                  AppSpacing.screen,
                   AppSpacing.lg,
                 ),
-                child: PrimaryButton(
-                  label: switch (days) {
-                    0 => 'Pick at least one day',
-                    1 => 'Save 1 day a week',
-                    _ => 'Save $days days a week',
-                  },
-                  onPressed: days == 0 || !_changed
-                      ? null
-                      : () => Navigator.of(
-                          context,
-                        ).pop(Map<int, DayChoice>.of(_week)),
+                buildDefaultDragHandles: false,
+                header: Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+                  child: Text(
+                    _choices.isEmpty
+                        ? 'You have no saved workouts yet. Save one from '
+                              'Today, then come back and put it on a day.'
+                        : 'Pick the workout for each day you train. What is '
+                              'in a workout is changed in the workout itself.',
+                    style: LiftType.text(
+                      16,
+                      color: AppColors.textBody,
+                      height: 1.4,
+                    ),
+                  ),
+                ),
+                footer: const SizedBox(
+                  height: 1,
+                  child: ColoredBox(color: AppColors.hairline),
+                ),
+                itemCount: _days.length,
+                proxyDecorator: (child, _, animation) => liftedWhileDragged(
+                  Material(
+                    type: MaterialType.transparency,
+                    // The held card stands a little wider than the row, so its
+                    // corners clear what is in it.
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: <Widget>[
+                        const Positioned.fill(
+                          left: -AppSpacing.md,
+                          right: -AppSpacing.md,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: AppColors.surface,
+                              borderRadius: AppRadius.cardAll,
+                            ),
+                          ),
+                        ),
+                        child,
+                      ],
+                    ),
+                  ),
+                  animation,
+                ),
+                onReorderStart: (_) => unawaited(AppHaptics.tap()),
+                onReorderItem: (from, to) =>
+                    setState(() => _days.insert(to, _days.removeAt(from))),
+                itemBuilder: (context, i) => _DayRow(
+                  key: _days[i].key,
+                  index: i,
+                  chosen: _days[i].choice,
+                  choices: _choices,
+                  onChoose: (c) => setState(() => _days[i].choice = c),
                 ),
               ),
-            ],
+            ),
+          ],
+        ),
+      ),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.screen,
+            AppSpacing.sm,
+            AppSpacing.screen,
+            AppSpacing.md,
+          ),
+          child: SlabButton(
+            label: switch (week.length) {
+              0 => 'Pick at least one day',
+              1 => 'Save 1 day a week',
+              final n => 'Save $n days a week',
+            },
+            onPressed: week.isEmpty || !changed
+                ? null
+                : () => Navigator.of(context).pop(week),
           ),
         ),
       ),
@@ -169,52 +199,94 @@ class _WeekEditorScreenState extends State<WeekEditorScreen> {
 /// it, with no sheet to open and close seven times.
 class _DayRow extends StatelessWidget {
   const _DayRow({
-    required this.name,
+    super.key,
+    required this.index,
     required this.chosen,
     required this.choices,
     required this.onChoose,
   });
 
-  final String name;
+  /// Its place in the week, Monday being 0.
+  final int index;
   final DayChoice? chosen;
   final List<DayChoice> choices;
   final ValueChanged<DayChoice?> onChoose;
 
+  /// The lifts of a day, as one quiet line.
+  static String _liftsOf(DayChoice day) =>
+      (day.workout?.movements.map((m) => m.name) ??
+              day.slots.map((s) => s.movement))
+          .join(', ');
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final picked = chosen;
-    return AppCard(
+    final weekday = kWeekdays[index];
+    final lifts = picked == null ? '' : _liftsOf(picked);
+    return Container(
+      key: ValueKey<String>('week-$weekday'),
+      padding: const EdgeInsets.only(top: 10, bottom: AppSpacing.md),
+      decoration: const BoxDecoration(
+        border: Border(top: BorderSide(color: AppColors.hairline)),
+      ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Row(
             children: <Widget>[
-              Expanded(child: Text(name, style: theme.textTheme.titleMedium)),
-              Text(
-                picked == null
-                    ? 'Rest'
-                    : picked.movementCount == 1
-                    ? '1 movement'
-                    : '${picked.movementCount} movements',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: AppColors.textTertiary,
+              ReorderableDragStartListener(
+                index: index,
+                child: const SizedBox(
+                  width: 34,
+                  height: 48,
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Icon(
+                      Icons.drag_handle,
+                      size: 22,
+                      color: AppColors.textLabel,
+                    ),
+                  ),
+                ),
+              ),
+              Expanded(
+                child: ReorderableDelayedDragStartListener(
+                  index: index,
+                  child: Semantics(
+                    container: true,
+                    label: <String>[
+                      weekday,
+                      picked?.label ?? 'Rest',
+                      if (picked != null) countOf(picked.movementCount, 'lift'),
+                      if (lifts.isNotEmpty) lifts,
+                    ].join(', '),
+                    excludeSemantics: true,
+                    // Held anywhere across the row, not only on its letters.
+                    child: Container(
+                      color: Colors.transparent,
+                      constraints: const BoxConstraints(minHeight: 48),
+                      alignment: AlignmentDirectional.centerStart,
+                      child: _words(picked, weekday, lifts),
+                    ),
+                  ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: AppSpacing.sm),
+          const SizedBox(height: 6),
           Wrap(
             spacing: AppSpacing.sm,
             children: <Widget>[
-              _Choice(
+              ChoiceTag(
                 label: 'Rest',
+                semanticsLabel: 'Rest on $weekday',
                 selected: picked == null,
                 onTap: () => onChoose(null),
               ),
               for (final c in choices)
-                _Choice(
+                ChoiceTag(
                   label: c.label,
+                  semanticsLabel: '${c.label} on $weekday',
                   selected: picked == c,
                   onTap: () => onChoose(c),
                 ),
@@ -224,61 +296,36 @@ class _DayRow extends StatelessWidget {
       ),
     );
   }
-}
 
-/// The exercise picker's filter chip, on a card instead of a sheet.
-class _Choice extends StatelessWidget {
-  const _Choice({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: label,
-      onTap: onTap,
-      excludeSemantics: true,
-      child: PressScale(
-        haptic: false,
-        onTap: onTap,
-        // 44 to tap around a 34 chip, the same rule as the small pill.
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 5),
-          child: AnimatedContainer(
-            duration: AppMotion.fast,
-            constraints: const BoxConstraints(minHeight: 34),
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-            decoration: BoxDecoration(
-              color: selected ? AppColors.primary : AppColors.bg,
-              borderRadius: BorderRadius.circular(AppRadius.pill),
-            ),
-            child: Center(
-              widthFactor: 1,
-              heightFactor: 1,
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelLarge?.copyWith(
-                  color: selected
-                      ? AppColors.onPrimary
-                      : AppColors.textSecondary,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                ),
-              ),
-            ),
+  Widget _words(DayChoice? picked, String weekday, String lifts) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: <Widget>[
+      Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        spacing: AppSpacing.md,
+        children: <Widget>[
+          CapLabel(weekday),
+          if (picked != null) CapLabel(countOf(picked.movementCount, 'lift')),
+        ],
+      ),
+      const SizedBox(height: 3),
+      Text(
+        picked?.label ?? 'Rest',
+        style: picked == null
+            ? LiftType.text(18, color: AppColors.textLabel, height: 1.2)
+            : LiftType.text(18, weight: LiftType.heavy, height: 1.2),
+      ),
+      if (lifts.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 3),
+          child: Text(
+            lifts,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: LiftType.text(14, color: AppColors.textLabel, height: 1.35),
           ),
         ),
-      ),
-    );
-  }
+    ],
+  );
 }

@@ -14,7 +14,6 @@ import 'package:mgk_lift/src/features/tracking/domain/session_recorder.dart';
 import 'package:mgk_lift/src/features/tracking/domain/workout_library.dart';
 import 'package:mgk_lift/src/features/tracking/presentation/active_session_screen.dart';
 import 'package:mgk_lift/src/features/tracking/presentation/workout_editor_screen.dart';
-import 'package:mgk_ui/mgk_ui.dart';
 
 /// A plan's day is a saved workout: set from the workouts, started as the
 /// workout, and changed by changing the workout.
@@ -101,10 +100,10 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// The chip for [choice] on [weekday]'s card of the week editor.
+  /// The tag for [choice] on [weekday]'s row of the week editor.
   Finder chip(String weekday, String choice) => find.descendant(
-    of: find.ancestor(of: find.text(weekday), matching: find.byType(AppCard)),
-    matching: find.text(choice),
+    of: find.byKey(ValueKey<String>('week-$weekday')),
+    matching: find.widgetWithText(ChoiceTag, choice),
   );
 
   StandingPlan weekOfPushPull() => weekOfWorkouts(
@@ -125,12 +124,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(WeekEditorScreen), findsOneWidget);
     // Nothing to save until a day is picked.
-    expect(find.text('Pick at least one day'), findsOneWidget);
+    expect(find.text('PICK AT LEAST ONE DAY'), findsOneWidget);
 
     await tester.tap(chip('Monday', 'Push'));
     await tester.tap(chip('Wednesday', 'Pull'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Save 2 days a week'));
+    await tester.tap(find.text('SAVE 2 DAYS A WEEK'));
     await tester.pumpAndSettle();
 
     final plan = (await plans.active())!;
@@ -274,7 +273,7 @@ void main() {
     await tester.tap(chip('Thursday', 'Rest'));
     await tester.tap(chip('Friday', 'Lower'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Save 2 days a week'));
+    await tester.tap(find.text('SAVE 2 DAYS A WEEK'));
     await tester.pumpAndSettle();
 
     final plan = (await plans.active())!;
@@ -292,7 +291,9 @@ void main() {
     await tester.tap(find.text('EDIT THE WEEK'));
     await tester.pumpAndSettle();
 
-    final save = tester.widget<PrimaryButton>(find.byType(PrimaryButton));
+    final save = tester.widget<SlabButton>(
+      find.widgetWithText(SlabButton, 'SAVE 2 DAYS A WEEK'),
+    );
     expect(save.label, 'Save 2 days a week');
     expect(save.onPressed, isNull);
   });
