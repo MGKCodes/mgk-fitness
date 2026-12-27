@@ -615,7 +615,7 @@ void main() {
       await tester.tap(find.text('Finish'));
       await tester.pumpAndSettle();
       if (find.byType(SessionSummaryScreen).evaluate().isEmpty) {
-        await tester.tap(find.text('Finish').last);
+        await tester.tap(find.widgetWithText(SlabButton, 'FINISH'));
         await tester.pumpAndSettle();
       }
       expect(find.byType(SessionSummaryScreen), findsOneWidget);
