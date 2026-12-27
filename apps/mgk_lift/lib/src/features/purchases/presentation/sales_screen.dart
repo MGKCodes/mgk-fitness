@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
 import '../../../core/brand.dart';
+import '../../../design/design.dart';
 import '../../auth/domain/account.dart';
 import '../../auth/presentation/sign_in_screen.dart';
 import '../../entitlement/domain/entitlement.dart';
@@ -280,30 +281,35 @@ class _SalesScreenState extends State<SalesScreen> {
       if (offer.tier == _buying) busyId = offer.id;
     }
 
-    return CoachPaywall(
-      appIcon: const AssetImage('assets/images/brand/app_icon.png'),
-      appName: kProductName,
-      photo: 'assets/images/backgrounds/hero_paywall.webp',
-      headline: 'A plan built for you, and a coach to ask',
-      benefits: _benefits,
-      tiers: tiers,
-      loading: _loading,
-      busyTierId: busyId,
-      restoring: _restoring,
-      note: _note,
-      signedOut: signedOut && _offers.isNotEmpty,
-      platform: _platform,
-      onSubscribe: _busy
-          ? null
-          : (tier) {
-              final offer = offerFor(tier.id);
-              if (offer != null) unawaited(_choose(offer));
-            },
-      onRestore: _busy ? null : () => unawaited(_restore()),
-      onClose: _busy ? null : () => Navigator.of(context).maybePop(),
-      onTerms: () => _open(const LegalDocumentScreen(document: termsOfUse)),
-      onPrivacy: () =>
-          _open(const LegalDocumentScreen(document: privacyPolicy)),
+    // The screen, its order and every word on it are the suite's; Lift hands it
+    // its own type and buttons, and nothing else.
+    return LiftTheme(
+      compact: true,
+      child: CoachPaywall(
+        appIcon: const AssetImage('assets/images/brand/app_icon.png'),
+        appName: kProductName,
+        photo: 'assets/images/backgrounds/hero_paywall.webp',
+        headline: 'A plan built for you, and a coach to ask',
+        benefits: _benefits,
+        tiers: tiers,
+        loading: _loading,
+        busyTierId: busyId,
+        restoring: _restoring,
+        note: _note,
+        signedOut: signedOut && _offers.isNotEmpty,
+        platform: _platform,
+        onSubscribe: _busy
+            ? null
+            : (tier) {
+                final offer = offerFor(tier.id);
+                if (offer != null) unawaited(_choose(offer));
+              },
+        onRestore: _busy ? null : () => unawaited(_restore()),
+        onClose: _busy ? null : () => Navigator.of(context).maybePop(),
+        onTerms: () => _open(const LegalDocumentScreen(document: termsOfUse)),
+        onPrivacy: () =>
+            _open(const LegalDocumentScreen(document: privacyPolicy)),
+      ),
     );
   }
 }

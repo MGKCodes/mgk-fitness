@@ -16,9 +16,12 @@ import 'package:mgk_lift/src/features/auth/data/fake_auth.dart';
 import 'package:mgk_lift/src/features/auth/domain/account.dart';
 import 'package:mgk_lift/src/features/auth/presentation/sign_in_screen.dart';
 import 'package:mgk_lift/src/features/coaching/data/supabase_coach_memory.dart';
+import 'package:mgk_lift/src/features/entitlement/domain/entitlement.dart';
 import 'package:mgk_lift/src/features/legal/data/account_deletion_service.dart';
 import 'package:mgk_lift/src/features/legal/presentation/medical_disclaimer_screen.dart';
 import 'package:mgk_lift/src/features/onboarding/presentation/welcome_screen.dart';
+import 'package:mgk_lift/src/features/purchases/domain/purchases.dart';
+import 'package:mgk_lift/src/features/purchases/presentation/sales_screen.dart';
 import 'package:mgk_lift/src/features/settings/domain/unit_preferences.dart';
 import 'package:mgk_lift/src/features/settings/presentation/account_screen.dart';
 import 'package:mgk_lift/src/features/settings/presentation/credits_screen.dart';
@@ -368,6 +371,42 @@ void main() {
     );
     await _tight(tester, '7-disclaimer-small-large-text', gate);
   });
+
+  SalesScreen sales(Purchases store, {bool known = true}) => SalesScreen(
+    flow: PurchaseFlow(
+      purchases: store,
+      gate: EntitlementGate(source: FakeEntitlements(Entitlement.none)),
+    ),
+    offers: known
+        ? const <PurchaseOffer>[FakePurchases.coach, FakePurchases.premiumCoach]
+        : const <PurchaseOffer>[],
+    platform: TargetPlatform.iOS,
+  );
+
+  testWidgets('the sales screen', (tester) async {
+    await _draw(tester, '8-sales-full', sales(FakePurchases()));
+    await _draw(tester, '8-sales-loading', sales(_SlowStore(), known: false));
+    await _draw(
+      tester,
+      '8-sales-failed',
+      sales(FakePurchases(onRestore: PurchaseStatus.failed)),
+      then: () => press(tester, find.text('Restore')),
+    );
+    await _tight(tester, '8-sales-small-large-text', sales(FakePurchases()));
+    await _tight(
+      tester,
+      '8-sales-small-large-text-foot',
+      sales(FakePurchases()),
+      then: () => tester.ensureVisible(find.text('Privacy')),
+    );
+  });
+}
+
+/// The store has not answered yet.
+class _SlowStore extends FakePurchases {
+  @override
+  Future<List<PurchaseOffer>> offers() =>
+      Completer<List<PurchaseOffer>>().future;
 }
 
 /// Apple's sheet is up and has not answered.

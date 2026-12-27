@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
+import '../../../design/design.dart';
+
 /// Restore purchases.
 ///
 /// **Guideline 3.1.1 requires this of any app selling a subscription**, and it
@@ -63,10 +65,9 @@ class _RestorePurchasesButtonState extends State<RestorePurchasesButton> {
               )
             : Text(
                 'Restore purchases',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: AppColors.textSecondary,
+                style: LiftType.text(14, color: AppColors.textSoft).copyWith(
                   decoration: TextDecoration.underline,
-                  decorationColor: AppColors.textTertiary,
+                  decorationColor: AppColors.textLabel,
                 ),
               ),
       ),

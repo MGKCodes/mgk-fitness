@@ -13,15 +13,20 @@ import 'slab_button.dart';
 /// them its own here and leaves their words and their order alone. What they
 /// spell out for themselves stays as it is.
 class LiftTheme extends StatelessWidget {
-  const LiftTheme({super.key, required this.child});
+  const LiftTheme({super.key, this.compact = false, required this.child});
+
+  /// The buttons a step shorter, for a page that has to fit one screen.
+  final bool compact;
 
   final Widget child;
 
   @override
-  Widget build(BuildContext context) =>
-      Theme(data: _on(Theme.of(context)), child: child);
+  Widget build(BuildContext context) => Theme(
+    data: _on(Theme.of(context), compact: compact),
+    child: child,
+  );
 
-  static ThemeData _on(ThemeData base) {
+  static ThemeData _on(ThemeData base, {required bool compact}) {
     final field = liftField();
     final button = LiftType.text(
       16,
@@ -30,19 +35,32 @@ class LiftTheme extends StatelessWidget {
       height: 1.2,
     );
     const shape = RoundedRectangleBorder(borderRadius: SlabButton.radius);
-    const least = Size(0, SlabButton.height);
+    final least = Size(
+      0,
+      compact ? SlabButton.compactHeight : SlabButton.height,
+    );
     return base.copyWith(
       scaffoldBackgroundColor: AppColors.ground,
       textTheme: base.textTheme.copyWith(
         headlineMedium: LiftType.text(28, weight: LiftType.heavy),
         headlineSmall: LiftType.text(24, weight: LiftType.heavy, spacing: -0.5),
         titleLarge: LiftType.text(22, weight: LiftType.heavy, spacing: -0.4),
-        titleMedium: LiftType.text(17, weight: LiftType.bold, height: 1.25),
-        titleSmall: LiftType.text(16, weight: LiftType.bold, height: 1.25),
-        bodyLarge: LiftType.text(16, height: 1.35),
-        bodyMedium: LiftType.text(15, height: 1.4),
-        bodySmall: LiftType.text(LiftType.floor, height: 1.35),
-        labelSmall: LiftType.text(LiftType.floor, height: 1.2),
+        titleMedium: LiftType.text(
+          17,
+          spacing: 0,
+          weight: LiftType.bold,
+          height: 1.25,
+        ),
+        titleSmall: LiftType.text(
+          14,
+          spacing: 0,
+          weight: LiftType.bold,
+          height: 1.25,
+        ),
+        bodyLarge: LiftType.text(16, spacing: 0, height: 1.35),
+        bodyMedium: LiftType.text(15, spacing: 0, height: 1.4),
+        bodySmall: LiftType.text(LiftType.floor, spacing: 0, height: 1.35),
+        labelSmall: LiftType.text(LiftType.floor, spacing: 0, height: 1.2),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: false,
