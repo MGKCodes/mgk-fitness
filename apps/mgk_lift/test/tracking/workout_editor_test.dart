@@ -91,7 +91,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cable Fly'));
     await tester.pump();
-    await tester.tap(find.text('Add 1 movement'));
+    await tester.tap(slab('Add 1 lift'));
     await tester.pumpAndSettle();
 
     expect(saveButton(tester).onPressed, isNotNull);

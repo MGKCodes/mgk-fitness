@@ -13,6 +13,7 @@ import 'package:mgk_lift/src/features/stats/presentation/history_screen.dart';
 import 'package:mgk_lift/src/features/tracking/data/exercise_lookup.dart';
 import 'package:mgk_lift/src/features/tracking/domain/session.dart';
 import 'package:mgk_lift/src/features/tracking/domain/workout_library.dart';
+import 'package:mgk_lift/src/features/tracking/presentation/exercise_picker_sheet.dart';
 import 'package:mgk_lift/src/features/tracking/presentation/workout_editor_screen.dart';
 import 'package:mgk_lift/src/features/tracking/presentation/workout_library_screen.dart';
 import 'package:mgk_units/mgk_units.dart';
@@ -134,6 +135,18 @@ Future<void> _draw(
     },
   );
 }
+
+/// A plain screen that opens [show] over itself.
+Widget _under(Future<Object?> Function(BuildContext) show) => Scaffold(
+  body: Builder(
+    builder: (context) => Center(
+      child: TextButton(
+        onPressed: () => show(context),
+        child: const Text('open'),
+      ),
+    ),
+  ),
+);
 
 HistoryScreen _history(
   List<Session> log, {
@@ -369,6 +382,72 @@ void main() {
         _editor(_push),
         size: _tight.size,
         text: _tight.text,
+      );
+    });
+  });
+
+  group('the picker', () {
+    Widget picker({String? replacing}) => _under(
+      (context) => ExercisePickerSheet.show(
+        context,
+        lookup: ExerciseLookup(),
+        recent: const <String>['Barbell Bench Press', 'Pull-up', 'Sled Push'],
+        replacing: replacing,
+      ),
+    );
+
+    testWidgets('open', (tester) async {
+      await _draw(
+        tester,
+        '5-picker-full',
+        picker(),
+        then: () async {
+          await tester.tap(find.text('open'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Pull-up'));
+        },
+      );
+    });
+
+    testWidgets('filtered, for a swap', (tester) async {
+      await _draw(
+        tester,
+        '5-picker-filtered',
+        picker(replacing: 'Cable Fly'),
+        then: () async {
+          await tester.tap(find.text('open'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Chest'));
+          await tester.tap(find.text('Dumbbell'));
+        },
+      );
+    });
+
+    testWidgets('nothing found', (tester) async {
+      await _draw(
+        tester,
+        '5-picker-empty',
+        picker(),
+        then: () async {
+          await tester.tap(find.text('open'));
+          await tester.pumpAndSettle();
+          await tester.enterText(find.byType(TextField), 'Pec zzz');
+          await tester.pumpAndSettle();
+          await tester.tap(find.textContaining('Add "'));
+        },
+      );
+    });
+
+    testWidgets('small phone, large text', (tester) async {
+      await _draw(
+        tester,
+        '5-picker-small-large-text',
+        picker(),
+        size: _tight.size,
+        text: _tight.text,
+        then: () async {
+          await tester.tap(find.text('open'));
+        },
       );
     });
   });

@@ -530,7 +530,7 @@ void main() {
 
     expect(find.byType(ExerciseStatsScreen), findsOneWidget);
     // Nothing from this session counts until it is finished.
-    expect(find.textContaining('Nothing logged on this yet'), findsOneWidget);
+    expect(find.text('NOTHING YET'), findsOneWidget);
 
     await tester.pageBack();
     await tester.pumpAndSettle();

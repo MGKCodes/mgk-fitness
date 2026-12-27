@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
+import '../../../design/design.dart';
 import '../data/exercise_lookup.dart';
 import '../domain/exercise.dart';
 import 'exercise_thumb.dart';
+import 'today_words.dart';
 
 /// Picks the movements to add — **several at once, recent first**.
 ///
@@ -62,7 +64,7 @@ class ExercisePickerSheet extends StatefulWidget {
     int? room,
     String? replacing,
   }) {
-    return showGlassSheet<List<String>>(
+    return showLiftSheet<List<String>>(
       context: context,
       maxHeightFactor: 0.94,
       // Its own messenger, so "room for 2 more" shows in the sheet rather
@@ -70,7 +72,7 @@ class ExercisePickerSheet extends StatefulWidget {
       // scaffold must not make room for it a second time.
       builder: (_) => ScaffoldMessenger(
         child: Scaffold(
-          backgroundColor: Colors.transparent,
+          backgroundColor: AppColors.ground,
           resizeToAvoidBottomInset: false,
           body: ExercisePickerSheet(
             lookup: lookup,
@@ -156,7 +158,6 @@ class _ExercisePickerSheetState extends State<ExercisePickerSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     // Recent is for the open list. Once anything narrows it, what is shown is
     // what was asked for.
     final searching =
@@ -164,175 +165,217 @@ class _ExercisePickerSheetState extends State<ExercisePickerSheet> {
         _muscleGroup != null ||
         _equipment != null;
     // A recent movement may be one the lifter typed, with no catalogue entry
-    // and so no image — the same first-class case the session card handles.
+    // and so no image: the same first-class case the session card handles.
     final recent = <(String, Exercise?)>[
       for (final name in widget.recent) (name, widget.lookup.find(name)),
     ];
+    final replacing = widget.replacing;
 
-    // The glass sheet puts this above the keyboard and inside the safe area;
-    // it fills whatever that leaves, up to its ceiling.
+    Widget row(String name, Exercise? catalogue) => _ExerciseRow(
+      name: name,
+      catalogue: catalogue,
+      chosen: _chosen.contains(name),
+      onTap: () => _toggle(name),
+    );
+
+    // The sheet puts this above the keyboard and inside the safe area; it
+    // fills whatever that leaves, up to its ceiling.
     return LayoutBuilder(
-      builder: (context, constraints) => Padding(
-        padding: EdgeInsets.zero,
-        child: SizedBox(
+      builder: (context, constraints) {
+        // The title and the filters stay put while the list runs under them,
+        // where there is height for both. With a keyboard up on a small phone
+        // there is not, and only the search field stays.
+        final roomy =
+            constraints.maxHeight >=
+            MediaQuery.textScalerOf(context).scale(480);
+        Widget head(Widget child) {
+          final onGround = ColoredBox(color: AppColors.ground, child: child);
+          return roomy
+              ? PinnedHeaderSliver(child: onGround)
+              : SliverToBoxAdapter(child: onGround);
+        }
+
+        return SizedBox(
           height: constraints.maxHeight,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
-                  AppSpacing.md,
-                  AppSpacing.lg,
-                  0,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    const SheetHandle(),
-                    SectionLabel(
-                      widget.replacing == null
-                          ? 'Add exercises'
-                          : 'Replace ${widget.replacing}',
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    TextField(
-                      controller: _query,
-                      textCapitalization: TextCapitalization.sentences,
-                      onChanged: _onQueryChanged,
-                      onTapOutside: (_) =>
-                          FocusManager.instance.primaryFocus?.unfocus(),
-                      decoration: InputDecoration(
-                        hintText: 'Search movements, muscles, equipment',
-                        prefixIcon: const Icon(Icons.search, size: 20),
-                        filled: true,
-                        fillColor: AppColors.bg,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(
-                            AppRadius.control,
-                          ),
-                          borderSide: BorderSide.none,
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(
-                            AppRadius.control,
-                          ),
-                          borderSide: BorderSide.none,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    _ChipRow(
-                      label: 'Muscle group',
-                      options: ExerciseLookup.muscleGroups,
-                      selected: _muscleGroup,
-                      onTap: _pickMuscleGroup,
-                    ),
-                    _ChipRow(
-                      label: 'Equipment',
-                      options: ExerciseLookup.equipment,
-                      selected: _equipment,
-                      onTap: _pickEquipment,
-                    ),
-                    if (_canAddCustom) ...<Widget>[
-                      const SizedBox(height: AppSpacing.sm),
-                      _CustomRow(
-                        name: _query.text.trim(),
-                        chosen: _chosen.contains(_query.text.trim()),
-                        onTap: () => _toggle(_query.text.trim()),
-                      ),
-                    ],
-                    const SizedBox(height: AppSpacing.sm),
-                  ],
-                ),
-              ),
               Expanded(
-                child: ListView(
+                child: CustomScrollView(
                   keyboardDismissBehavior:
                       ScrollViewKeyboardDismissBehavior.onDrag,
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.lg,
-                    0,
-                    AppSpacing.lg,
-                    AppSpacing.lg,
-                  ),
-                  children: <Widget>[
-                    if (!searching && recent.isNotEmpty) ...<Widget>[
-                      const SectionLabel('Recent'),
-                      const SizedBox(height: AppSpacing.xs),
-                      for (final (name, catalogue) in recent)
-                        _ExerciseRow(
-                          name: name,
-                          catalogue: catalogue,
-                          chosen: _chosen.contains(name),
-                          onTap: () => _toggle(name),
-                        ),
-                      const SizedBox(height: AppSpacing.md),
-                      const SectionLabel('All movements'),
-                      const SizedBox(height: AppSpacing.xs),
-                    ],
-                    if (_results.isEmpty)
+                  slivers: <Widget>[
+                    head(
                       Padding(
-                        padding: const EdgeInsets.symmetric(
-                          vertical: AppSpacing.xl,
+                        padding: const EdgeInsets.fromLTRB(
+                          AppSpacing.screen,
+                          AppSpacing.md,
+                          AppSpacing.screen,
+                          AppSpacing.sm,
                         ),
-                        child: Text(
-                          _query.text.trim().isEmpty
-                              ? 'Nothing here with both of those.'
-                              : 'Nothing matches that.\nAdd it as your own '
-                                    'movement.',
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: AppColors.textSecondary,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            const SheetHandle(),
+                            Semantics(
+                              header: true,
+                              child: CapLabel(
+                                replacing == null
+                                    ? 'Add lifts'
+                                    : 'Replace $replacing',
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    PinnedHeaderSliver(
+                      // Named, so the keyboard coming up, which changes what
+                      // is either side of it, does not take its focus.
+                      key: const ValueKey<String>('search'),
+                      child: ColoredBox(
+                        color: AppColors.ground,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(
+                            AppSpacing.screen,
+                            AppSpacing.xs,
+                            AppSpacing.screen,
+                            AppSpacing.sm,
+                          ),
+                          child: TextField(
+                            controller: _query,
+                            textCapitalization: TextCapitalization.sentences,
+                            onChanged: _onQueryChanged,
+                            onTapOutside: (_) =>
+                                FocusManager.instance.primaryFocus?.unfocus(),
+                            style: liftFieldText(),
+                            cursorColor: AppColors.textPrimary,
+                            decoration: liftField(
+                              icon: Icons.search,
+                              hint: 'Search lifts, muscles, equipment',
+                            ),
                           ),
                         ),
-                      )
-                    else
-                      for (final e in _results)
-                        _ExerciseRow(
-                          name: e.name,
-                          catalogue: e,
-                          chosen: _chosen.contains(e.name),
-                          onTap: () => _toggle(e.name),
-                        ),
+                      ),
+                    ),
+                    head(
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          _ChipRow(
+                            label: 'Muscle group',
+                            options: ExerciseLookup.muscleGroups,
+                            selected: _muscleGroup,
+                            onTap: _pickMuscleGroup,
+                          ),
+                          _ChipRow(
+                            label: 'Equipment',
+                            options: ExerciseLookup.equipment,
+                            selected: _equipment,
+                            onTap: _pickEquipment,
+                          ),
+                          if (_canAddCustom)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppSpacing.screen,
+                              ),
+                              child: _CustomRow(
+                                name: _query.text.trim(),
+                                chosen: _chosen.contains(_query.text.trim()),
+                                onTap: () => _toggle(_query.text.trim()),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.screen,
+                        AppSpacing.md,
+                        AppSpacing.screen,
+                        AppSpacing.lg,
+                      ),
+                      sliver: SliverList.list(
+                        children: <Widget>[
+                          if (!searching && recent.isNotEmpty) ...<Widget>[
+                            const CapLabel('Recent'),
+                            const SizedBox(height: AppSpacing.sm),
+                            for (final (name, catalogue) in recent)
+                              row(name, catalogue),
+                            const _Rule(),
+                            const SizedBox(height: AppSpacing.xl),
+                            const CapLabel('All lifts'),
+                            const SizedBox(height: AppSpacing.sm),
+                          ],
+                          if (_results.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                vertical: AppSpacing.lg,
+                              ),
+                              child: Text(
+                                _query.text.trim().isEmpty
+                                    ? 'Nothing here with both of those.'
+                                    : 'Nothing matches that.\nAdd it as your '
+                                          'own lift.',
+                                style: LiftType.text(
+                                  16,
+                                  color: AppColors.textSoft,
+                                  height: 1.4,
+                                ),
+                              ),
+                            )
+                          else ...<Widget>[
+                            for (final e in _results) row(e.name, e),
+                            const _Rule(),
+                          ],
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               ),
               // The one action, at the thumb's end of the sheet. It names the
               // count, so what is about to happen is on the button. Not when
               // replacing, where the tap on a row is the choice.
-              if (widget.replacing == null)
-                SafeArea(
-                  top: false,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.lg,
-                      AppSpacing.sm,
-                      AppSpacing.lg,
-                      AppSpacing.md,
-                    ),
-                    child: PrimaryButton(
-                      label: switch (_chosen.length) {
-                        0 => 'Choose movements',
-                        1 => 'Add 1 movement',
-                        final n => 'Add $n movements',
-                      },
-                      onPressed: _chosen.isEmpty
-                          ? null
-                          : () => Navigator.of(
-                              context,
-                            ).pop(List<String>.of(_chosen)),
-                    ),
+              if (replacing == null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.screen,
+                    AppSpacing.sm,
+                    AppSpacing.screen,
+                    AppSpacing.md,
+                  ),
+                  child: SlabButton(
+                    label: switch (_chosen.length) {
+                      0 => 'Choose lifts',
+                      1 => 'Add 1 lift',
+                      final n => 'Add $n lifts',
+                    },
+                    onPressed: _chosen.isEmpty
+                        ? null
+                        : () => Navigator.of(
+                            context,
+                          ).pop(List<String>.of(_chosen)),
                   ),
                 ),
             ],
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
 
+class _Rule extends StatelessWidget {
+  const _Rule();
+
+  @override
+  Widget build(BuildContext context) =>
+      const SizedBox(height: 1, child: ColoredBox(color: AppColors.hairline));
+}
+
+/// One lift to choose, between hairlines, with its drawing.
 class _ExerciseRow extends StatelessWidget {
   const _ExerciseRow({
     required this.name,
@@ -348,16 +391,26 @@ class _ExerciseRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return PressScale(
-      // A list scrolled as often as it is tapped: the settle, not the tick,
-      // so a drag does not stutter across the screen.
-      haptic: false,
-      child: InkWell(
+    final about = aboutLift(catalogue);
+    return Semantics(
+      container: true,
+      button: true,
+      selected: chosen,
+      label: '$name, $about',
+      onTap: onTap,
+      excludeSemantics: true,
+      child: PressScale(
+        // A list scrolled as often as it is tapped: the settle, not the tick,
+        // so a drag does not stutter across the screen.
+        haptic: false,
         onTap: onTap,
-        borderRadius: BorderRadius.circular(AppRadius.chip),
-        child: Padding(
+        child: Container(
           padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+          decoration: const BoxDecoration(
+            // Clear, not absent: the whole row takes the press.
+            color: Colors.transparent,
+            border: Border(top: BorderSide(color: AppColors.hairline)),
+          ),
           child: Row(
             children: <Widget>[
               ExerciseThumb(asset: catalogue?.startImage, size: 44),
@@ -369,28 +422,32 @@ class _ExerciseRow extends StatelessWidget {
                   children: <Widget>[
                     Text(
                       name,
-                      style: theme.textTheme.bodyLarge,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      style: LiftType.text(
+                        16,
+                        weight: LiftType.semi,
+                        height: 1.2,
+                      ),
                     ),
+                    const SizedBox(height: 2),
                     Text(
-                      catalogue?.subtitle ?? 'Your own movement',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: AppColors.textTertiary,
+                      about,
+                      style: LiftType.text(
+                        14,
+                        color: AppColors.textLabel,
+                        height: 1.3,
                       ),
                     ),
                   ],
                 ),
               ),
+              const SizedBox(width: AppSpacing.sm),
               AnimatedSwitcher(
                 duration: AppMotion.fast,
                 child: Icon(
                   chosen ? Icons.check_circle : Icons.add_circle_outline,
                   key: ValueKey<bool>(chosen),
-                  size: 22,
-                  color: chosen
-                      ? AppColors.textPrimary
-                      : AppColors.textTertiary,
+                  size: 24,
+                  color: chosen ? AppColors.textPrimary : AppColors.textLabel,
                 ),
               ),
             ],
@@ -415,28 +472,34 @@ class _CustomRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return PressScale(
-      child: InkWell(
+    final words = 'Add "$name" as your own';
+    return Semantics(
+      container: true,
+      button: true,
+      selected: chosen,
+      label: words,
+      onTap: onTap,
+      excludeSemantics: true,
+      child: PressScale(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(AppRadius.control),
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.md),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 52),
+          color: Colors.transparent,
           child: Row(
             children: <Widget>[
-              Icon(
-                chosen ? Icons.check_circle : Icons.add,
-                size: 18,
-                color: AppColors.textSecondary,
-              ),
-              const SizedBox(width: AppSpacing.md),
               Expanded(
                 child: Text(
-                  'Add "$name" as your own',
-                  style: theme.textTheme.bodyMedium,
-                  maxLines: 1,
+                  words,
+                  style: LiftType.text(16, weight: LiftType.semi, height: 1.25),
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Icon(
+                chosen ? Icons.check_circle : Icons.add_circle_outline,
+                size: 24,
+                color: chosen ? AppColors.textPrimary : AppColors.textLabel,
               ),
             ],
           ),
@@ -446,7 +509,7 @@ class _CustomRow extends StatelessWidget {
   }
 }
 
-/// One filter's chips, in a row that scrolls sideways. At most one is on.
+/// One filter's tags, in a row that scrolls sideways. At most one is on.
 class _ChipRow extends StatelessWidget {
   const _ChipRow({
     required this.label,
@@ -466,32 +529,31 @@ class _ChipRow extends StatelessWidget {
     return Semantics(
       container: true,
       label: label,
-      child: SizedBox(
-        height: 44,
-        // Built whole rather than lazily: fifteen chips at most, and a lazy
-        // row leaves the ones past the edge out of the tree until scrolled.
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: <Widget>[
-              for (final (i, option) in options.indexed) ...<Widget>[
-                if (i > 0) const SizedBox(width: AppSpacing.sm),
-                _FilterChip(
-                  label: option,
-                  selected: option == selected,
-                  onTap: () => onTap(option),
-                ),
-              ],
+      // Built whole rather than lazily: fifteen tags at most, and a lazy row
+      // leaves the ones past the edge out of the tree until scrolled.
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.screen),
+        child: Row(
+          children: <Widget>[
+            for (final (i, option) in options.indexed) ...<Widget>[
+              if (i > 0) const SizedBox(width: AppSpacing.sm),
+              _FilterTag(
+                label: option,
+                selected: option == selected,
+                onTap: () => onTap(option),
+              ),
             ],
-          ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _FilterChip extends StatelessWidget {
-  const _FilterChip({
+/// An outlined tag, filled white while it is on.
+class _FilterTag extends StatelessWidget {
+  const _FilterTag({
     required this.label,
     required this.selected,
     required this.onTap,
@@ -503,7 +565,6 @@ class _FilterChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Semantics(
       button: true,
       selected: selected,
@@ -513,26 +574,34 @@ class _FilterChip extends StatelessWidget {
       child: PressScale(
         haptic: false,
         onTap: onTap,
-        // 44 to tap around a 34 chip, the same rule as the small pill.
-        child: Padding(
+        // 46 to tap around a 36 tag.
+        child: Container(
+          color: Colors.transparent,
           padding: const EdgeInsets.symmetric(vertical: 5),
           child: AnimatedContainer(
             duration: AppMotion.fast,
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+            constraints: const BoxConstraints(minHeight: 36),
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 4),
             decoration: BoxDecoration(
-              color: selected ? AppColors.primary : AppColors.bg,
-              borderRadius: BorderRadius.circular(AppRadius.pill),
+              color: selected
+                  ? AppColors.textPrimary
+                  : AppColors.textPrimary.withValues(alpha: 0),
+              border: Border.all(
+                color: selected ? AppColors.textPrimary : AppColors.choiceEdge,
+              ),
+              borderRadius: SlabTag.radius,
             ),
             child: Center(
               widthFactor: 1,
+              heightFactor: 1,
               child: Text(
                 label,
                 maxLines: 1,
-                style: theme.textTheme.labelLarge?.copyWith(
-                  color: selected
-                      ? AppColors.onPrimary
-                      : AppColors.textSecondary,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                style: LiftType.text(
+                  14,
+                  weight: selected ? LiftType.bold : LiftType.medium,
+                  color: selected ? AppColors.onPrimary : AppColors.textSoft,
+                  height: 1.2,
                 ),
               ),
             ),
