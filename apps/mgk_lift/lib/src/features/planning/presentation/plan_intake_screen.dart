@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
+import '../../../design/design.dart';
+import '../../coaching/presentation/coach_conversation.dart';
 import '../domain/coach_planner.dart';
 import '../domain/intake_flow.dart';
 
@@ -163,6 +165,10 @@ class _PlanIntakeScreenState extends State<PlanIntakeScreen> {
   void _toBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!_scroll.hasClients) return;
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _scroll.jumpTo(_scroll.position.maxScrollExtent);
+        return;
+      }
       _scroll.animateTo(
         _scroll.position.maxScrollExtent,
         duration: AppMotion.base,
@@ -173,7 +179,17 @@ class _PlanIntakeScreenState extends State<PlanIntakeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    // Appears the moment a block could be built, rather than waiting for the
+    // coach to decide the conversation is over. Somebody who has answered
+    // enough should not have to keep chatting to get out.
+    final build = _known.isComplete
+        ? SlabButton(
+            label: 'Build my plan',
+            onPressed: _waiting
+                ? null
+                : () => Navigator.of(context).pop(_known.plan),
+          )
+        : null;
 
     // Backing out mid-turn abandons a call that has already been paid for, and
     // whose answer would have been merged into what the coach knows. The arrow
@@ -181,124 +197,110 @@ class _PlanIntakeScreenState extends State<PlanIntakeScreen> {
     return PopScope(
       canPop: !_waiting,
       child: Scaffold(
-        backgroundColor: AppColors.bg,
-        appBar: AppBar(
-          title: const Text('Build a plan'),
-          // Chrome, not conversation — see StepProgress. A coach that says
-          // "question two of four" out loud is reading its own progress bar
-          // aloud; the count belongs in the frame around the talking.
-          actions: <Widget>[
-            Padding(
-              padding: const EdgeInsets.only(right: AppSpacing.lg),
-              child: Center(
-                child: StepProgress(
-                  // Answers, not position: the bar is the count of fields
-                  // settled, so one sentence covering three moves it three.
-                  step: _known.answered,
-                  total: _known.total,
-                ),
-              ),
-            ),
-          ],
-        ),
+        backgroundColor: AppColors.ground,
         body: SafeArea(
-          child: Column(
-            children: <Widget>[
-              Expanded(
-                child: ConversationView(
-                  controller: _scroll,
-                  children: <Widget>[
-                    for (final turn in _turns) ...<Widget>[
-                      ConversationBubble(
-                        text: turn.text,
-                        fromCoach: turn.fromCoach,
+          child: LayoutBuilder(
+            builder: (context, box) {
+              // Over a keyboard on a small phone, or at the largest text, the
+              // button standing by the field would leave no conversation to
+              // read. It goes to the end of it instead.
+              final roomy =
+                  box.maxHeight >= MediaQuery.textScalerOf(context).scale(340);
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  _head(),
+                  Expanded(child: _conversation(roomy ? null : build)),
+                  if (build != null && roomy)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.screen,
+                        AppSpacing.sm,
+                        AppSpacing.screen,
+                        AppSpacing.xs,
                       ),
-                      // Only under the newest turn, and only while the coach
-                      // is not mid-answer. Options under an older message
-                      // offer to answer a question that has been answered,
-                      // and tapping one would send it as the reply to the
-                      // latest thing said instead.
-                      if (turn == _turns.last && !_waiting && _asking != null)
-                        OptionStack(
-                          options: _asking!.offered,
-                          onSelected: (o) => _sendText(
-                            o,
-                            declining: o == _asking!.skip ? _asking : null,
-                          ),
-                        ),
-                    ],
-                    if (_waiting) const ThinkingIndicator(),
-                    if (_failure != null)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          vertical: AppSpacing.sm,
-                        ),
-                        child: Text(
-                          _failure!.message,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-
-              // Appears the moment a block could be built, rather than waiting
-              // for the coach to decide the conversation is over. Somebody who
-              // has answered enough should not have to keep chatting to get out.
-              if (_known.isComplete)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.lg,
-                    0,
-                    AppSpacing.lg,
-                    AppSpacing.sm,
-                  ),
-                  child: PrimaryButton(
-                    label: 'Build my plan',
-                    onPressed: _waiting
-                        ? null
-                        : () => Navigator.of(context).pop(_known.plan),
-                  ),
-                ),
-
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
-                  0,
-                  AppSpacing.lg,
-                  AppSpacing.md,
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: <Widget>[
-                    Expanded(
-                      child: TextField(
-                        controller: _input,
-                        enabled: !_waiting,
-                        minLines: 1,
-                        maxLines: 4,
-                        textInputAction: TextInputAction.send,
-                        onSubmitted: (_) => _send(),
-                        decoration: const InputDecoration(
-                          hintText: 'Tell your coach',
-                        ),
-                      ),
+                      child: build,
                     ),
-                    const SizedBox(width: AppSpacing.sm),
-                    IconButton.filled(
-                      onPressed: _waiting ? null : _send,
-                      icon: const Icon(Icons.arrow_upward),
-                      tooltip: 'Send',
-                    ),
-                  ],
-                ),
-              ),
-            ],
+                  ConversationField(
+                    key: const ValueKey<String>('field'),
+                    controller: _input,
+                    enabled: !_waiting,
+                    hint: 'Tell your coach',
+                    maxLines: roomy ? 4 : 2,
+                    onSend: _send,
+                  ),
+                ],
+              );
+            },
           ),
         ),
       ),
     );
   }
+
+  /// The title, and how much is settled.
+  ///
+  /// Chrome, not conversation: see [StepProgress]. A coach that says "question
+  /// two of four" out loud is reading its own progress bar aloud; the count
+  /// belongs in the frame around the talking.
+  Widget _head() => Row(
+    children: <Widget>[
+      const Expanded(child: PageHead('Build a plan')),
+      Padding(
+        padding: const EdgeInsets.only(right: AppSpacing.screen),
+        child: Semantics(
+          label: '${_known.answered} of ${_known.total} answered',
+          child: StepProgress(
+            // Answers, not position: the bar is the count of fields settled,
+            // so one sentence covering three moves it three.
+            step: _known.answered,
+            total: _known.total,
+            totalWidth: isLargeText(context) ? 56 : 96,
+          ),
+        ),
+      ),
+    ],
+  );
+
+  Widget _conversation(Widget? foot) => ConversationView(
+    controller: _scroll,
+    padding: const EdgeInsets.fromLTRB(
+      AppSpacing.screen,
+      AppSpacing.md,
+      AppSpacing.screen,
+      AppSpacing.sm,
+    ),
+    children: <Widget>[
+      for (final (i, turn) in _turns.indexed)
+        // Keyed by its place, which a turn keeps: it settles in once, when it
+        // is said, and not again each time somebody else speaks.
+        Entrance(
+          key: ValueKey<int>(i),
+          scaleFrom: turn.fromCoach ? 1 : 0.94,
+          offset: 8,
+          child: ConversationTurn(text: turn.text, fromCoach: turn.fromCoach),
+        ),
+      // Only under the newest turn, and only while the coach is not
+      // mid-answer. Options under an older message offer to answer a question
+      // that has been answered, and tapping one would send it as the reply to
+      // the latest thing said instead.
+      if (_asking case final asking? when !_waiting)
+        Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+          child: ConversationTags(
+            options: asking.offered,
+            onSelected: (o) =>
+                _sendText(o, declining: o == asking.skip ? asking : null),
+          ),
+        ),
+      if (_waiting) const ConversationWait(),
+      if (_failure case final failure?)
+        ConversationFailure(message: failure.message),
+      if (foot != null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+          child: foot,
+        ),
+    ],
+  );
 }

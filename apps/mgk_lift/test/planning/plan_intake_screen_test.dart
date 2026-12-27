@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_ui/mgk_ui.dart';
+import 'package:mgk_lift/src/design/design.dart';
+import 'package:mgk_lift/src/features/coaching/presentation/coach_conversation.dart';
 import 'package:mgk_lift/src/features/planning/domain/coach_planner.dart';
 import 'package:mgk_lift/src/features/planning/domain/intake_flow.dart';
 import 'package:mgk_lift/src/features/planning/domain/plan_intake.dart';
@@ -8,6 +12,8 @@ import 'package:mgk_lift/src/features/planning/domain/plan_builder.dart';
 import 'package:mgk_lift/src/features/planning/domain/plan_proposal.dart';
 import 'package:mgk_lift/src/features/planning/presentation/plan_intake_screen.dart';
 import 'package:mgk_lift/src/features/tracking/domain/session.dart';
+
+import '../tracking/phone_sizes.dart';
 
 /// A planner that extracts whatever it is told to, so a test can drive the
 /// flow one field at a time instead of asserting against a fixed transcript.
@@ -38,6 +44,30 @@ class _Planner implements CoachPlanner {
     required Session session,
   }) => throw UnimplementedError();
 }
+
+/// Answers when it is told to, or not at all, and keeps what it was sent.
+class _HeldPlanner extends _Planner {
+  final Completer<IntakeTurn> turn = Completer<IntakeTurn>();
+  List<PlannerTurn>? sent;
+
+  @override
+  Future<IntakeTurn> intake({
+    required IntakeProgress progress,
+    required List<PlannerTurn> history,
+  }) {
+    sent = history;
+    return turn.future;
+  }
+}
+
+const IntakeProgress _all = IntakeProgress(
+  plan: PlanIntake(
+    daysPerWeek: 4,
+    equipment: 'A full gym',
+    injuryNotes: 'none',
+    goal: 'Get stronger',
+  ),
+);
 
 Widget wrap(Widget child) => MaterialApp(home: child);
 
@@ -103,7 +133,7 @@ void main() {
       await tester.tap(find.text('4 days'));
       await tester.pumpAndSettle();
 
-      expect(find.byType(OptionStack), findsNothing);
+      expect(find.byType(ConversationTags), findsNothing);
     });
 
     testWidgets('a tapped option is sent verbatim', (tester) async {
@@ -187,7 +217,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Build my plan'), findsNothing);
+      expect(find.text('BUILD MY PLAN'), findsNothing);
     });
 
     testWidgets('appears the moment nothing is left to ask', (tester) async {
@@ -211,8 +241,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Build my plan'), findsOneWidget);
-      expect(find.byType(OptionStack), findsNothing);
+      expect(find.text('BUILD MY PLAN'), findsOneWidget);
+      expect(find.byType(ConversationTags), findsNothing);
     });
 
     testWidgets('does not wait on weekdays the shell already defaults', (
@@ -240,7 +270,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Build my plan'), findsOneWidget);
+      expect(find.text('BUILD MY PLAN'), findsOneWidget);
     });
   });
 
@@ -264,4 +294,120 @@ void main() {
       expect(bar.total, IntakeField.values.length);
     });
   });
+
+  group('while the coach answers', () {
+    testWidgets('it says so, takes nothing else, and cannot be left', (
+      tester,
+    ) async {
+      final planner = _HeldPlanner();
+      await pumpPhone(
+        tester,
+        PlanIntakeScreen(planner: planner, opener: IntakeField.days.question),
+      );
+      await tester.enterText(find.byType(TextField), '  3 days, home gym ');
+      await tester.tap(find.byTooltip('Send'));
+      await tester.pump();
+
+      // The opener and what was typed, trimmed, and nothing more.
+      expect(planner.sent!.map((t) => (t.text, t.fromCoach)), <Object>[
+        (IntakeField.days.question, true),
+        ('3 days, home gym', false),
+      ]);
+      expect(find.byType(ConversationWait), findsOneWidget);
+      expect(tester.widget<TextField>(find.byType(TextField)).enabled, isFalse);
+      expect(tester.widget<PopScope>(find.byType(PopScope)).canPop, isFalse);
+
+      planner.turn.complete(
+        const IntakeTurn(reply: 'Noted.', extracted: PlanIntake()),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Noted.'), findsOneWidget);
+      expect(tester.widget<PopScope>(find.byType(PopScope)).canPop, isTrue);
+    });
+
+    testWidgets('a failure is said, under the question it was about', (
+      tester,
+    ) async {
+      final planner = _HeldPlanner();
+      await pumpPhone(
+        tester,
+        PlanIntakeScreen(planner: planner, opener: IntakeField.days.question),
+      );
+      await tester.tap(find.text('3 days'));
+      await tester.pump();
+      planner.turn.completeError(const PlanException(PlanFailure.unavailable));
+      await tester.pumpAndSettle();
+
+      expect(find.text(PlanFailure.unavailable.message), findsOneWidget);
+      expect(find.text('3 days'), findsOneWidget);
+      expect(tester.widget<TextField>(find.byType(TextField)).enabled, isTrue);
+    });
+  });
+
+  testWidgets('the count of answers is said in words', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await pumpPhone(
+      tester,
+      PlanIntakeScreen(planner: _Planner(), initialKnown: _all),
+    );
+    expect(find.bySemanticsLabel('4 of 4 answered'), findsOneWidget);
+    semantics.dispose();
+  });
+
+  for (final phone in kTightPhones) {
+    testWidgets('fits, ${phone.name}', (tester) async {
+      await pumpPhone(
+        tester,
+        PlanIntakeScreen(
+          planner: _Planner(),
+          opener: IntakeField.days.question,
+        ),
+        size: phone.size,
+        text: phone.text,
+      );
+      expect(tester.takeException(), isNull);
+      await scrollThrough(tester);
+      expect(find.text('5 or more').hitTestable(), findsOneWidget);
+    });
+
+    testWidgets('fits ready to build with the keyboard up, ${phone.name}', (
+      tester,
+    ) async {
+      await pumpPhone(
+        tester,
+        PlanIntakeScreen(
+          planner: _Planner(),
+          opener: 'That is everything I need.',
+          initialKnown: _all,
+        ),
+        size: phone.size,
+        text: phone.text,
+      );
+      await tester.showKeyboard(find.byType(TextField));
+      tester.view.viewInsets = const FakeViewPadding(bottom: 253);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Also my knee. ' * 20);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      // Typing survived the button moving out of the keyboard's way.
+      expect(
+        tester
+            .state<EditableTextState>(
+              find.descendant(
+                of: find.byType(TextField),
+                matching: find.byType(EditableText),
+              ),
+            )
+            .widget
+            .focusNode
+            .hasFocus,
+        isTrue,
+      );
+      await scrollThrough(tester);
+      expect(
+        find.widgetWithText(SlabButton, 'BUILD MY PLAN').hitTestable(),
+        findsOneWidget,
+      );
+    });
+  }
 }
