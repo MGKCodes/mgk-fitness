@@ -221,13 +221,32 @@ class _CoachConversationState extends State<CoachConversation> {
     // The way back to what was said before. A conversation ends when the
     // session window lapses, so opening the app no longer puts last week's
     // transcript in front of the runner. This is where it went.
-    trailing: AppIconButton(
-      icon: Icons.history,
-      tooltip: 'Previous conversations',
-      size: 24,
-      color: AppColors.textQuiet,
-      onPressed: () =>
-          unawaited(PastConversationsSheet.show(context, controller: _c)),
+    trailing: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        // A conversation used to end only by being left alone for half an
+        // hour, which nobody can see from here. Asked for on the first phone
+        // that had the tab: "there is no way to start a new conversation?"
+        // Only while there is one to end, and never over a reply still coming.
+        if (!_c.isEmpty)
+          AppIconButton(
+            icon: Icons.add_comment_outlined,
+            tooltip: 'New conversation',
+            size: 24,
+            color: AppColors.textQuiet,
+            onPressed: _c.isAnswering
+                ? null
+                : () => unawaited(_c.startNewSession()),
+          ),
+        AppIconButton(
+          icon: Icons.history,
+          tooltip: 'Previous conversations',
+          size: 24,
+          color: AppColors.textQuiet,
+          onPressed: () =>
+              unawaited(PastConversationsSheet.show(context, controller: _c)),
+        ),
+      ],
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

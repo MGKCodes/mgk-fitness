@@ -505,6 +505,38 @@ void main() {
       expect(find.text('Noted.'), findsOneWidget);
       expect(controller.openRequests.value, 0);
     });
+
+    testWidgets('the runner can end a conversation themselves', (tester) async {
+      // It ended only by being left alone for half an hour, which nothing on
+      // the page says. Asked on the first phone that had the tab: "there is no
+      // way to start a new conversation?"
+      final store = InMemoryCoachMemoryStore();
+      await pump(tester, store, _Chat());
+      await tester.tap(find.text('Coach'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byTooltip('New conversation'),
+        findsNothing,
+        reason: 'there is nothing to end yet',
+      );
+
+      await tester.enterText(find.byType(TextField), 'My calf is sore.');
+      await tester.tap(find.byIcon(Icons.arrow_upward).last);
+      await tester.pumpAndSettle();
+      expect(find.text('Noted.'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('New conversation'));
+      await tester.pumpAndSettle();
+      expect(find.text('My calf is sore.'), findsNothing);
+      expect(find.text('Noted.'), findsNothing);
+      expect(find.byTooltip('New conversation'), findsNothing);
+
+      // Ended, not thrown away.
+      await tester.tap(find.byTooltip('Previous conversations'));
+      await tester.pumpAndSettle();
+      expect(find.text('My calf is sore.'), findsOneWidget);
+    });
   });
 
   group('what recall is allowed to hand the coach', () {
