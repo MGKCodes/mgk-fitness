@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_lift/src/core/database/app_database.dart';
+import 'package:mgk_lift/src/design/design.dart';
 import 'package:mgk_lift/src/features/tracking/data/exercise_lookup.dart';
 import 'package:mgk_lift/src/features/tracking/data/drift_session_recorder.dart';
 import 'package:mgk_lift/src/features/stats/data/drift_session_history.dart';
@@ -11,7 +11,9 @@ import 'package:mgk_lift/src/features/tracking/presentation/active_session_scree
 import 'package:mgk_lift/src/features/tracking/presentation/finish_sheet.dart';
 import 'package:mgk_lift/src/features/tracking/presentation/track_controller.dart';
 import 'package:mgk_lift/src/features/tracking/presentation/workout_library_screen.dart';
+import 'package:mgk_ui/mgk_ui.dart';
 
+import 'phone_sizes.dart';
 import 'session_driver.dart';
 
 /// A three-entry catalogue. The real one is 266 movements and loading it into
@@ -40,11 +42,17 @@ final ExerciseLookup _lookup = ExerciseLookup(<Exercise>[
   ),
 ]);
 
-/// Something inside the library row for [name].
-Finder inRow(String name, Finder what) => find.descendant(
-  of: find.ancestor(of: find.text(name), matching: find.byType(AppCard)).first,
-  matching: what,
+/// The small button on the library's row for [name]: `Start`, `Use`, `Add`.
+Finder tagOf(String name, String label) => find.byWidgetPredicate(
+  (w) => w is SlabTag && w.label == label && w.semanticsLabel == '$label $name',
+  description: '$label on the row of $name',
 );
+
+/// The workout opened in place, as a screen reader hears its lifts.
+List<String?> openLifts(WidgetTester tester) => <String?>[
+  for (final sheet in tester.widgetList<SetSheet>(find.byType(SetSheet)))
+    for (final line in sheet.lines) line.semanticsLabel,
+];
 
 /// Names as movements with the default count.
 List<TemplateMovement> moves(List<String> names) => <TemplateMovement>[
@@ -83,7 +91,7 @@ void main() {
   Future<void> useWorkout(WidgetTester tester, String name) async {
     await tester.tap(slab('Your workouts'));
     await tester.pumpAndSettle();
-    await tester.tap(inRow(name, find.widgetWithText(SmallPill, 'Use')));
+    await tester.tap(tagOf(name, 'Use'));
     await tester.pumpAndSettle();
   }
 
@@ -134,7 +142,7 @@ void main() {
       // R11: three starting points, where one is needed, instead of a
       // catalogue; R5: nothing is built from a blank page.
       for (final split in <String>['Full Body', 'Upper / Lower', 'PPL']) {
-        expect(inRow(split, find.byType(SmallPill)), findsOneWidget);
+        expect(tagOf(split, 'Add'), findsOneWidget);
       }
       expect(find.text('Build one'), findsNothing);
       expect(find.text('Browse ready-made'), findsNothing);
@@ -162,8 +170,10 @@ void main() {
 
       // The whole workout, set by set, in the row — what the preview sheet
       // showed, without the sheet.
-      expect(find.text('4 × 6'), findsOneWidget);
-      expect(find.text('3 sets'), findsOneWidget);
+      expect(openLifts(tester), <String>[
+        'Barbell Bench Press, 4 sets of 6',
+        'Cable Fly, 3 sets',
+      ]);
       expect((await recorder.current())!.exercises, isEmpty);
     });
 
@@ -577,7 +587,7 @@ void main() {
     ) async {
       await openEmpty(tester);
 
-      await tester.tap(inRow('PPL', find.widgetWithText(SmallPill, 'Add')));
+      await tester.tap(tagOf('PPL', 'Add'));
       await tester.pumpAndSettle();
 
       final saved = await library.all();
@@ -592,14 +602,12 @@ void main() {
       expect(saved.map((w) => w.movements), everyElement(isNotEmpty));
       expect(find.text('PPL added: 3 workouts.'), findsOneWidget);
       // And they are the list now, each startable.
-      expect(find.widgetWithText(SmallPill, 'Start'), findsNWidgets(3));
+      expect(find.widgetWithText(SlabTag, 'START'), findsNWidgets(3));
     });
 
     testWidgets('an add can be undone, back to the starters', (tester) async {
       await openEmpty(tester);
-      await tester.tap(
-        inRow('Full Body', find.widgetWithText(SmallPill, 'Add')),
-      );
+      await tester.tap(tagOf('Full Body', 'Add'));
       await tester.pumpAndSettle();
       expect(await library.all(), hasLength(1));
 
@@ -677,15 +685,15 @@ void main() {
         ],
       );
       await openLibrary(tester);
-      expect(find.text('4 × 6'), findsNothing);
+      expect(openLifts(tester), isEmpty);
 
       await tester.tap(find.text('Push'));
       await tester.pumpAndSettle();
-      expect(find.text('4 × 6'), findsOneWidget);
+      expect(openLifts(tester), <String>['A, 4 sets of 6']);
 
       await tester.tap(find.text('Push'));
       await tester.pumpAndSettle();
-      expect(find.text('4 × 6'), findsNothing);
+      expect(openLifts(tester), isEmpty);
     });
 
     testWidgets('opened at a workout, its row is already open', (tester) async {
@@ -703,8 +711,7 @@ void main() {
       );
       await openLibrary(tester, openAt: push.id);
 
-      expect(find.text('4 × 6'), findsOneWidget);
-      expect(find.text('5 × 5'), findsNothing);
+      expect(openLifts(tester), <String>['A, 4 sets of 6']);
     });
 
     testWidgets('Start leaves with the workout; nothing else to answer', (
@@ -716,13 +723,79 @@ void main() {
       );
       final popped = await openLibrary(tester);
 
-      await tester.tap(find.widgetWithText(SmallPill, 'Start'));
+      await tester.tap(find.widgetWithText(SlabTag, 'START'));
       await tester.pumpAndSettle();
 
       final outcome = popped.single! as StartWorkout;
       expect(outcome.workout.id, push.id);
       expect(outcome.discardingOpen, isFalse);
     });
+
+    testWidgets('open, its Start is the one under the sheet', (tester) async {
+      final push = await library.save(
+        name: 'Push',
+        movements: moves(<String>['A']),
+      );
+      final popped = await openLibrary(tester, openAt: push.id);
+      expect(find.byType(SlabTag), findsNothing);
+      await tester.tap(slab('Start'));
+      await tester.pumpAndSettle();
+      expect((popped.single! as StartWorkout).workout.id, push.id);
+    });
+
+    testWidgets('a row says its name, how much, what and when', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await library.save(
+        name: 'Push',
+        movements: moves(<String>['A', 'B', 'C', 'D', 'E']),
+      );
+      await openLibrary(tester);
+      expect(
+        find.bySemanticsLabel(
+          'Push, 5 lifts, 15 sets, not done yet, A, B, C and 2 more',
+        ),
+        findsOneWidget,
+      );
+      expect(find.bySemanticsLabel('Start Push'), findsOneWidget);
+      semantics.dispose();
+    });
+
+    for (final phone in kTightPhones) {
+      testWidgets('fits at ${phone.name}, listed, open and empty', (
+        tester,
+      ) async {
+        Future<void> fits({String? openAt}) async {
+          await pumpPhone(
+            tester,
+            WorkoutLibraryScreen(
+              library: library,
+              lookup: _lookup,
+              offerBlank: true,
+              openAt: openAt,
+            ),
+            size: phone.size,
+            text: phone.text,
+          );
+          await scrollThrough(tester);
+          await tester.pumpWidget(const SizedBox());
+        }
+
+        await fits();
+        final long = await library.save(
+          name: 'Upper body, heavy, the long version',
+          movements: const <TemplateMovement>[
+            TemplateMovement('Barbell Bench Press', sets: 5, repTarget: 5),
+            TemplateMovement(
+              'Single-Arm Cable Lateral Raise (Behind The Back)',
+            ),
+            TemplateMovement('Weighted Pull-Up', sets: 20, repTarget: 200),
+          ],
+        );
+        await library.save(name: 'Pull', movements: moves(<String>['B']));
+        await fits();
+        await fits(openAt: long.id);
+      });
+    }
 
     testWidgets('opened to start something: a blank session leads', (
       tester,
@@ -733,12 +806,10 @@ void main() {
       final popped = await openLibrary(tester, offerBlank: true);
 
       expect(
-        tester.getTopLeft(find.text('Blank session')).dy,
+        tester.getTopLeft(find.text('BLANK SESSION')).dy,
         lessThan(tester.getTopLeft(find.text('Push')).dy),
       );
-      await tester.tap(
-        inRow('Blank session', find.widgetWithText(SmallPill, 'Start')),
-      );
+      await tester.tap(slab('Blank session'));
       await tester.pumpAndSettle();
       expect(popped.single, isA<StartBlank>());
     });
@@ -747,7 +818,7 @@ void main() {
       tester,
     ) async {
       await openLibrary(tester, offerBlank: true);
-      expect(find.text('Blank session'), findsOneWidget);
+      expect(find.text('BLANK SESSION'), findsOneWidget);
       expect(find.text('Nothing saved yet'), findsOneWidget);
       expect(find.text('PPL'), findsOneWidget);
     });
@@ -757,7 +828,7 @@ void main() {
     ) async {
       await library.save(name: 'Push', movements: moves(<String>['A']));
       await openLibrary(tester);
-      expect(find.text('Blank session'), findsNothing);
+      expect(find.text('BLANK SESSION'), findsNothing);
     });
 
     testWidgets('nor with a session open, which it would have to discard', (
@@ -765,7 +836,7 @@ void main() {
     ) async {
       await library.save(name: 'Push', movements: moves(<String>['A']));
       await openLibrary(tester, offerBlank: true, openSessionName: 'Legs');
-      expect(find.text('Blank session'), findsNothing);
+      expect(find.text('BLANK SESSION'), findsNothing);
     });
 
     testWidgets('no photographs: the list is for reading (TR8)', (
@@ -780,7 +851,7 @@ void main() {
       await library.save(name: 'Push', movements: moves(<String>['A']));
       final popped = await openLibrary(tester, openSessionName: 'Legs');
 
-      await tester.tap(find.widgetWithText(SmallPill, 'Start'));
+      await tester.tap(find.widgetWithText(SlabTag, 'START'));
       await tester.pumpAndSettle();
       // Both named: which one is open is the whole question.
       expect(find.text('Legs is still open'), findsOneWidget);
@@ -797,7 +868,7 @@ void main() {
       await library.save(name: 'Push', movements: moves(<String>['A']));
       final popped = await openLibrary(tester, openSessionName: 'Legs');
 
-      await tester.tap(find.widgetWithText(SmallPill, 'Start'));
+      await tester.tap(find.widgetWithText(SlabTag, 'START'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Discard it'));
       await tester.pumpAndSettle();
@@ -813,7 +884,7 @@ void main() {
       await library.save(name: 'Push', movements: moves(<String>['A']));
       final popped = await openLibrary(tester, openSessionName: 'Legs');
 
-      await tester.tap(find.widgetWithText(SmallPill, 'Start'));
+      await tester.tap(find.widgetWithText(SlabTag, 'START'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
@@ -875,7 +946,7 @@ void main() {
 
       await more(tester, 'Push', 'Edit');
 
-      expect(find.text('Edit workout'), findsOneWidget);
+      expect(find.text('EDIT WORKOUT'), findsOneWidget);
       expect(find.widgetWithText(TextField, 'Push'), findsOneWidget);
     });
   });

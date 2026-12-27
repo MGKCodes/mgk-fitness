@@ -4,6 +4,7 @@ import 'package:mgk_units/mgk_units.dart';
 
 import '../../../design/design.dart';
 import '../domain/session.dart';
+import 'menu_sheet.dart';
 import 'session_lines.dart';
 
 /// What was chosen from one of the session's menus.
@@ -41,7 +42,7 @@ Future<SessionChoice?> showLiftMenu(
   final full = !lift.canAddSet;
   return showGlassSheet<SessionChoice>(
     context: context,
-    builder: (sheet) => _Menu(
+    builder: (sheet) => MenuSheet(
       title: lift.name,
       subtitle: lastTime == null ? about : '$about\n$lastTime',
       children: <Widget>[
@@ -99,7 +100,7 @@ Future<SessionChoice?> showSetMenu(
   required SessionSet set,
 }) => showGlassSheet<SessionChoice>(
   context: context,
-  builder: (sheet) => _Menu(
+  builder: (sheet) => MenuSheet(
     title: '${lift.name}, ${setName(lift, set)}',
     children: <Widget>[
       _TypeOfSet(lift: lift, set: set),
@@ -128,7 +129,7 @@ Future<bool?> showSessionMenu(
   final sets = session.completedSets;
   return showGlassSheet<bool>(
     context: context,
-    builder: (sheet) => _Menu(
+    builder: (sheet) => MenuSheet(
       title: session.name,
       subtitle: <String>[
         '$sets ${sets == 1 ? 'set' : 'sets'} logged',
@@ -148,53 +149,13 @@ Future<bool?> showSessionMenu(
             style: LiftType.text(15, color: AppColors.textQuiet),
           )
         else
-          _Row(
+          MenuRow(
             Icons.delete_outline,
             'Discard session',
             danger: true,
             onTap: () => Navigator.of(sheet).pop(true),
           ),
       ],
-    ),
-  );
-}
-
-class _Menu extends StatelessWidget {
-  const _Menu({required this.title, required this.children, this.subtitle});
-
-  final String title;
-  final String? subtitle;
-  final List<Widget> children;
-
-  // As tall as its rows and scrollable below that: a cap overflowed it on a
-  // short screen.
-  @override
-  Widget build(BuildContext context) => SafeArea(
-    child: SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.screen,
-        AppSpacing.md,
-        AppSpacing.screen,
-        AppSpacing.md,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          const SheetHandle(),
-          Text(title, style: LiftType.text(20, weight: LiftType.heavy)),
-          if (subtitle != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: Text(
-                subtitle!,
-                style: LiftType.text(15, color: AppColors.textQuiet),
-              ),
-            ),
-          const SizedBox(height: AppSpacing.md),
-          ...children,
-        ],
-      ),
     ),
   );
 }
@@ -239,7 +200,7 @@ class _Item extends StatelessWidget {
   final bool danger;
 
   @override
-  Widget build(BuildContext context) => _Row(
+  Widget build(BuildContext context) => MenuRow(
     icon,
     label,
     detail: detail,
@@ -248,43 +209,4 @@ class _Item extends StatelessWidget {
         ? null
         : () => Navigator.of(context).pop<SessionChoice>(ChooseAction(choice!)),
   );
-}
-
-class _Row extends StatelessWidget {
-  const _Row(
-    this.icon,
-    this.label, {
-    required this.onTap,
-    this.detail,
-    this.danger = false,
-  });
-
-  final IconData icon;
-  final String label;
-  final String? detail;
-  final VoidCallback? onTap;
-  final bool danger;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = danger ? AppColors.danger : AppColors.textPrimary;
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      minTileHeight: 50,
-      enabled: onTap != null,
-      leading: Icon(icon, color: onTap == null ? null : color, size: 22),
-      title: Text(
-        label,
-        style: LiftType.text(
-          16,
-          weight: LiftType.medium,
-          color: onTap == null ? AppColors.textLabel : color,
-        ),
-      ),
-      subtitle: detail == null
-          ? null
-          : Text(detail!, style: LiftType.text(14, color: AppColors.textLabel)),
-      onTap: onTap,
-    );
-  }
 }

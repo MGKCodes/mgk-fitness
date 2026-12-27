@@ -22,8 +22,10 @@ bool sameDay(DateTime a, DateTime b) =>
 
 /// `Thu 14 Jan`.
 String shortDate(DateTime at) =>
-    '${kWeekdays[at.weekday - 1].substring(0, 3)} ${at.day} '
-    '${_months[at.month - 1]}';
+    '${kWeekdays[at.weekday - 1].substring(0, 3)} ${dayAndMonth(at)}';
+
+/// `14 Jan`.
+String dayAndMonth(DateTime at) => '${at.day} ${_months[at.month - 1]}';
 
 /// `18:30`, or `6:30pm` on a phone set to the twelve-hour clock. [between]
 /// goes before the am or pm, for a column too narrow to hold both.

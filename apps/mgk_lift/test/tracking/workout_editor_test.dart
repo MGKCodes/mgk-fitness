@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mgk_lift/src/design/design.dart';
 import 'package:mgk_lift/src/features/tracking/data/exercise_lookup.dart';
 import 'package:mgk_lift/src/features/tracking/domain/exercise.dart';
 import 'package:mgk_lift/src/features/tracking/domain/session.dart';
 import 'package:mgk_lift/src/features/tracking/domain/workout_library.dart';
 import 'package:mgk_lift/src/features/tracking/presentation/workout_editor_screen.dart';
+
+import 'phone_sizes.dart';
+import 'session_driver.dart';
 
 final ExerciseLookup _lookup = ExerciseLookup(<Exercise>[
   const Exercise(
@@ -60,8 +64,8 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  FilledButton saveButton(WidgetTester tester) =>
-      tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Save'));
+  SlabButton saveButton(WidgetTester tester) =>
+      tester.widget<SlabButton>(slab('Save'));
 
   Future<SavedWorkout> push() => library.save(
     name: 'Push',
@@ -73,7 +77,7 @@ void main() {
 
   testWidgets('Save waits for a movement', (tester) async {
     await open(tester, workout: await push());
-    expect(find.text('Edit workout'), findsOneWidget);
+    expect(find.text('EDIT WORKOUT'), findsOneWidget);
     expect(saveButton(tester).onPressed, isNotNull);
 
     await tester.tap(find.byTooltip('Remove Barbell Bench Press'));
@@ -83,7 +87,7 @@ void main() {
     // A name and nothing in it would start an empty session.
     expect(saveButton(tester).onPressed, isNull);
 
-    await tester.tap(find.text('Add movements'));
+    await tester.tap(slab('Add lifts'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cable Fly'));
     await tester.pump();
@@ -91,7 +95,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(saveButton(tester).onPressed, isNotNull);
-    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.tap(slab('Save'));
     await tester.pumpAndSettle();
 
     final saved = (await library.all()).single;
@@ -136,7 +140,7 @@ void main() {
     await tester.pump();
     await tester.tap(find.byTooltip('One fewer set of Barbell Bench Press'));
     await tester.pump();
-    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.tap(slab('Save'));
     await tester.pumpAndSettle();
 
     expect((await library.all()).single.movements.map((m) => m.sets), <int>[
@@ -161,7 +165,7 @@ void main() {
     await tester.pump();
     await tester.enterText(find.byType(TextField).at(2), '0');
     await tester.pump();
-    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.tap(slab('Save'));
     await tester.pumpAndSettle();
 
     expect(
@@ -185,12 +189,12 @@ void main() {
   testWidgets('editing keeps the id and writes the changes', (tester) async {
     final saved = await push();
     await open(tester, workout: saved);
-    expect(find.text('Edit workout'), findsOneWidget);
+    expect(find.text('EDIT WORKOUT'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField).first, 'Push, heavy');
     await tester.tap(find.byTooltip('Remove Cable Fly'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.tap(slab('Save'));
     await tester.pumpAndSettle();
 
     final edited = (await library.byId(saved.id))!;
@@ -223,7 +227,7 @@ void main() {
     await gesture.up();
     await tester.pumpAndSettle();
 
-    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.tap(slab('Save'));
     await tester.pumpAndSettle();
     expect((await library.byId(saved.id))!.movements, const <TemplateMovement>[
       TemplateMovement('Cable Fly'),
@@ -243,7 +247,7 @@ void main() {
 
       await tester.tap(find.widgetWithText(TextButton, 'Keep editing'));
       await tester.pumpAndSettle();
-      expect(find.text('Edit workout'), findsOneWidget);
+      expect(find.text('EDIT WORKOUT'), findsOneWidget);
     });
 
     testWidgets('Discard leaves, and saves nothing', (tester) async {
@@ -292,25 +296,72 @@ void main() {
     );
     await open(tester, workout: (await library.all()).single);
 
-    // `OutlinedButton.icon` is a private subclass, which `byType` does not
-    // match — hence the predicate.
-    expect(
-      tester
-          .widget<ButtonStyleButton>(
-            find.ancestor(
-              of: find.text('Add movements'),
-              matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
-            ),
-          )
-          .onPressed,
-      isNull,
-    );
+    expect(tester.widget<SlabButton>(slab('Add lifts')).onPressed, isNull);
     expect(
       find.text(
-        '${SessionLimits.movements} movements is the most one workout '
-        'holds.',
+        '${SessionLimits.movements} lifts is the most one workout holds.',
       ),
       findsOneWidget,
     );
   });
+
+  testWidgets('the handle moves a lift at a touch', (tester) async {
+    final saved = await push();
+    await open(tester, workout: saved);
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byIcon(Icons.drag_handle).last),
+    );
+    await tester.pump(const Duration(milliseconds: 50));
+    for (var i = 0; i < 12; i++) {
+      await gesture.moveBy(const Offset(0, -12));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await gesture.up();
+    await tester.pumpAndSettle();
+    await tester.tap(slab('Save'));
+    await tester.pumpAndSettle();
+    expect((await library.byId(saved.id))!.movementNames, <String>[
+      'Cable Fly',
+      'Barbell Bench Press',
+    ]);
+  });
+
+  testWidgets('with every lift taken out, it says there is nothing in it', (
+    tester,
+  ) async {
+    await open(tester, workout: await push());
+    expect(find.text('2 LIFTS'), findsOneWidget);
+    await tester.tap(find.byTooltip('Remove Barbell Bench Press'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Remove Cable Fly'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nothing in it yet.'), findsOneWidget);
+  });
+
+  for (final phone in kTightPhones) {
+    testWidgets('fits at ${phone.name}, under a keyboard too', (tester) async {
+      final long = SavedWorkout(
+        id: 'w',
+        name: 'Upper body, heavy, the long version',
+        movements: const <TemplateMovement>[
+          TemplateMovement('Barbell Bench Press', sets: 5, repTarget: 5),
+          TemplateMovement('Single-Arm Cable Lateral Raise (Behind The Back)'),
+          TemplateMovement('Weighted Pull-Up', sets: 20, repTarget: 200),
+        ],
+        savedAt: DateTime(2026, 9, 1),
+      );
+      await pumpPhone(
+        tester,
+        WorkoutEditorScreen(library: library, lookup: _lookup, workout: long),
+        size: phone.size,
+        text: phone.text,
+      );
+      tester.view.viewInsets = const FakeViewPadding(bottom: 260);
+      await tester.pumpAndSettle();
+      tester.view.viewInsets = FakeViewPadding.zero;
+      await tester.pumpAndSettle();
+      await scrollThrough(tester);
+    });
+  }
 }

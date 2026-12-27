@@ -2,17 +2,19 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
+import '../../../design/design.dart';
 import '../../sync/presentation/backup_scheduler.dart';
 import '../data/exercise_lookup.dart';
 import '../data/starters.dart';
 import '../domain/session.dart';
 import '../domain/workout_library.dart';
 import '../domain/workout_template.dart';
+import 'menu_sheet.dart';
 import 'resume_or_discard.dart';
+import 'session_row.dart';
+import 'today_words.dart';
 import 'workout_editor_screen.dart';
 
 /// What the library was left with.
@@ -44,15 +46,13 @@ final class ResumeOpen extends LibraryOutcome {
 /// **Your workouts** — the lifter's library, and what a session starts from.
 ///
 /// Each row does the two things a row is for: **Start**, and a "…" for Edit,
-/// Duplicate and Delete. Tapping the row opens it in place to every movement
-/// with its sets and reps.
+/// Duplicate and Delete. Tapping the row opens it in place to the workout as
+/// a sheet, a square to a set, with Start as the screen's one filled button.
 ///
 /// **This is where a session starts from** (docs/lift-2.0.0-track.md, TR2 and
-/// TR8): Track's *Start a session* opens it, so it leads with a blank session
-/// above the saved ones. And it is a list to be read, so it sits on the soft
-/// light the session screen uses, on solid rows, with no photographs: over
-/// Track's photograph, with a thumbnail on each starter, the review found it
-/// hard to read.
+/// TR8): Today's *Start a session* opens it, so it leads with a blank session
+/// above the saved ones. And it is a list to be read, so it is rows between
+/// hairlines on a plain ground, with no photographs.
 ///
 /// **There is no preview any more** (the design review's finding 7). A row
 /// opened a sheet that showed the workout and offered Start, which was one
@@ -178,52 +178,32 @@ class _WorkoutLibraryScreenState extends State<WorkoutLibraryScreen> {
   }
 
   Future<void> _more(SavedWorkout workout) async {
-    final choice = await showGlassSheet<_RowAction>(
+    final choice = await showLiftSheet<_RowAction>(
       context: context,
-      builder: (sheet) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.lg,
-            AppSpacing.md,
-            AppSpacing.lg,
-            AppSpacing.md,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              const SheetHandle(),
-              SectionLabel(workout.name),
-              const SizedBox(height: AppSpacing.sm),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.edit_outlined),
-                title: const Text('Edit'),
-                onTap: () => Navigator.of(sheet).pop(_RowAction.edit),
-              ),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.copy_outlined),
-                title: const Text('Duplicate'),
-                onTap: () => Navigator.of(sheet).pop(_RowAction.duplicate),
-              ),
-              const Divider(height: AppSpacing.lg),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(
-                  Icons.delete_outline,
-                  color: AppColors.danger,
-                ),
-                title: const Text(
-                  'Delete',
-                  style: TextStyle(color: AppColors.danger),
-                ),
-                onTap: () => Navigator.of(sheet).pop(_RowAction.delete),
-              ),
-            ],
-          ),
-        ),
-      ),
+      builder: (sheet) {
+        void pick(_RowAction action) => Navigator.of(sheet).pop(action);
+        return MenuSheet(
+          title: workout.name,
+          children: <Widget>[
+            MenuRow(
+              Icons.edit_outlined,
+              'Edit',
+              onTap: () => pick(_RowAction.edit),
+            ),
+            MenuRow(
+              Icons.copy_outlined,
+              'Duplicate',
+              onTap: () => pick(_RowAction.duplicate),
+            ),
+            MenuRow(
+              Icons.delete_outline,
+              'Delete',
+              danger: true,
+              onTap: () => pick(_RowAction.delete),
+            ),
+          ],
+        );
+      },
     );
     if (!mounted || choice == null) return;
     switch (choice) {
@@ -315,163 +295,92 @@ class _WorkoutLibraryScreenState extends State<WorkoutLibraryScreen> {
     );
   }
 
-  /// The glass header's height below the status bar, until it has been
-  /// measured.
-  static const double _headerHeight = 72;
-
-  /// What the header measured, status bar included.
-  double? _header;
-
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final saved = _saved;
-    // Only with nothing open: a blank start on top of a running session would
-    // have to throw that session away, and this row does not ask.
-    final blank = widget.offerBlank && widget.openSessionName == null
-        ? Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.lg),
-            child: _BlankRow(
-              label: widget.startLabel,
-              onStart: () => Navigator.of(context).pop(const StartBlank()),
-            ),
-          )
-        : null;
     return Scaffold(
-      backgroundColor: AppColors.bg,
-      // A soft light, not a photograph (TR8, and the redesign's R13 for the
-      // session screen): this is a list to be read, and Track's photograph
-      // behind it was noise under every row.
-      body: GlowBackdrop(
-        child: Builder(
-          builder: (context) {
-            final top = MediaQuery.paddingOf(context).top;
-            final bottom = MediaQuery.paddingOf(context).bottom;
-            // Measured, not assumed: its two lines grow with the phone's text
-            // size, and the list starts wherever the header actually ends.
-            final header = _header ?? top + _headerHeight;
-            final padding = EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              header + AppSpacing.md,
-              AppSpacing.lg,
-              bottom + AppSpacing.xxl,
-            );
-            return Stack(
-              children: <Widget>[
-                Positioned.fill(
-                  child: Material(
-                    type: MaterialType.transparency,
-                    child: switch (saved) {
-                      // Null is "not read yet", empty is "you have none". A
-                      // spinner where the empty state belongs tells a new
-                      // lifter to wait for something that is never coming.
-                      null => const Center(child: CircularProgressIndicator()),
-                      final List<SavedWorkout> list when list.isEmpty =>
-                        ListView(
-                          padding: padding,
-                          children: <Widget>[
-                            ?blank,
-                            _Starters(onAdd: _addStarter),
-                          ],
-                        ),
-                      final List<SavedWorkout> list => ListView(
-                        padding: padding,
-                        children: <Widget>[
-                          ?blank,
-                          for (final (i, workout) in list.indexed)
-                            Entrance(
-                              index: i,
-                              child: _WorkoutRow(
-                                key: ValueKey<String>(workout.id),
-                                workout: workout,
-                                lastDone: lastDone(workout.id, widget.log),
-                                expanded: _expanded == workout.id,
-                                startLabel: widget.startLabel,
-                                onToggle: () => setState(
-                                  () => _expanded = _expanded == workout.id
-                                      ? null
-                                      : workout.id,
-                                ),
-                                onStart: () => _start(workout),
-                                onMore: () => _more(workout),
-                                backup: widget.backup,
-                              ),
-                            ),
-                          const SizedBox(height: AppSpacing.md),
-                          Text(
-                            'To add one, finish a session and save it as a '
-                            'workout.',
-                            textAlign: TextAlign.center,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: AppColors.textTertiary,
-                            ),
-                          ),
-                        ],
+      backgroundColor: AppColors.ground,
+      body: SafeArea(
+        // The list runs on to the foot of the phone and clears it at its end.
+        bottom: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            const PageHead('Your workouts'),
+            Expanded(
+              // Null is "not read yet", empty is "you have none". A spinner
+              // where the empty state belongs tells a new lifter to wait for
+              // something that is never coming.
+              child: saved == null
+                  ? const Center(
+                      child: SizedBox.square(
+                        dimension: 22,
+                        child: CircularProgressIndicator(strokeWidth: 2),
                       ),
-                    },
-                  ),
-                ),
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  child: _Measured(
-                    onHeight: (h) {
-                      if (h != _header) setState(() => _header = h);
-                    },
-                    child: GlassSurface.bar(
-                      child: Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          AppSpacing.sm,
-                          top + AppSpacing.xs,
-                          AppSpacing.lg,
-                          AppSpacing.sm,
-                        ),
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(minHeight: 56),
-                          child: Row(
-                            children: <Widget>[
-                              AppIconButton(
-                                icon: backIcon(context),
-                                tooltip: 'Back',
-                                color: AppColors.textSecondary,
-                                onPressed: () =>
-                                    Navigator.of(context).maybePop(),
-                              ),
-                              const SizedBox(width: AppSpacing.xs),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisSize: MainAxisSize.min,
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: <Widget>[
-                                    const SectionLabel('Library'),
-                                    Text(
-                                      'Your workouts',
-                                      style: theme.textTheme.titleLarge,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
+                    )
+                  : ListView(
+                      padding: EdgeInsets.fromLTRB(
+                        AppSpacing.screen,
+                        AppSpacing.sm,
+                        AppSpacing.screen,
+                        MediaQuery.paddingOf(context).bottom + AppSpacing.xxl,
                       ),
+                      children: <Widget>[
+                        // Only with nothing open: a blank start on top of a
+                        // running session would have to throw that session
+                        // away, and this does not ask.
+                        if (widget.offerBlank && widget.openSessionName == null)
+                          _Blank(
+                            // With nothing saved it is the way to start. Over
+                            // a list, the workouts are.
+                            filled: saved.isEmpty,
+                            onStart: () =>
+                                Navigator.of(context).pop(const StartBlank()),
+                          ),
+                        if (saved.isEmpty)
+                          _Starters(onAdd: _addStarter)
+                        else
+                          ..._rows(saved),
+                      ],
                     ),
-                  ),
-                ),
-              ],
-            );
-          },
+            ),
+          ],
         ),
       ),
     );
   }
+
+  List<Widget> _rows(List<SavedWorkout> saved) => <Widget>[
+    for (final (i, workout) in saved.indexed)
+      Entrance(
+        key: ValueKey<String>(workout.id),
+        index: i,
+        child: _WorkoutRow(
+          workout: workout,
+          lastDone: lastDone(workout.id, widget.log),
+          expanded: _expanded == workout.id,
+          startLabel: widget.startLabel,
+          onToggle: () => setState(
+            () => _expanded = _expanded == workout.id ? null : workout.id,
+          ),
+          onStart: () => _start(workout),
+          onMore: () => _more(workout),
+          backup: widget.backup,
+        ),
+      ),
+    const SizedBox(height: 1, child: ColoredBox(color: AppColors.hairline)),
+    const SizedBox(height: AppSpacing.lg),
+    Text(
+      'To add one, finish a session and save it as a workout.',
+      style: LiftType.text(14, color: AppColors.textLabel, height: 1.4),
+    ),
+  ];
 }
 
+/// A saved workout: its name and what is in it, Start, and the rest of what
+/// can be done to it. Open, it is the workout as a sheet.
 class _WorkoutRow extends StatelessWidget {
   const _WorkoutRow({
-    super.key,
     required this.workout,
     required this.lastDone,
     required this.expanded,
@@ -493,163 +402,151 @@ class _WorkoutRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final tabular = <FontFeature>[const FontFeature.tabularFigures()];
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-      child: Semantics(
-        expanded: expanded,
-        child: AppCard(
-          onTap: onToggle,
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.lg,
-            AppSpacing.md,
-            AppSpacing.xs,
-            AppSpacing.md,
+    final backup = this.backup;
+    if (backup == null) return _row(context, waiting: false);
+    return ValueListenableBuilder<BackupStatus>(
+      valueListenable: backup,
+      builder: (context, status, _) =>
+          _row(context, waiting: isWaitingForBackup(status, workout.id)),
+    );
+  }
+
+  Widget _row(BuildContext context, {required bool waiting}) {
+    final large = isLargeText(context);
+    final actions = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        if (waiting) ...<Widget>[
+          const ExcludeSemantics(child: NotBackedUpMark()),
+          const SizedBox(width: AppSpacing.sm),
+        ],
+        // Open, Start is the filled button under the sheet.
+        if (!expanded)
+          SlabTag(
+            label: startLabel,
+            semanticsLabel: '$startLabel ${workout.name}',
+            onPressed: onStart,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Row(
-                children: <Widget>[
-                  Expanded(
+        // Out by the button's own padding, so the dots meet the margin.
+        Transform.translate(
+          offset: const Offset(12, 0),
+          child: AppIconButton(
+            icon: Icons.more_horiz,
+            tooltip: 'More for ${workout.name}',
+            color: AppColors.textLabel,
+            onPressed: onMore,
+          ),
+        ),
+      ],
+    );
+    final words = _words(waiting: waiting);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+      decoration: const BoxDecoration(
+        border: Border(top: BorderSide(color: AppColors.hairline)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          // At large text the name takes the width, and what can be done to
+          // it a line of its own.
+          if (large) ...<Widget>[
+            words,
+            Align(alignment: AlignmentDirectional.centerEnd, child: actions),
+          ] else
+            Row(
+              children: <Widget>[
+                Expanded(child: words),
+                const SizedBox(width: AppSpacing.sm),
+                actions,
+              ],
+            ),
+          AnimatedSize(
+            duration: AppMotion.base,
+            curve: AppMotion.standard,
+            alignment: Alignment.topCenter,
+            child: expanded
+                ? Padding(
+                    padding: const EdgeInsets.only(bottom: AppSpacing.md),
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: <Widget>[
-                        Text(
-                          workout.name,
-                          style: theme.textTheme.titleMedium,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                        SetSheet(
+                          lines: workoutLines(workout),
+                          endHeader: '',
+                          endWidth: 0,
+                          nameLines: 3,
                         ),
-                        const SizedBox(height: 2),
-                        Text(
-                          workoutLine(workout, lastDone),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        SlabButton(label: startLabel, onPressed: onStart),
                       ],
                     ),
-                  ),
-                  // A quiet mark on a workout this phone has and the server
-                  // does not — only for somebody signed in, for whom that is
-                  // news. Signed out, every row would carry it, which says
-                  // nothing.
-                  if (backup case final backup?)
-                    ValueListenableBuilder<BackupStatus>(
-                      valueListenable: backup,
-                      builder: (context, status, _) =>
-                          status.state == BackupState.signedOut ||
-                              status.isBackedUp(workout.id)
-                          ? const SizedBox.shrink()
-                          : const Padding(
-                              padding: EdgeInsets.only(right: AppSpacing.sm),
-                              child: Tooltip(
-                                message: 'Not backed up yet',
-                                child: Icon(
-                                  Icons.cloud_off_outlined,
-                                  size: 16,
-                                  color: AppColors.textTertiary,
-                                ),
-                              ),
-                            ),
-                    ),
-                  SmallPill(label: startLabel, onPressed: onStart),
-                  AppIconButton(
-                    icon: Icons.more_horiz,
-                    tooltip: 'More for ${workout.name}',
-                    color: AppColors.textSecondary,
-                    onPressed: onMore,
-                  ),
-                ],
+                  )
+                : const SizedBox(width: double.infinity),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The name, how much is in it, and what: "6 lifts" does not tell a Push
+  /// from a Pull in a list of six. Open, the sheet says what.
+  Widget _words({required bool waiting}) {
+    final line = workoutLine(workout, lastDone);
+    final names = workout.movementNames;
+    final more = names.length - 3;
+    final lifts =
+        '${names.take(3).join(', ')}${more > 0 ? ' and $more more' : ''}';
+    return Semantics(
+      container: true,
+      button: true,
+      expanded: expanded,
+      label: <String>[
+        workout.name,
+        line,
+        if (!expanded && names.isNotEmpty) lifts,
+        if (waiting) 'not backed up yet',
+      ].join(', '),
+      onTap: onToggle,
+      excludeSemantics: true,
+      child: PressScale(
+        // A list is scrolled as often as it is pressed.
+        haptic: false,
+        onTap: onToggle,
+        child: Container(
+          // Clear, not absent: the whole of it takes the press.
+          color: Colors.transparent,
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: <Widget>[
+              Text(
+                workout.name,
+                style: LiftType.text(18, weight: LiftType.heavy, height: 1.2),
               ),
-              AnimatedSize(
-                duration: AppMotion.base,
-                curve: AppMotion.standard,
-                alignment: Alignment.topCenter,
-                child: expanded
-                    ? Padding(
-                        padding: const EdgeInsets.fromLTRB(
-                          0,
-                          AppSpacing.sm,
-                          AppSpacing.md,
-                          0,
-                        ),
-                        child: Column(
-                          children: <Widget>[
-                            for (final (i, m) in workout.movements.indexed)
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: AppSpacing.xs,
-                                ),
-                                child: Row(
-                                  children: <Widget>[
-                                    // At least 24 wide, so the names line up;
-                                    // wider when the text is, rather than
-                                    // breaking "10" in two.
-                                    ConstrainedBox(
-                                      constraints: const BoxConstraints(
-                                        minWidth: 24,
-                                      ),
-                                      child: Padding(
-                                        padding: const EdgeInsets.only(
-                                          right: AppSpacing.xs,
-                                        ),
-                                        child: Text(
-                                          '${i + 1}',
-                                          style: theme.textTheme.bodySmall
-                                              ?.copyWith(
-                                                color: AppColors.textTertiary,
-                                                fontFeatures: tabular,
-                                              ),
-                                        ),
-                                      ),
-                                    ),
-                                    Expanded(
-                                      child: Text(
-                                        m.name,
-                                        style: theme.textTheme.bodyMedium,
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                    const SizedBox(width: AppSpacing.sm),
-                                    Text(
-                                      prescription(m),
-                                      style: theme.textTheme.bodyMedium
-                                          ?.copyWith(
-                                            color: AppColors.textSecondary,
-                                            fontFeatures: tabular,
-                                          ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                          ],
-                        ),
-                      )
-                    : Padding(
-                        padding: const EdgeInsets.only(
-                          top: AppSpacing.xs,
-                          right: AppSpacing.md,
-                        ),
-                        child: Text(
-                          // The movements themselves: "6 movements" does not
-                          // tell a Push from a Pull in a list of six.
-                          workout.movementNames.take(3).join(' · ') +
-                              (workout.movementCount > 3
-                                  ? ' + ${workout.movementCount - 3} more'
-                                  : ''),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: AppColors.textTertiary,
-                          ),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
+              const SizedBox(height: 3),
+              Text(
+                line,
+                style: LiftType.text(
+                  14,
+                  color: AppColors.textQuiet,
+                  height: 1.3,
+                ),
               ),
+              if (!expanded && names.isNotEmpty) ...<Widget>[
+                const SizedBox(height: 2),
+                Text(
+                  lifts,
+                  style: LiftType.text(
+                    14,
+                    color: AppColors.textLabel,
+                    height: 1.3,
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -658,41 +555,54 @@ class _WorkoutRow extends StatelessWidget {
   }
 }
 
-/// Nothing saved yet: the three starting points (R11), each one tap from being
-/// in the library — because an empty list with a builder under it was the same
-/// blank page the library was meant to solve.
+/// A saved workout as rows of the sheet: a square to a set, with the reps it
+/// aims at. A lift with no target has empty squares, as on Today.
+List<SheetLine> workoutLines(SavedWorkout workout) => <SheetLine>[
+  for (final m in workout.movements)
+    SheetLine(
+      name: m.name,
+      squares: <SheetSquare>[
+        for (var n = 0; n < m.sets; n++)
+          SheetSquare('${m.repTarget ?? ''}', SquareState.planned),
+      ],
+      end: '',
+      semanticsLabel:
+          '${m.name}, ${countOf(m.sets, 'set')}'
+          '${m.repTarget == null ? '' : ' of ${m.repTarget}'}',
+    ),
+];
+
+/// Nothing saved yet: the three starting points (R11), each one press from
+/// being in the library, because an empty list with a builder under it was the
+/// same blank page the library was meant to solve.
 class _Starters extends StatelessWidget {
   const _Starters({required this.onAdd});
 
   final ValueChanged<WorkoutSplit> onAdd;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        Text('Nothing saved yet', style: theme.textTheme.titleMedium),
-        const SizedBox(height: AppSpacing.xs),
-        Text(
-          'Start from one of these, or finish a session and save it as a '
-          'workout.',
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: AppColors.textSecondary,
-          ),
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: <Widget>[
+      Text(
+        'Nothing saved yet',
+        style: LiftType.text(20, weight: LiftType.heavy, height: 1.2),
+      ),
+      const SizedBox(height: AppSpacing.xs),
+      Text(
+        'Start from one of these, or finish a session and save it as a '
+        'workout.',
+        style: LiftType.text(16, color: AppColors.textBody, height: 1.4),
+      ),
+      const SizedBox(height: AppSpacing.lg),
+      for (final (i, split) in starterSplits.indexed)
+        Entrance(
+          index: i,
+          child: _StarterRow(split: split, onAdd: () => onAdd(split)),
         ),
-        const SizedBox(height: AppSpacing.lg),
-        for (final (i, split) in starterSplits.indexed)
-          Entrance(
-            index: i,
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-              child: _StarterRow(split: split, onAdd: () => onAdd(split)),
-            ),
-          ),
-      ],
-    );
-  }
+      const SizedBox(height: 1, child: ColoredBox(color: AppColors.hairline)),
+    ],
+  );
 }
 
 class _StarterRow extends StatelessWidget {
@@ -703,41 +613,51 @@ class _StarterRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final sessions = templatesOf(split);
     // The sessions by name, unless the one session is the split's own name
-    // again: "Full Body · Full Body" said nothing twice.
+    // again: "Full Body, Full Body" said nothing twice.
     final holds = sessions.length == 1
         ? '1 workout'
         : sessions.map((t) => t.name).join(', ');
-    // No photograph (TR8): three thumbnails over a fourth picture were what
-    // made this screen hard to read. The name and what it holds are the row.
-    return AppCard(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
-        AppSpacing.md,
-        AppSpacing.md,
-        AppSpacing.md,
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+      decoration: const BoxDecoration(
+        border: Border(top: BorderSide(color: AppColors.hairline)),
       ),
       child: Row(
         children: <Widget>[
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(split.name, style: theme.textTheme.titleMedium),
-                const SizedBox(height: 2),
-                Text(
-                  '${split.daysPerWeek} days a week · $holds',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: AppColors.textSecondary,
+            child: MergeSemantics(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    split.name,
+                    style: LiftType.text(
+                      18,
+                      weight: LiftType.heavy,
+                      height: 1.2,
+                    ),
                   ),
-                ),
-              ],
+                  const SizedBox(height: 3),
+                  Text(
+                    '${split.daysPerWeek} days a week: $holds',
+                    style: LiftType.text(
+                      14,
+                      color: AppColors.textLabel,
+                      height: 1.3,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
           const SizedBox(width: AppSpacing.sm),
-          SmallPill(label: 'Add', onPressed: onAdd),
+          SlabTag(
+            label: 'Add',
+            semanticsLabel: 'Add ${split.name}',
+            onPressed: onAdd,
+          ),
         ],
       ),
     );
@@ -745,97 +665,34 @@ class _StarterRow extends StatelessWidget {
 }
 
 /// A session with nothing in it, above everything saved: what *Start a
-/// session* on Track meant before it opened this screen, kept one tap away.
-class _BlankRow extends StatelessWidget {
-  const _BlankRow({required this.label, required this.onStart});
+/// session* on Today meant before it opened this screen, kept one press away.
+class _Blank extends StatelessWidget {
+  const _Blank({required this.filled, required this.onStart});
 
-  final String label;
+  final bool filled;
   final VoidCallback onStart;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return AppCard(
-      onTap: onStart,
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
-        AppSpacing.md,
-        AppSpacing.md,
-        AppSpacing.md,
-      ),
-      child: Row(
-        children: <Widget>[
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text('Blank session', style: theme.textTheme.titleMedium),
-                const SizedBox(height: 2),
-                Text(
-                  'Add movements as you go.',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          SmallPill(label: label, onPressed: onStart),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: AppSpacing.xl),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        SlabButton(label: 'Blank session', filled: filled, onPressed: onStart),
+        const SizedBox(height: AppSpacing.sm),
+        Text(
+          'Add lifts as you go.',
+          textAlign: TextAlign.center,
+          style: LiftType.text(14, color: AppColors.textLabel, height: 1.35),
+        ),
+      ],
+    ),
+  );
 }
 
-/// `3 × 8`, or `3 sets` when there is no rep target.
-String prescription(TemplateMovement m) => m.repTarget == null
-    ? '${m.sets} ${m.sets == 1 ? 'set' : 'sets'}'
-    : '${m.sets} × ${m.repTarget}';
-
-/// `6 movements · 18 sets · last done 23 Sep`, the line under a workout's name.
+/// `6 lifts, 18 sets, last done 23 Sep`, the line under a workout's name.
 String workoutLine(SavedWorkout w, DateTime? lastDone) => <String>[
-  '${w.movementCount} ${w.movementCount == 1 ? 'movement' : 'movements'}',
-  '${w.setCount} ${w.setCount == 1 ? 'set' : 'sets'}',
-  lastDone == null ? 'not done yet' : 'last done ${_shortDate(lastDone)}',
-].join(' · ');
-
-String _shortDate(DateTime d) => '${d.day} ${_months[d.month - 1]}';
-
-const List<String> _months = <String>[
-  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
-  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-];
-
-/// Reports its child's height after layout — so what sits under a header can
-/// start where the header really ends, at any text size.
-class _Measured extends SingleChildRenderObjectWidget {
-  const _Measured({required this.onHeight, required super.child});
-
-  final ValueChanged<double> onHeight;
-
-  @override
-  RenderObject createRenderObject(BuildContext context) =>
-      _RenderMeasured(onHeight);
-
-  @override
-  void updateRenderObject(BuildContext context, _RenderMeasured renderObject) =>
-      renderObject.onHeight = onHeight;
-}
-
-class _RenderMeasured extends RenderProxyBox {
-  _RenderMeasured(this.onHeight);
-
-  ValueChanged<double> onHeight;
-  double? _last;
-
-  @override
-  void performLayout() {
-    super.performLayout();
-    final h = size.height;
-    if (h == _last) return;
-    _last = h;
-    // After the frame: a report during layout would rebuild mid-layout.
-    SchedulerBinding.instance.addPostFrameCallback((_) => onHeight(h));
-  }
-}
+  countOf(w.movementCount, 'lift'),
+  countOf(w.setCount, 'set'),
+  lastDone == null ? 'not done yet' : 'last done ${dayAndMonth(lastDone)}',
+].join(', ');

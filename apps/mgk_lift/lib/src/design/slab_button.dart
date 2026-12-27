@@ -104,3 +104,67 @@ class SlabButton extends StatelessWidget {
     );
   }
 }
+
+/// A small block for an action on a row, beside what it acts on: `START`.
+///
+/// Always an outline. The filled block is the screen's own.
+class SlabTag extends StatelessWidget {
+  const SlabTag({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.semanticsLabel,
+  });
+
+  /// Written in ordinary case, drawn in capitals.
+  final String label;
+  final VoidCallback onPressed;
+
+  /// What a screen reader says, where the word alone does not say which row:
+  /// `Start Push`.
+  final String? semanticsLabel;
+
+  static const BorderRadius radius = BorderRadius.all(Radius.circular(10));
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: semanticsLabel ?? label,
+      onTap: onPressed,
+      excludeSemantics: true,
+      child: PressScale(
+        onTap: onPressed,
+        focusRadius: radius,
+        focusInset: const EdgeInsets.symmetric(vertical: 5),
+        // 48 to press round a block of 38.
+        child: Container(
+          color: Colors.transparent,
+          padding: const EdgeInsets.symmetric(vertical: 5),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 38),
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 4),
+            decoration: BoxDecoration(
+              border: Border.all(color: AppColors.choiceEdge),
+              borderRadius: radius,
+            ),
+            child: Center(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: Text(
+                label.toUpperCase(),
+                maxLines: 1,
+                style: LiftType.text(
+                  13,
+                  weight: LiftType.heavy,
+                  spacing: 1,
+                  height: 1.2,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -1111,9 +1111,9 @@ void main() {
       await tester.tap(find.text('START A SESSION'));
       await tester.pumpAndSettle();
       expect(find.byType(WorkoutLibraryScreen), findsOneWidget);
-      expect(find.text('Blank session'), findsOneWidget);
+      expect(find.text('BLANK SESSION'), findsOneWidget);
 
-      await tester.tap(find.text('Start').last);
+      await tester.tap(find.widgetWithText(SlabTag, 'START'));
       await tester.pumpAndSettle();
       expect(find.byType(ActiveSessionScreen), findsOneWidget);
       expect(find.text('Cable Fly'), findsOneWidget);
@@ -1129,7 +1129,7 @@ void main() {
       // Nothing saved, so the three starters are under the blank row.
       expect(find.text('Full Body'), findsOneWidget);
 
-      await tester.tap(find.text('Blank session'));
+      await tester.tap(find.text('BLANK SESSION'));
       await tester.pumpAndSettle();
       expect(find.byType(ActiveSessionScreen), findsOneWidget);
       expect(find.text('ADD EXERCISE'), findsOneWidget);

@@ -12,6 +12,9 @@ import 'package:mgk_lift/src/features/stats/presentation/exercise_stats_screen.d
 import 'package:mgk_lift/src/features/stats/presentation/history_screen.dart';
 import 'package:mgk_lift/src/features/tracking/data/exercise_lookup.dart';
 import 'package:mgk_lift/src/features/tracking/domain/session.dart';
+import 'package:mgk_lift/src/features/tracking/domain/workout_library.dart';
+import 'package:mgk_lift/src/features/tracking/presentation/workout_editor_screen.dart';
+import 'package:mgk_lift/src/features/tracking/presentation/workout_library_screen.dart';
 import 'package:mgk_units/mgk_units.dart';
 
 import 'plate.dart';
@@ -150,6 +153,56 @@ ExerciseStatsScreen _lift(
   onOpenSession: (_) {},
 );
 
+SavedWorkout _workout(
+  String id,
+  List<(String, int, int?)> lifts, {
+  int savedOn = 1,
+}) => SavedWorkout(
+  id: id,
+  name: id,
+  movements: <TemplateMovement>[
+    for (final (name, sets, reps) in lifts)
+      TemplateMovement(name, sets: sets, repTarget: reps),
+  ],
+  savedAt: DateTime(2026, 12, savedOn),
+);
+
+final SavedWorkout _push = _workout('Push', const <(String, int, int?)>[
+  ('Barbell Bench Press', 4, 8),
+  ('Incline Dumbbell Press', 3, 10),
+  ('Dumbbell Shoulder Press', 3, 8),
+  ('Cable Fly', 3, 12),
+  ('Cable Tricep Pushdown', 3, null),
+], savedOn: 3);
+
+InMemoryWorkoutLibrary _library() => InMemoryWorkoutLibrary(<SavedWorkout>[
+  _push,
+  _workout('Pull', const <(String, int, int?)>[
+    ('Barbell Row', 3, 8),
+    ('Pull-up', 3, null),
+    ('Barbell Curl', 3, 10),
+  ], savedOn: 2),
+  _workout('Legs', const <(String, int, int?)>[
+    ('Barbell Back Squat', 3, 5),
+    ('Leg Press', 3, 10),
+  ]),
+]);
+
+WorkoutLibraryScreen _workouts(WorkoutLibrary library, {String? openAt}) =>
+    WorkoutLibraryScreen(
+      library: library,
+      lookup: ExerciseLookup(),
+      log: _log,
+      openAt: openAt,
+      offerBlank: true,
+    );
+
+WorkoutEditorScreen _editor(SavedWorkout workout) => WorkoutEditorScreen(
+  library: _library(),
+  lookup: ExerciseLookup(),
+  workout: workout,
+);
+
 void main() {
   group('history', () {
     testWidgets('full', (tester) async {
@@ -215,6 +268,106 @@ void main() {
         '2-lift-small-large-text-page',
         _lift('Barbell Bench Press', _log),
         size: const Size(320, 3400),
+        text: _tight.text,
+      );
+    });
+  });
+
+  group('workouts', () {
+    testWidgets('full', (tester) async {
+      await _draw(tester, '3-workouts-full', _workouts(_library()));
+    });
+    testWidgets('one open', (tester) async {
+      await _draw(
+        tester,
+        '3-workouts-open',
+        _workouts(_library(), openAt: 'Push'),
+      );
+    });
+    testWidgets('more', (tester) async {
+      await _draw(
+        tester,
+        '3-workouts-more',
+        _workouts(_library()),
+        then: () => tester.tap(find.byTooltip('More for Push')),
+      );
+    });
+    testWidgets('delete', (tester) async {
+      await _draw(
+        tester,
+        '3-workouts-delete',
+        _workouts(_library()),
+        then: () async {
+          await tester.tap(find.byTooltip('More for Push'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Delete'));
+        },
+      );
+    });
+    testWidgets('empty', (tester) async {
+      await _draw(
+        tester,
+        '3-workouts-empty',
+        _workouts(InMemoryWorkoutLibrary()),
+      );
+    });
+    testWidgets('small, large text', (tester) async {
+      await _draw(
+        tester,
+        '3-workouts-small-large-text',
+        _workouts(_library()),
+        size: _tight.size,
+        text: _tight.text,
+      );
+    });
+    testWidgets('small, large text, open, the whole page', (tester) async {
+      await _draw(
+        tester,
+        '3-workouts-small-large-text-open',
+        _workouts(_library(), openAt: 'Push'),
+        size: const Size(320, 1900),
+        text: _tight.text,
+      );
+    });
+  });
+
+  group('the editor', () {
+    testWidgets('full', (tester) async {
+      await _draw(tester, '4-editor-full', _editor(_push));
+    });
+    testWidgets('a lift held', (tester) async {
+      TestGesture? held;
+      await _draw(
+        tester,
+        '4-editor-held',
+        _editor(_push),
+        then: () async {
+          held = await tester.startGesture(
+            tester.getCenter(find.text('Incline Dumbbell Press')),
+          );
+          await tester.pump(const Duration(milliseconds: 600));
+          await held!.moveBy(const Offset(0, 40));
+        },
+      );
+      await held!.up();
+      await tester.pumpAndSettle();
+    });
+    testWidgets('empty', (tester) async {
+      await _draw(
+        tester,
+        '4-editor-empty',
+        _editor(_workout('Push', const <(String, int, int?)>[])),
+      );
+    });
+    testWidgets('small', (tester) async {
+      await _draw(tester, '4-editor-small', _editor(_push), size: kSmallPhone);
+    });
+    testWidgets('small, large text', (tester) async {
+      await _draw(
+        tester,
+        '4-editor-small-large-text',
+        _editor(_push),
+        size: _tight.size,
         text: _tight.text,
       );
     });
