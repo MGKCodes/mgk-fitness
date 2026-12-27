@@ -18,6 +18,11 @@ import 'package:mgk_lift/src/features/auth/presentation/sign_in_screen.dart';
 import 'package:mgk_lift/src/features/coaching/data/supabase_coach_memory.dart';
 import 'package:mgk_lift/src/features/entitlement/domain/entitlement.dart';
 import 'package:mgk_lift/src/features/legal/data/account_deletion_service.dart';
+import 'package:mgk_lift/src/features/legal/domain/account_deleter.dart';
+import 'package:mgk_lift/src/features/legal/domain/legal_copy.dart';
+import 'package:mgk_lift/src/features/legal/presentation/delete_account_screen.dart';
+import 'package:mgk_lift/src/features/legal/presentation/legal_document_screen.dart';
+import 'package:mgk_lift/src/features/legal/presentation/legal_screen.dart';
 import 'package:mgk_lift/src/features/legal/presentation/medical_disclaimer_screen.dart';
 import 'package:mgk_lift/src/features/onboarding/presentation/welcome_screen.dart';
 import 'package:mgk_lift/src/features/purchases/domain/purchases.dart';
@@ -29,7 +34,7 @@ import 'package:mgk_lift/src/features/settings/presentation/settings_screen.dart
 import 'package:mgk_lift/src/features/sync/domain/sync_status.dart';
 import 'package:mgk_lift/src/features/sync/presentation/backup_scheduler.dart';
 import 'package:mgk_lift/src/features/tracking/domain/rest_alerts.dart';
-import 'package:mgk_ui/mgk_ui.dart' show EmailSignInSteps;
+import 'package:mgk_ui/mgk_ui.dart' show DestructiveButton, EmailSignInSteps;
 
 import '../tracking/phone_sizes.dart' show bringIntoView;
 import 'plate.dart';
@@ -400,6 +405,98 @@ void main() {
       then: () => tester.ensureVisible(find.text('Privacy')),
     );
   });
+
+  FakeAuth samsAuth() => FakeAuth(account: _sam);
+  DeleteAccountScreen delete(AccountDeleter deleter) => DeleteAccountScreen(
+    auth: samsAuth(),
+    deleter: deleter,
+    eraseThisPhone: () async {},
+    onManageSubscription: () {},
+    platform: TargetPlatform.iOS,
+  );
+  Future<void> confirm(WidgetTester tester) async {
+    await bringIntoView(tester, find.byType(TextField));
+    await tester.enterText(find.byType(TextField), 'DELETE');
+    await tester.pump(const Duration(milliseconds: 300));
+    await press(tester, find.byType(DestructiveButton));
+  }
+
+  testWidgets('the legal screens', (tester) async {
+    final legal = LegalScreen(
+      email: _address,
+      auth: samsAuth(),
+      deleter: FakeAccountDeleter(),
+    );
+    await _draw(tester, '9-legal-full', legal);
+    await _tight(tester, '9-legal-small-large-text', legal);
+    await _draw(
+      tester,
+      '9-document-full',
+      const LegalDocumentScreen(document: privacyPolicy),
+      size: _long,
+    );
+    await _tight(
+      tester,
+      '9-document-small-large-text',
+      const LegalDocumentScreen(document: privacyPolicy),
+    );
+  });
+  testWidgets('deleting an account', (tester) async {
+    await _draw(
+      tester,
+      '10-delete-full',
+      delete(FakeAccountDeleter()),
+      size: _long,
+    );
+    await _draw(
+      tester,
+      '10-delete-waiting',
+      delete(_SlowDeleter()),
+      size: _long,
+      then: () => confirm(tester),
+    );
+    await _draw(
+      tester,
+      '10-delete-failed',
+      delete(_NoDeleter()),
+      size: _long,
+      then: () => confirm(tester),
+    );
+    await _draw(
+      tester,
+      '10-delete-done',
+      delete(FakeAccountDeleter()),
+      then: () => confirm(tester),
+    );
+    await _tight(
+      tester,
+      '10-delete-small-large-text',
+      delete(FakeAccountDeleter()),
+    );
+    await _tight(
+      tester,
+      '10-delete-small-large-text-foot',
+      delete(FakeAccountDeleter()),
+      then: () => bringIntoView(tester, find.text('Keep my account')),
+    );
+  });
+}
+
+/// The server has not answered yet.
+class _SlowDeleter implements AccountDeleter {
+  @override
+  Future<AccountDeletionResult> deleteAccount({required DeletionScope scope}) =>
+      Completer<AccountDeletionResult>().future;
+}
+
+/// The server could not do it.
+class _NoDeleter implements AccountDeleter {
+  @override
+  Future<AccountDeletionResult> deleteAccount({
+    required DeletionScope scope,
+  }) async => throw const AccountDeletionException(
+    'The server could not complete the deletion.',
+  );
 }
 
 /// The store has not answered yet.

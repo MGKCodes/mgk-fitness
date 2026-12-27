@@ -58,7 +58,7 @@ screen.
 | L5 | Plan | Done |
 | L6 | Coach: the conversation, and a proposed change as rows of the sheet | Done, but for a proposed change in the conversation, which needs the coach function |
 | L7 | You | Done, but for health, which is H1 |
-| L8 | The screens behind those: workouts, history, a movement, settings, sign in, the sales screen | History, a lift's stats, workouts, adding a lift, finishing, and the plan's screens (the plans on offer, the questions, the week's editor, swapping a lift) done; settings, account, sign in, the sales screen, welcome, legal and photos left |
+| L8 | The screens behind those: workouts, history, a movement, settings, sign in, the sales screen | History, a lift's stats, workouts, adding a lift, finishing, and the plan's screens (the plans on offer, the questions, the week's editor, swapping a lift), settings, the account, its name, credits, sign in, the welcome, the medical disclaimer, the sales screen, the legal documents and deleting an account done; photos, the menus inside a session and the confirm dialogs left. The steps of signing in, the sales screen's cards and the deletion choice are drawn in mgk_ui and take only Lift's type, fields and buttons |
 | H1 | Health: the ask, and what is read | |
 | H2 | Heart rate in a session, and the workout saved to Health | |
 

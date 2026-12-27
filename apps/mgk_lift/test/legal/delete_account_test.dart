@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mgk_lift/src/design/design.dart';
 import 'package:mgk_lift/src/features/auth/data/fake_auth.dart';
 import 'package:mgk_lift/src/features/auth/domain/account.dart';
 import 'package:mgk_lift/src/features/legal/data/account_deletion_service.dart';
@@ -328,7 +329,7 @@ void main() {
       await arm(tester);
       await tester.tap(find.byType(DestructiveButton));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, 'Done'));
+      await tester.tap(find.widgetWithText(SlabButton, 'Done'));
       await tester.pumpAndSettle();
       return calls;
     }
@@ -408,7 +409,7 @@ void main() {
       );
 
       // Erasing already left the phone unclaimed: nothing to release.
-      await tester.tap(find.widgetWithText(FilledButton, 'Done'));
+      await tester.tap(find.widgetWithText(SlabButton, 'Done'));
       await tester.pumpAndSettle();
       expect(done.released, 0);
     });
