@@ -313,10 +313,7 @@ void main() {
       await tester.tap(headerButton('Finish'));
       await tester.pumpAndSettle();
       await tester.tap(
-        find.descendant(
-          of: find.byType(FinishSheet),
-          matching: find.widgetWithText(FilledButton, 'Finish'),
-        ),
+        find.descendant(of: find.byType(FinishSheet), matching: slab('Finish')),
       );
       await tester.pumpAndSettle();
       await tester.pump(const Duration(seconds: 3));

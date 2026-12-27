@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
 
+import '../../../design/design.dart';
 import '../domain/session.dart';
 import '../domain/workout_library.dart';
 
@@ -97,7 +98,7 @@ class FinishSheet extends StatefulWidget {
     SaveOffer? offer,
     String? title,
     String actionLabel = 'Finish',
-  }) => showGlassSheet<FinishDecision>(
+  }) => showLiftSheet<FinishDecision>(
     context: context,
     builder: (_) => FinishSheet(
       session: session,
@@ -152,7 +153,6 @@ class _FinishSheetState extends State<FinishSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final session = widget.session;
     final unticked = session.untickedSets;
     final sets = session.completedSets;
@@ -167,82 +167,82 @@ class _FinishSheetState extends State<FinishSheet> {
     final kept = session.exercises.length - empty;
     final offer = widget.offer;
 
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(
-          AppSpacing.lg,
-          AppSpacing.md,
-          AppSpacing.lg,
-          AppSpacing.md + MediaQuery.viewInsetsOf(context).bottom,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            const SheetHandle(),
-            Text(
+    String count(int n, String one) => '$n ${n == 1 ? one : '${one}s'}';
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.screen,
+        AppSpacing.md,
+        AppSpacing.screen,
+        AppSpacing.md,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          const SheetHandle(),
+          const SizedBox(height: AppSpacing.xs),
+          Semantics(
+            header: true,
+            child: Text(
               widget.title ?? 'Finish ${session.name}?',
-              style: theme.textTheme.titleLarge,
+              style: LiftType.text(24, weight: LiftType.heavy, height: 1.15),
             ),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              <String>[
-                '$sets ${sets == 1 ? 'set' : 'sets'}',
-                if (volume > 0) Mass.kilograms(volume).label(widget.massUnit),
-                '$kept ${kept == 1 ? 'movement' : 'movements'}',
-              ].join(' · '),
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: AppColors.textSecondary,
-              ),
-            ),
-            if (unticked > 0 || empty > 0) ...<Widget>[
-              const SizedBox(height: AppSpacing.md),
-              AppCard(
-                color: AppColors.elevated,
-                padding: const EdgeInsets.all(AppSpacing.md),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    if (unticked > 0)
-                      _Dropped(
-                        '$unticked ${unticked == 1 ? 'set isn\'t' : 'sets aren\'t'} '
-                        'logged, so ${unticked == 1 ? 'it won\'t' : 'they won\'t'} '
-                        'be saved.',
-                      ),
-                    if (unticked > 0 && empty > 0)
-                      const SizedBox(height: AppSpacing.sm),
-                    if (empty > 0)
-                      _Dropped(
-                        '$empty ${empty == 1 ? 'movement has' : 'movements have'} '
-                        'nothing logged, so ${empty == 1 ? 'it won\'t' : 'they won\'t'} '
-                        'be kept.',
-                      ),
-                  ],
-                ),
-              ),
-            ],
-            if (offer != null) ...<Widget>[
-              const SizedBox(height: AppSpacing.md),
-              _SaveRow(
-                offer: offer,
-                value: _save,
-                onChanged: (on) => setState(() => _save = on),
-                name: _name,
-              ),
-            ],
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            <String>[
+              count(sets, 'set'),
+              if (volume > 0) Mass.kilograms(volume).label(widget.massUnit),
+              count(kept, 'lift'),
+            ].join(', '),
+            style: LiftType.text(16, color: AppColors.textSoft, height: 1.3),
+          ),
+          if (unticked > 0 || empty > 0) ...<Widget>[
             const SizedBox(height: AppSpacing.lg),
-            PrimaryButton(label: widget.actionLabel, onPressed: _done),
-            const SizedBox(height: AppSpacing.xs),
-            AppTextButton(
-              label: 'Keep going',
-              onPressed: () => Navigator.of(context).pop(),
-            ),
+            if (unticked > 0)
+              _Dropped(
+                '$unticked ${unticked == 1 ? 'set isn\'t' : 'sets aren\'t'} '
+                'logged, so ${unticked == 1 ? 'it won\'t' : 'they won\'t'} '
+                'be saved.',
+              ),
+            if (empty > 0)
+              _Dropped(
+                '$empty ${empty == 1 ? 'lift has' : 'lifts have'} '
+                'nothing logged, so ${empty == 1 ? 'it won\'t' : 'they won\'t'} '
+                'be kept.',
+              ),
           ],
-        ),
+          // Under what is dropped, the question's own rule parts the two.
+          if (offer != null && unticked == 0 && empty == 0)
+            const SizedBox(height: AppSpacing.lg),
+          if (offer != null)
+            _SaveRow(
+              offer: offer,
+              value: _save,
+              onChanged: (on) => setState(() => _save = on),
+              name: _name,
+            ),
+          const SizedBox(height: AppSpacing.xl),
+          SlabButton(label: widget.actionLabel, onPressed: _done),
+          const SizedBox(height: AppSpacing.sm),
+          SlabButton(
+            label: 'Keep going',
+            filled: false,
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+        ],
       ),
     );
   }
 }
+
+/// What a screen reader says for a [MovementChange], whose signs it would
+/// otherwise read out or skip.
+String _said(MovementChange change) => <String>[
+  if (change.added.isNotEmpty) 'Adds ${change.added.join(', ')}',
+  if (change.removed.isNotEmpty) 'Takes out ${change.removed.join(', ')}',
+].join('. ');
 
 /// The question, as a switch: what it would do, the change it is about, and a
 /// name when it makes a new workout.
@@ -261,49 +261,46 @@ class _SaveRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final (String title, List<String> lines, bool named) = switch (offer) {
+    final (
+      String title,
+      String? why,
+      MovementChange? change,
+      bool named,
+    ) = switch (offer) {
       UpdateWorkout(
         :final workoutName,
         :final change,
         editedMeanwhile: false,
       ) =>
-        (
-          'Save to $workoutName for next time',
-          <String>[change.describe()],
-          false,
-        ),
+        ('Save to $workoutName for next time', null, change, false),
       UpdateWorkout(:final workoutName, :final change) => (
         'Save to $workoutName anyway',
-        <String>[
-          'It was changed on another phone while you trained. Saving '
-              'replaces that.',
-          change.describe(),
-        ],
+        'It was changed on another phone while you trained. Saving '
+            'replaces that.',
+        change,
         false,
       ),
       SaveAsNewWorkout(:final workoutName, :final change) => (
         "Save today's session as a new workout",
-        <String>[
-          '$workoutName was deleted while you trained.',
-          change.describe(),
-        ],
+        '$workoutName was deleted while you trained.',
+        change,
         true,
       ),
       SaveAsWorkout() => (
         'Save as a workout',
-        <String>['Start it in one tap next time.'],
+        'Start it in one tap next time.',
+        null,
         true,
       ),
     };
 
-    return AppCard(
-      color: AppColors.elevated,
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        AppSpacing.sm,
-        AppSpacing.sm,
-        AppSpacing.sm,
+    final quiet = LiftType.text(15, color: AppColors.textSoft, height: 1.35);
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+      decoration: const BoxDecoration(
+        border: Border.symmetric(
+          horizontal: BorderSide(color: AppColors.hairline),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -315,20 +312,30 @@ class _SaveRow extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      Text(title, style: theme.textTheme.titleSmall),
-                      for (final line in lines) ...<Widget>[
-                        const SizedBox(height: 2),
+                      Text(
+                        title,
+                        style: LiftType.text(
+                          16,
+                          weight: LiftType.semi,
+                          height: 1.25,
+                        ),
+                      ),
+                      if (why != null) ...<Widget>[
+                        const SizedBox(height: 3),
+                        Text(why, style: quiet),
+                      ],
+                      if (change != null) ...<Widget>[
+                        const SizedBox(height: 3),
                         Text(
-                          line,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: AppColors.textSecondary,
-                          ),
+                          change.describe(),
+                          semanticsLabel: _said(change),
+                          style: quiet,
                         ),
                       ],
                     ],
                   ),
                 ),
-                const SizedBox(width: AppSpacing.sm),
+                const SizedBox(width: AppSpacing.md),
                 Switch(value: value, onChanged: onChanged),
               ],
             ),
@@ -339,15 +346,23 @@ class _SaveRow extends StatelessWidget {
             alignment: Alignment.topCenter,
             child: named && value
                 ? Padding(
-                    padding: const EdgeInsets.only(
-                      top: AppSpacing.sm,
-                      right: AppSpacing.xs,
-                      bottom: AppSpacing.xs,
-                    ),
-                    child: TextField(
-                      controller: name,
-                      textCapitalization: TextCapitalization.sentences,
-                      decoration: const InputDecoration(labelText: 'Name'),
+                    padding: const EdgeInsets.only(top: AppSpacing.md),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        const ExcludeSemantics(child: CapLabel('Name')),
+                        const SizedBox(height: AppSpacing.sm),
+                        Semantics(
+                          label: 'Name',
+                          child: TextField(
+                            controller: name,
+                            textCapitalization: TextCapitalization.sentences,
+                            style: liftFieldText(),
+                            cursorColor: AppColors.textPrimary,
+                            decoration: liftField(),
+                          ),
+                        ),
+                      ],
                     ),
                   )
                 : const SizedBox(width: double.infinity),
@@ -365,17 +380,14 @@ class _Dropped extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) => Row(
-    children: <Widget>[
-      const Icon(
-        Icons.radio_button_unchecked,
-        size: 18,
-        color: AppColors.textSecondary,
-      ),
-      const SizedBox(width: AppSpacing.md),
-      Expanded(
-        child: Text(text, style: Theme.of(context).textTheme.bodyMedium),
-      ),
-    ],
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+    decoration: const BoxDecoration(
+      border: Border(top: BorderSide(color: AppColors.hairline)),
+    ),
+    child: Text(
+      text,
+      style: LiftType.text(16, color: AppColors.textBody, height: 1.35),
+    ),
   );
 }

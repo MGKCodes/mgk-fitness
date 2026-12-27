@@ -247,7 +247,7 @@ void main() {
         await tester.enterText(inSheet(find.byType(TextField)), name);
         await tester.pumpAndSettle();
       }
-      await tester.tap(inSheet(find.widgetWithText(FilledButton, 'Finish')));
+      await tester.tap(inSheet(slab('Finish')));
       await tester.pumpAndSettle();
     }
 
@@ -272,7 +272,7 @@ void main() {
       expect(inSheet(find.text('− Cable Fly')), findsOneWidget);
       // The answer most people want, already set.
       expect(tester.widget<Switch>(inSheet(find.byType(Switch))).value, isTrue);
-      await tester.tap(inSheet(find.widgetWithText(FilledButton, 'Finish')));
+      await tester.tap(inSheet(slab('Finish')));
       await tester.pumpAndSettle();
 
       expect((await library.all()).single.movementNames, <String>[
@@ -340,7 +340,7 @@ void main() {
       await tester.tap(headerButton('Finish'));
       await tester.pumpAndSettle();
       expect(inSheet(find.byType(Switch)), findsNothing);
-      await tester.tap(inSheet(find.widgetWithText(FilledButton, 'Finish')));
+      await tester.tap(inSheet(slab('Finish')));
       await tester.pumpAndSettle();
 
       expect(
@@ -378,7 +378,7 @@ void main() {
         tester.widget<Switch>(inSheet(find.byType(Switch))).value,
         isFalse,
       );
-      await tester.tap(inSheet(find.widgetWithText(FilledButton, 'Finish')));
+      await tester.tap(inSheet(slab('Finish')));
       await tester.pumpAndSettle();
 
       expect((await library.all()).single.movements, edited.movements);
@@ -437,7 +437,7 @@ void main() {
       await tester.pumpAndSettle();
       // Named for the workout it was, and editable.
       expect(inSheet(find.widgetWithText(TextField, 'Push')), findsOneWidget);
-      await tester.tap(inSheet(find.widgetWithText(FilledButton, 'Finish')));
+      await tester.tap(inSheet(slab('Finish')));
       await tester.pumpAndSettle();
 
       final all = await library.all();
@@ -463,7 +463,7 @@ void main() {
       );
       // No name asked for until it is wanted.
       expect(inSheet(find.byType(TextField)), findsNothing);
-      await tester.tap(inSheet(find.widgetWithText(FilledButton, 'Finish')));
+      await tester.tap(inSheet(slab('Finish')));
       await tester.pumpAndSettle();
 
       expect(await library.all(), isEmpty);
@@ -500,7 +500,7 @@ void main() {
         findsOneWidget,
       );
       await tester.enterText(inSheet(find.byType(TextField)), 'Chest day');
-      await tester.tap(inSheet(find.widgetWithText(FilledButton, 'Finish')));
+      await tester.tap(inSheet(slab('Finish')));
       await tester.pumpAndSettle();
 
       final saved = (await library.all()).single;
@@ -563,7 +563,7 @@ void main() {
 
       expect(find.byType(FinishSheet), findsOneWidget);
       expect(inSheet(find.byType(Switch)), findsNothing);
-      await tester.tap(inSheet(find.widgetWithText(FilledButton, 'Save')));
+      await tester.tap(inSheet(slab('Save')));
       await tester.pumpAndSettle();
       expect(
         (await library.all()).single.movements,
@@ -857,7 +857,7 @@ void main() {
       expect(find.text('Legs is still open'), findsOneWidget);
       expect(find.textContaining('start Push?'), findsOneWidget);
 
-      await tester.tap(find.text('Resume Legs'));
+      await tester.tap(slab('Resume Legs'));
       await tester.pumpAndSettle();
       expect(popped.single, isA<ResumeOpen>());
     });

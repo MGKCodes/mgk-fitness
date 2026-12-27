@@ -14,6 +14,8 @@ import 'package:mgk_lift/src/features/tracking/data/exercise_lookup.dart';
 import 'package:mgk_lift/src/features/tracking/domain/session.dart';
 import 'package:mgk_lift/src/features/tracking/domain/workout_library.dart';
 import 'package:mgk_lift/src/features/tracking/presentation/exercise_picker_sheet.dart';
+import 'package:mgk_lift/src/features/tracking/presentation/finish_sheet.dart';
+import 'package:mgk_lift/src/features/tracking/presentation/resume_or_discard.dart';
 import 'package:mgk_lift/src/features/tracking/presentation/workout_editor_screen.dart';
 import 'package:mgk_lift/src/features/tracking/presentation/workout_library_screen.dart';
 import 'package:mgk_units/mgk_units.dart';
@@ -450,5 +452,136 @@ void main() {
         },
       );
     });
+  });
+
+  group('finishing', () {
+    /// Push with dips done in place of the flyes, and a set left over.
+    final session = Session(
+      id: 'now',
+      name: 'Push',
+      startedAt: _now.subtract(const Duration(minutes: 50)),
+      exercises: <SessionExercise>[
+        for (final (i, (name, kg, reps)) in const <(String, double, int)>[
+          ('Barbell Bench Press', 62.5, 8),
+          ('Incline Dumbbell Press', 22, 10),
+          ('Dumbbell Shoulder Press', 18, 8),
+          ('Dips', 0, 12),
+          ('Cable Tricep Pushdown', 25, 12),
+        ].indexed)
+          SessionExercise(
+            id: 'now-$i',
+            name: name,
+            orderIndex: i,
+            sets: <SessionSet>[
+              for (var n = 1; n <= 3; n++)
+                SessionSet(
+                  id: 'now-$i-$n',
+                  setNumber: n,
+                  reps: reps,
+                  weightKg: kg,
+                  isCompleted: i < 4 && !(i == 2 && n == 3),
+                ),
+            ],
+          ),
+      ],
+    );
+    final change = MovementChange.between(_push.movements, session);
+
+    Future<void> sheet(
+      WidgetTester tester,
+      String name, {
+      Session? of,
+      SaveOffer? offer,
+      ({Size size, double text}) phone = (size: kPhone, text: 1),
+      Future<void> Function()? then,
+    }) => _draw(
+      tester,
+      name,
+      _under(
+        (context) => FinishSheet.show(
+          context,
+          session: of ?? session,
+          massUnit: MassUnit.kilograms,
+          offer: offer,
+        ),
+      ),
+      size: phone.size,
+      text: phone.text,
+      then: () async {
+        await tester.tap(find.text('open'));
+        await tester.pumpAndSettle();
+        await then?.call();
+      },
+    );
+
+    testWidgets('a changed workout', (tester) async {
+      await sheet(
+        tester,
+        '6-finish-full',
+        offer: UpdateWorkout(workoutName: 'Push', change: change),
+      );
+    });
+
+    testWidgets('a blank session, being named', (tester) async {
+      await sheet(
+        tester,
+        '6-finish-named',
+        of: _log.first,
+        offer: const SaveAsWorkout(suggestedName: 'Evening session'),
+        then: () => tester.tap(find.byType(Switch)),
+      );
+    });
+
+    testWidgets('nothing logged', (tester) async {
+      await sheet(
+        tester,
+        '6-finish-empty',
+        of: Session(id: 'none', name: 'Push', startedAt: _now),
+      );
+    });
+
+    testWidgets('small phone, large text', (tester) async {
+      await sheet(
+        tester,
+        '6-finish-small-large-text',
+        offer: UpdateWorkout(workoutName: 'Push', change: change),
+        phone: _tight,
+      );
+    });
+
+    testWidgets('small phone, large text, at its foot', (tester) async {
+      await sheet(
+        tester,
+        '6-finish-small-large-text-foot',
+        offer: UpdateWorkout(workoutName: 'Push', change: change),
+        phone: _tight,
+        then: () => tester.drag(
+          find.byType(SingleChildScrollView).last,
+          const Offset(0, -900),
+        ),
+      );
+    });
+
+    for (final (name, phone) in <(String, ({Size size, double text}))>[
+      ('6-resume', (size: kPhone, text: 1)),
+      ('6-resume-small-large-text', _tight),
+    ]) {
+      testWidgets(name, (tester) async {
+        await _draw(
+          tester,
+          name,
+          _under(
+            (context) => askResumeOrDiscard(
+              context,
+              openName: 'Legs',
+              wantedName: 'Push',
+            ),
+          ),
+          size: phone.size,
+          text: phone.text,
+          then: () => tester.tap(find.text('open')),
+        );
+      });
+    }
   });
 }

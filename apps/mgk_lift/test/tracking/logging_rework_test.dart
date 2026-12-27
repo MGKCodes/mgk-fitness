@@ -298,10 +298,7 @@ void main() {
       );
 
       await tester.tap(
-        find.descendant(
-          of: find.byType(FinishSheet),
-          matching: find.widgetWithText(FilledButton, 'Finish'),
-        ),
+        find.descendant(of: find.byType(FinishSheet), matching: slab('Finish')),
       );
       await tester.pumpAndSettle();
 
@@ -324,10 +321,10 @@ void main() {
       // Seen on the emulator: movements added and never started went without
       // a word, while a single set left was called out.
       expect(
-        find.text("1 movement has nothing logged, so it won't be kept."),
+        find.text("1 lift has nothing logged, so it won't be kept."),
         findsOneWidget,
       );
-      expect(find.textContaining('1 movement'), findsWidgets);
+      expect(find.textContaining('1 lift'), findsWidgets);
     });
 
     testWidgets('keep going changes nothing', (tester) async {
@@ -337,7 +334,7 @@ void main() {
 
       await tester.tap(headerButton('Finish'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Keep going'));
+      await tester.tap(slab('Keep going'));
       await tester.pumpAndSettle();
 
       expect(await recorder.current(), isNotNull, reason: 'still open');

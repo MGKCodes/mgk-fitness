@@ -58,7 +58,7 @@ screen.
 | L5 | Plan | Done |
 | L6 | Coach: the conversation, and a proposed change as rows of the sheet | Done, but for a proposed change in the conversation, which needs the coach function |
 | L7 | You | Done, but for health, which is H1 |
-| L8 | The screens behind those: workouts, history, a movement, settings, sign in, the sales screen | |
+| L8 | The screens behind those: workouts, history, a movement, settings, sign in, the sales screen | History, a lift's stats, workouts, adding a lift and finishing done; settings, sign in, the sales screen, the plan's screens and photos left |
 | H1 | Health: the ask, and what is read | |
 | H2 | Heart rate in a session, and the workout saved to Health | |
 

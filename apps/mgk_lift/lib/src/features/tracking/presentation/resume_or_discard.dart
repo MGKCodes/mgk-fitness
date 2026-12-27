@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
-
 import 'package:mgk_ui/mgk_ui.dart';
+
+import '../../../design/design.dart';
 
 /// What somebody chose when they tried to start a workout with another open.
 enum OpenSessionChoice { resume, discardAndStart }
@@ -21,27 +22,39 @@ Future<OpenSessionChoice?> askResumeOrDiscard(
   return showDialog<OpenSessionChoice>(
     context: context,
     builder: (context) => AlertDialog(
+      // At a large text size the question and its answers are taller than a
+      // small phone.
+      scrollable: true,
       title: Text('$openName is still open'),
-      content: Text(
-        'Resume it, or discard it and start $wantedName? Discarding drops '
-        "every set you have logged in $openName, and it can't be undone.",
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Text(
+            'Resume it, or discard it and start $wantedName? Discarding drops '
+            "every set you have logged in $openName, and it can't be undone.",
+          ),
+          const SizedBox(height: AppSpacing.xl),
+          SlabButton(
+            // A long name would shrink the word that matters. The title has
+            // it in full.
+            label: openName.length > 14 ? 'Resume it' : 'Resume $openName',
+            onPressed: () =>
+                Navigator.of(context).pop(OpenSessionChoice.resume),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          AppTextButton(
+            label: 'Discard it',
+            onPressed: () =>
+                Navigator.of(context).pop(OpenSessionChoice.discardAndStart),
+            style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+          ),
+          AppTextButton(
+            label: 'Cancel',
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+        ],
       ),
-      actions: <Widget>[
-        AppTextButton(
-          label: 'Cancel',
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        AppTextButton(
-          label: 'Discard it',
-          onPressed: () =>
-              Navigator.of(context).pop(OpenSessionChoice.discardAndStart),
-          style: TextButton.styleFrom(foregroundColor: AppColors.danger),
-        ),
-        AppFilledButton(
-          label: 'Resume $openName',
-          onPressed: () => Navigator.of(context).pop(OpenSessionChoice.resume),
-        ),
-      ],
     ),
   );
 }
