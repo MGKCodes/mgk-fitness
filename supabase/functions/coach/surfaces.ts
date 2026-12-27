@@ -865,6 +865,8 @@ Rules the skeleton MUST follow (a validator rejects violations):
 - A deload every 3 to 4 weeks, its volume ~70% of the week before (is_deload true).
 - The block ends in a taper (phase "taper"): the last weeks drop below the peak.
 - Long run at most ~35% of that week's volume, and never over 37000 meters.
+  If the profile gives long_run_share, the runner has only one or two runs a
+  week: make each week's long run that share of its volume instead.
 - Phases progress base -> build -> peak -> taper.
 All volumes and long runs are in METERS.`;
 
@@ -920,7 +922,9 @@ Rules the week MUST follow (a validator rejects violations):
 - Exactly days_per_week running sessions, only on the runner's available weekdays.
 - Total distance within ~15% of the slot's volume.
 - Exactly one long run; it is the week's longest session, at most ~40% of the
-  week's volume, never over 37000 meters, close to the slot's long run.
+  week's volume, never over 37000 meters, close to the slot's long run. If the
+  profile gives long_run_share, the runner has only one or two runs a week and
+  the ~40% does not apply: the longest run is about that share of the week.
 - Never two hard sessions (threshold or interval) on consecutive days.
 - A deload week is all easy or recovery — no threshold or interval.
 - If the slot gives quality_sessions as 0, the week is easy running only: easy
