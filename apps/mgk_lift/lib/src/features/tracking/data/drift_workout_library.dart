@@ -176,7 +176,7 @@ class DriftWorkoutLibrary implements WorkoutLibrary {
     List<TemplateMovement> movements,
   ) async {
     if (movements.length > SessionLimits.movements) {
-      throw const SessionLimitReached('${SessionLimits.movements} movements');
+      throw const SessionLimitReached('${SessionLimits.movements} lifts');
     }
     for (var i = 0; i < movements.length; i++) {
       final m = movements[i];

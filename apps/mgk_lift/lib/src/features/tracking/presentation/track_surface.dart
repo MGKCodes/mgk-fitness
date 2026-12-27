@@ -786,7 +786,7 @@ class _Day extends StatelessWidget {
           'No session yet today.',
           hasLibrary
               ? 'Pick a workout, or start blank.'
-              : 'Add movements as you go.',
+              : 'Add lifts as you go.',
         );
       case _TodayKind.first:
         // **The backup half only for somebody with an account.** This said

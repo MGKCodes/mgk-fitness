@@ -125,12 +125,12 @@ class EmptySession extends StatelessWidget {
           const SizedBox(height: AppSpacing.xs),
           Text(
             editing
-                ? 'Add a movement, or go back and delete the session.'
-                : 'Add the first movement when you get to it.',
+                ? 'Add a lift, or go back and delete the session.'
+                : 'Add the first lift when you get to it.',
             style: LiftType.text(16, color: AppColors.textQuiet, height: 1.35),
           ),
           const SizedBox(height: AppSpacing.xl),
-          SlabButton(label: 'Add exercise', onPressed: onAdd),
+          SlabButton(label: 'Add a lift', onPressed: onAdd),
           if (onOpenLibrary != null && !editing) ...<Widget>[
             const SizedBox(height: 10),
             SlabButton(

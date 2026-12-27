@@ -242,7 +242,7 @@ class PlanSurface extends StatelessWidget {
         mark: _Number(2),
         title: 'It builds your week',
         body:
-            'A split for your days, with sets and reps for each movement. It '
+            'A split for your days, with sets and reps for each lift. It '
             'runs until you change it.',
       ),
       const _Point(

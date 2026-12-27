@@ -117,7 +117,7 @@ class SessionHeader extends StatelessWidget {
             ),
             AppIconButton(
               icon: Icons.add,
-              tooltip: 'Add exercise',
+              tooltip: 'Add a lift',
               onPressed: onAdd,
               color: AppColors.textPrimary,
             ),

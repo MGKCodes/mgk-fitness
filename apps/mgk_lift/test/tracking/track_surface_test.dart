@@ -277,7 +277,7 @@ void main() {
         log: <Session>[finished('Push', DateTime(2026, 9, 29, 18))],
         onStartSession: () => blank++,
       );
-      expect(find.text('Add movements as you go.'), findsOneWidget);
+      expect(find.text('Add lifts as you go.'), findsOneWidget);
       await tester.tap(find.text('START A SESSION'));
       expect(blank, 1);
     });
@@ -1132,7 +1132,7 @@ void main() {
       await tester.tap(find.text('BLANK SESSION'));
       await tester.pumpAndSettle();
       expect(find.byType(ActiveSessionScreen), findsOneWidget);
-      expect(find.text('ADD EXERCISE'), findsOneWidget);
+      expect(find.text('ADD A LIFT'), findsOneWidget);
 
       // And backing out leaves Track offering it back.
       await tester.tap(find.byIcon(Icons.arrow_back));

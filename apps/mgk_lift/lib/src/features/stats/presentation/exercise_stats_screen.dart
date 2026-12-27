@@ -316,7 +316,7 @@ class _WorkingWeights extends StatelessWidget {
           // The set behind the numbers, so they can be traced to a session
           // the lifter remembers.
           'A guide, not a target. Worked out from '
-          '${from.weight.label(massUnit)} × ${from.reps} on '
+          '${from.weight.label(massUnit)} for ${from.reps} on '
           '${_date(from.on, today)}, your best set of the last six weeks, '
           'with a rep left in the tank.',
         ),

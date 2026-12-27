@@ -186,7 +186,7 @@ enum WalkthroughStep {
   reorder(
     WalkthroughPlace.practice,
     WalkthroughSpot.movement,
-    'Hold a movement and drag it to change the order.',
+    'Hold a lift and drag it to change the order.',
   ),
 
   /// The last step: [kWalkthroughStart], and no Skip, since the button is the

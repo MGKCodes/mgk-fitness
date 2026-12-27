@@ -175,7 +175,7 @@ class DriftSessionRecorder implements SessionRecorder {
   ) async {
     final existing = await _exerciseRows(workoutId);
     if (existing.length + names.length > SessionLimits.movements) {
-      throw const SessionLimitReached('${SessionLimits.movements} movements');
+      throw const SessionLimitReached('${SessionLimits.movements} lifts');
     }
     var next = existing.isEmpty
         ? 0
@@ -221,7 +221,7 @@ class DriftSessionRecorder implements SessionRecorder {
         final existing = await _exerciseRows(open.id);
         if (existing.length + movements.length > SessionLimits.movements) {
           throw const SessionLimitReached(
-            '${SessionLimits.movements} movements',
+            '${SessionLimits.movements} lifts',
           );
         }
         var next = existing.isEmpty
@@ -407,7 +407,7 @@ class DriftSessionRecorder implements SessionRecorder {
   ) async {
     final existing = await _exerciseRows(open.id);
     if (existing.length >= SessionLimits.movements) {
-      throw const SessionLimitReached('${SessionLimits.movements} movements');
+      throw const SessionLimitReached('${SessionLimits.movements} lifts');
     }
     for (final e in existing.where(
       (e) => e.orderIndex >= exercise.orderIndex,
@@ -474,7 +474,7 @@ class DriftSessionRecorder implements SessionRecorder {
     } else {
       final existing = await _exerciseRows(open.id);
       if (existing.length >= SessionLimits.movements) {
-        throw const SessionLimitReached('${SessionLimits.movements} movements');
+        throw const SessionLimitReached('${SessionLimits.movements} lifts');
       }
     }
     for (final e in await _exerciseRows(open.id)) {

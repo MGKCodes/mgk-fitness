@@ -102,7 +102,7 @@ void main() {
       // The range Epley is least sure of says so.
       expect(find.text('90 to 100 kg'), findsOneWidget);
       expect(find.text('The roughest guess'), findsOneWidget);
-      expect(find.textContaining('120 kg × 6 on 3 Aug'), findsOneWidget);
+      expect(find.textContaining('120 kg for 6 on 3 Aug'), findsOneWidget);
       expect(find.text('EST. 1RM'), findsNothing);
       expect(find.text('144 kg'), findsNothing);
     });

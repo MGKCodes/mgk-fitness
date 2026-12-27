@@ -178,7 +178,7 @@ void main() {
     await tester.pumpAndSettle();
 
     await liftMenu(tester);
-    expect(find.text('Your own movement'), findsOneWidget);
+    expect(find.text('Your own lift'), findsOneWidget);
   });
 
   testWidgets('an empty session offers the library before a blank card', (
@@ -202,7 +202,7 @@ void main() {
 
     expect(slab('Your workouts'), findsOneWidget);
     expect(find.textContaining('template'), findsNothing);
-    expect(slab('Add exercise'), findsOneWidget);
+    expect(slab('Add a lift'), findsOneWidget);
   });
 
   testWidgets('a saved workout lays out its sets, and no weight of its own', (

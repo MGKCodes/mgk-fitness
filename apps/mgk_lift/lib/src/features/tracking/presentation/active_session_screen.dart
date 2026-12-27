@@ -911,7 +911,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
       context,
       spot: spot,
       about: known == null
-          ? 'Your own movement'
+          ? 'Your own lift'
           : known.muscleGroup == known.equipment
           ? known.muscleGroup
           : '${known.muscleGroup}, ${known.equipment.toLowerCase()}',

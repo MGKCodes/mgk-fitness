@@ -126,7 +126,7 @@ void main() {
       // A build with no on-device database. An action that cannot work is
       // worse than no action.
       expect(slab('Your workouts'), findsNothing);
-      expect(slab('Add exercise'), findsOneWidget);
+      expect(slab('Add a lift'), findsOneWidget);
     });
 
     testWidgets('an empty library offers the three starters, and no builder', (
