@@ -88,6 +88,9 @@ class FigureTile extends StatelessWidget {
                         13,
                         weight: LiftType.bold,
                         color: AppColors.textLabel,
+                        // No taller than the figure, so a tile with a unit
+                        // and one without sit on the same line.
+                        height: 1,
                       ),
                     ),
                   ],

@@ -1244,9 +1244,7 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
             child: DecoratedBox(
               decoration: BoxDecoration(
                 gradient: PhotoGround.gradient(
-                  // Today and Plan stand on the darker ground (decision
-                  // 0012). You moves to it when it is rebuilt.
-                  shown == LiftTab.you ? AppColors.bg : AppColors.ground,
+                  AppColors.ground,
                   <ScrimStop>[
                     (0, 0),
                     (_fade / (_fade + IconTabBar.heightOf(context)), 1),
