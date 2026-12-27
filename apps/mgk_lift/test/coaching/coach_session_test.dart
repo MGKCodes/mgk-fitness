@@ -186,7 +186,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Yesterday'), findsOneWidget);
+      expect(find.text('YESTERDAY'), findsOneWidget);
       expect(find.text('6 messages'), findsOneWidget);
       expect(find.text('Why has my bench stalled?'), findsOneWidget);
     });

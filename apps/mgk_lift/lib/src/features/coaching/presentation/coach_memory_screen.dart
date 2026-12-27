@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
+import '../../../design/design.dart';
+import '../../tracking/presentation/today_opening.dart';
 import '../domain/coach_memory.dart';
 
 /// What the coach remembers, shown to the person it is about.
@@ -113,21 +115,33 @@ class _CoachMemoryScreenState extends State<CoachMemoryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final memory = _memory;
 
     return Scaffold(
-      backgroundColor: AppColors.bg,
-      appBar: AppBar(title: const Text('What your coach remembers')),
+      backgroundColor: AppColors.ground,
+      appBar: AppBar(backgroundColor: AppColors.ground),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(
-            AppSpacing.xl,
-            AppSpacing.lg,
-            AppSpacing.xl,
+            AppSpacing.screen,
+            0,
+            AppSpacing.screen,
             AppSpacing.xxl,
           ),
           children: <Widget>[
+            Semantics(
+              header: true,
+              child: Text(
+                'What your coach remembers',
+                style: LiftType.text(
+                  30,
+                  weight: LiftType.heavy,
+                  spacing: -0.8,
+                  height: 1.05,
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
             Text(
               // Said once, plainly, on the screen that proves it. The coach
               // screen promising this and nowhere showing it would be the
@@ -135,10 +149,7 @@ class _CoachMemoryScreenState extends State<CoachMemoryScreen> {
               'Your coach keeps a few notes about you between conversations, so '
               'it does not start from nothing every time. It is written from '
               'what you have told it, and only you can see it.',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: AppColors.textSecondary,
-                height: 1.4,
-              ),
+              style: LiftType.text(16, color: AppColors.textBody, height: 1.4),
             ),
             const SizedBox(height: AppSpacing.xl),
 
@@ -157,31 +168,35 @@ class _CoachMemoryScreenState extends State<CoachMemoryScreen> {
                     'or two.',
               )
             else ...<Widget>[
-              AppCard(
+              Container(
+                padding: const EdgeInsets.all(AppSpacing.lg),
+                decoration: BoxDecoration(
+                  border: Border.all(color: AppColors.choiceEdge),
+                  borderRadius: CoachFrame.radius,
+                ),
                 child: SelectableText(
                   memory.summary,
-                  style: theme.textTheme.bodyMedium?.copyWith(height: 1.5),
+                  style: LiftType.text(17, height: 1.45),
                 ),
               ),
               if (memory.updatedAt != null) ...<Widget>[
-                const SizedBox(height: AppSpacing.sm),
+                const SizedBox(height: AppSpacing.md),
                 Text(
                   // "When did it decide that" is the first question anyone asks
                   // about a sentence they disagree with.
                   'Last updated ${_when(memory.updatedAt!, widget.now)}',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: AppColors.textTertiary,
-                  ),
+                  style: LiftType.text(14, color: AppColors.textLabel),
                 ),
               ],
               const SizedBox(height: AppSpacing.xl),
               Text(
                 'You cannot edit this. Your coach rewrites it as you talk, so '
                 'a change here would not last. If it has something wrong, '
-                'telling your coach is what fixes it — or clear it and start '
+                'telling your coach is what fixes it. Or clear it and start '
                 'again.',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: AppColors.textTertiary,
+                style: LiftType.text(
+                  14,
+                  color: AppColors.textLabel,
                   height: 1.4,
                 ),
               ),
@@ -215,20 +230,16 @@ class _Message extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         Text(
           text,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: AppColors.textTertiary,
-            height: 1.4,
-          ),
+          style: LiftType.text(16, color: AppColors.textBody, height: 1.4),
         ),
-        if (onRetry != null) ...<Widget>[
-          const SizedBox(height: AppSpacing.md),
-          AppTextButton(label: 'Try again', onPressed: onRetry),
+        if (onRetry case final retry?) ...<Widget>[
+          const SizedBox(height: AppSpacing.xs),
+          QuietAction(label: 'Try again', onPressed: retry),
         ],
       ],
     );

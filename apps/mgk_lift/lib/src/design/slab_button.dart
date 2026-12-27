@@ -15,9 +15,10 @@ class SlabButton extends StatelessWidget {
     this.filled = true,
     this.compact = false,
     this.busy = false,
+    this.capitals = true,
   });
 
-  /// Written in ordinary case, drawn in capitals.
+  /// Written in ordinary case, drawn in capitals unless [capitals] is off.
   final String label;
 
   /// Null draws it disabled.
@@ -31,6 +32,10 @@ class SlabButton extends StatelessWidget {
 
   /// Swaps the label for a spinner and ignores presses.
   final bool busy;
+
+  /// Off for an answer whose exact words matter, such as agreeing to the
+  /// consent sheet.
+  final bool capitals;
 
   static const BorderRadius radius = BorderRadius.all(Radius.circular(14));
   static const double height = 58;
@@ -82,13 +87,13 @@ class SlabButton extends StatelessWidget {
                   : FittedBox(
                       fit: BoxFit.scaleDown,
                       child: Text(
-                        label.toUpperCase(),
+                        capitals ? label.toUpperCase() : label,
                         maxLines: 1,
                         style: LiftType.text(
                           15,
                           weight: LiftType.heavy,
                           color: ink,
-                          spacing: 1.2,
+                          spacing: capitals ? 1.2 : 0.2,
                         ),
                       ),
                     ),

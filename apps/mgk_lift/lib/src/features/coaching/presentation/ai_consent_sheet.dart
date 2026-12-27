@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
+import '../../../design/design.dart';
 import '../../legal/domain/legal_copy.dart';
 import '../../legal/presentation/legal_document_screen.dart';
+import '../../tracking/presentation/today_opening.dart';
 import '../domain/ai_consent.dart';
 
 /// Where the lifter is asked whether their training may go to the AI provider.
@@ -68,19 +70,16 @@ class AiConsentSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final body = theme.textTheme.bodyMedium?.copyWith(
-      color: AppColors.textSecondary,
-      height: 1.45,
-    );
+    final body = LiftType.text(15, color: AppColors.textBody, height: 1.45);
     // Solid, like Run's: behind a sheet is a scrim, and this one is read
     // before it is answered.
     return DecoratedBox(
       decoration: const BoxDecoration(
-        color: AppColors.surface,
+        color: AppColors.ground,
         borderRadius: BorderRadius.vertical(
           top: Radius.circular(AppRadius.sheet),
         ),
+        border: Border(top: BorderSide(color: AppColors.choiceEdge)),
       ),
       child: SafeArea(
         top: false,
@@ -100,34 +99,41 @@ class AiConsentSheet extends StatelessWidget {
               // gets cut off on a small phone with large text.
               Flexible(
                 child: ScrollEdgeFade(
+                  color: AppColors.ground,
                   child: SingleChildScrollView(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.lg,
+                      horizontal: AppSpacing.screen,
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        Text(
-                          title,
-                          style: theme.textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.w700,
+                        Semantics(
+                          header: true,
+                          child: Text(
+                            title,
+                            style: LiftType.text(
+                              26,
+                              weight: LiftType.heavy,
+                              spacing: -0.6,
+                              height: 1.1,
+                            ),
                           ),
                         ),
-                        const SizedBox(height: AppSpacing.sm),
+                        const SizedBox(height: AppSpacing.md),
                         Text(intro, style: body),
                         const SizedBox(height: AppSpacing.lg),
-                        const SectionLabel('What is sent'),
+                        const CapLabel('What is sent'),
                         const SizedBox(height: AppSpacing.sm),
                         for (final line in sent) _Point(line, style: body),
                         const SizedBox(height: AppSpacing.md),
-                        const SectionLabel('Never sent'),
+                        const CapLabel('Never sent'),
                         const SizedBox(height: AppSpacing.sm),
                         for (final line in neverSent) _Point(line, style: body),
                         const SizedBox(height: AppSpacing.md),
                         Text(control, style: body),
                         const SizedBox(height: AppSpacing.sm),
                         Text(withdraw, style: body),
-                        AppTextButton(
+                        QuietAction(
                           label: 'Read how your coach uses AI',
                           onPressed: () => Navigator.of(context).push(
                             MaterialPageRoute<void>(
@@ -142,24 +148,32 @@ class AiConsentSheet extends StatelessWidget {
                   ),
                 ),
               ),
+              // Side by side and the same size, so a no is as easy as a yes.
+              // In the words above, not in capitals.
               Padding(
                 padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
+                  AppSpacing.screen,
                   AppSpacing.sm,
-                  AppSpacing.lg,
+                  AppSpacing.screen,
                   AppSpacing.lg,
                 ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
+                child: Row(
                   children: <Widget>[
-                    PrimaryButton(
-                      label: agreeLabel,
-                      onPressed: () => Navigator.of(context).pop(true),
+                    Expanded(
+                      child: SlabButton(
+                        label: notNowLabel,
+                        capitals: false,
+                        filled: false,
+                        onPressed: () => Navigator.of(context).pop(false),
+                      ),
                     ),
-                    const SizedBox(height: AppSpacing.xs),
-                    AppTextButton(
-                      label: notNowLabel,
-                      onPressed: () => Navigator.of(context).pop(false),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: SlabButton(
+                        label: agreeLabel,
+                        capitals: false,
+                        onPressed: () => Navigator.of(context).pop(true),
+                      ),
                     ),
                   ],
                 ),

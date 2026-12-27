@@ -2,9 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_lift/src/features/coaching/data/supabase_coach.dart';
 import 'package:mgk_lift/src/features/coaching/domain/coach.dart';
+import 'package:mgk_lift/src/features/coaching/presentation/coach_conversation.dart';
 import 'package:mgk_lift/src/features/coaching/presentation/coach_screen.dart';
 
 Widget wrap(Widget child) => MaterialApp(home: child);
@@ -373,7 +373,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.byType(OptionStack), findsNothing);
+      expect(find.byType(ConversationTags), findsNothing);
     });
   });
 }

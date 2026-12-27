@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
+import '../../../design/design.dart';
 import '../domain/coach.dart';
+import 'coach_conversation.dart';
 import 'day_label.dart';
 
 /// Previous conversations with the coach, and one of them read back.
@@ -93,10 +95,11 @@ class _PastConversationsSheetState extends State<PastConversationsSheet> {
       height: height,
       child: DecoratedBox(
         decoration: const BoxDecoration(
-          color: AppColors.surface,
+          color: AppColors.ground,
           borderRadius: BorderRadius.vertical(
             top: Radius.circular(AppRadius.sheet),
           ),
+          border: Border(top: BorderSide(color: AppColors.choiceEdge)),
         ),
         child: SafeArea(
           top: false,
@@ -109,15 +112,18 @@ class _PastConversationsSheetState extends State<PastConversationsSheet> {
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
+                  AppSpacing.screen,
                   AppSpacing.xs,
-                  AppSpacing.sm,
-                  AppSpacing.sm,
+                  AppSpacing.md,
+                  AppSpacing.xs,
                 ),
                 child: Row(
                   children: <Widget>[
                     const Expanded(
-                      child: SectionLabel('Previous conversations'),
+                      child: CapLabel(
+                        'Previous conversations',
+                        color: AppColors.textPrimary,
+                      ),
                     ),
                     AppIconButton(
                       icon: Icons.close,
@@ -149,17 +155,17 @@ class _PastConversationsSheetState extends State<PastConversationsSheet> {
       );
     }
     if (conversations.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.fromLTRB(
-          AppSpacing.lg,
+      return SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.screen,
           0,
-          AppSpacing.lg,
+          AppSpacing.screen,
           AppSpacing.xl,
         ),
         child: Text(
           'Nothing here yet. Conversations you have with your coach are kept '
           'once they end, so you can read them back.',
-          style: TextStyle(color: AppColors.textSecondary, height: 1.45),
+          style: LiftType.text(16, color: AppColors.textBody, height: 1.4),
         ),
       );
     }
@@ -167,9 +173,9 @@ class _PastConversationsSheetState extends State<PastConversationsSheet> {
     final now = widget.now ?? DateTime.now();
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
+        AppSpacing.screen,
         0,
-        AppSpacing.lg,
+        AppSpacing.screen,
         AppSpacing.lg,
       ),
       itemCount: conversations.length,
@@ -208,61 +214,62 @@ class _ConversationRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final opening = conversation.opening?.trim();
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-      child: PressScale(
-        child: Material(
-          color: AppColors.elevated,
-          borderRadius: BorderRadius.circular(AppRadius.card),
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(AppRadius.card),
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.md),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Row(
-                    children: <Widget>[
-                      Expanded(
-                        child: Text(
-                          dayLabel(conversation.lastTurnAt, now),
-                          style: const TextStyle(
-                            color: AppColors.textTertiary,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 1,
-                          ),
+    return PressScale(
+      onTap: onTap,
+      child: Semantics(
+        button: true,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 56),
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          decoration: const BoxDecoration(
+            // A colour, so the whole row takes the press.
+            color: Colors.transparent,
+            border: Border(top: BorderSide(color: AppColors.hairline)),
+          ),
+          child: Row(
+            children: <Widget>[
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    // Side by side, or one under the other at large text.
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      spacing: AppSpacing.md,
+                      children: <Widget>[
+                        CapLabel(dayLabel(conversation.lastTurnAt, now)),
+                        Text(
+                          conversation.turns == 1
+                              ? '1 message'
+                              : '${conversation.turns} messages',
+                          style: LiftType.text(13, color: AppColors.textLabel),
                         ),
-                      ),
+                      ],
+                    ),
+                    if (opening != null && opening.isNotEmpty) ...<Widget>[
+                      const SizedBox(height: 6),
                       Text(
-                        conversation.turns == 1
-                            ? '1 message'
-                            : '${conversation.turns} messages',
-                        style: const TextStyle(
-                          color: AppColors.textTertiary,
-                          fontSize: 11,
+                        opening,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: LiftType.text(
+                          16,
+                          weight: LiftType.medium,
+                          height: 1.35,
                         ),
                       ),
                     ],
-                  ),
-                  if (opening != null && opening.isNotEmpty) ...<Widget>[
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      opening,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: AppColors.textPrimary,
-                        height: 1.35,
-                      ),
-                    ),
                   ],
-                ],
+                ),
               ),
-            ),
+              const SizedBox(width: AppSpacing.sm),
+              const Icon(
+                Icons.chevron_right,
+                size: 20,
+                color: AppColors.textLabel,
+              ),
+            ],
           ),
         ),
       ),
@@ -317,10 +324,12 @@ class _PastConversationScreenState extends State<PastConversationScreen> {
   Widget build(BuildContext context) {
     final turns = _turns;
     return Scaffold(
-      backgroundColor: AppColors.bg,
+      backgroundColor: AppColors.ground,
       appBar: AppBar(
-        title: Text(
+        backgroundColor: AppColors.ground,
+        title: CapLabel(
           dayLabel(widget.summary.lastTurnAt, widget.now ?? DateTime.now()),
+          color: AppColors.textPrimary,
         ),
       ),
       body: SafeArea(
@@ -336,9 +345,15 @@ class _PastConversationScreenState extends State<PastConversationScreen> {
                 children: <Widget>[
                   Expanded(
                     child: ConversationView(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.screen,
+                        AppSpacing.sm,
+                        AppSpacing.screen,
+                        AppSpacing.sm,
+                      ),
                       children: <Widget>[
                         for (final turn in turns)
-                          ConversationBubble(
+                          ConversationTurn(
                             text: turn.body,
                             fromCoach: turn.fromCoach,
                           ),
@@ -347,18 +362,17 @@ class _PastConversationScreenState extends State<PastConversationScreen> {
                   ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.lg,
+                      AppSpacing.screen,
                       AppSpacing.sm,
-                      AppSpacing.lg,
+                      AppSpacing.screen,
                       AppSpacing.md,
                     ),
                     child: Text(
                       'This conversation has ended. Anything you say now starts '
                       'a new one.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: AppColors.textTertiary,
-                        fontSize: 12,
+                      style: LiftType.text(
+                        14,
+                        color: AppColors.textLabel,
                         height: 1.4,
                       ),
                     ),

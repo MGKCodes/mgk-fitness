@@ -422,7 +422,7 @@ class FakeCoachTranscript implements CoachTranscript {
       CoachTurn(
         id: 't4',
         body:
-            'Then keep the bar off the sticking point for a fortnight — floor '
+            'Then keep the bar off the sticking point for a fortnight. Floor '
             'press instead of flat, same weights. I will keep that in mind.',
         fromCoach: true,
         at: at.add(const Duration(minutes: 1, seconds: 15)),
