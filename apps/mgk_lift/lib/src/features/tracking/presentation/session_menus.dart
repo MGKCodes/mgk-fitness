@@ -40,7 +40,7 @@ Future<SessionChoice?> showLiftMenu(
 }) {
   final (:lift, :set) = spot;
   final full = !lift.canAddSet;
-  return showGlassSheet<SessionChoice>(
+  return showLiftSheet<SessionChoice>(
     context: context,
     builder: (sheet) => MenuSheet(
       title: lift.name,
@@ -65,6 +65,7 @@ Future<SessionChoice?> showLiftMenu(
             Icons.remove,
             'Remove ${setName(lift, set)}',
             choice: LiftAction.removeSet,
+            danger: true,
           ),
         if (canAsk)
           const _Item(
@@ -98,7 +99,7 @@ Future<SessionChoice?> showSetMenu(
   BuildContext context, {
   required SessionExercise lift,
   required SessionSet set,
-}) => showGlassSheet<SessionChoice>(
+}) => showLiftSheet<SessionChoice>(
   context: context,
   builder: (sheet) => MenuSheet(
     title: '${lift.name}, ${setName(lift, set)}',
@@ -127,7 +128,7 @@ Future<bool?> showSessionMenu(
 }) {
   final lifts = session.exercises.length;
   final sets = session.completedSets;
-  return showGlassSheet<bool>(
+  return showLiftSheet<bool>(
     context: context,
     builder: (sheet) => MenuSheet(
       title: session.name,
@@ -174,11 +175,17 @@ class _TypeOfSet extends StatelessWidget {
   ];
 
   @override
-  Widget build(BuildContext context) => ChoicePills(
-    labels: <String>[for (final (_, label) in _kinds) label],
-    selectedIndex: _kinds.indexWhere((k) => k.$1 == set.setType),
-    onSelected: (i) =>
-        Navigator.of(context).pop<SessionChoice>(ChooseType(_kinds[i].$1)),
+  Widget build(BuildContext context) => Wrap(
+    spacing: AppSpacing.sm,
+    children: <Widget>[
+      for (final (type, label) in _kinds)
+        ChoiceTag(
+          label: label,
+          selected: type == set.setType,
+          onTap: () =>
+              Navigator.of(context).pop<SessionChoice>(ChooseType(type)),
+        ),
+    ],
   );
 }
 

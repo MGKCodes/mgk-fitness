@@ -23,8 +23,10 @@ import 'package:mgk_lift/src/features/tracking/domain/session.dart';
 import 'package:mgk_lift/src/features/tracking/domain/workout_library.dart';
 import 'package:mgk_lift/src/features/tracking/presentation/active_session_screen.dart';
 import 'package:mgk_lift/src/features/tracking/presentation/resume_or_discard.dart';
+import 'package:mgk_lift/src/features/tracking/presentation/session_menus.dart';
 import 'package:mgk_lift/src/features/tracking/presentation/workout_editor_screen.dart';
 import 'package:mgk_lift/src/features/tracking/presentation/workout_library_screen.dart';
+import 'package:mgk_units/mgk_units.dart';
 
 import '../tracking/session_driver.dart';
 import 'plate.dart';
@@ -121,6 +123,17 @@ Widget _training({int logged = 2, bool empty = false}) {
     onOpenCoach: () {},
   );
 }
+
+/// As many sets as one lift holds.
+final SessionExercise _full = SessionExercise(
+  id: 'full',
+  name: 'Barbell Bench Press',
+  orderIndex: 0,
+  sets: <SessionSet>[
+    for (var n = 1; n <= SessionLimits.setsPerMovement; n++)
+      SessionSet(id: 'full-$n', setNumber: n, reps: 8, weightKg: 62.5),
+  ],
+);
 
 final SavedWorkout _push = SavedWorkout(
   id: 'push',
@@ -271,6 +284,78 @@ void main() {
             await tester.pumpAndSettle();
             await tester.tap(find.text('Delete'));
           },
+        );
+      });
+    });
+
+    group('menus$suffix', () {
+      testWidgets("a lift's", (tester) async {
+        await _draw(
+          tester,
+          '2-menu-lift$suffix',
+          _training(),
+          phone: phone,
+          then: () => liftMenu(tester),
+        );
+      });
+      testWidgets('a lift with no room for a set', (tester) async {
+        await _draw(
+          tester,
+          '2-menu-lift-full$suffix',
+          _under(
+            (context) => showLiftMenu(
+              context,
+              spot: (lift: _full, set: _full.sets.last),
+              about: 'Chest, barbell',
+              lastTime: 'Last time 60 kg for 8, 8, 8',
+              canAsk: true,
+            ),
+          ),
+          phone: phone,
+          then: () => tester.tap(find.text('open')),
+        );
+      });
+      testWidgets("a set's", (tester) async {
+        await _draw(
+          tester,
+          '2-menu-set$suffix',
+          _training(),
+          phone: phone,
+          then: () => tester.longPress(square('Barbell Bench Press', 'set 2')),
+        );
+      });
+      testWidgets("the session's", (tester) async {
+        await _draw(
+          tester,
+          '2-menu-session$suffix',
+          _training(),
+          phone: phone,
+          then: () => sessionMenu(tester),
+        );
+      });
+      testWidgets("the session's, with nothing in it", (tester) async {
+        await _draw(
+          tester,
+          '2-menu-session-empty$suffix',
+          _training(empty: true),
+          phone: phone,
+          then: () => sessionMenu(tester),
+        );
+      });
+      testWidgets("a past session's", (tester) async {
+        await _draw(
+          tester,
+          '2-menu-session-past$suffix',
+          _under(
+            (context) => showSessionMenu(
+              context,
+              session: _session(logged: 12, over: true),
+              unit: MassUnit.kilograms,
+              editing: true,
+            ),
+          ),
+          phone: phone,
+          then: () => tester.tap(find.text('open')),
         );
       });
     });

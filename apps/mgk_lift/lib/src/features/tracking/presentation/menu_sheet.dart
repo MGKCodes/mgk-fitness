@@ -33,7 +33,13 @@ class MenuSheet extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           const SheetHandle(),
-          Text(title, style: LiftType.text(20, weight: LiftType.heavy)),
+          Semantics(
+            header: true,
+            child: Text(
+              title,
+              style: LiftType.text(20, weight: LiftType.heavy, height: 1.2),
+            ),
+          ),
           if (subtitle != null)
             Padding(
               padding: const EdgeInsets.only(top: 2),
