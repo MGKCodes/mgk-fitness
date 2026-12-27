@@ -3,15 +3,18 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_lift/preview/fakes.dart';
+import 'package:mgk_lift/src/design/design.dart';
 import 'package:mgk_lift/src/features/auth/data/fake_auth.dart';
 import 'package:mgk_lift/src/features/auth/domain/account.dart';
 import 'package:mgk_lift/src/features/coaching/data/supabase_coach.dart';
 import 'package:mgk_lift/src/features/coaching/domain/ai_consent.dart';
 import 'package:mgk_lift/src/features/coaching/domain/coach.dart';
 import 'package:mgk_lift/src/features/coaching/presentation/ai_consent_sheet.dart';
+import 'package:mgk_lift/src/features/coaching/presentation/coach_conversation.dart';
 import 'package:mgk_lift/src/features/coaching/presentation/coach_door.dart';
 import 'package:mgk_lift/src/features/coaching/presentation/coach_screen.dart';
 import 'package:mgk_lift/src/features/coaching/presentation/coach_sheet.dart';
+import 'package:mgk_lift/src/features/coaching/presentation/plan_surface.dart';
 import 'package:mgk_lift/src/features/entitlement/domain/entitlement.dart';
 import 'package:mgk_lift/src/features/home/domain/lift_tab.dart';
 import 'package:mgk_lift/src/features/home/presentation/lift_shell.dart';
@@ -161,6 +164,8 @@ void main() {
     Session? open,
     LiftTab tab = LiftTab.today,
     bool hasCoachNote = false,
+    DateTime Function() clock = DateTime.now,
+    int benchSets = 3,
   }) => LiftShell(
     recorder: InMemorySessionRecorder(open),
     history: FakeHistory(_stuck()),
@@ -171,8 +176,8 @@ void main() {
           DateTime.monday: SavedWorkout(
             id: 'w-push',
             name: 'Push',
-            movements: const <TemplateMovement>[
-              TemplateMovement(_bench, sets: 3, repTarget: 8),
+            movements: <TemplateMovement>[
+              TemplateMovement(_bench, sets: benchSets, repTarget: 8),
             ],
             savedAt: DateTime(2026, 11),
           ),
@@ -188,6 +193,7 @@ void main() {
     today: _monday,
     initialTab: tab,
     hasCoachNote: hasCoachNote,
+    clock: clock,
   );
 
   List<String> names(WidgetTester tester) => <String>[
@@ -461,6 +467,53 @@ void main() {
       expect(coach.asked, hasLength(2));
     });
 
+    testWidgets('left for half an hour, it is read again, and what was being '
+        'written is kept', (tester) async {
+      var now = DateTime(2026, 12, 21, 18);
+      final transcript = _CountedTranscript();
+      await pump(tester, subscribed(transcript: transcript, clock: () => now));
+      await openTab(tester, 'Coach');
+      await tester.enterText(find.byType(TextField), 'Half a question');
+      expect(transcript.opens, 1);
+
+      // Half an hour exactly is still the same conversation.
+      await openTab(tester, 'Today');
+      now = now.add(coachSessionWindow);
+      await openTab(tester, 'Coach');
+      expect(transcript.opens, 1);
+
+      await openTab(tester, 'Today');
+      now = now.add(coachSessionWindow + const Duration(seconds: 1));
+      await openTab(tester, 'Coach');
+      expect(transcript.opens, 2);
+      expect(find.text('Half a question'), findsOneWidget);
+    });
+
+    testWidgets("a note on Plan opens it, with nothing asked", (tester) async {
+      final coach = FakeCoach();
+      // Twelve sets on one day is what a note is about.
+      await pump(tester, subscribed(coach: coach, benchSets: 12));
+      await openTab(tester, 'Plan');
+      final note = find.descendant(
+        of: find.byType(PlanSurface),
+        matching: find.byType(CoachFrame),
+      );
+      await tester.ensureVisible(note.first);
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: note.first,
+          matching: find.byIcon(Icons.chevron_right),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(note.first);
+      await tester.pumpAndSettle();
+      expect(selected(tester), 'Coach');
+      expect(find.byType(CoachScreen), findsOneWidget);
+      expect(coach.asked, isEmpty);
+    });
+
     testWidgets(
       'a question asked while the coach is answering waits its turn',
       (tester) async {
@@ -512,6 +565,47 @@ void main() {
       expect(find.byType(ActiveSessionScreen), findsOneWidget);
     });
 
+    testWidgets('what was being written on the tab is still there after the '
+        'sheet, and gone with the account', (tester) async {
+      final transcript = _CountedTranscript();
+      final auth = FakeAuth(account: _lifter);
+      await pump(
+        tester,
+        subscribed(transcript: transcript, open: _open(), auth: auth),
+        size: const Size(393, 852),
+      );
+      await openTab(tester, 'Coach');
+      await tester.enterText(find.byType(TextField), 'Half a question');
+      final before = transcript.opens;
+
+      await openTab(tester, 'Today');
+      await tester.tap(find.text('RESUME SESSION'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Ask the coach'));
+      await tester.pumpAndSettle();
+      // The sheet is another place to write.
+      expect(
+        find.descendant(
+          of: find.byType(CoachSheet),
+          matching: find.text('Half a question'),
+        ),
+        findsNothing,
+      );
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      Navigator.of(tester.element(find.byType(ActiveSessionScreen))).pop();
+      await tester.pumpAndSettle();
+      await openTab(tester, 'Coach');
+      expect(transcript.opens, greaterThan(before + 1), reason: 'read again');
+      expect(find.text('Half a question'), findsOneWidget);
+
+      await auth.signOut();
+      await tester.pumpAndSettle();
+      auth.arrive('other@example.com');
+      await tester.pumpAndSettle();
+      expect(find.text('Half a question'), findsNothing);
+    });
+
     testWidgets('from the summary, which closes itself, it is the tab', (
       tester,
     ) async {
@@ -555,6 +649,57 @@ void main() {
             await openTab(tester, tab);
             expect(tester.takeException(), isNull, reason: '$tab, $what');
           }
+        }
+
+        // The conversation, on the tab and on the sheet, with the keyboard up.
+        // An iPhone's is about 250 points on the small phone.
+        void type({required bool up}) => tester.view.viewInsets = up
+            ? const FakeViewPadding(bottom: 253 * 3)
+            : FakeViewPadding.zero;
+        void fieldFits() {
+          expect(tester.takeException(), isNull, reason: what);
+          final field = tester.getRect(
+            find.descendant(
+              of: find.byType(ConversationField),
+              matching: find.byType(TextField),
+            ),
+          );
+          expect(field.top, greaterThan(0), reason: what);
+          expect(field.bottom, lessThanOrEqualTo(size.height - 253));
+        }
+
+        for (final transcript in <CoachTranscript>[
+          FakeCoachTranscript(),
+          FakeCoachTranscript(empty: true),
+        ]) {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await pump(
+            tester,
+            subscribed(transcript: transcript, open: _open()),
+            size: size,
+          );
+          await openTab(tester, 'Coach');
+          await tester.enterText(find.byType(TextField), 'Long enough. ' * 12);
+          type(up: true);
+          await tester.pumpAndSettle();
+          fieldFits();
+          type(up: false);
+          await tester.pumpAndSettle();
+
+          await openTab(tester, 'Today');
+          await tester.ensureVisible(find.text('RESUME SESSION'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('RESUME SESSION'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.byTooltip('Ask the coach'));
+          await tester.pumpAndSettle();
+          expect(find.byType(CoachSheet), findsOneWidget);
+          expect(tester.takeException(), isNull, reason: 'the sheet, $what');
+          type(up: true);
+          await tester.pumpAndSettle();
+          fieldFits();
+          type(up: false);
+          await tester.pumpAndSettle();
         }
 
         // The door's button can be reached.

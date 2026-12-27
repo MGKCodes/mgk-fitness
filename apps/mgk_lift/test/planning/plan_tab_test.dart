@@ -156,6 +156,7 @@ Widget _tab({
   bool coachIsOff = false,
   bool isBuilding = false,
   void Function(MovementSlot)? onSwap,
+  VoidCallback? onOpenCoach,
 }) {
   final shown = planWithHistory(plan ?? _plan(), log);
   return StandingPlanSurface(
@@ -167,6 +168,7 @@ Widget _tab({
     coachIsOff: coachIsOff,
     isBuilding: isBuilding,
     onSwap: onSwap,
+    onOpenCoach: onOpenCoach,
     onGoToTrack: () {},
     onDoToday: (_) {},
     onEditDay: (_) {},
@@ -406,6 +408,17 @@ void main() {
       final note = PlanShape.notes(plan).first;
       await _pump(tester, _tab(plan: plan));
       expect(find.widgetWithText(CoachFrame, note), findsOneWidget);
+      // With nowhere to go, it is something said and not something to press.
+      expect(
+        tester.widget<CoachFrame>(find.widgetWithText(CoachFrame, note)).onTap,
+        isNull,
+      );
+
+      var opened = 0;
+      await _pump(tester, _tab(plan: plan, onOpenCoach: () => opened++));
+      await tester.ensureVisible(find.widgetWithText(CoachFrame, note));
+      await tester.tap(find.widgetWithText(CoachFrame, note));
+      expect(opened, 1);
 
       await _pump(tester, _tab(plan: plan, coachIsOff: true));
       expect(find.byType(CoachFrame), findsNothing);

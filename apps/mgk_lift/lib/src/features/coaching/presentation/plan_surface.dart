@@ -51,6 +51,7 @@ class PlanSurface extends StatelessWidget {
     this.onEditWeek,
     this.log = const <Session>[],
     this.opensWith,
+    this.onOpenCoach,
   });
 
   /// Starts the coach conversation that produces a plan. Null when the coach is
@@ -131,6 +132,10 @@ class PlanSurface extends StatelessWidget {
   final List<Session> log;
   final List<OpeningLift> Function(String day)? opensWith;
 
+  /// Opens the conversation, from a coach's note on the plan. See
+  /// [StandingPlanSurface.onOpenCoach].
+  final VoidCallback? onOpenCoach;
+
   /// No price on the button: it opens the sales screen, where both tiers are
   /// priced by the store and either can be chosen.
   ///
@@ -167,6 +172,7 @@ class PlanSurface extends StatelessWidget {
         log: log,
         opensWith: opensWith,
         coachIsOff: coachIsOff,
+        onOpenCoach: onOpenCoach,
       );
     }
 

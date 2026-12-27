@@ -56,7 +56,7 @@ screen.
 | L3 | A set, and the rest between sets | Done |
 | L4 | Finished, with "How did it feel?" | Done |
 | L5 | Plan | Done |
-| L6 | Coach: the conversation, and a proposed change as rows of the sheet | |
+| L6 | Coach: the conversation, and a proposed change as rows of the sheet | Done, but for a proposed change in the conversation, which needs the coach function |
 | L7 | You | |
 | L8 | The screens behind those: workouts, history, a movement, settings, sign in, the sales screen | |
 | H1 | Health: the ask, and what is read | |

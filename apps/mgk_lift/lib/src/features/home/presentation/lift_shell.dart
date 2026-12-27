@@ -122,6 +122,7 @@ class LiftShell extends StatefulWidget {
     this.restLengths,
     this.initialTab = LiftTab.today,
     this.today,
+    this.clock = DateTime.now,
     this.walkthroughOnOpen = false,
     this.onWalkthroughEnded,
     this.walkthroughFrom = WalkthroughStep.today,
@@ -152,6 +153,11 @@ class LiftShell extends StatefulWidget {
   /// surfaces bare to keep them still, and lost the nav bar doing it. One
   /// parameter buys it back.
   final DateTime? today;
+
+  /// What the time is, for how long the Coach tab has been left. Only a test
+  /// that needs half an hour to pass gives another.
+  @visibleForTesting
+  final DateTime Function() clock;
 
   /// Owns a session while it is happening. **Null disables starting one**,
   /// which is the right behaviour for a build with no on-device database — the
@@ -353,6 +359,10 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
 
   /// Questions asked on other tabs, on their way to the conversation.
   final CoachQuestions _questions = CoachQuestions();
+
+  /// What is written on the Coach tab and not sent. Held here because the
+  /// conversation is built again under it; see [_rereadConversation].
+  final TextEditingController _draft = TextEditingController();
 
   /// Whether this phone has accepted the medical disclaimer, for the Coach tab
   /// to know which of its two faces to show. With no store nothing is asked.
@@ -576,6 +586,8 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
             _unbuiltIntake = null;
             // Nor is a yes to the coach, which is read again below.
             _coachConsented = null;
+            // Nor is what they were writing to it.
+            _draft.clear();
           }
           _account = account;
           if (account == null) {
@@ -624,6 +636,7 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
     _backup?.dispose();
     _logFeed.dispose();
     _questions.dispose();
+    _draft.dispose();
     super.dispose();
   }
 
@@ -1143,6 +1156,7 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
                   // two tabs cannot disagree about the week or a weight.
                   log: _log,
                   opensWith: _opensWith,
+                  onOpenCoach: _hasCoach ? () => unawaited(_openCoach()) : null,
                   // Adapting a WEEK no longer has a subject: a standing plan
                   // has no weeks. What the feature was for is real and moves to
                   // the post-session review, where the coach reads what
@@ -1272,6 +1286,8 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
           coach: coach,
           transcript: widget.transcript,
           questions: _questions,
+          draft: _draft,
+          now: widget.today,
           asTab: true,
           massUnit: _units.mass,
         ),
@@ -1283,13 +1299,14 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
   ///
   /// The tab stays built, and what it shows can go out of date behind it: a
   /// question asked from the sheet over a session is not on it, and a
-  /// conversation left for longer than [coachSessionWindow] is over.
+  /// conversation left for longer than [coachSessionWindow] is over. What was
+  /// being written stays: it is held in [_draft].
   void _rereadConversation() => setState(() => _conversation++);
 
   /// Shows [tab]. Does nothing for one that is not on the bar.
   void _go(LiftTab tab) {
     if (tab == _shown || !_tabs.contains(tab)) return;
-    if (_shown == LiftTab.coach) _leftCoachAt = DateTime.now();
+    if (_shown == LiftTab.coach) _leftCoachAt = widget.clock();
     setState(() {
       _tab = tab;
       if (tab == LiftTab.coach) _coachOpened = true;
@@ -1298,7 +1315,7 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
     // The permission may have been taken back on another phone since.
     if (_account != null) unawaited(_readCoachConsent());
     final left = _leftCoachAt;
-    if (left != null && DateTime.now().difference(left) > coachSessionWindow) {
+    if (left != null && widget.clock().difference(left) > coachSessionWindow) {
       _rereadConversation();
     }
   }

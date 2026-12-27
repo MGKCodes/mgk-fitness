@@ -63,6 +63,7 @@ class StandingPlanSurface extends StatefulWidget {
     this.log = const <Session>[],
     this.opensWith,
     this.coachIsOff = false,
+    this.onOpenCoach,
   });
 
   final StandingPlan plan;
@@ -121,6 +122,10 @@ class StandingPlanSurface extends StatefulWidget {
   /// Whether the lifter switched the coach off. What the app worked out about
   /// the week is still said, and not in the coach's name.
   final bool coachIsOff;
+
+  /// Opens the conversation, from one of the coach's notes. The notes ask
+  /// nothing, so nothing is asked. Null leaves them as something said.
+  final VoidCallback? onOpenCoach;
 
   @override
   State<StandingPlanSurface> createState() => _StandingPlanSurfaceState();
@@ -395,7 +400,7 @@ class _StandingPlanSurfaceState extends State<StandingPlanSurface> {
             line,
             style: LiftType.text(15, color: AppColors.textBody, height: 1.4),
           )
-        : CoachFrame(line: line);
+        : CoachFrame(line: line, onTap: widget.onOpenCoach);
     return <Widget>[
       if (notes.isNotEmpty) ...<Widget>[
         const SizedBox(height: AppSpacing.xxl),
