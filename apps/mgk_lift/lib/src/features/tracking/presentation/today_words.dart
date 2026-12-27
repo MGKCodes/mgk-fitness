@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:mgk_units/mgk_units.dart';
 
+import '../domain/exercise.dart';
 import '../domain/session.dart';
 
 /// How Today says a day, a time, a length and a weight. Shared by the parts
@@ -67,3 +68,11 @@ String agoOf(DateTime at, DateTime now) {
 String weightOf(double shown) => shown == shown.roundToDouble()
     ? shown.round().toString()
     : shown.toStringAsFixed(1);
+
+/// `Chest, barbell`: what a lift works and how it is loaded. Null is one the
+/// lifter typed in, which the catalogue says nothing about.
+String aboutLift(Exercise? known) => known == null
+    ? 'Your own lift'
+    : known.muscleGroup == known.equipment
+    ? known.muscleGroup
+    : '${known.muscleGroup}, ${known.equipment.toLowerCase()}';

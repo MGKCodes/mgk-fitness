@@ -8,7 +8,9 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mgk_lift/src/features/stats/presentation/exercise_stats_screen.dart';
 import 'package:mgk_lift/src/features/stats/presentation/history_screen.dart';
+import 'package:mgk_lift/src/features/tracking/data/exercise_lookup.dart';
 import 'package:mgk_lift/src/features/tracking/domain/session.dart';
 import 'package:mgk_units/mgk_units.dart';
 
@@ -135,6 +137,19 @@ HistoryScreen _history(
   MassUnit unit = MassUnit.kilograms,
 }) => HistoryScreen(log: log, now: _now, massUnit: unit, onOpen: (_) {});
 
+ExerciseStatsScreen _lift(
+  String name,
+  List<Session> log, {
+  MassUnit unit = MassUnit.kilograms,
+}) => ExerciseStatsScreen(
+  name: name,
+  log: log,
+  catalogue: ExerciseLookup().find(name),
+  massUnit: unit,
+  now: _now,
+  onOpenSession: (_) {},
+);
+
 void main() {
   group('history', () {
     testWidgets('full', (tester) async {
@@ -149,6 +164,57 @@ void main() {
         '1-history-small-large-text',
         _history(_log, unit: MassUnit.pounds),
         size: _tight.size,
+        text: _tight.text,
+      );
+    });
+  });
+
+  group('a lift', () {
+    testWidgets('full', (tester) async {
+      await _draw(
+        tester,
+        '2-lift-full',
+        _lift('Barbell Bench Press', _log),
+        size: const Size(393, 1700),
+      );
+    });
+    testWidgets('pounds, one screen', (tester) async {
+      await _draw(
+        tester,
+        '2-lift-pounds',
+        _lift('Barbell Bench Press', _log, unit: MassUnit.pounds),
+      );
+    });
+    testWidgets('no weight on it', (tester) async {
+      await _draw(
+        tester,
+        '2-lift-unloaded',
+        _lift('Pull-up', _log.take(2).toList()),
+        size: _tall,
+      );
+    });
+    testWidgets('empty', (tester) async {
+      await _draw(
+        tester,
+        '2-lift-empty',
+        _lift('Barbell Bench Press', const <Session>[]),
+      );
+    });
+    testWidgets('small, large text', (tester) async {
+      await _draw(
+        tester,
+        '2-lift-small-large-text',
+        _lift('Barbell Bench Press', _log),
+        size: _tight.size,
+        text: _tight.text,
+      );
+    });
+    testWidgets('small, large text, the whole page', (tester) async {
+      await _draw(
+        tester,
+        '2-lift-small-large-text-page',
+        _lift('Barbell Bench Press', _log),
+        size: const Size(320, 3400),
         text: _tight.text,
       );
     });

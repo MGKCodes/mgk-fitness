@@ -769,7 +769,7 @@ void main() {
 
       expect(find.byType(ExerciseStatsScreen), findsOneWidget);
       // Its heaviest is the session just finished: it is in the log.
-      expect(find.text('120 kg'), findsOneWidget);
+      expect(find.text('Your heaviest, for 6 reps.'), findsOneWidget);
     });
 
     testWidgets('goes where the caller says, when it says', (tester) async {
