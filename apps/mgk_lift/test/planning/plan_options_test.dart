@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mgk_lift/src/design/design.dart';
 import 'package:mgk_lift/src/core/database/app_database.dart';
+import 'package:mgk_lift/src/features/coaching/presentation/coach_conversation.dart';
 import 'package:mgk_lift/src/features/home/domain/lift_tab.dart';
 import 'package:mgk_lift/src/features/home/presentation/lift_shell.dart';
 import 'package:mgk_lift/src/features/planning/domain/coach_planner.dart';
@@ -17,6 +21,8 @@ import 'package:mgk_lift/src/features/tracking/data/drift_session_recorder.dart'
 import 'package:mgk_lift/src/features/tracking/domain/session.dart';
 import 'package:mgk_lift/src/features/tracking/domain/session_recorder.dart';
 import 'package:mgk_lift/src/features/tracking/domain/workout_library.dart';
+
+import '../tracking/phone_sizes.dart';
 
 /// Somebody who already trains from their own workouts asks for a plan: their
 /// routine is offered first, and the coach is asked only when they ask.
@@ -207,7 +213,7 @@ void main() {
     // carries the rest.
     await tester.tap(find.text('4 days'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Build my plan'));
+    await tester.tap(find.text('BUILD MY PLAN'));
     await tester.pumpAndSettle();
   }
 
@@ -225,7 +231,7 @@ void main() {
     expect(planner.asked, isEmpty, reason: 'nothing is spent to look');
     expect(plans.calls, isEmpty, reason: 'and nothing is saved to look');
 
-    await tester.tap(find.text('Keep my routine'));
+    await tester.tap(find.text('KEEP MY ROUTINE'));
     await tester.pumpAndSettle();
 
     final plan = (await plans.active())!;
@@ -247,7 +253,7 @@ void main() {
     await pumpShell(tester);
     await answerIntake(tester);
 
-    await tester.tap(find.text('Ask the coach').first);
+    await tester.tap(find.text('ASK THE COACH').first);
     await tester.pumpAndSettle();
 
     expect(planner.asked, <bool>[false]);
@@ -262,7 +268,7 @@ void main() {
       findsOneWidget,
     );
 
-    await tester.tap(find.text('Use this'));
+    await tester.tap(find.text('USE THIS'));
     await tester.pumpAndSettle();
 
     final plan = (await plans.active())!;
@@ -282,14 +288,14 @@ void main() {
     await pumpShell(tester);
     await answerIntake(tester);
 
-    await tester.tap(find.text('Ask the coach').last);
+    await tester.tap(find.text('ASK THE COACH').last);
     await tester.pumpAndSettle();
 
     expect(planner.asked, <bool>[true]);
     expect(find.textContaining('three times a week'), findsOneWidget);
     expect(find.text('Day A'), findsOneWidget);
 
-    await tester.tap(find.text('Use this'));
+    await tester.tap(find.text('USE THIS'));
     await tester.pumpAndSettle();
 
     final plan = (await plans.active())!;
@@ -308,17 +314,17 @@ void main() {
     await answerIntake(tester);
 
     planner.failNext = const PlanException(PlanFailure.limitReached);
-    await tester.tap(find.text('Ask the coach').first);
+    await tester.tap(find.text('ASK THE COACH').first);
     await tester.pumpAndSettle();
 
     // No standard week in its place: they have a plan to fall back on, theirs.
     expect(find.text(PlanFailure.limitReached.message), findsOneWidget);
-    expect(find.text('Use this'), findsNothing);
-    expect(find.text('Keep my routine'), findsOneWidget);
+    expect(find.text('USE THIS'), findsNothing);
+    expect(find.text('KEEP MY ROUTINE'), findsOneWidget);
 
-    await tester.tap(find.text('Ask again'));
+    await tester.tap(find.text('ASK AGAIN'));
     await tester.pumpAndSettle();
-    expect(find.text('Use this'), findsOneWidget);
+    expect(find.text('USE THIS'), findsOneWidget);
   });
 
   testWidgets('leaving the options saves nothing and keeps the answers', (
@@ -335,7 +341,7 @@ void main() {
     // Back in: the questions are not asked again.
     await tester.tap(find.text('BUILD A PLAN'));
     await tester.pumpAndSettle();
-    expect(find.text('Build my plan'), findsOneWidget);
+    expect(find.text('BUILD MY PLAN'), findsOneWidget);
   });
 
   testWidgets('with no routine, the coach builds as it always did', (
@@ -363,5 +369,145 @@ void main() {
     );
     expect(const PickCoach(built, overWorkouts: true).overWorkouts, isTrue);
     expect(const PickRoutine(<int, DayChoice>{}).week, isEmpty);
+  });
+
+  group('the screen on its own', () {
+    BuiltPlan built(PlanProposal from) => BuiltPlan(
+      plan: StandingPlan(
+        id: 'p',
+        name: from.name,
+        dayOrder: <String>[for (final d in from.days) d.day],
+        weekdays: const <int>[1, 3, 5],
+        rationale: from.reply,
+        slots: <String, List<MovementSlot>>{
+          for (final d in from.days)
+            d.day: <MovementSlot>[
+              for (final (i, m) in d.movements.indexed)
+                MovementSlot(
+                  id: '${d.day}-$i',
+                  role: m.role,
+                  movement: m.movement,
+                  isMain: m.isMain,
+                  sets: m.sets,
+                  reps: m.reps,
+                ),
+            ],
+        },
+      ),
+      fromCoach: true,
+    );
+
+    PlanOptionsScreen screen({
+      AskCoach? ask,
+      BuiltPlan? lookedOver,
+      BuiltPlan? different,
+    }) => PlanOptionsScreen(
+      routine: <int, DayChoice>{
+        1: DayChoice.workout(_push),
+        3: DayChoice.workout(_pull),
+        5: DayChoice.workout(_legs),
+      },
+      saved: <SavedWorkout>[_push, _pull, _legs],
+      ask: ask ?? ({required bool different}) async => built(_lookedOver),
+      lookedOver: lookedOver,
+      different: different,
+    );
+
+    testWidgets('one ask at a time, and the wait says what is happening', (
+      tester,
+    ) async {
+      final answer = Completer<BuiltPlan>();
+      final asked = <bool>[];
+      await pumpPhone(
+        tester,
+        screen(
+          ask: ({required bool different}) {
+            asked.add(different);
+            return answer.future;
+          },
+        ),
+        size: const Size(393, 1600),
+      );
+      await tester.tap(find.text('ASK THE COACH').first);
+      await tester.pump();
+
+      expect(
+        find.text(
+          'Your coach is reading your routine. This can take a minute.',
+        ),
+        findsOneWidget,
+      );
+      // The other ask is there and cannot be pressed.
+      await tester.tap(find.text('ASK THE COACH'));
+      await tester.pump();
+      expect(asked, <bool>[false]);
+      // Their own routine still can be.
+      final keep = tester.widget<SlabButton>(
+        find.widgetWithText(SlabButton, 'KEEP MY ROUTINE'),
+      );
+      expect(keep.onPressed, isNotNull);
+
+      answer.complete(built(_lookedOver));
+      await tester.pumpAndSettle();
+      expect(find.byType(ConversationWait), findsNothing);
+      expect(find.text('USE THIS'), findsOneWidget);
+    });
+
+    testWidgets("the coach's reason is in its frame", (tester) async {
+      await pumpPhone(tester, screen(lookedOver: built(_lookedOver)));
+      expect(
+        tester.widget<CoachFrame>(find.byType(CoachFrame)).line,
+        _lookedOver.reply,
+      );
+    });
+
+    testWidgets('a day is said in words', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await pumpPhone(tester, screen(lookedOver: built(_lookedOver)));
+      expect(
+        find.bySemanticsLabel(
+          'Wednesday, Pull, 1 lift, '
+          'Barbell Row: 3 sets of 8 to 4 sets of 8',
+        ),
+        findsOneWidget,
+      );
+      semantics.dispose();
+    });
+
+    for (final phone in kTightPhones) {
+      testWidgets('fits, ${phone.name}', (tester) async {
+        await pumpPhone(
+          tester,
+          screen(lookedOver: built(_lookedOver), different: built(_different)),
+          size: phone.size,
+          text: phone.text,
+        );
+        await tester.ensureVisible(find.text('USE THIS').last);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.text('USE THIS').last.hitTestable(), findsOneWidget);
+      });
+
+      testWidgets('waiting and failed fit, ${phone.name}', (tester) async {
+        final answer = Completer<BuiltPlan>();
+        await pumpPhone(
+          tester,
+          screen(ask: ({required bool different}) => answer.future),
+          size: phone.size,
+          text: phone.text,
+        );
+        await tester.ensureVisible(find.text('ASK THE COACH').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('ASK THE COACH').first);
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+
+        answer.completeError(const PlanException(PlanFailure.unavailable));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.text(PlanFailure.unavailable.message), findsOneWidget);
+        expect(find.text('ASK AGAIN'), findsOneWidget);
+      });
+    }
   });
 }

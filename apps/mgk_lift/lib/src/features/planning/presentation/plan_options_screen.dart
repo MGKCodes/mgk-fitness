@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
+import '../../../design/design.dart';
+import '../../coaching/presentation/coach_conversation.dart';
 import '../../tracking/domain/workout_library.dart';
+import '../../tracking/presentation/today_words.dart';
 import '../domain/coach_planner.dart';
 import '../domain/plan_builder.dart';
 import '../domain/standing_plan.dart';
@@ -95,16 +98,6 @@ class _PlanOptionsScreenState extends State<PlanOptionsScreen> {
   late final _Ask _lookedOver = _Ask()..built = widget.lookedOver;
   late final _Ask _different = _Ask()..built = widget.different;
 
-  static const List<String> _short = <String>[
-    'Mon',
-    'Tue',
-    'Wed',
-    'Thu',
-    'Fri',
-    'Sat',
-    'Sun',
-  ];
-
   Future<void> _askFor(_Ask ask, {required bool different}) async {
     setState(() {
       ask.waiting = true;
@@ -138,138 +131,122 @@ class _PlanOptionsScreenState extends State<PlanOptionsScreen> {
     });
   }
 
+  void _pick(PlanPick pick) => Navigator.of(context).pop(pick);
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final days = widget.routine.keys.toList()..sort();
     return Scaffold(
-      backgroundColor: AppColors.bg,
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        flexibleSpace: const GlassSurface.bar(child: SizedBox.expand()),
-        leading: AppIconButton(
-          icon: backIcon(context),
-          tooltip: 'Back',
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        title: const Text('Your plan'),
-      ),
-      body: PhotoBackdrop(
-        image: 'assets/images/backgrounds/hero_home.webp',
-        scrim: ScrimStrength.quiet,
-        child: SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              AppSpacing.md,
-              AppSpacing.lg,
-              AppSpacing.xxl,
-            ),
-            children: <Widget>[
-              Text(
-                'You already train from your own workouts, so that is where '
-                'this starts. Keep it as it is, or ask your coach.',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: AppColors.textSecondary,
-                  height: 1.4,
+      backgroundColor: AppColors.ground,
+      body: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            const PageHead('Your plan'),
+            Expanded(
+              // Built whole, so what is read out and what is found does not
+              // depend on how far down the page somebody is.
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.screen,
+                  AppSpacing.sm,
+                  AppSpacing.screen,
+                  AppSpacing.xxl,
                 ),
-              ),
-              const SizedBox(height: AppSpacing.lg),
-
-              // ---- 1. theirs, as it is --------------------------------
-              _Option(
-                title: 'Your routine',
-                body:
-                    'The workouts you already do, on the days you gave. '
-                    'Nothing in them changes.',
-                children: <Widget>[
-                  for (final d in days)
-                    _DayLine(
-                      weekday: _short[d - 1],
-                      name: widget.routine[d]!.label,
-                      detail: _count(widget.routine[d]!.movementCount),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Text(
+                      'You already train from your own workouts, so that is '
+                      'where this starts. Keep it as it is, or ask your coach.',
+                      style: LiftType.text(
+                        16,
+                        color: AppColors.textBody,
+                        height: 1.4,
+                      ),
                     ),
-                  const SizedBox(height: AppSpacing.md),
-                  PrimaryButton(
-                    label: 'Keep my routine',
-                    onPressed: () =>
-                        Navigator.of(context).pop(PickRoutine(widget.routine)),
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.md),
+                    const SizedBox(height: AppSpacing.xl),
 
-              // ---- 2. theirs, looked over ------------------------------
-              _Option(
-                title: 'Your routine, looked over',
-                body:
-                    'Your coach reads the same workouts and your log, and '
-                    'changes only what it can give a reason for.',
-                children: _asked(
-                  _lookedOver,
-                  different: false,
-                  waiting:
-                      'Your coach is reading your routine. This can '
-                      'take a minute.',
-                  answered: (built) => <Widget>[
-                    ..._lookedOverDays(built.plan),
-                    const SizedBox(height: AppSpacing.md),
-                    PrimaryButton(
-                      label: 'Use this',
-                      onPressed: () => Navigator.of(
-                        context,
-                      ).pop(PickCoach(built, overWorkouts: true)),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-
-              // ---- 3. not theirs ----------------------------------------
-              _Option(
-                title: 'Something different',
-                body:
-                    'Another way of dividing the same days, built from what '
-                    'you have been lifting.',
-                children: _asked(
-                  _different,
-                  different: true,
-                  waiting:
-                      'Your coach is writing it. This can take a '
-                      'minute.',
-                  answered: (built) => <Widget>[
-                    for (final (i, day) in built.plan.dayOrder.indexed)
-                      if (i < built.plan.weekdays.length)
-                        _DayLine(
-                          weekday: _short[built.plan.weekdays[i] - 1],
-                          name: day,
-                          detail: _count(built.plan.slots[day]?.length ?? 0),
-                          under: <String>[
-                            (built.plan.slots[day] ?? const <MovementSlot>[])
-                                .map((s) => s.movement)
-                                .join(', '),
-                          ],
+                    // ---- 1. theirs, as it is ----------------------------
+                    _Option(
+                      title: 'Your routine',
+                      body:
+                          'The workouts you already do, on the days you gave. '
+                          'Nothing in them changes.',
+                      children: <Widget>[
+                        _Days(<_Day>[
+                          for (final d in days)
+                            _Day(
+                              weekday: d,
+                              name: widget.routine[d]!.label,
+                              lifts: widget.routine[d]!.movementCount,
+                            ),
+                        ]),
+                        const SizedBox(height: AppSpacing.lg),
+                        // The filled one: it is ready, and costs nothing.
+                        SlabButton(
+                          label: 'Keep my routine',
+                          onPressed: () => _pick(PickRoutine(widget.routine)),
                         ),
-                    const SizedBox(height: AppSpacing.md),
-                    PrimaryButton(
-                      label: 'Use this',
-                      onPressed: () => Navigator.of(
-                        context,
-                      ).pop(PickCoach(built, overWorkouts: false)),
+                      ],
+                    ),
+
+                    // ---- 2. theirs, looked over -------------------------
+                    _Option(
+                      title: 'Your routine, looked over',
+                      body:
+                          'Your coach reads the same workouts and your log, '
+                          'and changes only what it can give a reason for.',
+                      children: _asked(
+                        _lookedOver,
+                        different: false,
+                        waiting:
+                            'Your coach is reading your routine. This can '
+                            'take a minute.',
+                        answered: (built) => _lookedOverDays(built.plan),
+                      ),
+                    ),
+
+                    // ---- 3. not theirs ----------------------------------
+                    _Option(
+                      title: 'Something different',
+                      body:
+                          'Another way of dividing the same days, built from '
+                          'what you have been lifting.',
+                      children: _asked(
+                        _different,
+                        different: true,
+                        waiting:
+                            'Your coach is writing it. This can take a '
+                            'minute.',
+                        answered: (built) => <Widget>[
+                          _Days(<_Day>[
+                            for (final (i, day) in built.plan.dayOrder.indexed)
+                              if (i < built.plan.weekdays.length)
+                                _Day(
+                                  weekday: built.plan.weekdays[i],
+                                  name: day,
+                                  lifts: built.plan.slots[day]?.length ?? 0,
+                                  under: <String>[
+                                    (built.plan.slots[day] ??
+                                            const <MovementSlot>[])
+                                        .map((s) => s.movement)
+                                        .join(', '),
+                                  ],
+                                ),
+                          ]),
+                        ],
+                      ),
                     ),
                   ],
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
   }
-
-  static String _count(int movements) =>
-      movements == 1 ? '1 movement' : '$movements movements';
 
   /// What an option that needs the coach shows: the button to ask, the wait,
   /// the failure with a way to ask again, or the answer.
@@ -279,25 +256,20 @@ class _PlanOptionsScreenState extends State<PlanOptionsScreen> {
     required String waiting,
     required List<Widget> Function(BuiltPlan built) answered,
   }) {
-    final theme = Theme.of(context);
-    final quiet = theme.textTheme.bodySmall?.copyWith(
-      color: AppColors.textSecondary,
-      height: 1.4,
-    );
-    if (ask.waiting) {
-      return <Widget>[
-        const LinearProgressIndicator(),
-        const SizedBox(height: AppSpacing.sm),
-        Text(waiting, style: quiet),
-      ];
-    }
+    if (ask.waiting) return <Widget>[ConversationWait(words: waiting)];
     if (ask.built case final built?) {
       return <Widget>[
         if (built.plan.rationale case final String why when why.isNotEmpty) ...[
-          Text(why, style: theme.textTheme.bodyMedium?.copyWith(height: 1.45)),
-          const SizedBox(height: AppSpacing.md),
+          CoachFrame(line: why),
+          const SizedBox(height: AppSpacing.lg),
         ],
         ...answered(built),
+        const SizedBox(height: AppSpacing.lg),
+        SlabButton(
+          label: 'Use this',
+          filled: false,
+          onPressed: () => _pick(PickCoach(built, overWorkouts: !different)),
+        ),
       ];
     }
     // One at a time: two asks at once are two requests and one of them is
@@ -305,24 +277,28 @@ class _PlanOptionsScreenState extends State<PlanOptionsScreen> {
     final busy = _lookedOver.waiting || _different.waiting;
     return <Widget>[
       if (ask.failure case final String failure) ...<Widget>[
-        Text(failure, style: quiet),
+        ConversationFailure(message: failure),
         const SizedBox(height: AppSpacing.sm),
       ],
-      AppOutlinedButton(
+      SlabButton(
         label: ask.failure == null ? 'Ask the coach' : 'Ask again',
-        expand: true,
+        filled: false,
+        compact: true,
         onPressed: busy ? null : () => _askFor(ask, different: different),
       ),
-      const SizedBox(height: AppSpacing.xs),
+      const SizedBox(height: AppSpacing.sm),
       // Not "one request": a plan the checks send back is asked for again.
-      Text("Counts towards today's coaching.", style: quiet),
+      Text(
+        "Counts towards today's coaching.",
+        style: LiftType.text(14, color: AppColors.textLabel, height: 1.4),
+      ),
     ];
   }
 
   /// The coach's version of the routine, a day at a time, with what choosing
   /// it would change in the saved workout of that name.
   List<Widget> _lookedOverDays(StandingPlan plan) {
-    final lines = <Widget>[];
+    final days = <_Day>[];
     var changesSomething = false;
     for (final (i, day) in plan.dayOrder.indexed) {
       if (i >= plan.weekdays.length) continue;
@@ -346,31 +322,29 @@ class _PlanOptionsScreenState extends State<PlanOptionsScreen> {
                 if (changes.reordered) 'Changes the order',
               ];
       }
-      lines.add(
-        _DayLine(
-          weekday: _short[plan.weekdays[i] - 1],
+      days.add(
+        _Day(
+          weekday: plan.weekdays[i],
           name: day,
-          detail: _count(slots.length),
+          lifts: slots.length,
           under: under,
         ),
       );
     }
     return <Widget>[
-      ...lines,
+      _Days(days),
       if (changesSomething) ...<Widget>[
-        const SizedBox(height: AppSpacing.sm),
+        const SizedBox(height: AppSpacing.md),
         Text(
           'Using this changes those saved workouts to match.',
-          style: Theme.of(
-            context,
-          ).textTheme.bodySmall?.copyWith(color: AppColors.textTertiary),
+          style: LiftType.text(15, color: AppColors.textBody, height: 1.4),
         ),
       ],
     ];
   }
 }
 
-/// One of the plans on offer.
+/// One of the plans on offer, under a rule of its own.
 class _Option extends StatelessWidget {
   const _Option({
     required this.title,
@@ -384,21 +358,32 @@ class _Option extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return AppCard(
+    return Container(
+      padding: const EdgeInsets.only(top: AppSpacing.xl, bottom: 36),
+      decoration: const BoxDecoration(
+        border: Border(top: BorderSide(color: AppColors.hairline)),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          Text(title, style: theme.textTheme.titleMedium),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            body,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: AppColors.textSecondary,
-              height: 1.4,
+          Semantics(
+            header: true,
+            child: Text(
+              title,
+              style: LiftType.text(
+                26,
+                weight: LiftType.heavy,
+                spacing: -0.5,
+                height: 1.1,
+              ),
             ),
           ),
-          const SizedBox(height: AppSpacing.md),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            body,
+            style: LiftType.text(15, color: AppColors.textBody, height: 1.4),
+          ),
+          const SizedBox(height: AppSpacing.lg),
           ...children,
         ],
       ),
@@ -406,70 +391,135 @@ class _Option extends StatelessWidget {
   }
 }
 
-/// A day of an option: when, what it is called, how much is in it, and
+/// A day of an option: when, what it is called, how many lifts are in it, and
 /// anything to say under it.
-class _DayLine extends StatelessWidget {
-  const _DayLine({
+@immutable
+class _Day {
+  const _Day({
     required this.weekday,
     required this.name,
-    required this.detail,
+    required this.lifts,
     this.under = const <String>[],
   });
 
-  final String weekday;
+  final int weekday;
   final String name;
-  final String detail;
+  final int lifts;
   final List<String> under;
+}
+
+/// An option's days as a small sheet, headed as the week on Plan is.
+class _Days extends StatelessWidget {
+  const _Days(this.days);
+
+  final List<_Day> days;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: <Widget>[
+      ExcludeSemantics(
+        child: Row(
+          children: <Widget>[
+            Expanded(child: CapLabel(countOf(days.length, 'day'))),
+            const CapLabel('Lifts'),
+          ],
+        ),
+      ),
+      const SizedBox(height: AppSpacing.sm),
+      for (final day in days) _DayRow(day),
+      const SizedBox(height: 1, child: ColoredBox(color: AppColors.hairline)),
+    ],
+  );
+}
+
+class _DayRow extends StatelessWidget {
+  const _DayRow(this.day);
+
+  final _Day day;
+
+  /// `Barbell Row: 3 × 8 to 4 × 8`, as it is said out loud.
+  static String _said(String line) => line.replaceAllMapped(
+    RegExp(r'(\d+) × (\d+)'),
+    (m) => '${countOf(int.parse(m[1]!), 'set')} of ${m[2]}',
+  );
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          SizedBox(
-            width: 44,
+    final large = isLargeText(context);
+    final weekday = kWeekdays[day.weekday - 1];
+    final when = Text(
+      weekday.substring(0, 3),
+      style: LiftType.text(
+        14,
+        weight: LiftType.medium,
+        color: AppColors.textLabel,
+        height: 1.4,
+      ),
+    );
+    final lifts = Text(
+      '${day.lifts}',
+      style: LiftType.text(17, weight: LiftType.heavy, height: 1.2),
+    );
+    final what = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(
+          day.name,
+          style: LiftType.text(17, weight: LiftType.semi, height: 1.2),
+        ),
+        for (final line in day.under)
+          Padding(
+            padding: const EdgeInsets.only(top: 3),
             child: Text(
-              weekday,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: AppColors.textTertiary,
-              ),
+              line,
+              style: LiftType.text(14, color: AppColors.textBody, height: 1.35),
             ),
           ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Text(name, style: theme.textTheme.bodyLarge),
-                    ),
-                    Text(
-                      detail,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: AppColors.textTertiary,
-                      ),
-                    ),
-                  ],
-                ),
-                for (final line in under)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Text(
-                      line,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: AppColors.textSecondary,
-                        height: 1.35,
-                      ),
-                    ),
+      ],
+    );
+    return Semantics(
+      container: true,
+      label: <String>[
+        weekday,
+        day.name,
+        countOf(day.lifts, 'lift'),
+        for (final line in day.under) _said(line),
+      ].join(', '),
+      excludeSemantics: true,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 48),
+        padding: const EdgeInsets.symmetric(vertical: 13),
+        decoration: const BoxDecoration(
+          border: Border(top: BorderSide(color: AppColors.hairline)),
+        ),
+        // At a large text size the day goes above the name, as it does on
+        // Plan.
+        child: large
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      Expanded(child: when),
+                      lifts,
+                    ],
                   ),
-              ],
-            ),
-          ),
-        ],
+                  what,
+                ],
+              )
+            : Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  SizedBox(
+                    width: MediaQuery.textScalerOf(context).scale(46),
+                    child: when,
+                  ),
+                  Expanded(child: what),
+                  const SizedBox(width: AppSpacing.md),
+                  lifts,
+                ],
+              ),
       ),
     );
   }

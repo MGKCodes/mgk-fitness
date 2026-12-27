@@ -137,7 +137,10 @@ class _Tag extends StatelessWidget {
 
 /// The coach is answering: its orb, and the word beside it.
 class ConversationWait extends StatelessWidget {
-  const ConversationWait({super.key});
+  const ConversationWait({super.key, this.words = 'Thinking…'});
+
+  /// What the coach is doing, where there is more to say than that.
+  final String words;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -150,8 +153,8 @@ class ConversationWait extends StatelessWidget {
           const SizedBox(width: AppSpacing.md),
           Flexible(
             child: Text(
-              'Thinking…',
-              style: LiftType.text(15, color: AppColors.textLabel),
+              words,
+              style: LiftType.text(15, color: AppColors.textLabel, height: 1.4),
             ),
           ),
         ],
@@ -274,16 +277,26 @@ class ConversationOpening extends StatelessWidget {
 
 /// Where you write to the coach, and the square button that sends it.
 ///
-/// Grows to four lines and then scrolls.
+/// Grows to [maxLines] and then scrolls.
 class ConversationField extends StatelessWidget {
   const ConversationField({
     super.key,
     required this.controller,
     required this.enabled,
     required this.onSend,
+    this.hint = 'Ask your coach',
+    this.sendLabel = 'Send',
+    this.maxLines = 4,
   });
 
   final TextEditingController controller;
+  final String hint;
+
+  /// What the button says to a screen reader, and when it is held.
+  final String sendLabel;
+
+  /// Fewer where a keyboard and large text leave little room above it.
+  final int maxLines;
 
   /// Off while an answer is on its way: one question at a time.
   final bool enabled;
@@ -318,14 +331,14 @@ class ConversationField extends StatelessWidget {
               controller: controller,
               enabled: enabled,
               minLines: 1,
-              maxLines: 4,
+              maxLines: maxLines,
               textInputAction: TextInputAction.send,
               onSubmitted: (_) => onSend(),
               cursorColor: AppColors.textPrimary,
               style: LiftType.text(16, height: 1.25),
               // Every border is named, or the theme's own would show.
               decoration: InputDecoration(
-                hintText: 'Ask your coach',
+                hintText: hint,
                 hintStyle: LiftType.text(
                   16,
                   color: AppColors.textLabel,
@@ -349,12 +362,12 @@ class ConversationField extends StatelessWidget {
           ),
           const SizedBox(width: 10),
           Tooltip(
-            message: 'Send',
+            message: sendLabel,
             excludeFromSemantics: true,
             child: Semantics(
               button: true,
               enabled: enabled,
-              label: 'Send',
+              label: sendLabel,
               onTap: enabled ? onSend : null,
               excludeSemantics: true,
               child: PressScale(
