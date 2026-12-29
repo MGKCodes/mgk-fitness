@@ -1183,6 +1183,7 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
                 if (_hasCoach) _coachTab() else const SizedBox.shrink(),
                 ProfileSurface(
                   log: _log,
+                  plan: _planAsLifted,
                   onOpenSession: _openPastSession,
                   onOpenHistory: _openHistory,
                   onOpenMovement: _openMovement,

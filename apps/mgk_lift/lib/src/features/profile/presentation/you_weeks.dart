@@ -5,6 +5,7 @@ import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
 
 import '../../../design/design.dart';
+import '../../planning/domain/standing_plan.dart';
 import '../../stats/domain/activity_window.dart';
 import '../../tracking/domain/session.dart';
 import '../../tracking/presentation/today_opening.dart';
@@ -22,12 +23,17 @@ class YouWeeks extends StatefulWidget {
     required this.sessions,
     required this.now,
     required this.unit,
+    this.plan,
   });
 
   /// Finished sessions.
   final List<Session> sessions;
   final DateTime now;
   final MassUnit unit;
+
+  /// The plan Today and Plan show, for the days still to train. Null marks
+  /// none.
+  final StandingPlan? plan;
 
   @override
   State<YouWeeks> createState() => _YouWeeksState();
@@ -62,6 +68,7 @@ class _YouWeeksState extends State<YouWeeks> {
             ),
             byDay: byDay,
             now: widget.now,
+            plan: widget.plan,
           ),
         Center(
           child: QuietAction(
@@ -89,17 +96,23 @@ String _dayName(DateTime day) =>
 /// still to come is fainter than a day off: it has not been missed. Two
 /// sessions in a day are said as two, so the squares add up to the count over
 /// them.
+///
+/// Today and the days to come are outlined when the plan trains on them, as
+/// they are on Today. **A day gone by never is**: it shows what was lifted and
+/// nothing about what was meant to be.
 class YouFourWeeks extends StatelessWidget {
   const YouFourWeeks({
     super.key,
     required this.window,
     required this.byDay,
     required this.now,
+    this.plan,
   });
 
   final ActivityWindow window;
   final Map<DateTime, List<Session>> byDay;
   final DateTime now;
+  final StandingPlan? plan;
 
   static const double _gap = 6;
 
@@ -153,10 +166,15 @@ class YouFourWeeks extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: _gap),
             child: across((weekday) {
               final day = window.dayAt(week, weekday);
+              final isToday = sameDay(day.date, now);
               return _DayBlock(
                 day: day,
                 sessions: byDay[day.date]?.length ?? 0,
-                isToday: sameDay(day.date, now),
+                isToday: isToday,
+                planned:
+                    !day.isTrained &&
+                    (isToday || day.isFuture) &&
+                    (plan?.weekdays.contains(day.date.weekday) ?? false),
               );
             }),
           ),
@@ -170,11 +188,15 @@ class _DayBlock extends StatelessWidget {
     required this.day,
     required this.sessions,
     required this.isToday,
+    required this.planned,
   });
 
   final ActivityDay day;
   final int sessions;
   final bool isToday;
+
+  /// Whether the plan trains on this day and it is still to be done.
+  final bool planned;
 
   @override
   Widget build(BuildContext context) {
@@ -184,11 +206,12 @@ class _DayBlock extends StatelessWidget {
       decoration: BoxDecoration(
         color: lifted
             ? AppColors.textPrimary
-            : isToday
+            : isToday || planned
             ? null
             : day.isFuture
             ? AppColors.surface.withValues(alpha: 0.45)
             : AppColors.surface,
+        border: planned ? Border.all(color: AppColors.choiceEdge) : null,
         borderRadius: BorderRadius.all(Radius.circular(isToday ? 3 : 6)),
       ),
       child: lifted && sessions > 1
@@ -215,6 +238,8 @@ class _DayBlock extends StatelessWidget {
           '$sessions sessions'
         else if (lifted)
           'lifted'
+        else if (planned)
+          'planned'
         else if (day.isFuture)
           'still to come'
         else if (isToday)

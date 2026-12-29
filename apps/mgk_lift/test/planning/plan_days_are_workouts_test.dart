@@ -203,6 +203,20 @@ void main() {
     expect(find.text('START ANOTHER SESSION'), findsOneWidget);
   });
 
+  testWidgets("You outlines the week's days still to do", (tester) async {
+    await pumpShell(
+      tester,
+      InMemoryStandingPlanStore(weekOfPushPull()),
+      tab: LiftTab.you,
+    );
+    Finder day(String label) => find.byWidgetPredicate(
+      (w) => w is Semantics && w.properties.label == label,
+    );
+    expect(day('Monday 21 December, today, planned'), findsOneWidget);
+    expect(day('Tuesday 22 December, still to come'), findsOneWidget);
+    expect(day('Wednesday 23 December, planned'), findsOneWidget);
+  });
+
   testWidgets('changing the workout changes the day', (tester) async {
     final plans = InMemoryStandingPlanStore(weekOfPushPull());
     await pumpShell(tester, plans);

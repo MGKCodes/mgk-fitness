@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_lift/src/design/design.dart';
+import 'package:mgk_lift/src/features/planning/domain/standing_plan.dart';
 import 'package:mgk_lift/src/features/profile/presentation/profile_surface.dart';
 import 'package:mgk_lift/src/features/profile/presentation/you_rows.dart';
 import 'package:mgk_lift/src/features/profile/presentation/you_weeks.dart';
@@ -491,8 +492,14 @@ void main() {
     /// Thursday 20 August: the window opens on Monday 27 July.
     final now = DateTime(2026, 8, 20, 9);
 
-    Future<void> pump(WidgetTester tester, List<Session> log) async {
-      await tester.pumpWidget(wrap(ProfileSurface(now: now, log: log)));
+    Future<void> pump(
+      WidgetTester tester,
+      List<Session> log, {
+      StandingPlan? plan,
+    }) async {
+      await tester.pumpWidget(
+        wrap(ProfileSurface(now: now, log: log, plan: plan)),
+      );
       await tester.pumpAndSettle();
     }
 
@@ -541,6 +548,109 @@ void main() {
       final today = drawn(tester, 'Thursday 20 August, today, lifted');
       expect(today.where((d) => d.border != null), hasLength(1));
       expect(today.map((d) => d.color), contains(AppColors.textPrimary));
+    });
+
+    group('with a plan', () {
+      /// Tuesday, Thursday and Saturday: one gone, today, and one to come.
+      const plan = StandingPlan(
+        id: 'plan',
+        name: 'Push / Pull / Legs',
+        dayOrder: <String>['Push', 'Pull', 'Legs'],
+        weekdays: <int>[DateTime.tuesday, DateTime.thursday, DateTime.saturday],
+        slots: <String, List<MovementSlot>>{},
+      );
+      final edge = Border.all(color: AppColors.choiceEdge);
+
+      testWidgets('a day to come that it trains on is outlined', (
+        tester,
+      ) async {
+        await pump(tester, const <Session>[], plan: plan);
+        final saturday = drawn(tester, 'Saturday 22 August, planned').single;
+        expect(saturday.border, edge);
+        expect(saturday.color, isNull);
+        // The days either side are not in it.
+        for (final day in <String>['Friday 21', 'Sunday 23']) {
+          final other = drawn(tester, '$day August, still to come').single;
+          expect(other.border, isNull);
+          expect(other.color, isNotNull);
+        }
+      });
+
+      testWidgets('today is outlined inside its ring', (tester) async {
+        await pump(tester, const <Session>[], plan: plan);
+        final today = drawn(tester, 'Thursday 20 August, today, planned');
+        expect(today.map((d) => d.border), <BoxBorder>[
+          Border.all(color: AppColors.textPrimary, width: 2),
+          edge,
+        ]);
+      });
+
+      testWidgets('a day gone by is never said to have been planned', (
+        tester,
+      ) async {
+        await pump(tester, <Session>[
+          session(DateTime(2026, 8, 11), sets: <SessionSet>[done(100, 5)]),
+        ], plan: plan);
+        // This Tuesday, and last Thursday and Saturday, were the plan's.
+        for (final day in <String>[
+          'Tuesday 18',
+          'Thursday 13',
+          'Saturday 15',
+        ]) {
+          final gone = drawn(tester, '$day August, rest day').single;
+          expect(gone.border, isNull, reason: day);
+          expect(gone.color, AppColors.surface, reason: day);
+        }
+        expect(row('Tuesday 11 August, lifted'), findsOneWidget);
+        expect(
+          find.byWidgetPredicate(
+            (w) =>
+                w is Semantics &&
+                (w.properties.label?.endsWith('planned') ?? false),
+          ),
+          findsNWidgets(2),
+        );
+      });
+
+      testWidgets('lifted wins over planned', (tester) async {
+        final log = <Session>[
+          session(DateTime(2026, 8, 20, 7), sets: <SessionSet>[done(100, 5)]),
+        ];
+        await pump(tester, log);
+        final without = drawn(
+          tester,
+          'Thursday 20 August, today, lifted',
+        ).toList();
+        await pump(tester, log, plan: plan);
+        expect(
+          drawn(tester, 'Thursday 20 August, today, lifted').toList(),
+          without,
+        );
+      });
+
+      testWidgets('and with none, nothing is outlined but today', (
+        tester,
+      ) async {
+        await pump(tester, const <Session>[]);
+        expect(row('Saturday 22 August, still to come'), findsOneWidget);
+        expect(
+          row('Thursday 20 August, today, not lifted yet'),
+          findsOneWidget,
+        );
+        expect(
+          tester
+              .widgetList<Container>(
+                find.descendant(
+                  of: find.byType(YouFourWeeks),
+                  matching: find.byType(Container),
+                ),
+              )
+              .map((c) => c.decoration)
+              .whereType<BoxDecoration>()
+              .where((d) => d.border != null),
+          hasLength(1),
+        );
+      });
     });
 
     testWidgets('two sessions in a day are said as two', (

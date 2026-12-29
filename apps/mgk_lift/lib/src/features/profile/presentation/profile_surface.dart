@@ -4,6 +4,7 @@ import 'package:mgk_units/mgk_units.dart';
 
 import '../../../design/design.dart';
 import '../../onboarding/domain/walkthrough_spot.dart';
+import '../../planning/domain/standing_plan.dart';
 import '../../stats/domain/training_stats.dart';
 import '../../tracking/domain/session.dart';
 import '../../tracking/presentation/today_words.dart';
@@ -30,6 +31,7 @@ class ProfileSurface extends StatelessWidget {
   const ProfileSurface({
     super.key,
     this.log = const <Session>[],
+    this.plan,
     this.massUnit = MassUnit.kilograms,
     this.now,
     this.onOpenSettings,
@@ -51,6 +53,10 @@ class ProfileSurface extends StatelessWidget {
 
   /// Finished sessions, newest first.
   final List<Session> log;
+
+  /// The plan Today and Plan show, so the days it has left are on the weeks
+  /// here. Null marks none.
+  final StandingPlan? plan;
 
   /// What the lifter works in. Every figure here honours it, so this tab and
   /// the session screen cannot report the same training in two units.
@@ -102,7 +108,12 @@ class ProfileSurface extends StatelessWidget {
               const SizedBox(height: AppSpacing.xl),
               Entrance(
                 index: 1,
-                child: YouWeeks(sessions: finished, now: clock, unit: massUnit),
+                child: YouWeeks(
+                  sessions: finished,
+                  now: clock,
+                  unit: massUnit,
+                  plan: plan,
+                ),
               ),
               const SizedBox(height: AppSpacing.md),
               Entrance(index: 2, child: _Tiles(stats: stats)),

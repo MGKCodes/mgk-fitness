@@ -13,6 +13,8 @@ import 'package:mgk_lift/src/features/auth/domain/account.dart';
 import 'package:mgk_lift/src/features/coaching/data/supabase_coach.dart';
 import 'package:mgk_lift/src/features/home/domain/lift_tab.dart';
 import 'package:mgk_lift/src/features/home/presentation/lift_shell.dart';
+import 'package:mgk_lift/src/features/planning/domain/standing_plan.dart';
+import 'package:mgk_lift/src/features/planning/domain/standing_plan_store.dart';
 import 'package:mgk_lift/src/features/profile/presentation/profile_surface.dart';
 import 'package:mgk_lift/src/features/tracking/data/in_memory_session_recorder.dart';
 import 'package:mgk_lift/src/features/tracking/domain/session.dart';
@@ -96,9 +98,24 @@ final List<Session> _today = <Session>[
   ..._log,
 ];
 
-LiftShell _shell(List<Session> log) => LiftShell(
+/// The week the log is of: Monday and Tuesday gone, today, and Saturday.
+const StandingPlan _plan = StandingPlan(
+  id: 'plan',
+  name: 'Legs / Pull / Push',
+  dayOrder: <String>['Legs', 'Pull', 'Push', 'Legs'],
+  weekdays: <int>[
+    DateTime.monday,
+    DateTime.tuesday,
+    DateTime.thursday,
+    DateTime.saturday,
+  ],
+  slots: <String, List<MovementSlot>>{},
+);
+
+LiftShell _shell(List<Session> log, {StandingPlan? plan}) => LiftShell(
   recorder: InMemorySessionRecorder(),
   history: FakeHistory(log),
+  plans: InMemoryStandingPlanStore(plan),
   coach: FakeCoach(),
   auth: FakeAuth(
     account: const Account(id: 'u', email: 'lifter@example.com'),
@@ -247,6 +264,20 @@ void main() {
       tester,
       'you-13-new-small',
       _shell(const <Session>[]),
+      size: kSmallPhone,
+    );
+  });
+  testWidgets('with a plan', (tester) async {
+    await draw(tester, 'you-14-planned', _shell(_log, plan: _plan));
+  });
+  testWidgets('with a plan, today lifted', (tester) async {
+    await draw(tester, 'you-15-planned-lifted', _shell(_today, plan: _plan));
+  });
+  testWidgets('with a plan, new, small', (tester) async {
+    await draw(
+      tester,
+      'you-16-planned-new-small',
+      _shell(const <Session>[], plan: _plan),
       size: kSmallPhone,
     );
   });
