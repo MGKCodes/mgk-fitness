@@ -15,7 +15,7 @@ import '../../coaching/domain/training_plan.dart';
 import '../../coaching/presentation/session_labels.dart';
 import '../../coaching/presentation/session_steps_table.dart';
 import '../domain/best_effort.dart' show kRecordDistancesMeters;
-import '../../health/domain/run_workout.dart' show kHealthAskLimit;
+import 'package:mgk_health/mgk_health.dart' show kHealthAskLimit;
 import '../domain/route_metrics.dart';
 import '../domain/run_point.dart';
 import '../../../core/config/app_config.dart';

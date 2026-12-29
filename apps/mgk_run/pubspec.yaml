@@ -52,6 +52,11 @@ dependencies:
   mgk_auth:
     path: ../../packages/mgk_auth
 
+  # Heart rate and energy beside a run, shared: the live session, its states and
+  # the Health question. What Run asks for stays in Run (health_read_types.dart).
+  mgk_health:
+    path: ../../packages/mgk_health
+
   cupertino_icons: ^1.0.8
   drift: ^2.36.0
   sqlite3_flutter_libs: ^0.6.0+eol

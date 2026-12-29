@@ -21,7 +21,7 @@ import '../data/backup_health_factory.dart';
 import '../domain/account_backup.dart';
 import '../domain/backup_consent.dart';
 import '../domain/backup_health.dart';
-import '../../health/domain/workout_source.dart';
+import 'package:mgk_health/mgk_health.dart';
 import '../../coaching/domain/coach_subscription.dart';
 import '../../coaching/data/entitlement_repository.dart';
 import '../../onboarding/domain/intro_store.dart';

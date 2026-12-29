@@ -54,7 +54,8 @@ splits**.
 ## Heart rate and energy, live
 
 From iOS 26 a workout session runs beside a recorded run
-(`WorkoutChannel.swift`, `ChannelRunWorkout`). `RecordingRunRecorder` tells it
+(`WorkoutChannel.swift`, `ChannelWorkout` in
+`packages/mgk_health`). `RecordingRunRecorder` tells it
 what the run is doing and never depends on it:
 
 - **It starts once location has started, and ends once the run is finalised on

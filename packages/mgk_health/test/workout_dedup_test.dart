@@ -1,6 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mgk_run/src/features/health/domain/health_workout.dart';
-import 'package:mgk_run/src/features/health/domain/workout_dedup.dart';
+import 'package:mgk_health/mgk_health.dart';
+
+const String ownSourceBundleId = 'com.example.app';
+
+List<HealthWorkout> _dedupe(
+  Iterable<HealthWorkout> workouts, {
+  String preferredSourceBundleId = ownSourceBundleId,
+}) =>
+    dedupeWorkouts(workouts, preferredSourceBundleId: preferredSourceBundleId);
 
 HealthWorkout _w(
   String source,
@@ -22,8 +29,8 @@ void main() {
   const watch = 'com.apple.health.watch';
   const thirdParty = 'com.thirdparty.app';
 
-  test('same run from watch + Runio + a third app collapses to one', () {
-    final result = dedupeWorkouts(<HealthWorkout>[
+  test('same run from watch + this app + a third app collapses to one', () {
+    final result = _dedupe(<HealthWorkout>[
       _w(watch, 0, 30, distanceMeters: 5000),
       _w(ownSourceBundleId, 0, 30, distanceMeters: 5010),
       _w(thirdParty, 1, 29, distanceMeters: 4990),
@@ -34,7 +41,7 @@ void main() {
   });
 
   test('distinct runs hours apart are both kept', () {
-    final result = dedupeWorkouts(<HealthWorkout>[
+    final result = _dedupe(<HealthWorkout>[
       _w(ownSourceBundleId, 0, 30, distanceMeters: 5000),
       _w(ownSourceBundleId, 120, 25, distanceMeters: 4000),
     ]);
@@ -43,7 +50,7 @@ void main() {
   });
 
   test('a small start-time skew between devices still merges', () {
-    final result = dedupeWorkouts(<HealthWorkout>[
+    final result = _dedupe(<HealthWorkout>[
       _w(ownSourceBundleId, 0, 30, distanceMeters: 5000),
       HealthWorkout(
         sourceBundleId: watch,
@@ -57,8 +64,8 @@ void main() {
     expect(result.single.sourceBundleId, ownSourceBundleId);
   });
 
-  test('without a Runio recording, the source with distance wins', () {
-    final result = dedupeWorkouts(<HealthWorkout>[
+  test('without a recording of our own, the source with distance wins', () {
+    final result = _dedupe(<HealthWorkout>[
       _w(watch, 0, 30), // no distance
       _w(thirdParty, 0, 30, distanceMeters: 5000),
     ], preferredSourceBundleId: 'com.nonexistent');
@@ -68,6 +75,6 @@ void main() {
   });
 
   test('an empty input yields an empty list', () {
-    expect(dedupeWorkouts(const <HealthWorkout>[]), isEmpty);
+    expect(_dedupe(const <HealthWorkout>[]), isEmpty);
   });
 }

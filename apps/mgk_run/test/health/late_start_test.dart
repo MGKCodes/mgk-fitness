@@ -3,7 +3,8 @@ import 'dart:async';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_run/src/core/database/app_database.dart';
-import 'package:mgk_run/src/features/health/data/channel_run_workout.dart';
+import 'package:mgk_health/mgk_health.dart';
+import 'package:mgk_run/src/features/health/data/run_health.dart';
 import 'package:mgk_run/src/features/health/domain/run_health_metrics.dart';
 import 'package:mgk_run/src/features/history/data/run_backup.dart';
 import 'package:mgk_run/src/features/recording/data/location_source.dart';
@@ -70,7 +71,7 @@ void main() {
         source: sky,
         db: db,
         health: steps,
-        workout: ChannelRunWorkout(),
+        workout: ChannelWorkout(channel: runWorkoutChannel),
         newId: () => 'run-1',
       );
       final starting = r.start();
@@ -98,7 +99,7 @@ void main() {
       source: sky,
       db: db,
       backup: server,
-      workout: ChannelRunWorkout(),
+      workout: ChannelWorkout(channel: runWorkoutChannel),
       newId: () => 'run-1',
     );
     final starting = r.start();

@@ -1,7 +1,7 @@
 import 'package:geolocator/geolocator.dart';
 
-import '../../health/data/health_kit_workouts.dart';
-import '../../health/domain/workout_source.dart';
+import 'package:mgk_health/mgk_health.dart';
+import '../../health/data/run_health.dart';
 import '../domain/intro_permission.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -61,7 +61,7 @@ Future<bool> requestIntroPermission(
   try {
     return await _request(
       permission,
-      health ?? HealthKitWorkouts(),
+      health ?? runHealthWorkouts(),
     ).timeout(_answerDeadline, onTimeout: () => false);
   } catch (_) {
     return false;

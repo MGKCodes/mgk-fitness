@@ -7,7 +7,7 @@ import '../../../core/ids.dart';
 import '../../health/data/health_kit_run_metrics.dart';
 import '../../health/domain/run_health_metrics.dart';
 import '../../health/domain/run_heart.dart';
-import '../../health/domain/run_workout.dart';
+import 'package:mgk_health/mgk_health.dart';
 import '../../history/data/run_backup.dart';
 import '../domain/best_effort.dart';
 import '../domain/live_metrics.dart';
@@ -31,7 +31,7 @@ class RecordingRunRecorder implements RunRecorder {
     required AppDatabase db,
     RunBackup? backup,
     RunHealthSource? health,
-    RunWorkout? workout,
+    LiveWorkout? workout,
     String Function()? newId,
     DateTime Function()? now,
     double recordAccuracyMeters = kMaxRecordableAccuracyMeters,
@@ -70,7 +70,7 @@ class RecordingRunRecorder implements RunRecorder {
   ///
   /// Told what the run is doing and never asked for permission to do it: every
   /// call but the last is not waited for, and none of them throws.
-  final RunWorkout? _workout;
+  final LiveWorkout? _workout;
   final String Function() _newId;
   final DateTime Function() _now;
 

@@ -1,0 +1,24 @@
+name: mgk_health
+description: "Heart rate and energy beside a workout, for the MGKCodes fitness suite: the live session, its states and the Health permission request."
+publish_to: none
+version: 0.1.0
+
+environment:
+  sdk: ^3.11.0
+  flutter: ">=3.41.0"
+
+# Joins the workspace defined by the root pubspec.
+resolution: workspace
+
+# **Neither app's.** What an app asks Health for, and what its channel is
+# called, are passed in. This package never builds a widget, opens a connection
+# or writes a file: a heart reading stays on the phone (README.md).
+dependencies:
+  flutter:
+    sdk: flutter
+  # Pinned exactly, the same as Run: the two move together.
+  health: 13.2.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter

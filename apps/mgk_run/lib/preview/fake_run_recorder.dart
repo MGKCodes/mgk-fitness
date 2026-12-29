@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:mgk_run/src/features/health/domain/run_heart.dart';
+import 'package:mgk_health/mgk_health.dart';
 import 'package:mgk_run/src/features/recording/domain/run_point.dart';
 import 'package:mgk_run/src/features/recording/domain/run_recorder.dart';
 

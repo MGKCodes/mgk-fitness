@@ -1,23 +1,24 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import '../domain/run_heart.dart';
-import '../domain/run_workout.dart';
+import 'live_heart.dart';
+import 'live_workout.dart';
 import 'workout_channel.dart';
 
 /// How long Finish waits for Health's figures. `WorkoutChannel.swift` answers
 /// within 4 seconds, saved or not, so this is for a phone that does not answer
-/// at all. The run is already in the log by then.
+/// at all.
 const Duration kWorkoutEndTimeout = Duration(seconds: 6);
 
-/// One run's [RunWorkout], over the channel. Made for a run and not reused.
+/// One workout's [LiveWorkout], over the channel. Made for a workout and not
+/// reused.
 ///
-/// **Every failure ends the same way, with nothing said.** There is nothing a
-/// runner could do about one mid-run, iOS does not report a refused read, and
-/// an error here may not carry a value anywhere (CLAUDE.md rule 6).
-class ChannelRunWorkout implements RunWorkout {
-  ChannelRunWorkout({
-    WorkoutChannel channel = const WorkoutChannel(),
+/// **Every failure ends the same way, with nothing said.** There is nothing
+/// anybody could do about one mid-workout, iOS does not report a refused read,
+/// and an error here may not carry a value anywhere (README.md).
+class ChannelWorkout implements LiveWorkout {
+  ChannelWorkout({
+    required WorkoutChannel channel,
     Duration endTimeout = kWorkoutEndTimeout,
     DateTime Function() now = DateTime.now,
   }) : _channel = channel,
@@ -148,8 +149,8 @@ class ChannelRunWorkout implements RunWorkout {
     _energy = null;
   }
 
-  /// Tells the phone even when no run started one, so a session warmed up for
-  /// a run that never began is ended too.
+  /// Tells the phone even when no workout started one, so a session warmed up
+  /// for a workout that never began is ended too.
   @override
   Future<void> discard() async {
     _letGo();
@@ -211,11 +212,9 @@ class ChannelRunWorkout implements RunWorkout {
       value is num && value.isFinite && value > 0 ? value.toDouble() : null;
 }
 
-/// Ends a workout session iOS kept alive after the app was closed mid-run, and
-/// saves nothing: the recovered run stands on what was on disk. Never throws.
-Future<void> endLeftoverWorkout([
-  WorkoutChannel channel = const WorkoutChannel(),
-]) async {
+/// Ends a workout session iOS kept alive after the app was closed in the
+/// middle of a workout, and saves nothing. Never throws.
+Future<void> endLeftoverWorkout(WorkoutChannel channel) async {
   try {
     await channel.endLeftover();
   } on Object {

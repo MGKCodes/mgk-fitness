@@ -1,15 +1,15 @@
-import 'run_heart.dart';
+import 'live_heart.dart';
 
-/// How long the Health question may hold up a run. The intro allows the same:
-/// time to read the sheet, and not for ever if iOS never answers.
+/// How long the Health question may hold up a workout: time to read the sheet,
+/// and not for ever if iOS never answers.
 const Duration kHealthAskLimit = Duration(seconds: 45);
 
-/// The workout session that runs beside one recorded run.
+/// The workout session that runs beside one recorded workout.
 ///
-/// **Nothing here throws and nothing here waits without a limit**, and the
-/// recorder relies on both. The run is on the phone before any of it is asked,
-/// so whatever goes wrong ends as a run with no figures.
-abstract interface class RunWorkout {
+/// **Nothing here throws and nothing here waits without a limit**, and whoever
+/// records the workout relies on both. It is on the phone before any of this is
+/// asked, so whatever goes wrong ends as a workout with no figures.
+abstract interface class LiveWorkout {
   LiveHeart get heart;
 
   /// Every change of [heart].
@@ -30,9 +30,9 @@ abstract interface class RunWorkout {
   Future<void> discard();
 }
 
-/// What was measured beside a run: Health's own figures, or worked out from the
-/// live readings when Health gave none. One there was nothing for is null, never
-/// 0.
+/// What was measured beside a workout: Health's own figures, or worked out from
+/// the live readings when Health gave none. One there was nothing for is null,
+/// never 0.
 class WorkoutFigures {
   const WorkoutFigures({
     this.averageBpm,
@@ -45,14 +45,14 @@ class WorkoutFigures {
   final int? maximumBpm;
   final double? activeKilocalories;
 
-  /// The readings that arrived while the run was counting, oldest first, for
-  /// the average of each split. Dropped once those are worked out.
+  /// The readings that arrived while the workout was counting, oldest first,
+  /// for an app that averages a part of it. Not to be stored.
   final List<HeartSample> samples;
 }
 
-/// What the start screen asks of Health before a run begins. Neither throws.
+/// What is asked of Health before a workout begins. Neither throws.
 abstract interface class WorkoutWarmUp {
-  /// Shows the Health sheet if there is anything on it the runner has not been
+  /// Shows the Health sheet if there is anything on it the person has not been
   /// asked. Does nothing on a phone that cannot run a workout.
   Future<void> ask();
 
