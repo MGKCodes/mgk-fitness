@@ -17,11 +17,15 @@ class RunTile extends StatelessWidget {
     this.unit = UnitSystem.metric,
     this.onTap,
     this.last = false,
+    this.today,
   });
 
   final RunSummary run;
   final UnitSystem unit;
   final VoidCallback? onTap;
+
+  /// The day the log is read on, so a run from an earlier year says which.
+  final DateTime? today;
 
   /// Draws the rule under it as well, which closes the log.
   final bool last;
@@ -41,7 +45,7 @@ class RunTile extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           Text(
-            shortRunDate(run.startedAt),
+            shortRunDate(run.startedAt, today: today),
             style: AppType.text(17, weight: FontWeight.w500),
           ),
           const SizedBox(height: 1),
@@ -204,4 +208,10 @@ const List<String> _months = <String>[
 /// row the runner tapped did. The coach in particular: a question about "my run
 /// on 23 Aug" has to match what they were looking at, or the two are about
 /// different runs as far as the reader is concerned.
-String shortRunDate(DateTime at) => '${at.day} ${_months[at.month - 1]}';
+///
+/// With [today], a run from another year carries its year: "23 Aug 2025". A
+/// log that runs past twelve months has two of every date otherwise.
+String shortRunDate(DateTime at, {DateTime? today}) {
+  final String day = '${at.day} ${_months[at.month - 1]}';
+  return today == null || today.year == at.year ? day : '$day ${at.year}';
+}

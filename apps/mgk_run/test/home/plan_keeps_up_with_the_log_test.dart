@@ -14,10 +14,12 @@ import 'package:mgk_run/src/features/coaching/domain/coach_access.dart';
 import 'package:mgk_run/src/features/coaching/domain/runner_profile.dart';
 import 'package:mgk_run/src/features/coaching/domain/training_plan.dart';
 import 'package:mgk_run/src/features/coaching/presentation/plan_screen.dart';
+import 'package:mgk_run/src/features/coaching/presentation/session_labels.dart';
 import 'package:mgk_run/src/features/coaching/presentation/week_list.dart';
 import 'package:mgk_run/src/features/history/data/drift_run_repository.dart';
 import 'package:mgk_run/src/features/history/data/run_editor.dart';
 import 'package:mgk_run/src/features/history/domain/run_draft.dart';
+import 'package:mgk_run/src/features/history/presentation/run_tile.dart';
 import 'package:mgk_run/src/features/home/presentation/home_shell.dart';
 import 'package:mgk_run/src/features/home/presentation/home_tab.dart';
 import 'package:mgk_run/src/features/legal/domain/disclaimer_store.dart';
@@ -121,7 +123,15 @@ void main() {
   }
 
   /// The app over a plan three weeks in, with a run on every day.
-  Future<void> open(WidgetTester tester, {double? ranToday}) async {
+  ///
+  /// With [ranTheSession], today's run is as long as the session set for
+  /// today, which is given back.
+  Future<PlannedSession?> open(
+    WidgetTester tester, {
+    double? ranToday,
+    bool ranTheSession = false,
+  }) async {
+    PlannedSession? set;
     tester.view
       ..physicalSize = const Size(420, 1400)
       ..devicePixelRatio = 1;
@@ -143,11 +153,20 @@ void main() {
           timeTrialDuration: const Duration(minutes: 22),
         ),
       );
-      if (ranToday != null) {
+      if (ranTheSession) {
+        final repo = PlanRepository(store: store);
+        final plan = (await repo.load())!;
+        final week = await repo.weekFor(plan, plan.weekOn(DateTime.now()));
+        set = week.runOn(DateTime.now().weekday);
+      }
+      final double? ran = ranTheSession ? set!.distanceMeters : ranToday;
+      if (ran != null) {
         await RunEditor(db: db).add(
           RunDraft(
             startedAt: DateTime.now().subtract(const Duration(minutes: 1)),
-            distanceMeters: ranToday,
+            distanceMeters: ran,
+            // A run the phone recorded: one typed in keeps its own label.
+            type: ranTheSession ? 'outdoor' : kTypeTreadmill,
             duration: const Duration(minutes: 30),
           ),
         );
@@ -172,6 +191,7 @@ void main() {
       ),
     );
     await settle(tester);
+    return set;
   }
 
   Future<void> goTo(WidgetTester tester, String tab) async {
@@ -231,6 +251,22 @@ void main() {
 
     await goTo(tester, 'Plan');
     expect(ranOnPlan(tester), greaterThan(1000));
+  });
+
+  testWidgets('a run out of the log is named for the session it was', (
+    tester,
+  ) async {
+    final PlannedSession set = (await open(tester, ranTheSession: true))!;
+    await goTo(tester, 'You');
+    final Finder row = find.byType(RunTile);
+    await tester.ensureVisible(row.first);
+    await settle(tester, 2);
+    await tester.tap(row.first);
+    await settle(tester);
+
+    expect(find.text('Run summary'), findsOneWidget);
+    expect(find.textContaining(sessionName(set)), findsWidgets);
+    expect(find.textContaining('Outdoor run'), findsNothing);
   });
 
   testWidgets('and one added by hand', (tester) async {

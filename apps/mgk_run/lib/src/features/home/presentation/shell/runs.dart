@@ -320,7 +320,31 @@ mixin _ShellRuns on _ShellBase, _ShellAccess, _ShellCoach, _ShellWords {
   Future<LabelledPlan?> _planBehind(RunSummary run) async =>
       planBehindRace(await _plans.history(), run);
 
-  /// Takes a question from Profile to the coach.
+  /// The run set for the day of [run], in the plan that is loaded. Null where
+  /// that day is outside it, where the week was never written down, and where
+  /// its sessions are no longer the ones it had ([keepsWhatWasSet]): the same
+  /// three refusals the look back on last week makes.
+  ///
+  /// A run from an older plan has none. Its weeks are not read here, and a run
+  /// that reads "Outdoor run" is true.
+  Future<PlannedSession?> _sessionBehind(RunSummary run) async {
+    final DateTime day = run.startedAt;
+    try {
+      final plan = await _loadedPlan();
+      if (plan == null ||
+          !plan.hasStartedBy(day) ||
+          plan.hasEndedBy(day) ||
+          !keepsWhatWasSet(plan, day, DateTime.now())) {
+        return null;
+      }
+      return (await _plans.storedWeek(
+        plan,
+        plan.weekOn(day),
+      ))?.runOn(day.weekday);
+    } on PlanStoreException {
+      return null;
+    }
+  }
 
   /// Opens one run's summary. Shared by Home's recent list and the Profile
   /// tab's log: both hand the whole log along, because the summary's note has
@@ -349,6 +373,12 @@ mixin _ShellRuns on _ShellBase, _ShellAccess, _ShellCoach, _ShellWords {
     final full = run.race == null ? loaded : loaded.withRace(run.race);
     final racePlan = await _planBehind(full);
     final feel = await _feelOf(full);
+    // What was asked for on the day, so the page can name the session and the
+    // note can say whether this was it. This week's is loaded; an older run's
+    // week is read.
+    final PlannedSession? asked = justFinished
+        ? _thisWeek?.runOn(full.startedAt.weekday)
+        : await _sessionBehind(full);
     if (!mounted) return;
     final review = _reviewOf(full);
     // Beside the screen: what the app says by itself is there from the first
@@ -379,12 +409,7 @@ mixin _ShellRuns on _ShellBase, _ShellAccess, _ShellCoach, _ShellWords {
           onSaveRace: widget.runEditor == null || full.id == null
               ? null
               : (race) => _saveRace(full, race, review: review),
-          // What was asked for on the day, so the coach's note can say whether
-          // this was the session. Only on the run just finished: an older run
-          // needs the week it fell in, and only this week's is loaded.
-          plannedSession: justFinished
-              ? _thisWeek?.runOn(full.startedAt.weekday)
-              : null,
+          plannedSession: asked,
           // Somewhere for it to go, which is the rule this button already had:
           // a summary opened from the log is dismissed with back, and its Done
           // was a dead control.
@@ -485,7 +510,8 @@ mixin _ShellRuns on _ShellBase, _ShellAccess, _ShellCoach, _ShellWords {
       justFinished
           ? 'I have just finished a run: $distance in $time. '
                 'What do you make of it?'
-          : 'About my run on ${shortRunDate(run.startedAt)}, '
+          : 'About my run on '
+                '${shortRunDate(run.startedAt, today: DateTime.now())}, '
                 '$distance in $time. What do you make of it?',
     );
   }

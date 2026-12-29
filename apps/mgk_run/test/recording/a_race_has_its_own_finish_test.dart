@@ -126,7 +126,7 @@ void main() {
 
       expect(find.text('2:00:47'), findsOneWidget);
       expect(find.textContaining('phone’s time'), findsOneWidget);
-      expect(find.text('Add'), findsOneWidget);
+      expect(find.text('Add time'), findsOneWidget);
     });
 
     testWidgets('is called a first, and keeps its half-marathon time single', (

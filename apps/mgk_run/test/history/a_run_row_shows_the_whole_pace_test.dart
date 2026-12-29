@@ -14,6 +14,37 @@ import '../plates/plate.dart' show loadInter;
 ///
 /// In real Inter, since the test font draws every glyph the same width.
 void main() {
+  test('a run from an earlier year says which, once today is known', () {
+    final DateTime run = DateTime(2025, 8, 23, 7);
+    expect(shortRunDate(run), '23 Aug');
+    expect(shortRunDate(run, today: DateTime(2025, 12, 31)), '23 Aug');
+    expect(shortRunDate(run, today: DateTime(2026, 1, 1)), '23 Aug 2025');
+  });
+
+  testWidgets('a treadmill run is a runner in the log, not a dumbbell', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark,
+        home: Scaffold(
+          body: RunTile(
+            today: DateTime(2026, 12, 29),
+            run: RunSummary(
+              startedAt: DateTime(2025, 8, 18, 7),
+              duration: const Duration(minutes: 43, seconds: 30),
+              distanceMeters: 7500,
+              type: 'treadmill',
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.byIcon(Icons.directions_run), findsOneWidget);
+    expect(find.byIcon(Icons.fitness_center), findsNothing);
+    expect(find.text('18 Aug 2025'), findsOneWidget);
+  });
+
   Future<void> pump(
     WidgetTester tester, {
     required double width,

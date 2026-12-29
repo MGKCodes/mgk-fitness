@@ -6,12 +6,13 @@ import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
 import '../../coaching/domain/coach_off.dart';
 import '../../coaching/domain/plan_history.dart';
-import '../../coaching/domain/prescribed_distance.dart' show raceName;
+import '../../coaching/domain/prescribed_distance.dart' show fulfils, raceName;
 import '../../coaching/domain/race_finish.dart';
 import '../../coaching/domain/run_note.dart';
 import '../../coaching/domain/screen_words.dart';
 import '../../coaching/domain/training_plan.dart';
 import '../../coaching/presentation/coach_reportable.dart';
+import '../../coaching/presentation/session_labels.dart' show sessionName;
 import '../data/run_recovery.dart' show kRecoveredRunNote;
 import '../domain/best_effort.dart';
 import '../domain/race_breakdown.dart';
@@ -352,7 +353,7 @@ class _RunSummaryScreenState extends State<RunSummaryScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           FinishedNumeral(
-            over: '$_when  ·  ${_typeLabel(summary.type)}',
+            over: '$_when  ·  $_what',
             value: summary.distanceMeters,
             format: (m) =>
                 Distance.meters(m).inDisplayUnit(unit).toStringAsFixed(2),
@@ -512,6 +513,22 @@ class _RunSummaryScreenState extends State<RunSummaryScreen> {
   /// ago is filing it before they have looked at it.
   String get _when =>
       justFinished ? 'Just now' : _formatDate(summary.startedAt);
+
+  /// What the run was: the day's session by its name where this run was it,
+  /// and how it was recorded otherwise.
+  ///
+  /// Somebody who has just run "Threshold run, 4 × 1 km" was told "Outdoor run"
+  /// by the page that followed. Only for a run that [fulfils] the session, and
+  /// only outdoors: a jog on a threshold day is not the threshold run, and
+  /// "Treadmill" and "Manual entry" say something the name would hide.
+  String get _what {
+    final PlannedSession? planned = widget.plannedSession;
+    final String recorded = _typeLabel(summary.type);
+    if (planned == null || recorded != _typeLabel('')) return recorded;
+    return fulfils(planned, summary.distanceMeters, unit: unit)
+        ? sessionName(planned)
+        : recorded;
+  }
 
   /// What is written on the run: the runner's own note, or the app's where it
   /// finished the run itself ("Recovered automatically").
