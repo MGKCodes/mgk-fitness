@@ -84,10 +84,13 @@ the screens themselves:
   movement, during a session or from your plan: what you asked, and the
   movements in that session or that day." It is in `legal_copy.dart`,
   [ai-disclosure.md](ai-disclosure.md) and the page on the site, which shows it
-  once the site is next published. Two things are still open. Whether somebody
-  who agreed under the old line is asked again is not decided. And the coach is
-  still told "The lifter is mid-session" for every swap, which is reworded when
-  the coach function is next touched.
+  once the site is next published. **Nobody is asked again for it** (his
+  ruling, the same day): it is the same kind of thing going to the same place,
+  and Plan's Swap asks anybody who has not agreed. The app now tells the coach
+  a swap came from Plan (`from_plan` in the request), and the coach function
+  has an opening of its own for it, so it is no longer told "The lifter is
+  mid-session". **That half waits for the function to be deployed**: until it
+  is, the flag is ignored and a swap from Plan is answered as before.
 
 ## Health: what is needed outside the code
 

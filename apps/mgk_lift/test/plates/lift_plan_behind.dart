@@ -187,6 +187,7 @@ class _Planner implements CoachPlanner {
   Future<SwapProposal> swap({
     required String message,
     required Session session,
+    bool fromPlan = false,
   }) => _answer!();
 
   /// Never comes back: the wait is what is drawn.

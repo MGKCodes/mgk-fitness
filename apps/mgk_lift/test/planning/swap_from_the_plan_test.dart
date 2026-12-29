@@ -28,15 +28,16 @@ import 'package:mgk_lift/src/features/tracking/domain/workout_library.dart';
 
 /// Offers one lift, and keeps what it was sent.
 class _Planner implements CoachPlanner {
-  final List<({String message, Session session})> sent =
-      <({String message, Session session})>[];
+  final List<({String message, Session session, bool fromPlan})> sent =
+      <({String message, Session session, bool fromPlan})>[];
 
   @override
   Future<SwapProposal> swap({
     required String message,
     required Session session,
+    bool fromPlan = false,
   }) async {
-    sent.add((message: message, session: session));
+    sent.add((message: message, session: session, fromPlan: fromPlan));
     return const SwapProposal(
       reply: 'Dips keep the press.',
       replaces: 'Cable Fly',
@@ -197,6 +198,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(SwapSheet), findsOneWidget);
     expect(planner.sent.single.message, 'I want to swap out Cable Fly.');
+    // The coach is told nobody is training, or it answers as if they were.
+    expect(planner.sent.single.fromPlan, isTrue);
     final sent = planner.sent.single.session.exercises;
     expect(sent.map((e) => e.name), <String>[
       'Barbell Bench Press',

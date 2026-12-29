@@ -37,10 +37,16 @@ abstract interface class CoachPlanner {
     bool different,
   });
 
-  /// A mid-session substitution.
+  /// A substitution: in the session being trained, or in a day of the plan.
+  ///
+  /// [fromPlan] says it was asked from Plan, with no session under way.
+  /// [session] is then the day's lifts with none of them done, and the coach
+  /// is told the lifter is not training, so it does not answer somebody at
+  /// home as if they stood at a rack.
   Future<SwapProposal> swap({
     required String message,
     required Session session,
+    bool fromPlan,
   });
 }
 

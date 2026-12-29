@@ -2031,7 +2031,7 @@ the tank" — and let the app supply the number.
 "rationale" is one or two sentences to the LIFTER about why this session looks
 like this. Plain, specific to them, no filler. It is shown to them.`;
 
-// ---- lift_swap (mid-session substitution) -----------------------------------
+// ---- lift_swap (a substitution, mid-session or in the plan) ------------------
 
 /// "I don't like barbell bench press, can we swap it or do something else."
 ///
@@ -2052,16 +2052,13 @@ like this. Plain, specific to them, no filler. It is shown to them.`;
 /// lifter's own log. A substitute movement is the case where inventing a number
 /// is MOST tempting and most wrong: they have often never done the thing being
 /// suggested, which is precisely why it is being suggested.
-const LIFT_SWAP_INSTRUCTIONS =
-  `The lifter is mid-session and wants to change a movement. They will say why,
-or they will not: it hurts, the rack is taken, they hate it, it is not working.
-Take the reason at face value and do not interrogate it.
-
-Offer one to three alternatives that train the same thing, in the order you
-would recommend them. Fewer is better — they are standing in a gym holding a
-phone, not reading a menu.
-
-Every option must:
+///
+/// **Two openings and one set of rules.** A swap is asked from a session being
+/// trained, or from Plan with nothing under way (Lift 3.0.0). The rules for an
+/// option are the same either way, so they are written once, below. What
+/// differs is what is true of the lifter, and each set of instructions says
+/// only that.
+const LIFT_SWAP_RULES = `Every option must:
 - work with the equipment they said they have;
 - avoid whatever they have told you hurts;
 - train roughly what the movement it replaces trains, unless they asked for
@@ -2089,9 +2086,45 @@ lighter, say that in your reply and offer no options. An empty list is a real
 answer.
 
 If they are asking something that is not a substitution, answer it in your
-reply and leave "swap" null.
+reply and leave "swap" null.`;
+
+/// Asked from a session being trained. **What every build before Lift 3.0.0
+/// is answered with, word for word**: `old_surfaces_test.ts` holds its hash.
+const LIFT_SWAP_INSTRUCTIONS =
+  `The lifter is mid-session and wants to change a movement. They will say why,
+or they will not: it hurts, the rack is taken, they hate it, it is not working.
+Take the reason at face value and do not interrogate it.
+
+Offer one to three alternatives that train the same thing, in the order you
+would recommend them. Fewer is better — they are standing in a gym holding a
+phone, not reading a menu.
+
+${LIFT_SWAP_RULES}
 
 Keep the reply to a sentence or two. They are between sets.`;
+
+/// Asked from Plan, about a lift in one of the plan's days.
+///
+/// Nobody is between sets, nothing in the day has been done, and the change
+/// stays: it is what they train on that day from now on. Told the lifter was
+/// mid-session, the coach answered somebody at home as if they stood at a rack.
+///
+/// The schema is the one a session's swap uses, so its description of the reply
+/// still says "they are mid-set". The opening below is what says otherwise.
+const LIFT_SWAP_FROM_PLAN_INSTRUCTIONS =
+  `The lifter is looking at their plan, not training, and wants to change a
+movement in one of its days. Nothing in that day has been done: this is about
+the sessions to come, and what they pick stays in the plan. They will say why,
+or they will not: it has stopped moving, it hurts, they hate it, their gym does
+not have it. Take the reason at face value and do not interrogate it.
+
+Offer one to three alternatives that train the same thing, in the order you
+would recommend them. Fewer is better — a short list to choose from, not a
+menu.
+
+${LIFT_SWAP_RULES}
+
+Keep the reply to a sentence or two. Do not talk as if they are in the gym.`;
 
 const LIFT_SWAP_SCHEMA = {
   type: "object",
@@ -2180,17 +2213,54 @@ export function renderSessionInProgress(raw: unknown): string {
   return lines.join("\n");
 }
 
+/// Renders a day of the plan: each lift and how many sets it has.
+///
+/// The same body a session's swap sends, read differently. "0 of 3 sets done"
+/// is true of a planned day and says the wrong thing about it: that somebody
+/// has started.
+export function renderPlannedDay(raw: unknown): string {
+  if (typeof raw !== "object" || raw === null) return "";
+  const day = raw as Record<string, unknown>;
+  const exercises = Array.isArray(day.exercises) ? day.exercises : [];
+
+  const lines: string[] = [];
+  for (const entry of exercises) {
+    if (typeof entry !== "object" || entry === null) continue;
+    const e = entry as Record<string, unknown>;
+    const name = typeof e.name === "string" ? e.name.trim() : "";
+    if (!name) continue;
+
+    const sets = Array.isArray(e.sets) ? e.sets.length : 0;
+    lines.push(`  ${name}: ${sets} ${sets === 1 ? "set" : "sets"}`);
+  }
+  return lines.join("\n");
+}
+
 export function liftSwapMessages(body: Body): Message[] {
   const message = text(body.message, MAX_MESSAGE_CHARS);
   const memory = text(body.memory, MAX_MEMORY_CHARS);
   const brief = text(body.brief, MAX_BRIEF_CHARS);
-  const session = clamp(renderSessionInProgress(body.session), MAX_BRIEF_CHARS);
+  // Only `true` means Plan. A build from before Plan had a Swap sends nothing
+  // here, and anything else is read as nothing.
+  const fromPlan = body.from_plan === true;
+  const session = clamp(
+    fromPlan
+      ? renderPlannedDay(body.session)
+      : renderSessionInProgress(body.session),
+    MAX_BRIEF_CHARS,
+  );
 
-  const system = `${LIFT_PERSONA}\n\n${LIFT_SWAP_INSTRUCTIONS}\n\n` +
+  const system = `${LIFT_PERSONA}\n\n${
+    fromPlan ? LIFT_SWAP_FROM_PLAN_INSTRUCTIONS : LIFT_SWAP_INSTRUCTIONS
+  }\n\n` +
     (memory ? `What you know about them:\n${memory}\n\n` : "") +
-    `The session they are in right now:\n${
-      session || "(nothing logged in it yet)"
-    }\n\n` +
+    (fromPlan
+      ? `The day of their plan this movement is in:\n${
+        session || "(the app did not say)"
+      }\n\n`
+      : `The session they are in right now:\n${
+        session || "(nothing logged in it yet)"
+      }\n\n`) +
     `Recent training (most recent first):\n${
       brief || "(no sessions logged yet)"
     }`;
