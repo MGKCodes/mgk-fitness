@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:mgk_ui/mgk_ui.dart';
 import '../../auth/presentation/form_pieces.dart';
+import '../../coaching/presentation/coach_reportable.dart';
 import '../../settings/presentation/settings_pieces.dart';
 import '../domain/legal_copy.dart';
 import 'legal_document_view.dart';
@@ -66,6 +67,14 @@ class MedicalDisclaimerScreen extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
+            // With the answers and not in the words above: those are the
+            // disclaimer, the same wherever it is read, and this is about the
+            // coach they are on the way to.
+            Text(
+              LongPressToReport.how,
+              style: AppType.text(14, color: AppColors.textLabel, line: 20),
+            ),
+            const SizedBox(height: AppSpacing.md),
             PillButton(label: 'I understand', onPressed: onAcknowledge),
             if (onDecline != null) ...<Widget>[
               const SizedBox(height: AppSpacing.xs),

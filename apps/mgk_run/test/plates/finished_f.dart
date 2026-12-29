@@ -192,8 +192,8 @@ void main() {
   const written = ScreenWords(
     headline: 'The easy one stayed easy',
     text:
-        'Your second half came in quicker than your first without you forcing '
-        'it, which is what a calm start buys you. Keep the next one as steady.',
+        'Your second half came in quicker than your first, which is what a '
+        'calm start buys you. Keep the next one as steady.',
   );
   everySize(
     'review',

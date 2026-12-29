@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
 import '../domain/coach_report.dart';
+import 'coach_reportable.dart';
 
 /// Reports one of the coach's replies, from inside the conversation it was
 /// said in.
@@ -104,7 +105,7 @@ class _CoachReportSheetState extends State<CoachReportSheet> {
                   child: SheetHandle(),
                 ),
                 Text(
-                  'Report this reply',
+                  LongPressToReport.label,
                   style: AppType.text(
                     24,
                     weight: FontWeight.w600,
@@ -114,8 +115,9 @@ class _CoachReportSheetState extends State<CoachReportSheet> {
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 Text(
-                  'Say what was wrong with it. We keep the reply, your reason '
-                  'and any note with your account so we can review it.',
+                  'Say what was wrong with it. We keep what the coach wrote, '
+                  'your reason and any note with your account so we can '
+                  'review it.',
                   style: AppType.text(16, color: AppColors.textBody, line: 24),
                 ),
                 const SizedBox(height: AppSpacing.lg),

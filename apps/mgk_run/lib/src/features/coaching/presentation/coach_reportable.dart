@@ -20,7 +20,14 @@ class LongPressToReport extends StatelessWidget {
     required this.child,
   });
 
-  static const String label = 'Report this reply';
+  /// Not "this reply": a review of a run and a line on a screen answer
+  /// nothing the runner asked.
+  static const String label = 'Report this';
+
+  /// The one place a runner is told, before the coach first writes to them.
+  /// A long press is found by nobody who has not been.
+  static const String how =
+      'Press and hold anything your coach writes to\u00A0report\u00A0it.';
 
   final VoidCallback onReport;
   final Widget child;
