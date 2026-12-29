@@ -2,6 +2,7 @@ import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_lift/src/core/database/app_database.dart';
+import 'package:mgk_lift/src/core/database/health_figure.dart';
 
 /// Every TestFlight install holds an older database, and opens it with this
 /// code on the first launch after the update. A migration that fails there
@@ -14,6 +15,12 @@ void main() {
     7: <String>[],
     8: <String>['template_snapshot'],
     9: <String>['sync_error', 'sync_attempts', 'last_sync_attempt_at'],
+    10: <String>['feel'],
+    11: <String>[
+      'heart_average_bpm',
+      'heart_maximum_bpm',
+      'active_kilocalories',
+    ],
   };
   const indexesFrom7 = <String>[
     'exercises_workout_order',
@@ -47,16 +54,18 @@ void main() {
     ];
   }
 
-  for (final version in <int>[6, 8]) {
+  for (final version in <int>[6, 8, 9, 10]) {
     test('a schema $version database opens, upgrades, and keeps its '
         'sessions', () async {
       final statements = await shapeAt(version);
       final workouts = statements.firstWhere((s) => s.contains('"workouts"'));
       expect(
         workouts,
-        isNot(contains('sync_error')),
+        isNot(contains('heart_average_bpm')),
         reason: 'the fixture must really be the old shape',
       );
+      expect(workouts.contains('"feel"'), version >= 10);
+      expect(workouts.contains('sync_error'), version >= 9);
       expect(workouts.contains('template_snapshot'), version >= 8);
 
       final db = AppDatabase(
@@ -89,6 +98,10 @@ void main() {
       expect(session.templateSnapshot, isNull);
       expect(session.syncError, isNull);
       expect(session.syncAttempts, 0);
+      expect(session.feel, isNull);
+      expect(session.heartAverageBpm, isNull);
+      expect(session.heartMaximumBpm, isNull);
+      expect(session.activeKilocalories, isNull);
       expect(await db.select(db.exerciseSets).get(), hasLength(1));
 
       // The new columns are there and take values.
@@ -97,11 +110,19 @@ void main() {
           templateSnapshot: Value('[]'),
           syncError: Value('23514: check'),
           syncAttempts: Value(2),
+          feel: Value('all_out'),
+          heartAverageBpm: Value(HealthFigure(2)),
+          heartMaximumBpm: Value(HealthFigure(3)),
+          activeKilocalories: Value(HealthFigure(4.5)),
         ),
       );
       final after = await db.select(db.workouts).getSingle();
       expect(after.templateSnapshot, '[]');
       expect(after.syncError, '23514: check');
+      expect(after.feel, 'all_out');
+      expect(after.heartAverageBpm, const HealthFigure(2));
+      expect(after.heartMaximumBpm, const HealthFigure(3));
+      expect(after.activeKilocalories, const HealthFigure(4.5));
 
       final indexes = await db
           .customSelect("select name from sqlite_master where type = 'index'")
@@ -112,7 +133,7 @@ void main() {
       );
 
       final current = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(current.data.values.single, 9);
+      expect(current.data.values.single, 11);
     });
   }
 }

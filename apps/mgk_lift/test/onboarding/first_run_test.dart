@@ -91,15 +91,15 @@ void main() {
       expect(find.text(kWelcomeHaveAccount), findsNothing);
       expect(find.byType(LiftShell), findsNothing, reason: 'not built yet');
 
-      await tester.tap(find.text(kWelcomeStart));
+      await tester.tap(find.text(kWelcomeStart.toUpperCase()));
       await tester.pumpAndSettle();
 
       // Straight into the app, with the walkthrough over it: Track, its
       // button lit and the coach's first line beside it.
       expect(welcome(), findsNothing);
       expect(find.byType(LiftShell), findsOneWidget);
-      expect(find.text('Ready when you are'), findsOneWidget);
-      expect(onCard(WalkthroughStep.track.line), findsOneWidget);
+      expect(find.text('Ready when you are.'), findsOneWidget);
+      expect(onCard(WalkthroughStep.today.line), findsOneWidget);
       // It asks nothing: no name, no permission.
       expect(find.byType(TextField), findsNothing);
       expect(store.seen, isFalse, reason: 'not until it is over');
@@ -108,7 +108,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(walkthrough(), findsNothing);
-      expect(find.text('Ready when you are'), findsOneWidget);
+      expect(find.text('Ready when you are.'), findsOneWidget);
       // Signed out, so nothing backs up, and Track does not say it will.
       expect(find.text(signedOutLine), findsOneWidget);
       expect(store.seen, isTrue);
@@ -120,7 +120,7 @@ void main() {
       final store = InMemoryIntroStore();
       await tester.pumpWidget(MgkLiftApp(introStore: store));
       await tester.pumpAndSettle();
-      await tester.tap(find.text(kWelcomeStart));
+      await tester.tap(find.text(kWelcomeStart.toUpperCase()));
       await tester.pumpAndSettle();
       await tester.tap(onCard(kWalkthroughSkip));
       await tester.pumpAndSettle();
@@ -133,7 +133,7 @@ void main() {
 
       expect(welcome(), findsNothing);
       expect(walkthrough(), findsNothing);
-      expect(find.text('Ready when you are'), findsOneWidget);
+      expect(find.text('Ready when you are.'), findsOneWidget);
       expect(store.marks, 1, reason: 'recorded once, not on every launch');
     });
 
@@ -145,7 +145,7 @@ void main() {
       final store = InMemoryIntroStore();
       await tester.pumpWidget(MgkLiftApp(introStore: store));
       await tester.pumpAndSettle();
-      await tester.tap(find.text(kWelcomeStart));
+      await tester.tap(find.text(kWelcomeStart.toUpperCase()));
       await tester.pumpAndSettle();
       expect(walkthrough(), findsOneWidget);
 
@@ -252,7 +252,7 @@ void main() {
           return Text(walkthrough ? 'the app, walked through' : 'the app');
         },
       );
-      await tester.tap(find.text(kWelcomeStart));
+      await tester.tap(find.text(kWelcomeStart.toUpperCase()));
       await tester.pumpAndSettle();
       expect(find.text('the app, walked through'), findsOneWidget);
       expect(store.seen, isFalse);

@@ -1,14 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_lift/src/core/database/app_database.dart';
+import 'package:mgk_lift/src/design/design.dart';
+import 'package:mgk_lift/src/features/coaching/domain/coach_note.dart';
+import 'package:mgk_lift/src/features/stats/data/drift_session_history.dart';
 import 'package:mgk_lift/src/features/stats/presentation/exercise_stats_screen.dart';
 import 'package:mgk_lift/src/features/tracking/data/drift_session_recorder.dart';
 import 'package:mgk_lift/src/features/tracking/domain/session.dart';
 import 'package:mgk_lift/src/features/tracking/domain/workout_library.dart';
+import 'package:mgk_lift/src/features/tracking/domain/previous_performance.dart';
 import 'package:mgk_lift/src/features/tracking/presentation/active_session_screen.dart';
+import 'package:mgk_lift/src/features/tracking/presentation/feel_choice.dart';
+import 'package:mgk_lift/src/features/tracking/presentation/session_header.dart';
 import 'package:mgk_lift/src/features/tracking/presentation/session_summary_screen.dart';
-import 'package:mgk_lift/src/features/tracking/presentation/finish_sheet.dart';
+import 'package:mgk_lift/src/features/tracking/presentation/summary_lines.dart';
+import 'package:mgk_units/mgk_units.dart';
+
+import 'session_driver.dart';
 
 final DateTime _day = DateTime(2026, 8, 6, 18);
 
@@ -56,6 +64,39 @@ Widget _pushed(SessionSummaryScreen screen) => MaterialApp(
   ),
 );
 
+/// One of the four answers, as a screen reader finds it.
+Finder _answer(String label, {bool? selected}) => find.byWidgetPredicate(
+  (w) =>
+      w is Semantics &&
+      w.properties.button == true &&
+      w.properties.label == label &&
+      (selected == null || w.properties.selected == selected),
+  description: 'the answer $label, selected: $selected',
+);
+
+/// A session of [name] at one weight, [daysAgo] before today's.
+Session _bench(
+  int daysAgo,
+  double kg,
+  List<int> reps, {
+  String name = 'Barbell Bench Press',
+}) => Session(
+  id: 'd$daysAgo',
+  name: 'Push',
+  startedAt: _day.subtract(Duration(days: daysAgo)),
+  endedAt: _day.subtract(Duration(days: daysAgo, minutes: -47)),
+  exercises: <SessionExercise>[
+    SessionExercise(
+      id: 'e$daysAgo',
+      name: name,
+      orderIndex: 0,
+      sets: <SessionSet>[
+        for (final (i, r) in reps.indexed) _set('$daysAgo-$i', i + 1, kg, r),
+      ],
+    ),
+  ],
+);
+
 void main() {
   group('what the summary says', () {
     testWidgets('names the session and reports the four totals', (
@@ -93,11 +134,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Session complete'), findsOneWidget);
-      // When and what, as Run's says "Just now · Outdoor run".
-      expect(find.text('Just now  ·  Push'), findsOneWidget);
+      expect(find.text('PUSH, DONE'), findsOneWidget);
 
-      // Read off the StatBlocks rather than by searching for the numbers,
+      // Read off the tiles rather than by searching for the numbers,
       // because each figure has to be checked **against its own label**. A
       // bare `find.text('2')` cannot tell the set count from the second set's
       // row marker, and it is exactly a mismatched label and value — `1410
@@ -108,19 +147,20 @@ void main() {
       // they land on. It leads, large, and the other three sit under it.
       expect(
         find.descendant(
-          of: find.byType(GlassSurface),
-          matching: find.text('1150 kg'),
+          of: find.byType(HeroFigure),
+          matching: find.textContaining('1,150'),
         ),
         findsOneWidget,
       );
+      expect(tester.widget<HeroFigure>(find.byType(HeroFigure)).unit, 'KG');
       expect(
         <String>[
-          for (final stat in tester.widgetList<StatBlock>(
-            find.byType(StatBlock),
+          for (final tile in tester.widgetList<FigureTile>(
+            find.byType(FigureTile),
           ))
-            '${stat.label} ${stat.value}',
+            '${tile.label} ${tile.figure}',
         ],
-        <String>['Duration 47:00', 'Sets 2', 'Movements 3'],
+        <String>['Time 47:00', 'Sets 2', 'Lifts 3'],
       );
     });
 
@@ -151,12 +191,12 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('60 kg × 10'), findsOneWidget);
-      expect(find.text('85 kg × 6'), findsOneWidget);
+      final line = sheetLines(tester).single;
       // The same `W` the live row carries. Without it the screen contradicts
-      // itself: three ticks above a header saying one working set, and no way
+      // itself: two squares under a tile saying one working set, and no way
       // to tell which was discounted.
-      expect(find.text('W'), findsOneWidget);
+      expect(line.squares.map((s) => s.text), <String>['W', '6']);
+      expect(line.end, '85 kg');
     });
 
     testWidgets('says nothing was logged on a movement that was skipped', (
@@ -178,7 +218,7 @@ void main() {
       // It counted as a movement, so dropping it would leave the count above
       // disagreeing with the list.
       expect(find.text('Cable Fly'), findsOneWidget);
-      expect(find.text('Nothing logged'), findsOneWidget);
+      expect(find.text('not done'), findsOneWidget);
     });
   });
 
@@ -211,9 +251,7 @@ void main() {
       ),
     ];
 
-    testWidgets('the mark says the new best, then closes (13, R7)', (
-      tester,
-    ) async {
+    testWidgets('a new best is said, and stays (13, R7)', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
           home: SessionSummaryScreen(
@@ -223,8 +261,7 @@ void main() {
           ),
         ),
       );
-      // Mid-sentence: typed out, and held long enough to read.
-      await tester.pump(const Duration(milliseconds: 1500));
+      await tester.pumpAndSettle();
       expect(find.text('New best: Barbell Bench Press'), findsOneWidget);
       // The set that happened, then what it went past. No estimated max: a
       // best is a weight lifted, not one predicted (#3).
@@ -233,10 +270,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.textContaining('for one'), findsNothing);
-
-      await tester.pumpAndSettle();
-      expect(find.text('New best: Barbell Bench Press'), findsNothing);
-      expect(find.byType(CoachButton), findsOneWidget);
+      expect(find.byType(CoachMark), findsOneWidget);
     });
 
     testWidgets('a session that beat nothing says nothing at all', (
@@ -253,11 +287,11 @@ void main() {
           ),
         ),
       );
-      await tester.pump(const Duration(milliseconds: 1500));
+      await tester.pumpAndSettle();
 
       expect(find.textContaining('New best'), findsNothing);
       expect(find.textContaining('new bests'), findsNothing);
-      expect(find.byType(CoachButton), findsOneWidget);
+      expect(find.byType(CoachMark), findsOneWidget);
     });
   });
 
@@ -268,12 +302,12 @@ void main() {
       );
       await tester.tap(find.text('Track'));
       await tester.pumpAndSettle();
-      expect(find.text('Session complete'), findsOneWidget);
+      expect(find.text('PUSH, DONE'), findsOneWidget);
 
-      await tester.tap(find.widgetWithText(FilledButton, 'Done'));
+      await tester.tap(slab('Done'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Session complete'), findsNothing);
+      expect(find.text('PUSH, DONE'), findsNothing);
       expect(find.text('Track'), findsOneWidget);
     });
 
@@ -285,7 +319,7 @@ void main() {
 
       // Absent rather than inert: there is no coach in an offline build, and
       // a mark that opens nothing is worse than no mark.
-      expect(find.byType(CoachButton), findsNothing);
+      expect(find.byType(CoachMark), findsNothing);
       expect(find.text('Talk it over with your coach'), findsNothing);
     });
 
@@ -302,14 +336,14 @@ void main() {
       await tester.tap(find.text('Track'));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byType(CoachButton));
+      await tester.tap(find.byType(CoachMark));
       await tester.pumpAndSettle();
 
       // The coach is a sheet over the surface you were on, and its gates
       // redirect rather than refuse. Opening it from on top of the summary
       // would hide both behind a screen the lifter has finished with.
       expect(opened, isTrue);
-      expect(find.text('Session complete'), findsNothing);
+      expect(find.text('PUSH, DONE'), findsNothing);
     });
   });
 
@@ -351,11 +385,13 @@ void main() {
       await finishSession(tester);
 
       expect(find.byType(SessionSummaryScreen), findsOneWidget);
-      expect(find.text('Session complete'), findsOneWidget);
+      expect(find.text('PUSH, DONE'), findsOneWidget);
       // The session that `finish()` returned, not the one the screen was
       // holding: it has an `endedAt`, so it has a duration and can be compared
       // against the log at all.
-      expect(find.text('100 kg × 5'), findsOneWidget);
+      final line = sheetLines(tester).single;
+      expect(line.squares.single.text, '5');
+      expect(line.end, '100 kg');
     });
 
     testWidgets('the finished session screen is replaced, not covered', (
@@ -385,8 +421,323 @@ void main() {
       // Asked at Finish, so the summary has one exit and no offer.
       expect(find.text('Save to your workouts'), findsNothing);
       expect(find.text('Name this workout'), findsNothing);
-      expect(find.widgetWithText(FilledButton, 'Done'), findsOneWidget);
+      expect(slab('Done'), findsOneWidget);
     });
+  });
+
+  group('against last time', () {
+    ChangeOnLast? change(
+      List<SessionSet> now,
+      List<SessionSet>? last, {
+      MassUnit unit = MassUnit.kilograms,
+    }) => changeOnLast(
+      SessionExercise(id: 'e', name: 'Lift', orderIndex: 0, sets: now),
+      last == null
+          ? null
+          : PreviousPerformance.of(<Session>[
+              Session(
+                id: 'old',
+                name: 'Push',
+                startedAt: _day.subtract(const Duration(days: 7)),
+                endedAt: _day.subtract(const Duration(days: 7, hours: -1)),
+                exercises: <SessionExercise>[
+                  SessionExercise(
+                    id: 'oe',
+                    name: 'Lift',
+                    orderIndex: 0,
+                    sets: last,
+                  ),
+                ],
+              ),
+            ], 'Lift'),
+      unit,
+    );
+
+    test('the heaviest weight first, then the reps at it', () {
+      final last = <SessionSet>[_set('a', 1, 60, 8), _set('b', 2, 60, 7)];
+      expect(
+        change(<SessionSet>[_set('1', 1, 62.5, 5)], last)!.short,
+        '+2.5 kg',
+      );
+      expect(
+        change(<SessionSet>[_set('1', 1, 57.5, 12)], last)!.short,
+        '\u22122.5 kg',
+      );
+      expect(
+        change(<SessionSet>[
+          _set('1', 1, 60, 8),
+          _set('2', 2, 60, 8),
+        ], last)!.short,
+        '+1 rep',
+      );
+      expect(
+        change(<SessionSet>[
+          _set('1', 1, 60, 8),
+          _set('2', 2, 60, 5),
+        ], last)!.short,
+        '\u22122 reps',
+      );
+      final same = change(last, last)!;
+      expect(same.short, 'same');
+      expect(same.same, isTrue);
+    });
+
+    test('a warm-up counts for nothing', () {
+      expect(
+        change(
+          <SessionSet>[
+            _set('w', 1, 80, 5, type: SetType.warmup),
+            _set('1', 2, 60, 8),
+          ],
+          <SessionSet>[_set('a', 1, 60, 8)],
+        )!.short,
+        'same',
+      );
+    });
+
+    test('the first time a lift is done has nothing to say', () {
+      expect(change(<SessionSet>[_set('1', 1, 60, 8)], null), isNull);
+    });
+
+    test('a hold is held against its seconds', () {
+      SessionSet hold(int s) =>
+          SessionSet(id: 'h$s', setNumber: 1, durationS: s, isCompleted: true);
+      expect(
+        change(<SessionSet>[hold(50)], <SessionSet>[hold(40)])!.short,
+        '+10s',
+      );
+    });
+
+    testWidgets('a lift that moved is heavy, and one that did not is quiet', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SessionSummaryScreen(
+            session: _finished(
+              exercises: <SessionExercise>[
+                ..._bench(0, 62.5, <int>[8]).exercises,
+                ..._bench(1, 20, <int>[8], name: 'Cable Fly').exercises,
+                ..._bench(2, 20, <int>[8], name: 'Dips').exercises,
+              ],
+            ),
+            log: <Session>[
+              _bench(7, 60, <int>[8]),
+              _bench(8, 20, <int>[8], name: 'Cable Fly'),
+            ],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final [bench, fly, dips] = sheetLines(tester);
+      expect((bench.end, bench.strong), ('+2.5 kg', true));
+      expect(bench.squares.single.state, SquareState.beat);
+      expect((fly.end, fly.quietEnd, fly.strong), ('same', true, false));
+      expect(fly.squares.single.state, SquareState.done);
+      expect((dips.end, dips.under), ('', '20 kg'));
+      expect(find.text('VS LAST'), findsOneWidget);
+    });
+  });
+
+  group('how it felt (decision 0014)', () {
+    Future<List<SessionFeel?>> pump(
+      WidgetTester tester, {
+      Object? failure,
+      CoachNote? Function(Session)? noteAfter,
+      VoidCallback? onEdit,
+    }) async {
+      final kept = <SessionFeel?>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SessionSummaryScreen(
+            session: _finished(),
+            noteAfter: noteAfter,
+            onEdit: onEdit,
+            onFeel: (feel) async {
+              if (failure != null) throw failure;
+              kept.add(feel);
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return kept;
+    }
+
+    Future<void> press(WidgetTester tester, String label) async {
+      await tester.tap(_answer(label));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('one is chosen, changed, and taken back', (tester) async {
+      final kept = await pump(tester);
+      for (final feel in SessionFeel.values) {
+        expect(_answer(feel.label, selected: false), findsOneWidget);
+      }
+
+      await press(tester, 'Hard');
+      expect(_answer('Hard', selected: true), findsOneWidget);
+
+      await press(tester, 'All out');
+      expect(_answer('All out', selected: true), findsOneWidget);
+      expect(_answer('Hard', selected: false), findsOneWidget);
+
+      await press(tester, 'All out');
+      expect(_answer('All out', selected: false), findsOneWidget);
+      expect(kept, <SessionFeel?>[SessionFeel.hard, SessionFeel.allOut, null]);
+    });
+
+    testWidgets('the note says at once what the answer changed', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        noteAfter: (session) => CoachNote(
+          kind: CoachNoteKind.up,
+          headline: 'Felt: ${session.feel?.label}',
+          detail: 'Detail.',
+        ),
+      );
+      expect(find.text('Felt: null'), findsOneWidget);
+      await press(tester, 'All out');
+      expect(find.text('Felt: All out'), findsOneWidget);
+      await press(tester, 'All out');
+      expect(find.text('Felt: null'), findsOneWidget);
+    });
+
+    testWidgets('an answer that was not kept is not shown as kept', (
+      tester,
+    ) async {
+      await pump(tester, failure: StateError('disk'));
+      await tester.tap(_answer('Easy'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(_answer('Easy', selected: false), findsOneWidget);
+      expect(find.text('That was not saved. Try again.'), findsOneWidget);
+      await tester.pumpAndSettle(const Duration(seconds: 5));
+    });
+
+    testWidgets('a session looked up from the log is not asked about', (
+      tester,
+    ) async {
+      await pump(tester, onEdit: () {});
+      expect(find.byType(FeelChoice), findsNothing);
+    });
+
+    testWidgets('nor is one with nowhere to keep the answer', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(home: SessionSummaryScreen(session: _finished())),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(FeelChoice), findsNothing);
+    });
+
+    testWidgets('answered after Finish, it is in the log and the caller is '
+        'told', (tester) async {
+      final db = AppDatabase.memory();
+      addTearDown(db.close);
+      var n = 0;
+      final recorder = DriftSessionRecorder(db, idFactory: () => 'id-${++n}');
+      await recorder.start(name: 'Push');
+      await recorder.addExercise('Barbell Bench Press');
+      await recorder.addSet('id-2');
+      await recorder.updateSet('id-3', reps: 5, weightKg: 100);
+      await recorder.updateSet('id-3', isCompleted: true);
+      final session = await recorder.current();
+      var told = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ActiveSessionScreen(
+            recorder: recorder,
+            session: session!,
+            onFeelKept: () => told++,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await finishSession(tester);
+
+      await press(tester, 'All out');
+      expect(told, 1);
+      final log = await DriftSessionHistory(db).all();
+      expect(log.single.feel, SessionFeel.allOut);
+    });
+  });
+
+  group('fits', () {
+    for (final (String what, Size size, double scale)
+        in const <(String, Size, double)>[
+          ('320 by 568', Size(320, 568), 1),
+          ('twice the text size', Size(393, 852), 2),
+          ('320 by 568 at twice the text size', Size(320, 568), 2),
+        ]) {
+      testWidgets('$what, and every answer can be reached', (tester) async {
+        tester.view
+          ..physicalSize = size
+          ..devicePixelRatio = 1;
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.view.reset);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+        const names = <String>[
+          'Barbell Bench Press',
+          'Incline Dumbbell Press',
+          'Dumbbell Shoulder Press',
+          'Cable Fly',
+          'Cable Tricep Pushdown',
+        ];
+        final kept = <SessionFeel?>[];
+        await tester.pumpWidget(
+          MaterialApp(
+            home: SessionSummaryScreen(
+              session: _finished(
+                exercises: <SessionExercise>[
+                  for (final (i, name) in names.indexed)
+                    ..._bench(i, 102.5, <int>[
+                      12,
+                      11,
+                      10,
+                      9,
+                    ], name: name).exercises,
+                ],
+              ),
+              log: <Session>[
+                for (final (i, name) in names.indexed)
+                  _bench(i + 7, 100, <int>[12, 11, 10, 9], name: name),
+              ],
+              coachNote: const CoachNote(
+                kind: CoachNoteKind.stalled,
+                headline: 'Barbell Bench Press has not moved in 3 sessions',
+                detail: 'The set to beat is still 60 kg × 8.',
+                ask: 'What should I change?',
+              ),
+              onAskCoach: (_) {},
+              onOpenCoach: () {},
+              onFeel: (feel) async => kept.add(feel),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+
+        await tester.drag(
+          find.byType(CustomScrollView),
+          const Offset(0, -3000),
+        );
+        await tester.pumpAndSettle();
+        for (final feel in SessionFeel.values) {
+          await tester.ensureVisible(_answer(feel.label));
+          await tester.pumpAndSettle();
+          await tester.tap(_answer(feel.label));
+          await tester.pumpAndSettle();
+        }
+        expect(kept, SessionFeel.values);
+        expect(slab('Done').hitTestable(), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
   });
 
   group("a movement's name", () {
@@ -418,7 +769,7 @@ void main() {
 
       expect(find.byType(ExerciseStatsScreen), findsOneWidget);
       // Its heaviest is the session just finished: it is in the log.
-      expect(find.text('120 kg'), findsOneWidget);
+      expect(find.text('Your heaviest, for 6 reps.'), findsOneWidget);
     });
 
     testWidgets('goes where the caller says, when it says', (tester) async {
@@ -449,24 +800,4 @@ void main() {
       expect(find.byType(ExerciseStatsScreen), findsNothing);
     });
   });
-}
-
-/// Finishes the session on screen: Finish in the header, then Finish on the
-/// sheet that now asks first.
-Future<void> finishSession(WidgetTester tester) async {
-  await tester.tap(find.widgetWithText(FilledButton, 'Finish').first);
-  await tester.pumpAndSettle();
-  await tester.tap(
-    find.descendant(
-      of: find.byType(FinishSheet),
-      matching: find.widgetWithText(FilledButton, 'Finish'),
-    ),
-  );
-  await tester.pumpAndSettle();
-}
-
-/// Leaves the focused field, which is when its value is saved.
-Future<void> leaveField(WidgetTester tester) async {
-  FocusManager.instance.primaryFocus?.unfocus();
-  await tester.pumpAndSettle();
 }

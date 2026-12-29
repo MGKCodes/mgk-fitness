@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:mgk_units/mgk_units.dart';
 
-import '../../health/domain/run_heart.dart';
+import 'package:mgk_health/mgk_health.dart';
 import '../domain/live_metrics.dart';
 import '../domain/live_readout.dart';
 import '../domain/route_metrics.dart';

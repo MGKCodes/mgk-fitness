@@ -23,6 +23,12 @@ Each record uses: **Status · Context · Decision · Consequences.**
 | [0009](0009-once-a-week-is-said-not-refused.md) | A muscle trained once a week is said, not refused | Accepted |
 | [0010](0010-a-routine-is-offered-before-a-plan-is-built.md) | A routine is offered before a plan is built | Accepted |
 | [0011](0011-the-coach-speaks-first-from-the-apps-own-sums.md) | The coach speaks first, from the app's own sums | Accepted |
+| [0012](0012-lift-has-a-look-of-its-own.md) | Lift has a look of its own: the sheet, heavy figures, the bar | Accepted |
+| [0013](0013-the-coach-is-a-tab.md) | The coach is a tab | Accepted |
+| [0014](0014-how-a-session-felt-tempers-the-next.md) | How a session felt tempers the next one | Accepted |
+| [0015](0015-health-figures-stay-on-the-phone.md) | Health figures stay on the phone | Accepted |
+| [0016](0016-health-comes-from-a-shared-package.md) | Health comes from a shared package | Accepted |
+| [0017](0017-a-workout-belongs-to-a-session-that-is-being-trained.md) | A workout belongs to a session that is being trained | Accepted |
 
 ## Decisions that bind Lift but live in Run's set
 

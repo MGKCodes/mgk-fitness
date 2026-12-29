@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
 import '../../../core/ago.dart';
+import '../../../design/design.dart';
 import '../domain/sync_status.dart';
 import 'backup_messages.dart';
 import 'backup_scheduler.dart';
@@ -23,8 +24,7 @@ import 'backup_scheduler.dart';
 /// it now, and where each refusal is listed with its reason.
 ///
 /// **This was the card at the top of Settings**, with the account's address as
-/// its head. Settings now leads with the suite's profile card, as Run's does,
-/// and says where backup stands in one row ([backupRowValue]); the detail is
+/// its head. Settings now leads with whose account it is, as Run's does, and says where backup stands in one row ([backupRowValue]); the detail is
 /// here, one tap in.
 class BackupCard extends StatelessWidget {
   const BackupCard({
@@ -55,36 +55,21 @@ class BackupCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final problem = _problem();
-    final quiet = theme.textTheme.bodySmall?.copyWith(
-      color: AppColors.textTertiary,
-      height: 1.4,
-    );
-    final said = theme.textTheme.bodySmall?.copyWith(
-      color: AppColors.textSecondary,
-      height: 1.4,
-    );
+    final said = LiftType.text(15, color: AppColors.textBody, height: 1.4);
 
-    return AppCard(
-      padding: const EdgeInsets.all(AppSpacing.xl),
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      decoration: BoxDecoration(
+        border: Border.all(color: AppColors.choiceEdge),
+        borderRadius: CoachFrame.radius,
+      ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: Text(backupLine(status, now: now), style: quiet),
-              ),
-              if (_syncing) ...<Widget>[
-                const SizedBox(width: AppSpacing.md),
-                const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-              ],
-            ],
+          Text(
+            backupLine(status, now: now),
+            style: LiftType.text(16, weight: LiftType.semi, height: 1.35),
           ),
 
           if (problem != null) ...<Widget>[
@@ -104,11 +89,11 @@ class BackupCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 const Padding(
-                  padding: EdgeInsets.only(top: 1),
+                  padding: EdgeInsets.only(top: 2),
                   child: Icon(
                     Icons.error_outline,
-                    size: 16,
-                    color: AppColors.textSecondary,
+                    size: 18,
+                    color: AppColors.danger,
                   ),
                 ),
                 const SizedBox(width: AppSpacing.sm),
@@ -117,21 +102,25 @@ class BackupCard extends StatelessWidget {
             ),
           ],
 
-          const SizedBox(height: AppSpacing.md),
-          _expired
-              ? AppOutlinedButton(
-                  onPressed: onSignIn,
-                  label: 'Sign in again',
-                  expand: true,
-                )
-              : AppOutlinedButton(
-                  onPressed: _syncing ? null : onSyncNow,
-                  // "Sync now" rather than "Back up now". The run pushes and
-                  // pulls regardless, and may bring down what another device
-                  // wrote.
-                  label: 'Sync now',
-                  expand: true,
-                ),
+          const SizedBox(height: AppSpacing.lg),
+          // Filled only for the one thing the lifter alone can put right.
+          if (_expired)
+            SlabButton(
+              label: 'Sign in again',
+              compact: true,
+              onPressed: onSignIn,
+            )
+          else
+            SlabButton(
+              // "Sync now" rather than "Back up now". The run pushes and
+              // pulls regardless, and may bring down what another device
+              // wrote.
+              label: 'Sync now',
+              filled: false,
+              compact: true,
+              busy: _syncing,
+              onPressed: _syncing ? null : onSyncNow,
+            ),
         ],
       ),
     );
@@ -153,8 +142,8 @@ class BackupCard extends StatelessWidget {
   };
 }
 
-/// What exists in one place only, for somebody with no account: the note on
-/// Settings' profile card.
+/// What exists in one place only, for somebody with no account: the note at
+/// the top of Settings.
 ///
 /// The state, and nothing after it. The number makes it concrete where there
 /// is one. It is the one fact worth stating unprompted, because discovering it

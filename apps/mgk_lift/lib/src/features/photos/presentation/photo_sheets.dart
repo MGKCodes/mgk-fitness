@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:mgk_ui/mgk_ui.dart';
 
+import '../../../design/design.dart';
 import '../domain/progress_photo.dart';
+import 'photo_words.dart';
 
 /// The three small decisions progress photos ask for, out of the two screens
 /// that ask them.
@@ -23,29 +24,22 @@ import '../domain/progress_photo.dart';
 /// photo you already took, and the camera is how you do this week — both are
 /// normal and neither is the default.
 Future<bool?> showPhotoSourceSheet(BuildContext context) {
-  return showModalBottomSheet<bool>(
+  return showLiftSheet<bool>(
     context: context,
-    backgroundColor: AppColors.surface,
-    builder: (sheetContext) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          const Padding(
-            padding: EdgeInsets.only(top: AppSpacing.md),
-            child: SheetHandle(bottomSpacing: 0),
-          ),
-          ListTile(
-            leading: const Icon(Icons.photo_camera_outlined),
-            title: const Text('Take a photo'),
-            onTap: () => Navigator.of(sheetContext).pop(true),
-          ),
-          ListTile(
-            leading: const Icon(Icons.photo_library_outlined),
-            title: const Text('Choose from photos'),
-            onTap: () => Navigator.of(sheetContext).pop(false),
-          ),
-        ],
-      ),
+    builder: (sheet) => MenuSheet(
+      title: 'Add a photo',
+      children: <Widget>[
+        MenuRow(
+          Icons.photo_camera_outlined,
+          'Take a photo',
+          onTap: () => Navigator.of(sheet).pop(true),
+        ),
+        MenuRow(
+          Icons.photo_library_outlined,
+          'Choose from photos',
+          onTap: () => Navigator.of(sheet).pop(false),
+        ),
+      ],
     ),
   );
 }
@@ -59,69 +53,51 @@ Future<String?> showPhotoActionsSheet(
   BuildContext context,
   ProgressPhoto photo,
 ) {
-  return showModalBottomSheet<String>(
+  return showLiftSheet<String>(
     context: context,
-    backgroundColor: AppColors.surface,
-    builder: (sheetContext) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          const Padding(
-            padding: EdgeInsets.only(top: AppSpacing.md),
-            child: SheetHandle(bottomSpacing: 0),
-          ),
-          ListTile(
-            leading: Icon(
-              photo.isExcluded
-                  ? Icons.visibility_outlined
-                  : Icons.visibility_off_outlined,
-            ),
-            title: Text(
-              photo.isExcluded
-                  ? 'Include in the sequence'
-                  : 'Skip in the sequence',
-            ),
-            subtitle: const Text('The photo is kept either way'),
-            onTap: () => Navigator.of(sheetContext).pop('exclude'),
-          ),
-          ListTile(
-            leading: const Icon(Icons.delete_outline, color: AppColors.danger),
-            title: const Text(
-              'Delete photo',
-              style: TextStyle(color: AppColors.danger),
-            ),
-            onTap: () => Navigator.of(sheetContext).pop('delete'),
-          ),
-        ],
-      ),
+    builder: (sheet) => MenuSheet(
+      title: 'Week of ${longDay(photo.weekStart)}',
+      children: <Widget>[
+        MenuRow(
+          photo.isExcluded
+              ? Icons.visibility_outlined
+              : Icons.visibility_off_outlined,
+          photo.isExcluded ? 'Include in the sequence' : 'Skip in the sequence',
+          detail: 'The photo is kept either way',
+          onTap: () => Navigator.of(sheet).pop('exclude'),
+        ),
+        MenuRow(
+          Icons.delete_outline,
+          'Delete photo',
+          danger: true,
+          onTap: () => Navigator.of(sheet).pop('delete'),
+        ),
+      ],
     ),
   );
 }
 
 /// The last word before a photo is gone. True to delete.
 ///
-/// Blunt on purpose. There is no copy anywhere else, and a photo of your own
-/// body from eight months ago cannot be retaken.
-Future<bool?> confirmPhotoDelete(BuildContext context) {
-  return showDialog<bool>(
+/// Blunt on purpose: a photo of your own body from eight months ago cannot be
+/// retaken.
+///
+/// [inAccount] is whether deleting it here deletes it from the account too.
+/// It does for a subscriber who is signed in, whose photos are backed up. For
+/// anybody else nothing leaves the phone, so the account is not mentioned.
+Future<bool?> confirmPhotoDelete(
+  BuildContext context, {
+  bool inAccount = false,
+}) {
+  return showConfirmSheet<bool>(
     context: context,
-    builder: (dialogContext) => AlertDialog(
-      backgroundColor: AppColors.surface,
-      title: const Text('Delete this photo?'),
-      content: const Text(
-        'It is only on this device, so this cannot be undone.',
-      ),
-      actions: <Widget>[
-        AppTextButton(
-          label: 'Keep it',
-          onPressed: () => Navigator.of(dialogContext).pop(false),
-        ),
-        AppFilledButton(
-          label: 'Delete',
-          onPressed: () => Navigator.of(dialogContext).pop(true),
-          style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
-        ),
-      ],
-    ),
+    question: 'Delete this photo?',
+    explanation: inAccount
+        ? 'It goes from this phone and your account, and cannot be undone.'
+        : 'It goes from this phone, and cannot be undone.',
+    choices: <ConfirmChoice<bool>>[
+      const ConfirmChoice<bool>('Keep it', false),
+      ConfirmChoice<bool>.danger('Delete', true, said: 'Delete this photo'),
+    ],
   );
 }

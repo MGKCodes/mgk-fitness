@@ -7,6 +7,7 @@ import 'package:mgk_auth/mgk_auth.dart'
 import 'package:mgk_ui/mgk_ui.dart';
 
 import '../../../core/brand.dart';
+import '../../../design/design.dart';
 import '../../legal/domain/legal_copy.dart';
 import '../../legal/domain/legal_document.dart';
 import '../../legal/presentation/legal_document_screen.dart';
@@ -21,9 +22,10 @@ import '../domain/account.dart';
 /// is only offered beside Apple (App Store guideline 4.8), and the two are
 /// drawn with equal weight.
 ///
-/// **Set on a photograph (R1).** This is one of the two screens that lead with
-/// one; the headline and the choices sit low, over the dark floor the image
-/// was composed with.
+/// **On the plain ground**, as every screen of Lift 3.0.0 is, the photograph
+/// it had with it gone. The steps, the head and the name step are `mgk_ui`'s
+/// and take their type, fields and buttons from [LiftTheme]; the two provider
+/// buttons keep the drawing Apple and Google ask for.
 ///
 /// **Headed by the app, then the account.** Lift's icon and name come first,
 /// so nobody wonders which app they are signing in to, and then the suite's
@@ -302,8 +304,6 @@ class _SignInScreenState extends State<SignInScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final top = MediaQuery.paddingOf(context).top;
     final naming = _naming != null;
 
     // Backing out mid-request would leave the lifter on Track not knowing
@@ -319,104 +319,111 @@ class _SignInScreenState extends State<SignInScreen> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && naming && !_savingName) _finish();
       },
-      child: Scaffold(
-        backgroundColor: AppColors.bg,
-        body: PhotoBackdrop.hero(
-          image: 'assets/images/backgrounds/hero_sign_in.webp',
-          child: Stack(
-            children: <Widget>[
-              SafeArea(
-                child: LayoutBuilder(
-                  builder: (context, constraints) => SingleChildScrollView(
-                    // Anchored to the bottom, so with the keyboard up the
-                    // field being typed in and its button stay in view and
-                    // the headline is what scrolls away.
-                    reverse: true,
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.xl,
-                      AppSpacing.xxl + AppSpacing.xl,
-                      AppSpacing.xl,
-                      AppSpacing.lg,
-                    ),
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        minHeight:
-                            constraints.maxHeight -
-                            AppSpacing.xxl -
-                            AppSpacing.xl -
-                            AppSpacing.lg,
-                      ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: <Widget>[
-                          ProfileHeader(
-                            line: _line,
-                            otherApp: 'Run',
-                            app: const AppIdentity(
-                              icon: AssetImage(
-                                'assets/images/brand/app_icon.png',
-                              ),
-                              name: kAppName,
-                            ),
-                          ),
-                          if (_pending() case final String fact) ...<Widget>[
-                            const SizedBox(height: AppSpacing.md),
-                            Text(
-                              fact,
-                              textAlign: TextAlign.center,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: AppColors.textSecondary,
-                                height: 1.4,
-                              ),
-                            ),
-                          ],
-                          const SizedBox(height: AppSpacing.xl),
-                          AnimatedSize(
-                            duration: AppMotion.base,
-                            curve: AppMotion.standard,
-                            alignment: Alignment.bottomCenter,
-                            child: naming
-                                ? _nameStep()
-                                : _withEmail
-                                ? _emailSteps()
-                                : _choices(theme),
-                          ),
-                          // The email path and the name step say their own;
-                          // these are Apple's and Google's, on the choices.
-                          if (!naming && !_withEmail) ..._messages(theme),
-                          // Required wherever an account can be created, and
-                          // this screen is the only place it can be. Shown on
-                          // every step: somebody signing in on a new phone is
-                          // re-accepting the same terms, and a link that
-                          // appears and disappears reads as a trick.
-                          const SizedBox(height: AppSpacing.xl),
-                          const _LegalLinks(),
-                        ],
-                      ),
+      child: LiftTheme(
+        child: Builder(
+          builder: (context) => Scaffold(
+            backgroundColor: AppColors.ground,
+            body: SafeArea(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Padding(
+                    padding: const EdgeInsets.only(left: 8),
+                    child: AppIconButton(
+                      icon: backIcon(context),
+                      tooltip: 'Back',
+                      color: AppColors.textLabel,
+                      onPressed: _anyBusy
+                          ? null
+                          : naming
+                          ? _finish
+                          : () => Navigator.of(context).maybePop(),
                     ),
                   ),
-                ),
+                  Expanded(child: _page(naming: naming)),
+                ],
               ),
-              Positioned(
-                top: top + AppSpacing.xs,
-                left: AppSpacing.sm,
-                child: AppIconButton(
-                  icon: backIcon(context),
-                  tooltip: 'Back',
-                  onPressed: _anyBusy
-                      ? null
-                      : naming
-                      ? _finish
-                      : () => Navigator.of(context).maybePop(),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
     );
   }
+
+  /// The head at the top, the way in at the foot under the thumb, and the
+  /// whole of it scrolling when it is taller than the phone.
+  Widget _page({required bool naming}) => LayoutBuilder(
+    builder: (context, box) => SingleChildScrollView(
+      // Anchored to the bottom, so with the keyboard up the field being typed
+      // in and its button stay in view and the head is what scrolls away.
+      reverse: true,
+      padding: _padding,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          minHeight: (box.maxHeight - _padding.vertical).clamp(
+            0.0,
+            double.infinity,
+          ),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                ProfileHeader(
+                  line: _line,
+                  otherApp: 'Run',
+                  app: const AppIdentity(
+                    icon: AssetImage('assets/images/brand/app_icon.png'),
+                    name: kAppName,
+                  ),
+                ),
+                if (_pending() case final String fact) ...<Widget>[
+                  const SizedBox(height: AppSpacing.md),
+                  _Said(fact),
+                ],
+                const SizedBox(height: AppSpacing.xl),
+              ],
+            ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                AnimatedSize(
+                  duration: AppMotion.base,
+                  curve: AppMotion.standard,
+                  alignment: Alignment.bottomCenter,
+                  child: naming
+                      ? _nameStep()
+                      : _withEmail
+                      ? _emailSteps()
+                      : _choices(box.maxWidth - _padding.horizontal),
+                ),
+                // The email path and the name step say their own; these are
+                // Apple's and Google's, on the choices.
+                if (!naming && !_withEmail) ..._messages(),
+                // Required wherever an account can be created, and this
+                // screen is the only place it can be. Shown on every step:
+                // somebody signing in on a new phone is re-accepting the same
+                // terms, and a link that appears and disappears reads as a
+                // trick.
+                const SizedBox(height: AppSpacing.xl),
+                const _LegalLinks(),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  static const EdgeInsets _padding = EdgeInsets.fromLTRB(
+    AppSpacing.xl,
+    AppSpacing.sm,
+    AppSpacing.xl,
+    AppSpacing.lg,
+  );
 
   /// What this visit is, under the suite's name.
   ///
@@ -457,57 +464,65 @@ class _SignInScreenState extends State<SignInScreen> {
         'phone only.';
   }
 
-  List<Widget> _messages(ThemeData theme) => <Widget>[
-    if (_error != null) ...<Widget>[
+  List<Widget> _messages() => <Widget>[
+    if (_error case final String error) ...<Widget>[
       const SizedBox(height: AppSpacing.md),
-      Text(
-        _error!,
-        textAlign: TextAlign.center,
-        style: theme.textTheme.bodySmall?.copyWith(color: AppColors.danger),
-      ),
+      _Said(error, color: AppColors.danger),
     ],
-    if (_notice != null) ...<Widget>[
+    if (_notice case final String notice) ...<Widget>[
       const SizedBox(height: AppSpacing.md),
-      Text(
-        _notice!,
-        textAlign: TextAlign.center,
-        style: theme.textTheme.bodySmall?.copyWith(
-          color: AppColors.textSecondary,
-        ),
-      ),
+      _Said(notice),
     ],
   ];
 
-  Widget _choices(ThemeData theme) => Column(
+  /// The most Apple's and Google's buttons let their words grow in [width].
+  ///
+  /// Both are a fixed height with one line that is cut when it does not fit,
+  /// and neither may lose its wording: `Continue with G...` is not what Google
+  /// asks for. The words are 174 wide as drawn, beside 70 of mark and margin.
+  static double _providerScale(double width) =>
+      ((width - 70) / 180).clamp(1.0, 2.0);
+
+  Widget _choices(double width) => Column(
     key: const ValueKey<String>('choices'),
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: <Widget>[
-      ProviderSignInButton.apple(
-        busy: _asking == SignInProvider.apple,
-        onPressed: _anyBusy ? null : () => _withProvider(SignInProvider.apple),
+      MediaQuery.withClampedTextScaling(
+        maxScaleFactor: _providerScale(width),
+        child: Column(
+          children: <Widget>[
+            ProviderSignInButton.apple(
+              busy: _asking == SignInProvider.apple,
+              onPressed: _anyBusy
+                  ? null
+                  : () => _withProvider(SignInProvider.apple),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            ProviderSignInButton.google(
+              busy: _asking == SignInProvider.google,
+              onPressed: _anyBusy
+                  ? null
+                  : () => _withProvider(SignInProvider.google),
+            ),
+          ],
+        ),
       ),
       const SizedBox(height: AppSpacing.md),
-      ProviderSignInButton.google(
-        busy: _asking == SignInProvider.google,
-        onPressed: _anyBusy ? null : () => _withProvider(SignInProvider.google),
-      ),
-      const SizedBox(height: AppSpacing.md),
-      AppOutlinedButton(
+      // The height of the two above it, and in their case, so the three read
+      // as one set with neither provider's button the lesser.
+      SlabButton(
         label: 'Continue with email',
-        icon: Icons.mail_outline,
-        expand: true,
+        filled: false,
+        compact: true,
+        capitals: false,
         onPressed: _anyBusy ? null : () => _showEmail(true),
       ),
       const SizedBox(height: AppSpacing.md),
-      Text(
-        // O2. Apple's relay address is a different address, so Supabase has
-        // nothing to join it to an existing account by.
+      // O2. Apple's relay address is a different address, so Supabase has
+      // nothing to join it to an existing account by.
+      const _Said(
         'Choosing Hide My Email with Apple starts a separate account.',
-        textAlign: TextAlign.center,
-        style: theme.textTheme.bodySmall?.copyWith(
-          color: AppColors.textTertiary,
-          height: 1.4,
-        ),
+        color: AppColors.textLabel,
       ),
     ],
   );
@@ -597,6 +612,21 @@ class _Naming {
   final String? prefill;
 }
 
+/// A sentence the screen says, under its head or under the choices.
+class _Said extends StatelessWidget {
+  const _Said(this.text, {this.color = AppColors.textSoft});
+
+  final String text;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    text,
+    textAlign: TextAlign.center,
+    style: LiftType.text(LiftType.floor + 1, color: color, height: 1.4),
+  );
+}
+
 /// The terms and privacy links under the sign-in form.
 ///
 /// One sentence with two tappable halves rather than two buttons. Apple wants
@@ -616,15 +646,15 @@ class _LegalLinks extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final base = theme.textTheme.bodySmall?.copyWith(
-      color: AppColors.textTertiary,
+    final base = LiftType.text(
+      LiftType.floor,
+      color: AppColors.textLabel,
       height: 1.4,
     );
-    final link = base?.copyWith(
-      color: AppColors.textSecondary,
+    final link = base.copyWith(
+      color: AppColors.textSoft,
       decoration: TextDecoration.underline,
-      decorationColor: AppColors.textTertiary,
+      decorationColor: AppColors.textLabel,
     );
 
     return Text.rich(

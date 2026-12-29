@@ -1,4 +1,4 @@
-import '../../health/domain/run_heart.dart';
+import 'package:mgk_health/mgk_health.dart';
 import 'run_point.dart';
 
 /// The lifecycle state of a [RunRecorder].

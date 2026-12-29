@@ -9,9 +9,12 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../onboarding/domain/walkthrough_script.dart' show kShowMeAround;
 import '../../../core/brand.dart';
+import '../../../design/design.dart';
 import '../../coaching/domain/coach_memory.dart';
 import '../../coaching/presentation/coach_memory_screen.dart';
 import '../../auth/domain/account.dart';
+import '../../health/domain/health_access.dart';
+import '../../health/presentation/health_sheet.dart';
 import '../../legal/domain/account_deleter.dart';
 import '../../legal/domain/legal_copy.dart';
 import '../../legal/presentation/legal_document_screen.dart';
@@ -20,6 +23,7 @@ import '../../sync/presentation/backup_card.dart';
 import '../../sync/presentation/backup_scheduler.dart';
 import '../../tracking/domain/rest_alerts.dart';
 import '../domain/unit_preferences.dart';
+import 'account_head.dart';
 import 'account_screen.dart';
 import 'credits_screen.dart';
 
@@ -34,12 +38,11 @@ const String kAppVersion = '2.0.2';
 /// Everything about the app rather than about the training: who is signed in,
 /// how weights read, where backup stands, what the app says about itself.
 ///
-/// **The same index as Run's, because half of it is the same thing.** The
-/// profile at the top is the suite's one profile, so it is the suite's one
-/// card ([ProfileCard]); the groups under it carry Run's names and order
-/// (Preferences, Your data, About), with Lift's own rows inside them; and the
-/// foot names the product and its maker the way Run's does. Somebody with both
-/// apps should not have to learn Settings twice.
+/// **Run's index in Lift's look** (decision 0012). Half of it is the same
+/// thing, so the account comes first, the groups under it carry Run's names
+/// and order (Preferences, Your data, About), with Lift's own rows inside
+/// them, and the foot names the product and its maker the way Run's does.
+/// Somebody with both apps should not have to learn Settings twice.
 ///
 /// Deliberately thin. Everything done *to* an account — signing out,
 /// restoring, deleting — is one tap in, on the account screen.
@@ -72,6 +75,7 @@ class SettingsScreen extends StatefulWidget {
     this.planLabel,
     this.openUrl,
     this.onShowAround,
+    this.health,
   });
 
   /// Opens the support page in the browser. Null is the real browser; a test
@@ -133,7 +137,7 @@ class SettingsScreen extends StatefulWidget {
   /// something absent is a control with nothing behind it.
   ///
   /// The value is held by the shell rather than here, because turning the coach
-  /// off has to remove the mark floating over every surface, not just change a
+  /// off has to remove the Coach tab from under every surface, not just change a
   /// row on this screen.
   final bool? useCoach;
 
@@ -179,6 +183,10 @@ class SettingsScreen extends StatefulWidget {
   /// Settings with no shell under it to walk through.
   final VoidCallback? onShowAround;
 
+  /// Apple Health. The row shows only where a live workout can run, which is
+  /// asked when this opens. Null hides it without asking.
+  final HealthAccess? health;
+
   /// What "last checked" is measured against, for the account card. Null is the
   /// wall clock, which is what the app passes and what a preview must not.
   final DateTime? now;
@@ -206,6 +214,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void initState() {
     super.initState();
     unawaited(_readAlerts());
+    unawaited(_readHealth());
+  }
+
+  /// Whether iOS's Health question has been reached. Null hides the row.
+  bool? _healthAsked;
+
+  Future<void> _readHealth() async {
+    final health = widget.health;
+    if (health == null || !await health.available()) return;
+    final asked = await health.asked();
+    if (!mounted) return;
+    setState(() => _healthAsked = asked);
+  }
+
+  Future<void> _openHealth() async {
+    final health = widget.health;
+    final asked = _healthAsked;
+    if (health == null || asked == null) return;
+    await HealthSheet.show(context, access: health, asked: asked);
+    await _readHealth();
   }
 
   Future<void> _readAlerts() async {
@@ -259,27 +287,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// stops. An account is a thing people already understand.
   Widget _profile(BackupStatus status) {
     if (!widget.isSignedIn) {
-      return ProfileCard.withoutAccount(
-        avatar: const InitialsAvatar(initials: null, size: 64),
+      return AccountHead(
+        initials: null,
         title: widget.onSignIn == null ? 'Not signed in' : 'Sign in',
-        note: phoneOnlyLine(status.pending),
+        lines: <String>[phoneOnlyLine(status.pending)],
         onTap: widget.onSignIn,
       );
     }
     final email = widget.email;
     final name = _name;
-    return ProfileCard(
-      avatar: InitialsAvatar(
-        initials: name != null ? initialsFor(name) : _initial(email),
-        size: 64,
-      ),
+    return AccountHead(
+      initials: name != null ? initialsFor(name) : _initial(email),
       // The name, or the address when there is none. The address stays under
       // a name, because naming the account is also how somebody signed in as
       // the wrong address finds out before they wonder where their training
       // went.
       title: name ?? email ?? 'Signed in',
-      email: name == null ? null : email,
-      plan: widget.planLabel,
+      lines: <String>[?(name == null ? null : email), ?widget.planLabel],
       onTap: _openAccount,
     );
   }
@@ -367,8 +391,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _pickMass() async {
-    final picked = await showChoiceSheet<MassUnit>(
-      context,
+    final picked = await _choose<MassUnit>(
       title: 'Weight',
       options: const <(MassUnit, String)>[
         (MassUnit.kilograms, 'Kilograms'),
@@ -378,7 +401,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       // The two are separate on purpose, and saying so heads off the "why
       // didn't my weights change too" that one switch would cause.
       note:
-          'A separate choice from distance — miles with kilograms is '
+          'A separate choice from distance: miles with kilograms is '
           'ordinary. Your training is always stored in kilograms and '
           'converted for display, so switching never changes what your '
           'history means.',
@@ -387,8 +410,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _pickDistance() async {
-    final picked = await showChoiceSheet<UnitSystem>(
-      context,
+    final picked = await _choose<UnitSystem>(
       title: 'Distance',
       // Named for what they are. "Metric" and "Imperial" make a lifter
       // translate; kilometres and miles are the actual choice.
@@ -398,54 +420,56 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ],
       selected: _prefs.distance,
       note:
-          'Only affects cardio distances. Shared with Run — changing it here '
+          'Only affects cardio distances. Shared with Run: changing it here '
           'changes it there too.',
     );
     if (picked != null) await _update(_prefs.copyWith(distance: picked));
   }
 
+  /// A choice from two, on a sheet with the sentence that explains it. The
+  /// index shows only what is chosen.
+  Future<T?> _choose<T>({
+    required String title,
+    required List<(T, String)> options,
+    required T selected,
+    required String note,
+  }) => showLiftSheet<T>(
+    context: context,
+    builder: (sheet) => SheetPage(
+      title: title,
+      children: <Widget>[
+        Wrap(
+          spacing: AppSpacing.sm,
+          children: <Widget>[
+            for (final (value, label) in options)
+              ChoiceTag(
+                label: label,
+                selected: value == selected,
+                onTap: () => Navigator.of(sheet).pop(value),
+              ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.md),
+        Text(note, style: _body),
+      ],
+    ),
+  );
+
   /// A paragraph that used to sit under its row on every visit, now one tap
   /// away (19): true, and worth reading once.
-  Future<void> _explain(String title, String body) =>
-      showModalBottomSheet<void>(
-        context: context,
-        backgroundColor: AppColors.surface,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(
-            top: Radius.circular(AppRadius.sheet),
-          ),
-        ),
-        builder: (sheet) {
-          final theme = Theme.of(sheet);
-          return SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.xl,
-                AppSpacing.md,
-                AppSpacing.xl,
-                AppSpacing.xl,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  const Center(child: SheetHandle()),
-                  const SizedBox(height: AppSpacing.lg),
-                  Text(title, style: theme.textTheme.titleMedium),
-                  const SizedBox(height: AppSpacing.sm),
-                  Text(
-                    body,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: AppColors.textSecondary,
-                      height: 1.45,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      );
+  Future<void> _explain(String title, String body) => showLiftSheet<void>(
+    context: context,
+    builder: (_) => SheetPage(
+      title: title,
+      children: <Widget>[Text(body, style: _body)],
+    ),
+  );
+
+  static final TextStyle _body = LiftType.text(
+    16,
+    color: AppColors.textBody,
+    height: 1.4,
+  );
 
   static String _massLabel(MassUnit u) =>
       u == MassUnit.kilograms ? 'Kilograms' : 'Pounds';
@@ -467,64 +491,79 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Widget _screen(BuildContext context, BackupStatus status) {
-    final theme = Theme.of(context);
     final readOnly = widget.store == null;
     final canChange = !readOnly && !_saving;
-    final quiet = theme.textTheme.bodySmall?.copyWith(
-      color: AppColors.textTertiary,
-      height: 1.4,
-    );
     final (String backupValue, bool backupNeedsYou) = backupRowValue(status);
     final hasCoach =
         widget.useCoach != null ||
         (widget.isSignedIn && widget.coachMemory != null);
 
+    // The product and its maker, in the words Run's foot uses. In large text
+    // it would hold a fifth of a small phone for good, so it goes to the end
+    // of the page instead.
+    final foot = Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.screen,
+        vertical: AppSpacing.md,
+      ),
+      child: Text(
+        '$kProductName ${widget.version} · MGKCodes',
+        textAlign: TextAlign.center,
+        style: LiftType.text(13, color: AppColors.textLabel),
+      ),
+    );
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Settings')),
+      backgroundColor: AppColors.ground,
       body: SafeArea(
         // A column of a scroll view and a footer, as Run's is: the version
         // belongs at the bottom of the screen, and as a list item it sat
         // wherever the content happened to end.
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
+            const PageHead('Settings'),
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
+                  AppSpacing.screen,
                   AppSpacing.sm,
-                  AppSpacing.lg,
-                  AppSpacing.lg,
+                  AppSpacing.screen,
+                  AppSpacing.xl,
                 ),
                 children: <Widget>[
                   // **The profile first (19)**, as Run's Settings has it.
                   Entrance(child: _profile(status)),
-                  const SizedBox(height: AppSpacing.lg),
+                  const SizedBox(height: AppSpacing.xl),
 
                   // Each row shows what it is set to (19). The explanations
                   // are on the sheet each opens, where the choice is made.
                   Entrance(
                     index: 1,
-                    child: SettingsGroup(
+                    child: LiftRows(
                       label: 'Preferences',
-                      children: <Widget>[
-                        SettingsRow(
-                          title: 'Weight',
-                          value: _massLabel(_prefs.mass),
+                      rows: <Widget>[
+                        LiftRow(
+                          name: 'Weight',
+                          setting: true,
+                          end: _massLabel(_prefs.mass),
                           onTap: canChange ? _pickMass : null,
                         ),
-                        SettingsRow(
-                          title: 'Distance',
-                          value: _distanceLabel(_prefs.distance),
+                        LiftRow(
+                          name: 'Distance',
+                          setting: true,
+                          end: _distanceLabel(_prefs.distance),
                           onTap: canChange ? _pickDistance : null,
                         ),
                         if (widget.restAlerts != null)
-                          SettingsRow(
-                            title: 'Rest timer alerts',
-                            value: switch (_alertsAllowed) {
+                          LiftRow(
+                            name: 'Rest timer alerts',
+                            setting: true,
+                            end: switch (_alertsAllowed) {
                               true => 'On',
                               false when _alertsRefused => 'Not allowed',
                               false => 'Off',
-                              null => ' ',
+                              null => null,
                             },
                             onTap: switch (_alertsAllowed) {
                               false when !_alertsRefused => _turnOnAlerts,
@@ -544,20 +583,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               null => null,
                             },
                           ),
+                        if (_healthAsked case final bool asked)
+                          LiftRow(
+                            name: 'Apple Health',
+                            setting: true,
+                            // Off is known. On is not: iOS does not say what
+                            // was allowed, so the row does not either.
+                            end: asked ? null : 'Off',
+                            onTap: _openHealth,
+                          ),
                       ],
                     ),
                   ),
                   if (readOnly)
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        AppSpacing.xl,
-                        AppSpacing.sm,
-                        AppSpacing.xl,
-                        0,
+                      padding: const EdgeInsets.only(top: AppSpacing.md),
+                      child: Text(
+                        'Sign in to change these.',
+                        style: LiftType.text(14, color: AppColors.textLabel),
                       ),
-                      child: Text('Sign in to change these.', style: quiet),
                     ),
-                  const SizedBox(height: AppSpacing.xl),
+                  const SizedBox(height: AppSpacing.xxl),
 
                   // Where backup stands, in a word, where Run's index says
                   // whether backup is on. The sentence, each refusal and
@@ -566,55 +612,57 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   if (widget.isSignedIn) ...<Widget>[
                     Entrance(
                       index: 2,
-                      child: SettingsGroup(
+                      child: LiftRows(
                         label: 'Your data',
-                        children: <Widget>[
-                          SettingsRow(
-                            title: 'Backup',
-                            value: backupValue,
-                            tint: backupNeedsYou ? AppColors.danger : null,
+                        rows: <Widget>[
+                          LiftRow(
+                            name: 'Backup',
+                            setting: true,
+                            end: backupValue,
+                            ink: backupNeedsYou ? AppColors.danger : null,
                             onTap: _openAccount,
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(height: AppSpacing.xl),
+                    const SizedBox(height: AppSpacing.xxl),
                   ],
 
                   if (hasCoach) ...<Widget>[
                     Entrance(
                       index: 3,
-                      child: SettingsGroup(
+                      child: LiftRows(
                         label: 'Coach',
-                        children: _coachRows(context, quiet),
+                        rows: _coachRows(context),
                       ),
                     ),
-                    const SizedBox(height: AppSpacing.xl),
+                    const SizedBox(height: AppSpacing.xxl),
                   ],
 
                   Entrance(
                     index: 4,
-                    child: SettingsGroup(
+                    child: LiftRows(
                       label: 'About',
-                      children: <Widget>[
+                      rows: <Widget>[
                         // First under About: the app explaining itself, for
                         // anybody who skipped it or wants it again.
                         if (widget.onShowAround case final showAround?)
-                          SettingsRow(title: kShowMeAround, onTap: showAround),
-                        SettingsRow(title: 'Support', onTap: _openSupport),
-                        SettingsRow(
-                          title: 'Report a problem',
+                          LiftRow(name: kShowMeAround, onTap: showAround),
+                        LiftRow(name: 'Support', onTap: _openSupport),
+                        LiftRow(
+                          name: 'Report a problem',
                           onTap: _reportProblem,
                         ),
                         // Open source: the row says the licence, and opens the
                         // app's code for anybody who wants to read it.
-                        SettingsRow(
-                          title: 'Source code',
-                          value: kSourceLicence,
+                        LiftRow(
+                          name: 'Source code',
+                          setting: true,
+                          end: kSourceLicence,
                           onTap: _openSource,
                         ),
-                        SettingsRow(
-                          title: 'Privacy & legal',
+                        LiftRow(
+                          name: 'Privacy & legal',
                           onTap: () => Navigator.of(context).push(
                             MaterialPageRoute<void>(
                               builder: (_) => LegalScreen(
@@ -629,8 +677,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             ),
                           ),
                         ),
-                        SettingsRow(
-                          title: 'Credits',
+                        LiftRow(
+                          name: 'Credits',
                           onTap: () => Navigator.of(context).push(
                             MaterialPageRoute<void>(
                               builder: (_) => const CreditsScreen(),
@@ -640,69 +688,45 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ],
                     ),
                   ),
+                  if (isLargeText(context)) foot,
                 ],
               ),
             ),
-            // The product and its maker, in the words Run's foot uses.
-            Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.md),
-              child: Text(
-                '$kProductName ${widget.version} · MGKCodes',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: AppColors.textTertiary,
-                ),
-              ),
-            ),
+            if (!isLargeText(context)) foot,
           ],
         ),
       ),
     );
   }
 
-  List<Widget> _coachRows(BuildContext context, TextStyle? quiet) => <Widget>[
+  List<Widget> _coachRows(BuildContext context) => <Widget>[
     if (widget.useCoach case final bool on)
       // A consent control, so the row still says in one line where the words
       // go. What exactly is sent is behind the info button, and the full
       // disclosure is the next row.
-      SwitchListTile(
+      _CoachSwitch(
         value: on,
         onChanged: widget.onUseCoachChanged,
-        contentPadding: const EdgeInsets.only(
-          left: AppSpacing.xl,
-          right: AppSpacing.md,
-        ),
-        title: Row(
-          children: <Widget>[
-            const Flexible(child: Text('Use the AI coach')),
-            AppIconButton(
-              icon: Icons.info_outline,
-              tooltip: 'What is sent',
-              size: 18,
-              color: AppColors.textTertiary,
-              visualDensity: VisualDensity.compact,
-              onPressed: () => _explain(
-                'What the coach is sent',
-                'Your messages, a summary of your recent training, and your '
-                    'injury notes if you gave any, and only once you have '
-                    'agreed. Off takes that back: none of it leaves the app, '
-                    'and the coach mark goes away with it — logging, plans '
-                    'you already have, photos and syncing all keep working.',
-              ),
-            ),
-          ],
-        ),
-        subtitle: Text(switch ((on, widget.coachConsented)) {
+        state: switch ((on, widget.coachConsented)) {
           (false, _) => 'Off. Nothing is sent to OpenRouter.',
           (true, false) => 'On. Your coach asks before anything is sent.',
           (true, _) => 'On. What you write is sent to OpenRouter.',
-        }, style: quiet),
+        },
+        onInfo: () => _explain(
+          'What the coach is sent',
+          'Your messages, a summary of your recent training, and your '
+              'injury notes if you gave any, and only once you have '
+              'agreed. Off takes that back: none of it leaves the app, '
+              'and the Coach tab goes away with it. Logging, plans '
+              'you already have, photos and syncing all keep working.',
+        ),
       ),
     if (widget.useCoach != null)
-      SettingsRow(
+      LiftRow(
         // Reachable from beside the switch as well as from the legal hub:
         // somebody deciding whether to turn it off is exactly who the
         // disclosure is for.
-        title: aiDisclosure.title,
+        name: aiDisclosure.title,
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute<void>(
             builder: (_) => const LegalDocumentScreen(document: aiDisclosure),
@@ -710,10 +734,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       ),
     if (widget.isSignedIn && widget.coachMemory != null)
-      SettingsRow(
+      LiftRow(
         // The title is where the app says the coach remembers at all, so a
         // lifter who never opens it still learns it.
-        title: 'What your coach remembers',
+        name: 'What your coach remembers',
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute<void>(
             builder: (_) => CoachMemoryScreen(store: widget.coachMemory!),
@@ -723,66 +747,95 @@ class _SettingsScreenState extends State<SettingsScreen> {
   ];
 }
 
-/// One row in a settings list: icon, title, supporting line, chevron.
-///
-/// Deliberately the same row as Run's, so the two apps' settings do not drift
-/// into two slightly different lists.
-class SettingsTile extends StatelessWidget {
-  const SettingsTile({
-    super.key,
-    required this.icon,
-    required this.title,
-    this.subtitle,
-    this.onTap,
-    this.showChevron = true,
-    this.tint,
+/// *Use the AI coach*: what it is and what is happening now, what is sent, and
+/// the switch. The words press the switch too.
+class _CoachSwitch extends StatelessWidget {
+  const _CoachSwitch({
+    required this.value,
+    required this.state,
+    required this.onChanged,
+    required this.onInfo,
   });
 
-  final IconData icon;
-  final String title;
-  final String? subtitle;
-  final VoidCallback? onTap;
+  final bool value;
+  final String state;
 
-  /// Colours the icon and title. Greyscale is the rule (ADR-0009) and status is
-  /// the sanctioned exception — a row that erases an account is status.
-  final Color? tint;
-
-  /// A chevron promises another screen. Turn it off for a row that does not
-  /// go anywhere.
-  final bool showChevron;
+  /// Null leaves the switch where it is.
+  final ValueChanged<bool>? onChanged;
+  final VoidCallback onInfo;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return ListTile(
-      onTap: onTap,
-      contentPadding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.xl,
-        vertical: AppSpacing.xs,
-      ),
-      leading: Icon(icon, color: tint ?? AppColors.textSecondary),
-      title: Text(
-        title,
-        style: theme.textTheme.titleSmall?.copyWith(
-          fontWeight: FontWeight.w600,
-          color: tint,
+    final change = onChanged;
+    final flip = change == null ? null : () => change(!value);
+    final words = Semantics(
+      container: true,
+      toggled: value,
+      enabled: flip != null,
+      label: 'Use the AI coach, $state',
+      onTap: flip,
+      excludeSemantics: true,
+      child: PressScale(
+        haptic: false,
+        enabled: flip != null,
+        onTap: flip,
+        child: ColoredBox(
+          color: Colors.transparent,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Text(
+                'Use the AI coach',
+                style: LiftType.text(16, weight: LiftType.semi, height: 1.2),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                state,
+                style: LiftType.text(
+                  14,
+                  color: AppColors.textLabel,
+                  height: 1.3,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
-      subtitle: subtitle == null
-          ? null
-          : Text(
-              subtitle!,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: AppColors.textTertiary,
-              ),
-            ),
-      trailing: showChevron
-          ? const Icon(
-              Icons.chevron_right,
-              size: 20,
-              color: AppColors.textTertiary,
+    );
+    final info = AppIconButton(
+      icon: Icons.info_outline,
+      tooltip: 'What is sent',
+      size: 20,
+      color: AppColors.textLabel,
+      onPressed: onInfo,
+    );
+    // Said once, by the words.
+    final control = ExcludeSemantics(
+      child: Switch(value: value, onChanged: change),
+    );
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+      decoration: const BoxDecoration(
+        border: Border(top: BorderSide(color: AppColors.hairline)),
+      ),
+      child: isLargeText(context)
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                words,
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: <Widget>[info, control],
+                ),
+              ],
             )
-          : null,
+          : Row(
+              children: <Widget>[
+                Expanded(child: words),
+                info,
+                control,
+              ],
+            ),
     );
   }
 }

@@ -17,7 +17,7 @@ import '../../coaching/domain/session_steps.dart' show RunStep;
 import '../../coaching/domain/training_plan.dart';
 import '../../coaching/presentation/session_labels.dart';
 import '../../coaching/presentation/session_steps_table.dart';
-import '../../health/domain/run_heart.dart';
+import 'package:mgk_health/mgk_health.dart';
 import '../../settings/presentation/settings_pieces.dart' show StatementDialog;
 import '../../voice/domain/cue_words.dart';
 import '../../voice/domain/run_cues.dart';

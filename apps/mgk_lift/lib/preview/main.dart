@@ -34,6 +34,7 @@ import '../src/features/planning/presentation/plan_intake_screen.dart';
 import '../src/features/planning/presentation/plan_options_screen.dart';
 import '../src/features/planning/presentation/swap_sheet.dart';
 import '../src/features/planning/presentation/week_editor_screen.dart';
+import '../src/features/home/domain/lift_tab.dart';
 import '../src/features/home/presentation/lift_shell.dart';
 import '../src/features/legal/data/account_deletion_service.dart';
 import '../src/features/legal/domain/legal_copy.dart';
@@ -130,15 +131,16 @@ class PreviewApp extends StatelessWidget {
       // shell. Each starts at its step, since a capture cannot press Next.
       'welcome': (_) =>
           WelcomeScreen(onGetStarted: () {}, onHaveAccount: () {}),
-      'walkthrough-track': (_) => _walkthroughAt(WalkthroughStep.track),
+      'walkthrough-track': (_) => _walkthroughAt(WalkthroughStep.today),
       'walkthrough-workouts': (_) => _walkthroughAt(WalkthroughStep.workouts),
       'walkthrough-plan': (_) => _walkthroughAt(WalkthroughStep.plan),
-      'walkthrough-profile': (_) => _walkthroughAt(WalkthroughStep.profile),
+      'walkthrough-profile': (_) => _walkthroughAt(WalkthroughStep.you),
       'walkthrough-settings': (_) => _walkthroughAt(WalkthroughStep.settings),
-      // These two stay on whatever tab the step before left: Profile, in the
-      // walkthrough. Started cold they would sit over Track.
-      'walkthrough-coach': (_) => _walkthroughAt(WalkthroughStep.coach, tab: 2),
-      'walkthrough-try': (_) => _walkthroughAt(WalkthroughStep.tryASet, tab: 2),
+      'walkthrough-coach': (_) => _walkthroughAt(WalkthroughStep.coach),
+      // Stays on whatever tab the step before left: You, in the walkthrough.
+      // Started cold it would sit over Today.
+      'walkthrough-try': (_) =>
+          _walkthroughAt(WalkthroughStep.tryASet, tab: LiftTab.you),
       // In the practice session: the tick, which is the one step that waits
       // for the lifter's own tap. The rest after it is not here: it is shown
       // only once the practice set has been ticked, and started cold there is
@@ -149,10 +151,9 @@ class PreviewApp extends StatelessWidget {
       'walkthrough-done': (_) => _walkthroughAt(WalkthroughStep.done),
 
       // **Every shell entry carries a coach**, because production does: main.dart
-      // passes one whenever Supabase is configured, and the shell draws the mark
-      // — and reserves the room above the nav bar for it — only when there is
-      // one. A shell preview without a coach is a screenshot of a build nobody
-      // ships, and it is missing two of the three permanent pieces of chrome.
+      // passes one whenever Supabase is configured, and the shell has a Coach
+      // tab only when there is one. A shell preview without a coach is a screenshot of a build nobody
+      // ships.
       //
       // This was the standing fault in the harness until 2026-08-27: one entry
       // rendered the mark and forty-odd rendered a nav bar with dead space where
@@ -218,7 +219,7 @@ class PreviewApp extends StatelessWidget {
         library: InMemoryWorkoutLibrary(_savedWorkouts()),
         today: previewNow,
       ),
-      // The mark with something waiting on it. The only difference from `track`
+      // The Coach tab with something waiting on it. The only difference from `track`
       // is the unread dot, which is the whole point of having both.
       'track-coach': (_) => LiftShell(
         recorder: FakeSessionRecorder(),
@@ -245,7 +246,7 @@ class PreviewApp extends StatelessWidget {
         history: FakeHistory(sampleLog(previewNow)),
         coach: FakeCoach(),
         today: previewNow,
-        initialTab: 1,
+        initialTab: LiftTab.plan,
         purchases: FakePurchases(offers: _storeOffers),
         entitlements: EntitlementGate(
           source: FakeEntitlements(Entitlement.none),
@@ -297,7 +298,7 @@ class PreviewApp extends StatelessWidget {
         library: InMemoryWorkoutLibrary(_savedWorkouts()),
         plans: InMemoryStandingPlanStore(),
         planner: FakePlanner(),
-        initialTab: 1,
+        initialTab: LiftTab.plan,
       ),
       // What Track shows when a plan has something for today, when it has
       // nothing, and when somebody walked away mid-session.
@@ -471,7 +472,7 @@ class PreviewApp extends StatelessWidget {
         coach: FakeCoach(),
         today: previewNow,
         photos: InMemoryPhotoLibrary(),
-        initialTab: 2,
+        initialTab: LiftTab.you,
       ),
       'profile-empty': (_) => LiftShell(
         recorder: FakeSessionRecorder(),
@@ -479,7 +480,7 @@ class PreviewApp extends StatelessWidget {
         coach: FakeCoach(),
         today: previewNow,
         photos: InMemoryPhotoLibrary(),
-        initialTab: 2,
+        initialTab: LiftTab.you,
       ),
       // Every session screen pins `now` to previewNow. The fixtures start at
       // previewNow too, so the header reads the elapsed time the fixture meant
@@ -595,6 +596,7 @@ class PreviewApp extends StatelessWidget {
         session: _finishedSession(),
         log: sampleLog(previewNow),
         onOpenCoach: () {},
+        onFeel: (_) async {},
       ),
       // The same session with 95 on the bench instead of 85, which is the only
       // difference between these two screens: 95 × 5 estimates at 110.8 kg
@@ -603,6 +605,7 @@ class PreviewApp extends StatelessWidget {
         session: _finishedSession(benchTopKg: 95),
         log: sampleLog(previewNow),
         onOpenCoach: () {},
+        onFeel: (_) async {},
       ),
       // The question the summary no longer asks, where it is asked now (R3,
       // R4): a session from Wednesday push with Cable Fly taken out and Dips
@@ -966,7 +969,7 @@ class PreviewApp extends StatelessWidget {
         library: InMemoryWorkoutLibrary(_savedWorkouts()),
         plans: FakePlanStore(_standingPlan(), checkedAt: DateTime(2026, 8, 17)),
         planner: FakePlanner(),
-        initialTab: 1,
+        initialTab: LiftTab.plan,
       ),
       // A week the lifter made from their own saved workouts: each day is a
       // workout, edited where workouts are, and there is no coach's reason
@@ -983,7 +986,7 @@ class PreviewApp extends StatelessWidget {
           checkedAt: DateTime(2026, 8, 17),
         ),
         planner: FakePlanner(),
-        initialTab: 1,
+        initialTab: LiftTab.plan,
       ),
       // What *Build a plan* shows somebody who already trains from their own
       // workouts: their routine first, and the coach only if they ask.
@@ -1028,7 +1031,7 @@ class PreviewApp extends StatelessWidget {
           offline: true,
         ),
         planner: FakePlanner(),
-        initialTab: 1,
+        initialTab: LiftTab.plan,
       ),
       // A rest day is an answer, not an empty state. Nothing owed, nothing
       // behind -- which is the whole point of deriving the week rather than
@@ -1041,7 +1044,7 @@ class PreviewApp extends StatelessWidget {
         isEntitled: true,
         plans: InMemoryStandingPlanStore(_standingPlan()),
         planner: FakePlanner(),
-        initialTab: 1,
+        initialTab: LiftTab.plan,
       ),
       // After the session. The coach reads what happened, the lifter answers in
       // their own words, and THAT is what changes the next one -- rather than a
@@ -1307,27 +1310,29 @@ class _HarnessState extends State<_Harness> {
 /// A new lifter's shell, with the walkthrough over it from [from]: nothing
 /// logged, nothing saved, nobody signed in, and the coach on, as a new
 /// install opens after *Get started*.
-Widget _newLifter(WalkthroughStep from, {int tab = 0}) => LiftShell(
-  recorder: FakeSessionRecorder(),
-  history: FakeHistory(const <Session>[]),
-  coach: FakeCoach(),
-  library: InMemoryWorkoutLibrary(const <SavedWorkout>[]),
-  today: previewNow,
-  initialTab: tab,
-  walkthroughOnOpen: true,
-  walkthroughFrom: from,
-);
+Widget _newLifter(WalkthroughStep from, {LiftTab tab = LiftTab.today}) =>
+    LiftShell(
+      recorder: FakeSessionRecorder(),
+      history: FakeHistory(const <Session>[]),
+      coach: FakeCoach(),
+      library: InMemoryWorkoutLibrary(const <SavedWorkout>[]),
+      today: previewNow,
+      initialTab: tab,
+      walkthroughOnOpen: true,
+      walkthroughFrom: from,
+    );
 
 /// A walkthrough step at rest: [_newLifter] with motion off, so the hole and
 /// the card are photographed where they come to rest rather than on their way
 /// there. A Builder, not `(context)`, because the capture scripts find the
 /// screens by the `(_)` shape.
-Widget _walkthroughAt(WalkthroughStep step, {int tab = 0}) => Builder(
-  builder: (context) => MediaQuery(
-    data: MediaQuery.of(context).copyWith(disableAnimations: true),
-    child: _newLifter(step, tab: tab),
-  ),
-);
+Widget _walkthroughAt(WalkthroughStep step, {LiftTab tab = LiftTab.today}) =>
+    Builder(
+      builder: (context) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(disableAnimations: true),
+        child: _newLifter(step, tab: tab),
+      ),
+    );
 
 /// The launch curtain as it is [seconds] in, with nothing under it.
 Widget _launchAt(double seconds) => ColoredBox(

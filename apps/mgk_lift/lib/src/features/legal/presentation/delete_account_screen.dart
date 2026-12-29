@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
 import '../../../core/brand.dart';
+import '../../../design/design.dart';
 import '../../auth/domain/account.dart';
 import '../domain/account_deleter.dart';
 
@@ -190,29 +191,40 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
   @override
   Widget build(BuildContext context) {
     final result = _result;
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Delete account'),
-        // No way back once it has happened. The only route out of the done
-        // state is the button that ends the session, so the app cannot be left
-        // holding a token for an account that no longer exists.
-        automaticallyImplyLeading: result == null && !_busy,
-      ),
-      body: SafeArea(
-        child: result == null ? _buildConfirm(context) : _buildDone(result),
+    return LiftTheme(
+      child: Scaffold(
+        backgroundColor: AppColors.ground,
+        body: SafeArea(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              PageHead(
+                'Delete account',
+                // No way back once it has happened. The only route out of the
+                // done state is the button that ends the session, so the app
+                // cannot be left holding a token for an account that no longer
+                // exists.
+                leaves: result == null && !_busy,
+              ),
+              Expanded(
+                child: result == null ? _buildConfirm() : _buildDone(result),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
 
-  Widget _buildConfirm(BuildContext context) {
-    final theme = Theme.of(context);
+  Widget _buildConfirm() {
+    final quiet = LiftType.text(14, color: AppColors.textLabel, height: 1.4);
     final email = widget.auth.current?.email;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(
-        AppSpacing.xl,
+        AppSpacing.screen,
         AppSpacing.sm,
-        AppSpacing.xl,
+        AppSpacing.screen,
         AppSpacing.xxl,
       ),
       children: <Widget>[
@@ -239,7 +251,12 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
               Expanded(
                 child: Text(
                   'This cannot be undone.',
-                  style: theme.textTheme.titleMedium,
+                  style: LiftType.text(
+                    22,
+                    weight: LiftType.heavy,
+                    spacing: -0.4,
+                    height: 1.15,
+                  ),
                 ),
               ),
             ],
@@ -302,23 +319,18 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
             'What is on this phone is not touched. Deleting removes it from '
             'our servers — not hidden, actually deleted. Uninstalling the app '
             'is what clears this device.',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: AppColors.textTertiary,
-              height: 1.5,
-            ),
+            style: quiet,
           ),
 
         const SizedBox(height: AppSpacing.xl),
         if (email != null) ...<Widget>[
-          Text(
-            'Signed in as $email',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: AppColors.textTertiary,
-            ),
-          ),
+          Text('Signed in as $email', style: quiet),
           const SizedBox(height: AppSpacing.md),
         ],
-        Text('Type $_phrase to confirm', style: theme.textTheme.bodyMedium),
+        Text(
+          'Type $_phrase to confirm',
+          style: LiftType.text(16, weight: LiftType.semi, height: 1.3),
+        ),
         const SizedBox(height: AppSpacing.sm),
         TextField(
           controller: _confirm,
@@ -326,16 +338,14 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
           autocorrect: false,
           enableSuggestions: false,
           textCapitalization: TextCapitalization.characters,
+          style: liftFieldText(),
           decoration: const InputDecoration(hintText: _phrase),
         ),
         if (_error != null) ...<Widget>[
           const SizedBox(height: AppSpacing.lg),
           Text(
             _error!,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: AppColors.danger,
-              height: 1.4,
-            ),
+            style: LiftType.text(15, color: AppColors.danger, height: 1.4),
           ),
         ],
         const SizedBox(height: AppSpacing.xl),
@@ -349,8 +359,10 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
           onPressed: _armed ? _delete : null,
         ),
         const SizedBox(height: AppSpacing.sm),
-        AppTextButton(
+        SlabButton(
           label: 'Keep my account',
+          filled: false,
+          capitals: false,
           onPressed: _busy ? null : () => Navigator.of(context).pop(),
         ),
       ],
@@ -358,11 +370,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
   }
 
   Widget _buildDone(AccountDeletionResult result) {
-    final theme = Theme.of(context);
-    final body = theme.textTheme.bodyMedium?.copyWith(
-      color: AppColors.textSecondary,
-      height: 1.5,
-    );
+    final body = LiftType.text(16, color: AppColors.textBody, height: 1.5);
     final phone = _phoneSentence;
     // A login still there for any reason but the other app is one that could
     // not be removed, which is how the outcome sentence reads it too.
@@ -370,9 +378,9 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
         !result.accountDeleted && !result.loginRetainedForOtherApp;
     return ListView(
       padding: const EdgeInsets.fromLTRB(
+        AppSpacing.screen,
         AppSpacing.xl,
-        AppSpacing.xl,
-        AppSpacing.xl,
+        AppSpacing.screen,
         AppSpacing.xxl,
       ),
       children: <Widget>[
@@ -389,7 +397,12 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
           _phoneCopy == _PhoneCopy.kept || _phoneCopy == _PhoneCopy.eraseFailed
               ? 'Deleted from our servers'
               : 'Your data is deleted',
-          style: theme.textTheme.titleLarge,
+          style: LiftType.text(
+            30,
+            weight: LiftType.heavy,
+            spacing: -0.8,
+            height: 1.05,
+          ),
         ),
         const SizedBox(height: AppSpacing.md),
         Text(_outcome(result), style: body),
@@ -403,7 +416,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
           notice,
         ],
         const SizedBox(height: AppSpacing.xxl),
-        PrimaryButton(label: 'Done', onPressed: _finish),
+        SlabButton(label: 'Done', capitals: false, onPressed: _finish),
       ],
     );
   }

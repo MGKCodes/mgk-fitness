@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
+import '../../../design/design.dart';
 import '../domain/progress_photo.dart';
 import 'photo_sheets.dart';
+import 'photo_words.dart';
 import 'photos_surface.dart';
 import 'series_playback_screen.dart';
 
@@ -20,6 +22,7 @@ class PoseSeriesScreen extends StatefulWidget {
     required this.library,
     this.onAdd,
     this.source,
+    this.inAccount = false,
   });
 
   final PoseSeries series;
@@ -30,6 +33,10 @@ class PoseSeriesScreen extends StatefulWidget {
   /// Needed to fill a week other than this one. Null leaves past gaps
   /// read-only.
   final PhotoSource? source;
+
+  /// Whether these photos are backed up, so deleting one deletes it there as
+  /// well. See [confirmPhotoDelete].
+  final bool inAccount;
 
   @override
   State<PoseSeriesScreen> createState() => _PoseSeriesScreenState();
@@ -58,7 +65,9 @@ class _PoseSeriesScreenState extends State<PoseSeriesScreen> {
     for (
       var w = widget.thisWeek;
       !w.isBefore(oldest);
-      w = w.subtract(const Duration(days: 7))
+      // By the calendar, not by 168 hours: over a change of the clocks those
+      // land an hour off midnight, and every photo beyond read as missed.
+      w = DateTime(w.year, w.month, w.day - 7)
     ) {
       weeks.add(w);
     }
@@ -76,77 +85,97 @@ class _PoseSeriesScreenState extends State<PoseSeriesScreen> {
   Widget build(BuildContext context) {
     final weeks = _weeks;
     final canPlay = _series.sequence.length >= 2;
+    final columns = isLargeText(context) ? 2 : 3;
+    final width = MediaQuery.sizeOf(context).width - 2 * _edge;
+    final cell = (width - (columns - 1) * _gap) / columns;
 
     return Scaffold(
-      appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Text(_series.pose.label),
-            if (_series.photos.isNotEmpty)
-              Text(
-                // The span is the interesting number and it used to vanish at
-                // exactly the moment you opened the sequence.
-                '${_series.photos.length} over ${_series.spanWeeks} weeks',
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: AppColors.textTertiary),
-              ),
-          ],
-        ),
-        actions: <Widget>[
-          AppIconButton(
-            // Two is the minimum for a comparison. One photo played back is a
-            // photo, and offering it would be the app pretending.
-            onPressed: canPlay
-                ? () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => SeriesPlaybackScreen(series: _series),
-                    ),
-                  )
-                : null,
-            icon: Icons.play_circle_outline,
-            tooltip: canPlay
-                ? 'Play the sequence'
-                : 'Two photos are needed to compare',
-          ),
-        ],
-      ),
+      backgroundColor: AppColors.ground,
       body: SafeArea(
-        child: GridView.builder(
-          padding: const EdgeInsets.all(AppSpacing.lg),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 3,
-            mainAxisSpacing: AppSpacing.sm,
-            crossAxisSpacing: AppSpacing.sm,
-            // Portrait, matching how a body photo is actually taken. A square
-            // cell crops the head or the feet out of every single one.
-            childAspectRatio: 3 / 4,
-          ),
-          itemCount: weeks.length,
-          itemBuilder: (context, i) {
-            final week = weeks[i];
-            final photo = _photoFor(week);
-            return _Cell(
-              week: week,
-              photo: photo,
-              isThisWeek: week == widget.thisWeek,
-              // Any empty week can be filled, not only the current one.
-              // Someone who took a photo in July and forgot to import it had
-              // no route to put it in the slot - the gap was permanent.
-              onTap: photo == null
-                  ? (week == widget.thisWeek
-                        ? widget.onAdd
-                        : () => _backfill(week))
-                  : () => _actions(photo),
-              label: _weekLabel(week),
-            );
-          },
+        bottom: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            PageHead(_series.pose.label),
+            Expanded(
+              child: CustomScrollView(
+                slivers: <Widget>[
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.screen,
+                      AppSpacing.sm,
+                      AppSpacing.screen,
+                      AppSpacing.lg,
+                    ),
+                    sliver: SliverToBoxAdapter(
+                      child: _Play(
+                        series: _series,
+                        onPlay: canPlay
+                            ? () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) =>
+                                      SeriesPlaybackScreen(series: _series),
+                                ),
+                              )
+                            : null,
+                      ),
+                    ),
+                  ),
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(
+                      _edge,
+                      0,
+                      _edge,
+                      MediaQuery.paddingOf(context).bottom + AppSpacing.lg,
+                    ),
+                    sliver: SliverGrid.builder(
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: columns,
+                        mainAxisSpacing: AppSpacing.md,
+                        crossAxisSpacing: _gap,
+                        // Portrait, as a body photo is taken: a square cell
+                        // crops the head or the feet out of every one. The
+                        // date has its own line under it.
+                        mainAxisExtent:
+                            cell * 4 / 3 + _Cell.dateHeight(context),
+                      ),
+                      itemCount: weeks.length,
+                      itemBuilder: (context, i) {
+                        final week = weeks[i];
+                        final photo = _photoFor(week);
+                        final isThisWeek = week == widget.thisWeek;
+                        return _Cell(
+                          week: week,
+                          photo: photo,
+                          isThisWeek: isThisWeek,
+                          // Any empty week can be filled, not only the current
+                          // one. Someone who took a photo in July and forgot to
+                          // import it had no route to put it in the slot: the
+                          // gap was permanent.
+                          onTap: photo != null
+                              ? () => _actions(photo)
+                              : isThisWeek
+                              ? widget.onAdd
+                              : widget.source == null
+                              ? null
+                              : () => _backfill(week),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
+
+  /// The grid stands nearer the edges than the words do: the photographs are
+  /// what the page is for.
+  static const double _edge = 12;
+  static const double _gap = 6;
 
   /// Fills a week that has already passed, from the gallery.
   ///
@@ -167,14 +196,6 @@ class _PoseSeriesScreenState extends State<PoseSeriesScreen> {
     await _reload();
   }
 
-  String _weekLabel(DateTime week) {
-    const months = <String>[
-      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-    ];
-    return '${week.day} ${months[week.month - 1]}';
-  }
-
   Future<void> _actions(ProgressPhoto photo) async {
     final action = await showPhotoActionsSheet(context, photo);
 
@@ -187,123 +208,165 @@ class _PoseSeriesScreenState extends State<PoseSeriesScreen> {
   }
 
   Future<void> _confirmDelete(ProgressPhoto photo) async {
-    final confirmed = await confirmPhotoDelete(context);
+    final confirmed = await confirmPhotoDelete(
+      context,
+      inAccount: widget.inAccount,
+    );
     if (confirmed != true) return;
     await widget.library.delete(photo.id);
     await _reload();
   }
 }
 
+/// How much there is of the pose, and the way to see it run.
+class _Play extends StatelessWidget {
+  const _Play({required this.series, required this.onPlay});
+
+  final PoseSeries series;
+
+  /// Null under two photos. One played back is a photo, and offering it would
+  /// be the app pretending.
+  final VoidCallback? onPlay;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: <Widget>[
+      Text(
+        extentOf(series),
+        style: LiftType.text(20, weight: LiftType.heavy, height: 1.2),
+      ),
+      const SizedBox(height: AppSpacing.md),
+      SlabButton(label: 'Play the sequence', onPressed: onPlay),
+      if (onPlay == null) ...<Widget>[
+        const SizedBox(height: AppSpacing.sm),
+        Text(
+          'Two photos are needed to compare',
+          style: LiftType.text(14, color: AppColors.textLabel, height: 1.4),
+        ),
+      ],
+    ],
+  );
+}
+
+/// One week: its photo with nothing over it, and its date underneath.
 class _Cell extends StatelessWidget {
   const _Cell({
     required this.week,
     required this.photo,
     required this.isThisWeek,
     required this.onTap,
-    required this.label,
   });
 
   final DateTime week;
   final ProgressPhoto? photo;
   final bool isThisWeek;
   final VoidCallback? onTap;
-  final String label;
+
+  static const double _dateGap = 4;
+
+  /// The room the date takes under a photo.
+  static double dateHeight(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(LiftType.floor) * 1.4 + _dateGap;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return PressScale(
-      child: InkWell(
+    final photo = this.photo;
+    final skipped = photo?.isExcluded ?? false;
+    return Semantics(
+      container: true,
+      button: onTap != null,
+      label: <String>[
+        isThisWeek ? 'This week' : 'Week of ${longDay(week)}',
+        if (photo != null)
+          skipped ? 'photo, skipped in the sequence' : 'photo'
+        else if (isThisWeek)
+          onTap == null ? 'no photo' : 'no photo yet, add one'
+        else
+          onTap == null ? 'missed' : 'missed, add a photo',
+      ].join(', '),
+      onTap: onTap,
+      excludeSemantics: true,
+      child: PressScale(
+        haptic: false,
+        enabled: onTap != null,
         onTap: onTap,
-        borderRadius: BorderRadius.circular(AppRadius.chip),
-        child: Stack(
-          fit: StackFit.expand,
-          children: <Widget>[
-            ClipRRect(
-              borderRadius: BorderRadius.circular(AppRadius.chip),
-              child: photo == null
-                  ? DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: AppColors.surface,
-                        borderRadius: BorderRadius.circular(AppRadius.chip),
-                        border: Border.all(
-                          color: isThisWeek
-                              ? AppColors.textSecondary
-                              : AppColors.elevated,
-                        ),
+        focusRadius: SlabTag.radius,
+        child: ColoredBox(
+          // Clear, not absent: the date takes the press too.
+          color: Colors.transparent,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Expanded(
+                child: photo == null
+                    ? _Gap(isThisWeek: isThisWeek)
+                    : ClipRRect(
+                        borderRadius: SlabTag.radius,
+                        child: PhotoThumb(path: photo.path),
                       ),
-                      child: Center(
-                        // A gap is information - it is the week you did not take
-                        // one. A faint dash on a dark card read as a rendering
-                        // failure instead, so a missed week says so in words.
-                        child: isThisWeek
-                            ? const Icon(
-                                Icons.add,
-                                size: 20,
-                                color: AppColors.textSecondary,
-                              )
-                            : Text(
-                                'Missed',
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  fontSize: 11,
-                                  color: AppColors.textTertiary,
-                                ),
-                              ),
+              ),
+              const SizedBox(height: _dateGap),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  children: <Widget>[
+                    if (skipped) ...const <Widget>[
+                      Icon(
+                        Icons.visibility_off_outlined,
+                        size: 14,
+                        color: AppColors.textLabel,
                       ),
-                    )
-                  : PhotoThumb(path: photo!.path),
-            ),
-
-            // Date over the image rather than under it, so the cells stay the
-            // same height whether or not there is a photo in them.
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: <Color>[
-                      AppColors.bg.withValues(alpha: 0),
-                      AppColors.bg.withValues(alpha: 0.85),
+                      SizedBox(width: 4),
                     ],
-                  ),
-                  borderRadius: BorderRadius.vertical(
-                    bottom: Radius.circular(AppRadius.chip),
-                  ),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(AppSpacing.xs),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: <Widget>[
-                      if (photo?.isExcluded ?? false) ...<Widget>[
-                        const Icon(
-                          Icons.visibility_off_outlined,
-                          size: 11,
-                          color: AppColors.textTertiary,
-                        ),
-                        const SizedBox(width: 2),
-                      ],
-                      Text(
-                        label,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          fontSize: 11,
-                          color: photo == null
-                              ? AppColors.textTertiary
-                              : AppColors.textSecondary,
-                        ),
+                    Text(
+                      shortDay(week),
+                      style: LiftType.text(
+                        LiftType.floor,
+                        height: 1.4,
+                        color: photo == null
+                            ? AppColors.textLabel
+                            : AppColors.textBody,
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
+}
+
+/// A week with no photo in it.
+///
+/// A gap is information: it is the week you did not take one. A faint dash
+/// read as a rendering failure instead, so a missed week says so in words.
+class _Gap extends StatelessWidget {
+  const _Gap({required this.isThisWeek});
+
+  final bool isThisWeek;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    alignment: Alignment.center,
+    padding: const EdgeInsets.all(AppSpacing.xs),
+    decoration: BoxDecoration(
+      border: Border.all(
+        color: isThisWeek ? AppColors.textPrimary : AppColors.hairline,
+      ),
+      borderRadius: SlabTag.radius,
+    ),
+    child: isThisWeek
+        ? const Icon(Icons.add, size: 22, color: AppColors.textPrimary)
+        : FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              'Missed',
+              style: LiftType.text(LiftType.floor, color: AppColors.textLabel),
+            ),
+          ),
+  );
 }

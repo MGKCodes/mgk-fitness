@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
+import '../../../design/design.dart';
 import '../../auth/domain/account.dart';
-import '../../settings/presentation/settings_screen.dart' show SettingsTile;
 import '../domain/account_deleter.dart';
 import '../domain/legal_copy.dart';
 import 'delete_account_screen.dart';
@@ -60,103 +60,104 @@ class LegalScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
     return Scaffold(
-      appBar: AppBar(title: const Text('Privacy & legal')),
+      backgroundColor: AppColors.ground,
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            if (email != null)
-              Padding(
+            const PageHead('Privacy & legal'),
+            Expanded(
+              child: ListView(
                 padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.xl,
+                  AppSpacing.screen,
                   AppSpacing.sm,
-                  AppSpacing.xl,
-                  AppSpacing.lg,
+                  AppSpacing.screen,
+                  AppSpacing.xxl,
                 ),
-                child: Text(
-                  email!,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: AppColors.textTertiary,
+                children: <Widget>[
+                  if (email case final String email) ...<Widget>[
+                    Text(
+                      email,
+                      style: LiftType.text(15, color: AppColors.textLabel),
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                  ],
+                  LiftRow(
+                    name: termsOfUse.title,
+                    under: 'What you agree to by using the app',
+                    onTap: () => _push(
+                      context,
+                      const LegalDocumentScreen(document: termsOfUse),
+                    ),
                   ),
-                ),
-              ),
-            SettingsTile(
-              icon: Icons.description_outlined,
-              title: termsOfUse.title,
-              subtitle: 'What you agree to by using the app',
-              onTap: () => _push(
-                context,
-                const LegalDocumentScreen(document: termsOfUse),
-              ),
-            ),
-            SettingsTile(
-              icon: Icons.shield_outlined,
-              title: privacyPolicy.title,
-              subtitle: 'What we collect, and who we share it with',
-              onTap: () => _push(
-                context,
-                const LegalDocumentScreen(document: privacyPolicy),
-              ),
-            ),
-            SettingsTile(
-              icon: Icons.auto_awesome_outlined,
-              title: aiDisclosure.title,
-              // The subtitle names the provider rather than saying "learn
-              // more". Somebody who never opens the screen should still leave
-              // this list knowing their words go to a third party.
-              subtitle: 'What is sent to OpenRouter, and what is not',
-              onTap: () => _push(
-                context,
-                const LegalDocumentScreen(document: aiDisclosure),
-              ),
-            ),
-            // What the coach asks to be accepted before it answers anything,
-            // readable again here, as on Run's legal screen.
-            SettingsTile(
-              icon: Icons.health_and_safety_outlined,
-              title: medicalDisclaimer.title,
-              subtitle: 'The coach and its plans are not medical advice',
-              onTap: () => _push(context, const MedicalDisclaimerScreen()),
-            ),
+                  LiftRow(
+                    name: privacyPolicy.title,
+                    under: 'What we collect, and who we share it with',
+                    onTap: () => _push(
+                      context,
+                      const LegalDocumentScreen(document: privacyPolicy),
+                    ),
+                  ),
+                  LiftRow(
+                    name: aiDisclosure.title,
+                    // The line names the provider rather than saying "learn
+                    // more". Somebody who never opens the screen should still
+                    // leave this list knowing their words go to a third party.
+                    under: 'What is sent to OpenRouter, and what is not',
+                    onTap: () => _push(
+                      context,
+                      const LegalDocumentScreen(document: aiDisclosure),
+                    ),
+                  ),
+                  // What the coach asks to be accepted before it answers
+                  // anything, readable again here, as on Run's legal screen.
+                  LiftRow(
+                    name: medicalDisclaimer.title,
+                    under: 'The coach and its plans are not medical advice',
+                    onTap: () =>
+                        _push(context, const MedicalDisclaimerScreen()),
+                  ),
+                  const SizedBox(
+                    height: 1,
+                    child: ColoredBox(color: AppColors.hairline),
+                  ),
 
-            // Deletion is a data right, so it belongs with the documents that
-            // describe the others rather than under Account, where it would sit
-            // next to Sign out and be one mis-tap away from it.
-            if (auth case final AuthService service
-                when deleter != null && service.current != null) ...<Widget>[
-              const Divider(color: AppColors.elevated, height: AppSpacing.xxl),
-              const Padding(
-                padding: EdgeInsets.fromLTRB(
-                  AppSpacing.xl,
-                  0,
-                  AppSpacing.xl,
-                  AppSpacing.sm,
-                ),
-                child: SectionLabel('Your data', color: AppColors.textTertiary),
+                  // Deletion is a data right, so it belongs with the documents
+                  // that describe the others rather than under Account, where
+                  // it would sit next to Sign out and be one mis-tap away from
+                  // it.
+                  if (auth case final AuthService service
+                      when deleter != null &&
+                          service.current != null) ...<Widget>[
+                    const SizedBox(height: AppSpacing.xxl),
+                    LiftRows(
+                      label: 'Your data',
+                      rows: <Widget>[
+                        LiftRow(
+                          name: 'Delete account',
+                          // Says there is a choice, so the row is not read as
+                          // the one irreversible thing it could have been.
+                          under: 'This app only, or your whole account',
+                          ink: AppColors.danger,
+                          onTap: () => _push(
+                            context,
+                            DeleteAccountScreen(
+                              auth: service,
+                              deleter: deleter!,
+                              onSignedOut: onSignedOut,
+                              onAccountGone: onAccountGone,
+                              eraseThisPhone: eraseThisPhone,
+                              onManageSubscription: onManageSubscription,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
               ),
-              SettingsTile(
-                icon: Icons.delete_outline,
-                title: 'Delete account',
-                // Says there is a choice, so the row is not read as the one
-                // irreversible thing it could have been.
-                subtitle: 'This app only, or your whole account',
-                tint: AppColors.danger,
-                onTap: () => _push(
-                  context,
-                  DeleteAccountScreen(
-                    auth: service,
-                    deleter: deleter!,
-                    onSignedOut: onSignedOut,
-                    onAccountGone: onAccountGone,
-                    eraseThisPhone: eraseThisPhone,
-                    onManageSubscription: onManageSubscription,
-                  ),
-                ),
-              ),
-            ],
+            ),
           ],
         ),
       ),

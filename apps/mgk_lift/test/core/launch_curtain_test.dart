@@ -158,7 +158,7 @@ void main() {
       // Track is under it, loading, and is what is left when it has gone.
       await tester.pumpAndSettle();
       expect(curtain, findsNothing);
-      expect(find.text('Ready when you are'), findsOneWidget);
+      expect(find.text('Ready when you are.'), findsOneWidget);
     });
 
     testWidgets('and not otherwise, so a test meets the app', (tester) async {

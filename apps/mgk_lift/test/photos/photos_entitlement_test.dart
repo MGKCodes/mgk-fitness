@@ -4,6 +4,8 @@ import 'package:mgk_lift/src/features/photos/data/in_memory_photo_library.dart';
 import 'package:mgk_lift/src/features/photos/domain/progress_photo.dart';
 import 'package:mgk_lift/src/features/photos/presentation/photos_surface.dart';
 
+import '../tracking/session_driver.dart';
+
 final DateTime now = DateTime(2026, 8, 7);
 final DateTime thisWeek = ProgressPhoto.weekOf(now);
 
@@ -51,7 +53,7 @@ void main() {
       expect(find.text('One stream per pose'), findsOneWidget);
       expect(find.text('Play it back'), findsOneWidget);
       // The empty state's call to action must not be here.
-      expect(find.textContaining('Start with front'), findsNothing);
+      expect(slab('Start with front'), findsNothing);
     });
 
     testWidgets('says photos never reach the coach', (
@@ -74,7 +76,7 @@ void main() {
       // sentence saying subscriptions are not open.
       await pumpSurface(tester, isEntitled: false);
 
-      expect(find.text('Unlock photos'), findsNothing);
+      expect(slab('Unlock photos'), findsNothing);
       expect(
         find.textContaining('Subscriptions are not open yet'),
         findsOneWidget,
@@ -94,7 +96,7 @@ void main() {
         },
       );
 
-      await tester.tap(find.text('Unlock photos'));
+      await tester.tap(slab('Unlock photos'));
       await tester.pumpAndSettle();
       expect(opened, 1);
     });
@@ -136,10 +138,7 @@ void main() {
       );
 
       expect(find.text('Your photos are still here'), findsOneWidget);
-      expect(
-        find.textContaining('delete them — all of that keeps working'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('You can still look at them'), findsOneWidget);
     });
 
     testWidgets('offers a way back when there is a store', (
@@ -152,7 +151,7 @@ void main() {
         onSubscribe: () async => false,
       );
 
-      expect(find.text('Resubscribe'), findsOneWidget);
+      expect(slab('Resubscribe'), findsOneWidget);
     });
 
     testWidgets('and no dead button when there is not', (
@@ -164,7 +163,7 @@ void main() {
         photos: <ProgressPhoto>[photo(Pose.front, 0)],
       );
 
-      expect(find.text('Resubscribe'), findsNothing);
+      expect(slab('Resubscribe'), findsNothing);
       // The reassurance still stands on its own.
       expect(find.text('Your photos are still here'), findsOneWidget);
     });
@@ -187,7 +186,7 @@ void main() {
     ) async {
       await pumpSurface(tester, isEntitled: true);
 
-      expect(find.textContaining('Start with front'), findsOneWidget);
+      expect(slab('Start with front'), findsOneWidget);
       expect(find.text('One stream per pose'), findsNothing);
     });
   });
@@ -217,7 +216,7 @@ void main() {
     await pumpSurface(tester, isEntitled: false, onSubscribe: () async => true);
     expect(find.text('One stream per pose'), findsOneWidget);
 
-    await tester.tap(find.text('Unlock photos'));
+    await tester.tap(slab('Unlock photos'));
     await tester.pumpAndSettle();
 
     expect(find.text('One stream per pose'), findsNothing);
@@ -231,7 +230,7 @@ void main() {
       isEntitled: false,
       onSubscribe: () async => false,
     );
-    await tester.tap(find.text('Unlock photos'));
+    await tester.tap(slab('Unlock photos'));
     await tester.pumpAndSettle();
 
     expect(find.text('One stream per pose'), findsOneWidget);

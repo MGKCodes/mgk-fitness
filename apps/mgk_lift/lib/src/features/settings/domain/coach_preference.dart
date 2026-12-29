@@ -4,7 +4,7 @@
 /// Lift kept about the coach, on the phone and on by default, and it was
 /// called consent. It was not one: nobody had said yes, and the coach's server
 /// had nothing to check. The yes is now asked for and kept on the account
-/// (`AiConsentStore`, issue #10). This is what is left: whether the coach mark
+/// (`AiConsentStore`, issue #10). This is what is left: whether the Coach tab
 /// is there, and whether Plan offers to build anything.
 ///
 /// The two still meet at one point. Turning this off takes the account's yes

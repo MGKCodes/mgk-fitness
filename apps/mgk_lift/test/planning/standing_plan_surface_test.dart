@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mgk_lift/src/design/design.dart';
 import 'package:mgk_lift/src/features/planning/domain/moved_day.dart';
 import 'package:mgk_lift/src/features/planning/domain/standing_plan.dart';
 import 'package:mgk_lift/src/features/planning/presentation/standing_plan_surface.dart';
@@ -90,22 +91,26 @@ void main() {
     // same thing, without starting a session from it.
     await pump(tester);
     expect(find.text('Barbell Bench Press'), findsOneWidget);
-    expect(find.text('3 × 8'), findsOneWidget);
+    final bench = tester.widget<SetSheet>(find.byType(SetSheet)).lines.single;
+    expect(bench.squares.map((s) => s.text), <String>['8', '8', '8']);
   });
 
   testWidgets('nothing starts here (R8)', (tester) async {
-    // Today's session starts from Track, like every session. Two front doors
+    // Today's session starts from Today, like every session. Two front doors
     // to the same session could disagree.
     await pump(tester, onGoToTrack: () {}, onDoToday: (_) {});
-    expect(find.textContaining('Start'), findsNothing);
+    expect(
+      find.textContaining(RegExp('start ', caseSensitive: false)),
+      findsNothing,
+    );
   });
 
-  testWidgets("today says what today is, and goes to Track", (tester) async {
+  testWidgets("today says what today is, and goes to Today", (tester) async {
     var went = 0;
     await pump(tester, onGoToTrack: () => went++, onDoToday: (_) {});
 
-    expect(find.text('Push is on Track, ready to start.'), findsOneWidget);
-    await tester.tap(find.text('Go to Track'));
+    expect(find.text('Push is on Today, ready to start.'), findsOneWidget);
+    await tester.tap(find.text('GO TO TODAY'));
     await tester.pumpAndSettle();
     expect(went, 1);
   });
@@ -114,10 +119,9 @@ void main() {
     final chosen = <String>[];
     await pump(tester, onGoToTrack: () {}, onDoToday: chosen.add);
 
-    // Wednesday, in the week strip.
-    await tester.tap(find.text('W'));
+    await tester.tap(find.text('Wed 19'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Do it today'));
+    await tester.tap(find.text('DO IT TODAY'));
     await tester.pumpAndSettle();
 
     expect(chosen, <String>['Pull']);
@@ -127,15 +131,12 @@ void main() {
     tester,
   ) async {
     await pump(tester, onGoToTrack: () {}, onDoToday: (_) {}, movedDay: 'Pull');
-    expect(
-      find.text('Pull is on Track today, brought forward.'),
-      findsOneWidget,
-    );
+    expect(find.text('Pull is on Today, brought forward.'), findsOneWidget);
 
-    await tester.tap(find.text('W'));
+    await tester.tap(find.text('Wed 19'));
     await tester.pumpAndSettle();
-    expect(find.text('On Track today.'), findsOneWidget);
-    expect(find.text('Do it today'), findsNothing);
+    expect(find.text('On Today.'), findsOneWidget);
+    expect(find.text('DO IT TODAY'), findsNothing);
   });
 
   group('a day brought forward (O4)', () {

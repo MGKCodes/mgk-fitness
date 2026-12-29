@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
+import '../../../design/design.dart';
+import '../../tracking/presentation/today_opening.dart' show QuietAction;
 import '../domain/legal_copy.dart';
 import 'legal_document_view.dart';
 
@@ -28,91 +30,64 @@ class MedicalDisclaimerScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final acknowledge = onAcknowledge;
+    final decline = onDecline;
     return Scaffold(
+      backgroundColor: AppColors.ground,
+      // The way out alone: the heading is the page's, where a large text size
+      // can wrap it rather than cut it.
       appBar: AppBar(
-        title: Text(_isGate ? 'Before we start' : medicalDisclaimer.title),
+        backgroundColor: AppColors.ground,
         automaticallyImplyLeading: !_isGate,
-        leading: _isGate && onDecline != null
+        leading: _isGate && decline != null
             ? AppIconButton(
                 icon: Icons.close,
                 tooltip: 'Not now',
-                onPressed: onDecline,
+                onPressed: decline,
               )
             : null,
       ),
-      // The bottom inset is the panel's to take, not the page's, so its fill
-      // reaches the bottom edge (Run's board C9). The reference has no panel
-      // and keeps the plain inset.
       body: SafeArea(
-        bottom: !_isGate,
         child: Column(
           children: <Widget>[
-            if (_isGate)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.xl,
-                  AppSpacing.xs,
-                  AppSpacing.xl,
-                  0,
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    const Icon(
-                      Icons.info_outline,
-                      size: 18,
-                      color: AppColors.textTertiary,
-                    ),
-                    const SizedBox(width: AppSpacing.sm + 2),
-                    Expanded(
-                      child: Text(
-                        'Read this before you start with the coach.',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: AppColors.textTertiary,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
             Expanded(
               child: LegalDocumentView(
                 document: medicalDisclaimer,
-                padding: EdgeInsets.fromLTRB(
-                  AppSpacing.xl,
-                  _isGate ? AppSpacing.lg : AppSpacing.sm,
-                  AppSpacing.xl,
-                  AppSpacing.xl,
-                ),
+                heading: _isGate ? 'Before we start' : null,
+                note: _isGate
+                    ? 'Read this before you start with the coach.'
+                    : null,
               ),
             ),
-            if (_isGate)
-              Container(
+            if (acknowledge != null) ...<Widget>[
+              const SizedBox(
                 width: double.infinity,
-                padding: EdgeInsets.fromLTRB(
-                  AppSpacing.xl,
+                height: 1,
+                child: ColoredBox(color: AppColors.hairline),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.screen,
                   AppSpacing.lg,
-                  AppSpacing.xl,
-                  AppSpacing.xl + MediaQuery.paddingOf(context).bottom,
-                ),
-                decoration: const BoxDecoration(
-                  color: AppColors.surface,
-                  border: Border(top: BorderSide(color: AppColors.elevated)),
+                  AppSpacing.screen,
+                  AppSpacing.sm,
                 ),
                 child: Column(
                   children: <Widget>[
-                    PrimaryButton(
+                    // In its own case: it is what somebody agrees to.
+                    SlabButton(
                       label: 'I understand',
-                      onPressed: onAcknowledge,
+                      capitals: false,
+                      onPressed: acknowledge,
                     ),
-                    if (onDecline != null) ...<Widget>[
+                    if (decline != null) ...<Widget>[
                       const SizedBox(height: AppSpacing.xs),
-                      AppTextButton(label: 'Not now', onPressed: onDecline),
+                      QuietAction(label: 'Not now', onPressed: decline),
                     ],
                   ],
                 ),
               ),
+            ],
           ],
         ),
       ),

@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
+import '../../../design/design.dart';
+import '../../coaching/presentation/coach_conversation.dart';
+
 /// The shell every "ask the coach to change something" sheet shares.
 ///
 /// **Not `CoachSheet` in `coaching/presentation`, which is the coach itself.** Both were called
@@ -20,13 +23,16 @@ import 'package:mgk_ui/mgk_ui.dart';
 /// What it does NOT unify is the body. Picking one replacement and ticking
 /// several changes are genuinely different selection models, and forcing them
 /// into one widget would be coherence for its own sake.
-class AskCoachSheet extends StatelessWidget {
+///
+/// Open it with [show], which puts it on Lift's plain sheet, clear of the
+/// keyboard.
+class AskCoachSheet extends StatefulWidget {
   const AskCoachSheet({
     super.key,
     required this.title,
     required this.hint,
     required this.onAsk,
-    required this.child,
+    required this.children,
     this.subtitle,
     this.footer,
     this.busy = false,
@@ -47,8 +53,8 @@ class AskCoachSheet extends StatelessWidget {
 
   final ValueChanged<String> onAsk;
 
-  /// The proposal, however this sheet shows one.
-  final Widget child;
+  /// The proposal, however this sheet shows one. They scroll together.
+  final List<Widget> children;
 
   /// The confirm action, for a sheet that has one. Sheets where tapping an
   /// option IS the confirmation pass null.
@@ -64,75 +70,20 @@ class AskCoachSheet extends StatelessWidget {
   /// while an `Expanded` inside still fills whatever it is given.
   static const double _maxHeightFraction = 0.75;
 
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return ConstrainedBox(
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.of(context).size.height * _maxHeightFraction,
-      ),
-      child: GlassSurface(
-        borderRadius: const BorderRadius.vertical(
-          top: Radius.circular(AppRadius.sheet),
-        ),
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.lg,
-          AppSpacing.md,
-          AppSpacing.lg,
-          0,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            const SheetHandle(),
-            SectionLabel(title),
-            if (subtitle != null) ...<Widget>[
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                subtitle!,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: AppColors.textSecondary,
-                ),
-              ),
-            ],
-            const SizedBox(height: AppSpacing.md),
-
-            Flexible(child: child),
-
-            if (footer != null) ...<Widget>[
-              const SizedBox(height: AppSpacing.sm),
-              footer!,
-            ],
-
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
-              child: _AskField(hint: hint, onAsk: onAsk, busy: busy),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _AskField extends StatefulWidget {
-  const _AskField({
-    required this.hint,
-    required this.onAsk,
-    required this.busy,
-  });
-
-  final String hint;
-  final ValueChanged<String> onAsk;
-  final bool busy;
+  static Future<T?> show<T>(
+    BuildContext context, {
+    required WidgetBuilder builder,
+  }) => showLiftSheet<T>(
+    context: context,
+    maxHeightFactor: _maxHeightFraction,
+    builder: builder,
+  );
 
   @override
-  State<_AskField> createState() => _AskFieldState();
+  State<AskCoachSheet> createState() => _AskCoachSheetState();
 }
 
-class _AskFieldState extends State<_AskField> {
+class _AskCoachSheetState extends State<AskCoachSheet> {
   final TextEditingController _input = TextEditingController();
 
   @override
@@ -141,32 +92,92 @@ class _AskFieldState extends State<_AskField> {
     super.dispose();
   }
 
+  /// Sent as it stands, empty or not: asking again with no reason given is a
+  /// way of asking for something else.
   void _send() {
     widget.onAsk(_input.text);
     _input.clear();
   }
 
   @override
-  Widget build(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.end,
-    children: <Widget>[
-      Expanded(
-        child: TextField(
-          controller: _input,
-          enabled: !widget.busy,
-          minLines: 1,
-          maxLines: 3,
-          textInputAction: TextInputAction.send,
-          onSubmitted: (_) => _send(),
-          decoration: InputDecoration(hintText: widget.hint),
+  Widget build(BuildContext context) {
+    final footer = widget.footer;
+    return LayoutBuilder(
+      builder: (context, box) {
+        // The title stays put where there is height for it. Over a keyboard on
+        // a small phone, or at the largest text, it goes up with the rest.
+        final roomy =
+            box.maxHeight >= MediaQuery.textScalerOf(context).scale(300);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            const Padding(
+              padding: EdgeInsets.only(top: AppSpacing.md),
+              child: SheetHandle(),
+            ),
+            if (roomy)
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.screen,
+                ),
+                child: _title(),
+              ),
+            Flexible(
+              child: ListView(
+                shrinkWrap: true,
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.screen,
+                  0,
+                  AppSpacing.screen,
+                  AppSpacing.sm,
+                ),
+                children: <Widget>[if (!roomy) _title(), ...widget.children],
+              ),
+            ),
+            if (footer != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.screen,
+                  AppSpacing.sm,
+                  AppSpacing.screen,
+                  0,
+                ),
+                child: footer,
+              ),
+            ConversationField(
+              key: const ValueKey<String>('field'),
+              controller: _input,
+              enabled: !widget.busy,
+              hint: widget.hint,
+              sendLabel: 'Ask',
+              maxLines: roomy ? 3 : 2,
+              onSend: _send,
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _title() => Padding(
+    padding: const EdgeInsets.only(bottom: AppSpacing.md),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Semantics(
+          header: true,
+          child: CapLabel(widget.title, color: AppColors.textPrimary),
         ),
-      ),
-      const SizedBox(width: AppSpacing.sm),
-      IconButton.filled(
-        onPressed: widget.busy ? null : _send,
-        icon: const Icon(Icons.arrow_upward),
-        tooltip: 'Ask',
-      ),
-    ],
+        if (widget.subtitle case final subtitle?)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.xs),
+            child: Text(
+              subtitle,
+              style: LiftType.text(15, color: AppColors.textBody, height: 1.4),
+            ),
+          ),
+      ],
+    ),
   );
 }

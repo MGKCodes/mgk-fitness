@@ -2,7 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
 
+import '../../../design/design.dart';
+import '../../coaching/presentation/coach_conversation.dart';
+import '../../tracking/data/exercise_lookup.dart';
 import '../../tracking/domain/session.dart';
+import '../../tracking/presentation/exercise_thumb.dart';
 import '../domain/coach_planner.dart';
 import '../domain/swap_validator.dart';
 import '../domain/planned_movement.dart';
@@ -10,8 +14,8 @@ import 'ask_coach_sheet.dart';
 
 /// "I don't like barbell bench press, can we swap it out."
 ///
-/// Opens from a movement in the live session, asks the coach, and shows what it
-/// suggests. **Nothing changes until the lifter taps one** — the coach proposes,
+/// Opens from a movement in the live session, or from a lift in the plan that
+/// has gone stale, asks the coach, and shows what it suggests. **Nothing changes until the lifter taps one** — the coach proposes,
 /// and a coach that rewrote the session somebody was halfway through would be
 /// worse than one that could not help at all.
 ///
@@ -32,7 +36,8 @@ class SwapSheet extends StatefulWidget {
   final CoachPlanner planner;
 
   /// The session as it stands. Sent to the coach because it is not a record
-  /// yet — the device owns it until it is finished.
+  /// yet — the device owns it until it is finished. From the plan it is the
+  /// day's lifts, with none of them done.
   final Session session;
 
   /// The movement they want rid of.
@@ -53,10 +58,8 @@ class SwapSheet extends StatefulWidget {
     required String movement,
     required List<Session> log,
     MassUnit unit = MassUnit.kilograms,
-  }) => showModalBottomSheet<PlannedMovement>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
+  }) => AskCoachSheet.show<PlannedMovement>(
+    context,
     builder: (_) => SwapSheet(
       planner: planner,
       session: session,
@@ -74,6 +77,9 @@ class _SwapSheetState extends State<SwapSheet> {
   SwapVerdict? _verdict;
   PlanFailure? _failure;
   bool _waiting = false;
+
+  /// For the drawings: the coach only offers what the catalogue has.
+  late final ExerciseLookup _lookup = ExerciseLookup();
 
   @override
   void initState() {
@@ -113,9 +119,7 @@ class _SwapSheetState extends State<SwapSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final verdict = _verdict;
-
     return AskCoachSheet(
       // Names its subject: you are told what you are changing rather than
       // asked to remember.
@@ -123,70 +127,127 @@ class _SwapSheetState extends State<SwapSheet> {
       hint: 'Why? (optional)',
       busy: _waiting,
       onAsk: _ask,
-      child: ListView(
-        shrinkWrap: true,
-        children: <Widget>[
-          if (_waiting)
-            Text(
-              'Asking your coach…',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: AppColors.textTertiary,
-              ),
-            )
-          else if (_failure != null)
-            Text(
-              _failure!.message,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: AppColors.textSecondary,
-              ),
-            )
-          else if (verdict != null) ...<Widget>[
-            // Always shown, whatever happened to the options.
-            Text(
-              verdict.reply,
-              style: theme.textTheme.bodyMedium?.copyWith(height: 1.4),
+      children: <Widget>[
+        if (_waiting)
+          const ConversationWait(words: 'Asking your coach…')
+        else if (_failure case final failure?)
+          ConversationFailure(message: failure.message)
+        else if (verdict != null) ...<Widget>[
+          // Always shown, whatever happened to the options.
+          ConversationTurn(text: verdict.reply, fromCoach: true),
+          for (final (i, option) in verdict.options.indexed)
+            _OptionRow(
+              name: option.name,
+              drawing: _lookup.find(option.name)?.startImage,
+              does: _inWords(option),
+              why: i < verdict.why.length ? verdict.why[i] : '',
+              // Tapping an option IS the confirmation here, which is why this
+              // sheet passes no footer.
+              onTap: () => Navigator.of(context).pop(option),
             ),
-            const SizedBox(height: AppSpacing.lg),
-            for (var i = 0; i < verdict.options.length; i++)
-              Padding(
-                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                child: AppCard(
-                  // Tapping an option IS the confirmation here, which is why
-                  // this sheet passes no footer.
-                  onTap: () => Navigator.of(context).pop(verdict.options[i]),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        verdict.options[i].name,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        verdict.options[i].render(widget.unit),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                      if (i < verdict.why.length &&
-                          verdict.why[i].isNotEmpty) ...<Widget>[
-                        const SizedBox(height: AppSpacing.xs),
-                        Text(
-                          verdict.why[i],
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: AppColors.textTertiary,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-          ],
+          if (verdict.hasOptions)
+            const SizedBox(
+              height: 1,
+              child: ColoredBox(color: AppColors.hairline),
+            ),
         ],
-      ),
+      ],
     );
   }
+
+  /// `3 sets of 8 at 57.5 kg`.
+  String _inWords(PlannedMovement option) => option
+      .render(widget.unit)
+      .replaceAll(' × ', option.sets == 1 ? ' set of ' : ' sets of ')
+      .replaceAll(' @ ', ' at ');
+}
+
+/// A lift offered in place of the old one: its drawing, what it would be done
+/// at, and why.
+class _OptionRow extends StatelessWidget {
+  const _OptionRow({
+    required this.name,
+    required this.drawing,
+    required this.does,
+    required this.why,
+    required this.onTap,
+  });
+
+  final String name;
+  final String? drawing;
+  final String does;
+
+  /// The coach's reason, or empty.
+  final String why;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    button: true,
+    label: <String>[name, does, if (why.isNotEmpty) why].join(', '),
+    onTap: onTap,
+    excludeSemantics: true,
+    child: PressScale(
+      haptic: false,
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        decoration: const BoxDecoration(
+          // Clear, not absent: the whole row takes the press.
+          color: Colors.transparent,
+          border: Border(top: BorderSide(color: AppColors.hairline)),
+        ),
+        child: Row(
+          children: <Widget>[
+            ExerciseThumb(asset: drawing, size: 44),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(
+                    name,
+                    style: LiftType.text(
+                      16,
+                      weight: LiftType.semi,
+                      height: 1.2,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    does,
+                    style: LiftType.text(
+                      15,
+                      weight: LiftType.medium,
+                      color: AppColors.textSoft,
+                      height: 1.3,
+                    ),
+                  ),
+                  if (why.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: 3),
+                    Text(
+                      why,
+                      style: LiftType.text(
+                        14,
+                        color: AppColors.textLabel,
+                        height: 1.35,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            const Icon(
+              Icons.add_circle_outline,
+              size: 24,
+              color: AppColors.textLabel,
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }

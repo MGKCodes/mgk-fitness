@@ -7,7 +7,7 @@ import 'package:mgk_lift/src/features/coaching/domain/ai_consent.dart';
 import 'package:mgk_lift/src/features/coaching/domain/coach.dart';
 import 'package:mgk_lift/src/features/coaching/domain/consent_gate.dart';
 import 'package:mgk_lift/src/features/coaching/presentation/ai_consent_sheet.dart';
-import 'package:mgk_lift/src/features/coaching/presentation/coach_sheet.dart';
+import 'package:mgk_lift/src/features/coaching/presentation/coach_screen.dart';
 import 'package:mgk_lift/src/features/home/presentation/lift_shell.dart';
 import 'package:mgk_lift/src/features/legal/domain/disclaimer_store.dart';
 import 'package:mgk_lift/src/features/planning/data/supabase_coach_planner.dart';
@@ -18,8 +18,9 @@ import 'package:mgk_lift/src/features/settings/domain/coach_preference.dart';
 import 'package:mgk_lift/src/features/settings/domain/unit_preferences.dart';
 import 'package:mgk_lift/src/features/settings/presentation/settings_screen.dart';
 import 'package:mgk_lift/src/features/tracking/domain/session.dart';
-import 'package:mgk_ui/mgk_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' hide Session;
+
+import '../support/shell_tabs.dart';
 
 /// The `coach` Edge Function, as far as the clients can see it: every body it
 /// was sent, and one answer.
@@ -285,7 +286,7 @@ void main() {
     });
   });
 
-  group('the coach mark', () {
+  group('the Coach tab', () {
     Future<void> pumpShell(
       WidgetTester tester, {
       required AiConsentStore consent,
@@ -305,22 +306,17 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    Future<void> tapTheMark(WidgetTester tester) async {
-      await tester.tap(find.byType(CoachButton));
-      await tester.pumpAndSettle();
-    }
-
     testWidgets('asks before the coach opens', (tester) async {
       final consent = InMemoryAiConsentStore();
       await pumpShell(tester, consent: consent);
 
-      await tapTheMark(tester);
+      await askForTheCoach(tester);
       expect(find.byType(AiConsentSheet), findsOneWidget);
-      expect(find.byType(CoachSheet), findsNothing);
+      expect(find.byType(CoachScreen), findsNothing);
 
       await tester.tap(find.text(AiConsentSheet.agreeLabel));
       await tester.pumpAndSettle();
-      expect(find.byType(CoachSheet), findsOneWidget);
+      expect(find.byType(CoachScreen), findsOneWidget);
       expect(consent.grants, 1);
     });
 
@@ -330,22 +326,22 @@ void main() {
       final consent = InMemoryAiConsentStore();
       await pumpShell(tester, consent: consent);
 
-      await tapTheMark(tester);
+      await askForTheCoach(tester);
       await tester.tap(find.text(AiConsentSheet.notNowLabel));
       await tester.pumpAndSettle();
-      expect(find.byType(CoachSheet), findsNothing);
+      expect(find.byType(CoachScreen), findsNothing);
       expect(consent.grants, 0);
 
-      await tapTheMark(tester);
+      await askForTheCoach(tester);
       expect(find.byType(AiConsentSheet), findsOneWidget);
     });
 
     testWidgets('once agreed, it is not asked again', (tester) async {
       await pumpShell(tester, consent: InMemoryAiConsentStore.granted());
 
-      await tapTheMark(tester);
+      await askForTheCoach(tester);
       expect(find.byType(AiConsentSheet), findsNothing);
-      expect(find.byType(CoachSheet), findsOneWidget);
+      expect(find.byType(CoachScreen), findsOneWidget);
     });
 
     testWidgets('signed out, there is no account to keep an answer on', (
@@ -356,9 +352,9 @@ void main() {
       // The launch reads it once, for Settings to say where things stand.
       final before = consent.reads;
 
-      await tapTheMark(tester);
+      await askForTheCoach(tester);
       expect(find.byType(AiConsentSheet), findsNothing);
-      expect(consent.reads, before, reason: 'the mark did not ask at all');
+      expect(consent.reads, before, reason: 'the door did not ask at all');
     });
   });
 
@@ -402,11 +398,11 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Profile'));
+      await tester.tap(find.text('You'));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Settings'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byType(SwitchListTile));
+      await tester.tap(find.byType(Switch));
       await tester.pumpAndSettle();
 
       expect(consent.withdrawals, 1);

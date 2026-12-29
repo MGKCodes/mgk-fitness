@@ -245,6 +245,19 @@ abstract final class PlanShape {
     ];
   }
 
+  /// How many days a week [plan] trains each muscle, in the order the muscles
+  /// are named in [judged]. A muscle it never trains is not in it.
+  ///
+  /// The days [notes] judges once a week by, so the two cannot disagree: a
+  /// muscle worked as a secondary has been trained that day.
+  static Map<String, int> timesAWeek(
+    StandingPlan plan, {
+    ExerciseLookup? catalogue,
+  }) {
+    final days = _week(plan, catalogue ?? const _Catalogue()).exposures;
+    return <String, int>{for (final muscle in judged) muscle: ?days[muscle]};
+  }
+
   /// The week's sets and days, per muscle.
   ///
   /// `direct` is direct work only, for the cap. `any` counts indirect work at

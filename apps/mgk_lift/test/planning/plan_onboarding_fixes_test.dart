@@ -243,7 +243,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Build my plan'), findsOneWidget);
+      expect(find.text('BUILD MY PLAN'), findsOneWidget);
     });
   });
 

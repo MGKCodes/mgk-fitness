@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mgk_health/mgk_health.dart';
 import 'package:mgk_lift/src/features/planning/domain/planned_movement.dart';
 import 'package:mgk_lift/src/features/planning/domain/session_from_plan.dart';
 import 'package:mgk_lift/src/features/tracking/domain/session.dart';
@@ -8,6 +9,12 @@ import 'package:mgk_units/mgk_units.dart';
 /// A recorder that keeps a session in memory, so filling one from a plan can be
 /// asserted without a database.
 class FakeRecorder implements SessionRecorder {
+  @override
+  LiveHeart get heart => const HeartOff();
+
+  @override
+  Stream<LiveHeart> get heartChanges => const Stream<LiveHeart>.empty();
+
   Session? _session;
   int _ids = 0;
 
@@ -139,6 +146,10 @@ class FakeRecorder implements SessionRecorder {
 
   @override
   Future<Session> finish({DateTime? at}) async => _session!;
+
+  @override
+  Future<void> setFeel(String sessionId, SessionFeel? feel) async =>
+      throw UnimplementedError();
 
   @override
   Future<void> discard() async => _session = null;

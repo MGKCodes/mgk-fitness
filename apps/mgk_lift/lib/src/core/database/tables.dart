@@ -1,5 +1,7 @@
 import 'package:drift/drift.dart';
 
+import 'health_figure.dart';
+
 /// Local mirror of `lift.workouts`.
 ///
 /// **The local schema is clean; the remote one is not.** `lift.*` still carries
@@ -80,6 +82,27 @@ class Workouts extends Table {
   /// **Local only.** The sync layer names the columns it uploads and this is
   /// not one of them; it means nothing once the session has ended.
   TextColumn get templateSnapshot => text().nullable()();
+
+  /// How the lifter said the session felt: a `SessionFeel`'s stored word, or
+  /// null when they did not say. Set on a finished session row.
+  ///
+  /// **Local only, and set without touching [updatedAt].** The backup has no
+  /// column for it, so an answer is not a change there is anything to upload.
+  TextColumn get feel => text().nullable()();
+
+  /// What Health measured beside the session: average and highest heart rate,
+  /// and active calories. Null for whatever there was nothing for.
+  ///
+  /// **Local only, for good** (decision 0015), and in columns of their own, so
+  /// that whatever copies a session's other columns cannot pick them up. Set
+  /// without touching [updatedAt], for [feel]'s reason, and typed so that a
+  /// printed row does not say what was measured ([HealthFigure]).
+  IntColumn get heartAverageBpm =>
+      integer().nullable().map(const WholeHealthFigure())();
+  IntColumn get heartMaximumBpm =>
+      integer().nullable().map(const WholeHealthFigure())();
+  RealColumn get activeKilocalories =>
+      real().nullable().map(const RealHealthFigure())();
 
   /// Soft delete. Kept rather than hard-deleted so a delete syncs to other
   /// devices instead of the row simply reappearing from the backup.

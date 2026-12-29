@@ -1,21 +1,23 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_lift/preview/fakes.dart';
+import 'package:mgk_lift/src/design/design.dart';
 import 'package:mgk_lift/src/features/auth/data/fake_auth.dart';
 import 'package:mgk_lift/src/features/auth/domain/account.dart';
 import 'package:mgk_lift/src/features/coaching/data/supabase_coach.dart';
 import 'package:mgk_lift/src/features/coaching/domain/coach_note.dart';
 import 'package:mgk_lift/src/features/coaching/presentation/coach_note_block.dart';
 import 'package:mgk_lift/src/features/coaching/presentation/coach_screen.dart';
+import 'package:mgk_lift/src/features/coaching/presentation/coach_sheet.dart';
 import 'package:mgk_lift/src/features/home/presentation/lift_shell.dart';
 import 'package:mgk_lift/src/features/planning/domain/standing_plan_store.dart';
 import 'package:mgk_lift/src/features/planning/domain/week_of_workouts.dart';
 import 'package:mgk_lift/src/features/tracking/domain/session.dart';
 import 'package:mgk_lift/src/features/tracking/domain/workout_library.dart';
+import 'package:mgk_lift/src/features/tracking/presentation/feel_choice.dart';
 import 'package:mgk_lift/src/features/tracking/presentation/session_summary_screen.dart';
-import 'package:mgk_ui/mgk_ui.dart';
 
-/// The coach speaks first: a note on Track before a planned session and on
+/// The coach speaks first: a note on Today before a planned session and on
 /// the summary after one, for a subscriber, leading to a question.
 
 const bench = 'Barbell Bench Press';
@@ -118,7 +120,7 @@ void main() {
     return coach;
   }
 
-  group('on Track, before a planned session', () {
+  group('on Today, before a planned session', () {
     testWidgets('a subscriber is told what the app has worked out', (
       tester,
     ) async {
@@ -130,14 +132,19 @@ void main() {
         ],
       );
 
-      expect(find.text('Push'), findsWidgets);
-      expect(find.text('$bench goes up today'), findsOneWidget);
+      expect(find.text('PUSH'), findsOneWidget);
+      final said = tester.widget<CoachFrame>(find.byType(CoachFrame));
       expect(
-        find.text('62.5 kg, from 60 kg. You got all 3 sets of 8 last time.'),
-        findsOneWidget,
+        said.line,
+        '$bench goes up today. '
+        '62.5 kg, from 60 kg. You got all 3 sets of 8 last time.',
       );
+      // And the sheet above it says the same weight.
+      final line = tester.widget<SetSheet>(find.byType(SetSheet)).lines.single;
+      expect(line.end, '62.5');
+      expect(line.mark, '+2.5');
       // Good news is a statement. Nothing to send.
-      expect(find.text('Ask your coach'), findsNothing);
+      expect(said.onTap, isNull);
     });
 
     testWidgets('nobody who has not bought the coach is', (tester) async {
@@ -149,7 +156,7 @@ void main() {
           did(7, bench, 60, <int>[8, 8, 8]),
         ],
       );
-      expect(find.byType(CoachNoteBlock), findsNothing);
+      expect(find.byType(CoachFrame), findsNothing);
     });
 
     testWidgets('nor anybody signed out', (tester) async {
@@ -161,7 +168,7 @@ void main() {
           did(7, bench, 60, <int>[8, 8, 8]),
         ],
       );
-      expect(find.byType(CoachNoteBlock), findsNothing);
+      expect(find.byType(CoachFrame), findsNothing);
     });
 
     testWidgets('an ordinary session is not remarked on', (tester) async {
@@ -171,7 +178,7 @@ void main() {
           did(7, bench, 60, <int>[8, 6, 5]),
         ],
       );
-      expect(find.byType(CoachNoteBlock), findsNothing);
+      expect(find.byType(CoachFrame), findsNothing);
     });
 
     testWidgets('a rest day has no note', (tester) async {
@@ -183,26 +190,35 @@ void main() {
           did(7, bench, 60, <int>[8, 8, 8]),
         ],
       );
-      expect(find.byType(CoachNoteBlock), findsNothing);
+      expect(find.byType(CoachFrame), findsNothing);
     });
 
     testWidgets('the question under a note is sent as the lifter asked it, '
         'in a conversation of its own', (tester) async {
       final coach = await pumpShell(tester, log: stuck());
 
-      expect(find.text('$bench has not moved in 3 sessions'), findsOneWidget);
-      expect(find.text('The set to beat is still 60 kg × 8.'), findsOneWidget);
+      expect(
+        find.textContaining('$bench has not moved in 3 sessions.'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('The set to beat is still 60 kg × 8.'),
+        findsOneWidget,
+      );
       const question =
           'My barbell bench press has not moved in 3 sessions. '
           'What should I change?';
-      expect(find.text(question), findsOneWidget);
+      // In full, because it is exactly what is sent.
+      expect(find.textContaining(question), findsOneWidget);
       // Nothing is asked of the coach until it is tapped.
       expect(coach.asked, isEmpty);
 
-      await tester.tap(find.text(question));
+      await tester.tap(find.byType(CoachFrame));
       await tester.pumpAndSettle();
 
+      // On the Coach tab, not on a sheet over Today.
       expect(find.byType(CoachScreen), findsOneWidget);
+      expect(find.byType(CoachSheet), findsNothing);
       expect(coach.asked, <String>[question]);
       expect(coach.askedIn.single, isNotEmpty);
       expect(
@@ -238,27 +254,26 @@ void main() {
       ),
     );
 
-    testWidgets('the note is above what was done', (tester) async {
+    testWidgets('the note is under what was done, over the question', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         MaterialApp(
           home: SessionSummaryScreen(
             session: finished,
             coachNote: note,
             onAskCoach: (_) {},
+            onFeel: (_) async {},
           ),
         ),
       );
       await tester.pumpAndSettle();
 
       final said = tester.getTopLeft(find.text(note.headline)).dy;
-      final did = tester
-          .getTopLeft(
-            find.byWidgetPredicate(
-              (w) => w is SectionLabel && w.text == 'What you did',
-            ),
-          )
-          .dy;
-      expect(said, lessThan(did));
+      final did = tester.getBottomLeft(find.byType(SetSheet)).dy;
+      final asked = tester.getTopLeft(find.byType(FeelChoice)).dy;
+      expect(said, greaterThan(did));
+      expect(said, lessThan(asked));
     });
 
     testWidgets('asking leaves the summary first, then asks', (tester) async {
@@ -279,7 +294,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(asked, <String>[note.ask!]);
-      expect(find.text('Session complete'), findsNothing);
+      expect(find.byType(SessionSummaryScreen), findsNothing);
     });
 
     testWidgets('a session looked up from the log has no note', (tester) async {

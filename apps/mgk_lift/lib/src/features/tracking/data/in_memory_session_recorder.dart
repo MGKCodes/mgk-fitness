@@ -1,3 +1,5 @@
+import 'package:mgk_health/mgk_health.dart' show HeartOff, LiveHeart;
+
 import '../domain/session.dart';
 import '../domain/session_recorder.dart';
 
@@ -25,8 +27,19 @@ import '../domain/session_recorder.dart';
 class InMemorySessionRecorder implements SessionRecorder {
   InMemorySessionRecorder([Session? session]) : _current = session;
 
+  /// Nothing measures a practice set.
+  @override
+  LiveHeart get heart => const HeartOff();
+
+  @override
+  Stream<LiveHeart> get heartChanges => const Stream<LiveHeart>.empty();
+
   Session? _current;
   int _ids = 0;
+
+  /// The last session finished here, as it now stands. Gone with the recorder.
+  Session? get finished => _finished;
+  Session? _finished;
 
   /// Told the session after every change, as it now stands (null once it is
   /// finished or discarded). What lets the walkthrough see the practice set
@@ -291,7 +304,12 @@ class InMemorySessionRecorder implements SessionRecorder {
       templateSnapshot: s.templateSnapshot,
     );
     _session = null;
-    return done;
+    return _finished = done;
+  }
+
+  @override
+  Future<void> setFeel(String sessionId, SessionFeel? feel) async {
+    if (_finished?.id == sessionId) _finished = _finished?.withFeel(feel);
   }
 
   @override

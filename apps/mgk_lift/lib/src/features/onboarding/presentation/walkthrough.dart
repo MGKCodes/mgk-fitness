@@ -29,7 +29,7 @@ import '../domain/walkthrough_script.dart';
 ///
 /// Each step names its control ([WalkthroughSpot]), and before it is shown
 /// the control is looked for, on screen, for a few frames. Not found, the
-/// step is passed over: the C with the coach switched off, *Your workouts*
+/// step is passed over: the Coach tab with the coach switched off, *Your workouts*
 /// behind a button that resumes an open session instead, the rest timer when
 /// the set was not ticked. The walkthrough never points at nothing.
 ///
@@ -54,7 +54,7 @@ class LiftWalkthrough {
     required this.isSignedIn,
     required this.isCoached,
     required this.onEnded,
-    this.from = WalkthroughStep.track,
+    this.from = WalkthroughStep.today,
   });
 
   /// Where the practice session is pushed: the shell's.
@@ -195,9 +195,10 @@ class LiftWalkthrough {
         return;
       case WalkthroughPlace.practice:
         await _openPractice();
-      case WalkthroughPlace.track:
+      case WalkthroughPlace.today:
       case WalkthroughPlace.plan:
-      case WalkthroughPlace.profile:
+      case WalkthroughPlace.coach:
+      case WalkthroughPlace.you:
         _closePractice();
         goTo(place);
     }
@@ -229,7 +230,7 @@ class LiftWalkthrough {
       0,
       inset.top,
       size.width,
-      size.height - inset.bottom - MediaQuery.viewPaddingOf(context).bottom,
+      size.height - inset.bottom,
     );
     if (clear.contains(rect.topLeft) && clear.contains(rect.bottomRight)) {
       return;
@@ -336,7 +337,7 @@ class LiftWalkthrough {
     _entry?.remove();
     _entry = null;
     _closePractice();
-    goTo(WalkthroughPlace.track);
+    goTo(WalkthroughPlace.today);
     _disposeFrameLater();
     onEnded();
   }

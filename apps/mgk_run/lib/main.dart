@@ -22,8 +22,8 @@ import 'src/features/coaching/data/drift_screen_words_store.dart';
 import 'src/features/coaching/data/screen_words_client.dart';
 import 'src/features/coaching/data/supabase_plan_backup.dart';
 import 'src/features/coaching/data/consented_backups.dart';
-import 'src/features/health/data/channel_run_workout.dart';
-import 'src/features/health/data/health_warm_up.dart';
+import 'package:mgk_health/mgk_health.dart';
+import 'src/features/health/data/run_health.dart';
 import 'src/features/history/data/consented_run_backup.dart';
 import 'src/core/supabase/uploads.dart';
 import 'src/features/settings/data/backup_consent_factory.dart';
@@ -76,7 +76,7 @@ Future<void> main() async {
   if (db != null) await recoverInterruptedRun(db);
   // iOS keeps a workout session going after its app is killed. The run it was
   // for has just been settled above. Never waited for.
-  unawaited(endLeftoverWorkout());
+  unawaited(endLeftoverWorkout(runWorkoutChannel));
   runApp(
     RunioApp(
       isConfigured: configured,
@@ -322,7 +322,7 @@ class _AppRootState extends State<_AppRoot> {
       recorderFactory: () => RecordingRunRecorder(
         source: GeolocatorLocationSource(),
         db: db,
-        workout: ChannelRunWorkout(),
+        workout: ChannelWorkout(channel: runWorkoutChannel),
         // Same persona rule as the plan below: invented runs never reach the
         // shared project.
         backup: runBackup,
@@ -333,7 +333,10 @@ class _AppRootState extends State<_AppRoot> {
       // iPhone only: elsewhere there is nothing to ask, and Start must not wait
       // to find that out.
       workoutWarmUp: defaultTargetPlatform == TargetPlatform.iOS
-          ? HealthWarmUp()
+          ? HealthWarmUp(
+              channel: runWorkoutChannel,
+              health: runHealthWorkouts(timeout: kHealthAskLimit),
+            )
           : null,
       speaker: _speaker,
       voiceSetting: FileVoiceSetting(),

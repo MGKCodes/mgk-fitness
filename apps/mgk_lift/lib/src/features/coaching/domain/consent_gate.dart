@@ -15,7 +15,7 @@ typedef AskFirst = Future<bool> Function();
 /// The coach, asking first wherever a message comes from (issue #10).
 ///
 /// **Why a wrapper rather than a check at each screen.** The shell asks at the
-/// doors it owns: the coach mark and *Build a plan*. But requests also start
+/// doors it owns: the Coach tab and *Build a plan*. But requests also start
 /// from places it does not draw, such as a swap in the middle of a session, a
 /// conversation left open while the answer was withdrawn on another phone, or
 /// a send after the server refused. Each of those would need the same question

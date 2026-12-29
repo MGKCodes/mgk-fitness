@@ -43,7 +43,7 @@ void main() {
   }
 
   Future<void> openSales(WidgetTester tester) =>
-      tapVisible(tester, find.text('Start coaching'));
+      tapVisible(tester, find.text('START COACHING'));
 
   const signedIn = Account(id: 'user-1', email: 'lifter@mgkcodes.com');
 
@@ -164,7 +164,7 @@ void main() {
 
     expect(find.byType(SalesScreen), findsNothing);
     expect(
-      find.text('Start coaching'),
+      find.text('START COACHING'),
       findsNothing,
       reason: 'still being sold the thing that was just bought',
     );

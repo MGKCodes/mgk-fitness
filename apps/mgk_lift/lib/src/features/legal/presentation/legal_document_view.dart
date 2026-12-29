@@ -1,31 +1,36 @@
 import 'package:flutter/material.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
+import '../../../design/design.dart';
 import '../domain/legal_document.dart';
 
-/// Renders a [LegalDocument] in the app's own greyscale typography: the lead in
-/// `textPrimary`, section headings as labels, body in `textSecondary`, bullets
-/// with a silver marker. No colour — a legal notice signals nothing (ADR-0009).
-///
-/// Spacing comes from [AppSpacing] rather than the numbers run's copy of this
-/// file uses. That is the one deliberate difference: the punch list's whole
-/// lesson was that this app hand-rolls what the shared package already owns, so
-/// a new file arriving with eight raw pixel values would be the same defect
-/// landing again.
+/// Renders a [LegalDocument]: its heading at the top of what scrolls, the lead
+/// in white, a heading in capitals over each section, and the rest in the
+/// colour long text is read in. No colour besides: a legal notice signals
+/// nothing (ADR-0009).
 class LegalDocumentView extends StatelessWidget {
   const LegalDocumentView({
     super.key,
     required this.document,
+    this.heading,
+    this.note,
     this.padding = const EdgeInsets.fromLTRB(
-      AppSpacing.xl,
-      AppSpacing.sm,
-      AppSpacing.xl,
+      AppSpacing.screen,
+      0,
+      AppSpacing.screen,
       AppSpacing.xxl,
     ),
     this.controller,
   });
 
   final LegalDocument document;
+
+  /// What the page is headed, where that is not the document's own title.
+  final String? heading;
+
+  /// Why it is being shown, under the heading.
+  final String? note;
+
   final EdgeInsetsGeometry padding;
 
   /// Lets a caller observe scrolling — a gate that wants the reader to reach
@@ -34,26 +39,42 @@ class LegalDocumentView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final body = theme.textTheme.bodyMedium?.copyWith(
-      color: AppColors.textSecondary,
-      height: 1.5,
-    );
+    final body = LiftType.text(16, color: AppColors.textBody, height: 1.5);
 
     return ListView(
       controller: controller,
       padding: padding,
       children: <Widget>[
+        Semantics(
+          header: true,
+          child: Text(
+            heading ?? document.title,
+            style: LiftType.text(
+              30,
+              weight: LiftType.heavy,
+              spacing: -0.8,
+              height: 1.05,
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        if (note case final String note) ...<Widget>[
+          Text(
+            note,
+            style: LiftType.text(15, color: AppColors.textLabel, height: 1.4),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+        ],
         if (document.lead != null) ...<Widget>[
           Text(
             document.lead!,
-            style: theme.textTheme.bodyLarge?.copyWith(height: 1.45),
+            style: LiftType.text(17, weight: LiftType.semi, height: 1.45),
           ),
           const SizedBox(height: AppSpacing.xl),
         ],
         for (final section in document.sections) ...<Widget>[
           if (section.heading != null) ...<Widget>[
-            SectionLabel(section.heading!, color: AppColors.textTertiary),
+            CapLabel(section.heading!),
             const SizedBox(height: AppSpacing.sm),
           ],
           for (final paragraph in section.paragraphs) ...<Widget>[
@@ -64,13 +85,10 @@ class LegalDocumentView extends StatelessWidget {
           const SizedBox(height: AppSpacing.lg),
         ],
         if (document.footnote != null) ...<Widget>[
-          const Divider(color: AppColors.elevated, height: AppSpacing.xxl),
+          const Divider(color: AppColors.hairline, height: AppSpacing.xxl),
           Text(
             document.footnote!,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: AppColors.textTertiary,
-              height: 1.5,
-            ),
+            style: LiftType.text(14, color: AppColors.textLabel, height: 1.5),
           ),
         ],
       ],
@@ -85,7 +103,6 @@ class _Bullet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.sm),
       child: Row(
@@ -93,23 +110,20 @@ class _Bullet extends StatelessWidget {
         children: <Widget>[
           Container(
             margin: const EdgeInsets.only(
-              top: AppSpacing.sm,
+              top: AppSpacing.sm + 2,
               right: AppSpacing.md,
             ),
             width: AppSpacing.xs,
             height: AppSpacing.xs,
             decoration: const BoxDecoration(
-              color: AppColors.primary,
+              color: AppColors.textLabel,
               shape: BoxShape.circle,
             ),
           ),
           Expanded(
             child: Text(
               text,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: AppColors.textSecondary,
-                height: 1.5,
-              ),
+              style: LiftType.text(16, color: AppColors.textBody, height: 1.5),
             ),
           ),
         ],

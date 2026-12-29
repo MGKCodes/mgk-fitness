@@ -33,7 +33,7 @@ becomes his saved workouts placed on days, one thing instead of two.
   (`planWithWorkouts`), so editing a workout edits the day with nothing
   written to the plan.
 - **The plan's own editor decides one thing: which workout falls on which
-  day.** *Change your week* on Plan, and *Use my own workouts* where there is
+  day.** *Edit the week* on Plan, and *Use my own workouts* where there is
   no plan. It asks no questions and makes no AI request.
 - **A day is edited in the workout editor.** *Edit Push* on Plan opens it.
 - **A session started from the day is a session started from the workout**:

@@ -4,15 +4,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
+import '../../../design/design.dart';
 import '../data/exercise_lookup.dart';
 import '../domain/previous_performance.dart';
 import '../domain/session.dart';
 import '../domain/workout_library.dart';
 import 'exercise_picker_sheet.dart';
 import 'lifted_while_dragged.dart';
+import 'today_words.dart';
 
-/// Edits a saved workout — its name, its movements in order, and each
-/// movement's sets and rep target.
+/// Edits a saved workout: its name, its lifts in order, and each lift's sets
+/// and rep target.
 ///
 /// **Editing only (R5).** The same screen used to build a workout from nothing
 /// as well, and the design review found that nobody wanted to: a workout now
@@ -130,31 +132,20 @@ class _WorkoutEditorScreenState extends State<WorkoutEditorScreen> {
       Navigator.of(context).pop();
       return;
     }
-    final discard = await showDialog<bool>(
+    final discard = await showConfirmSheet<bool>(
       context: context,
-      builder: (dialog) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        title: const Text('Discard changes?'),
-        content: const Text('What you changed here will not be saved.'),
-        actions: <Widget>[
-          AppTextButton(
-            label: 'Keep editing',
-            onPressed: () => Navigator.of(dialog).pop(false),
-          ),
-          AppTextButton(
-            label: 'Discard',
-            onPressed: () => Navigator.of(dialog).pop(true),
-            style: TextButton.styleFrom(foregroundColor: AppColors.danger),
-          ),
-        ],
-      ),
+      question: 'Discard changes?',
+      explanation: 'What you changed here will not be saved.',
+      choices: <ConfirmChoice<bool>>[
+        const ConfirmChoice<bool>('Keep editing', false),
+        ConfirmChoice<bool>.danger('Discard', true, said: 'Discard changes'),
+      ],
     );
     if (discard == true && mounted) Navigator.of(context).pop();
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final full = _rows.length >= SessionLimits.movements;
     return PopScope(
       // A back gesture over unsaved changes asks first, the same as the arrow.
@@ -163,152 +154,111 @@ class _WorkoutEditorScreenState extends State<WorkoutEditorScreen> {
         if (!didPop) _leave();
       },
       child: Scaffold(
-        backgroundColor: AppColors.bg,
-        // A glass bar over a quiet photograph — the same header the library
-        // has, so the two read as one place. The body starts below the bar:
-        // the Scaffold adds its height to the top padding the SafeArea reads.
-        extendBodyBehindAppBar: true,
-        appBar: AppBar(
-          backgroundColor: Colors.transparent,
-          flexibleSpace: const GlassSurface.bar(child: SizedBox.expand()),
-          leading: AppIconButton(
-            icon: backIcon(context),
-            tooltip: 'Back',
-            onPressed: _leave,
-          ),
-          title: const Text('Edit workout'),
-        ),
-        body: PhotoBackdrop(
-          image: 'assets/images/backgrounds/hero_home.webp',
-          scrim: ScrimStrength.quiet,
-          child: SafeArea(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                Padding(
+        backgroundColor: AppColors.ground,
+        body: SafeArea(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              PageHead('Edit workout', onBack: _leave),
+              Expanded(
+                child: ReorderableListView.builder(
                   padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.screen,
+                    AppSpacing.sm,
+                    AppSpacing.screen,
                     AppSpacing.lg,
-                    AppSpacing.md,
-                    AppSpacing.lg,
-                    0,
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      const SectionLabel('Name'),
-                      const SizedBox(height: AppSpacing.sm),
-                      TextField(
-                        controller: _name,
-                        textCapitalization: TextCapitalization.sentences,
-                        inputFormatters: <TextInputFormatter>[
-                          LengthLimitingTextInputFormatter(
-                            SessionLimits.nameLength,
-                          ),
-                        ],
-                        onTapOutside: (_) =>
-                            FocusManager.instance.primaryFocus?.unfocus(),
-                        decoration: const InputDecoration(
-                          hintText: 'Push day, Leg day, Upper body',
-                        ),
-                        onChanged: (_) => setState(() {}),
-                      ),
-                      const SizedBox(height: AppSpacing.xl),
-                      Row(
-                        children: <Widget>[
-                          const Expanded(child: SectionLabel('Movements')),
-                          Text(
-                            '${_rows.length}',
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: AppColors.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: _rows.isEmpty
-                      ? Center(
-                          child: Text(
-                            'Nothing in it yet.',
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: AppColors.textSecondary,
-                            ),
-                          ),
+                  buildDefaultDragHandles: false,
+                  // The name scrolls with the lifts: over a keyboard, at large
+                  // text, there is no room for it to stand still.
+                  header: _header(),
+                  footer: _rows.isEmpty
+                      ? Text(
+                          'Nothing in it yet.',
+                          style: LiftType.text(16, color: AppColors.textBody),
                         )
-                      : ReorderableListView.builder(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.lg,
-                          ),
-                          buildDefaultDragHandles: false,
-                          itemCount: _rows.length,
-                          // A dragged row lifts a little and settles back — the
-                          // row is the thing moving, not a copy of it. The same
-                          // lift, and the same tick on pick-up, as a card moved
-                          // in the session, so the two read as one gesture.
-                          proxyDecorator: (child, _, animation) =>
-                              liftedWhileDragged(
-                                child,
-                                animation,
-                                gapBelow: _MovementEditor.gapBelow,
-                              ),
-                          onReorderStart: (_) => unawaited(AppHaptics.tap()),
-                          onReorder: (from, to) => setState(() {
-                            final target = to > from ? to - 1 : to;
-                            _rows.insert(target, _rows.removeAt(from));
-                          }),
-                          itemBuilder: (context, i) => _MovementEditor(
-                            key: _rows[i].key,
-                            index: i,
-                            movement: _rows[i].movement,
-                            onChanged: (m) =>
-                                setState(() => _rows[i].movement = m),
-                            onRemove: () => _remove(_rows[i]),
-                          ),
+                      : const SizedBox(
+                          height: 1,
+                          child: ColoredBox(color: AppColors.hairline),
                         ),
+                  itemCount: _rows.length,
+                  // A dragged row lifts a little and settles back, the row
+                  // itself and not a copy of it. The same lift, and the same
+                  // tick on pick-up, as in the session, so the two read as one
+                  // gesture.
+                  proxyDecorator: (child, _, animation) => liftedWhileDragged(
+                    Material(
+                      type: MaterialType.transparency,
+                      // The held card stands a little wider than the row, so
+                      // its corners clear what is in it.
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: <Widget>[
+                          const Positioned.fill(
+                            left: -AppSpacing.md,
+                            right: -AppSpacing.md,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: AppColors.surface,
+                                borderRadius: AppRadius.cardAll,
+                              ),
+                            ),
+                          ),
+                          child,
+                        ],
+                      ),
+                    ),
+                    animation,
+                  ),
+                  onReorderStart: (_) => unawaited(AppHaptics.tap()),
+                  onReorderItem: (from, to) =>
+                      setState(() => _rows.insert(to, _rows.removeAt(from))),
+                  itemBuilder: (context, i) => _LiftEditor(
+                    key: _rows[i].key,
+                    index: i,
+                    movement: _rows[i].movement,
+                    onChanged: (m) => setState(() => _rows[i].movement = m),
+                    onRemove: () => _remove(_rows[i]),
+                  ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
         // The bar slot, not the foot of the body: a snackbar sits **above**
         // this slot, where it covered a body-level Save for the four seconds
-        // after every removal — a quick Save landed on "Undo" instead.
+        // after every removal, and a quick Save landed on "Undo" instead.
         bottomNavigationBar: SafeArea(
           top: false,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
+              AppSpacing.screen,
               AppSpacing.sm,
-              AppSpacing.lg,
-              AppSpacing.lg,
+              AppSpacing.screen,
+              AppSpacing.md,
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                AppOutlinedButton(
+                SlabButton(
+                  label: 'Add lifts',
+                  filled: false,
+                  compact: true,
                   onPressed: full ? null : _addMovements,
-                  icon: Icons.add,
-                  label: 'Add movements',
-                  expand: true,
                 ),
                 if (full)
                   Padding(
                     padding: const EdgeInsets.only(top: AppSpacing.xs),
                     child: Text(
-                      '${SessionLimits.movements} movements is the most '
-                      'one workout holds.',
+                      '${SessionLimits.movements} lifts is the most one '
+                      'workout holds.',
                       textAlign: TextAlign.center,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: AppColors.textTertiary,
-                      ),
+                      style: LiftType.text(14, color: AppColors.textLabel),
                     ),
                   ),
                 const SizedBox(height: AppSpacing.sm),
-                PrimaryButton(
+                SlabButton(
                   label: 'Save',
                   busy: _saving,
                   onPressed: _canSave ? _save : null,
@@ -320,29 +270,51 @@ class _WorkoutEditorScreenState extends State<WorkoutEditorScreen> {
       ),
     );
   }
+
+  Widget _header() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: <Widget>[
+      const CapLabel('Name'),
+      const SizedBox(height: AppSpacing.sm),
+      Semantics(
+        label: 'Name',
+        child: TextField(
+          controller: _name,
+          textCapitalization: TextCapitalization.sentences,
+          inputFormatters: <TextInputFormatter>[
+            LengthLimitingTextInputFormatter(SessionLimits.nameLength),
+          ],
+          onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
+          cursorColor: AppColors.textPrimary,
+          style: liftFieldText(weight: LiftType.semi),
+          decoration: liftField(hint: 'Push day, Leg day, Upper body'),
+          onChanged: (_) => setState(() {}),
+        ),
+      ),
+      const SizedBox(height: AppSpacing.xl),
+      CapLabel(countOf(_rows.length, 'lift')),
+      const SizedBox(height: AppSpacing.sm),
+    ],
+  );
 }
 
-/// One movement in the editor: its name and handle on top, its sets and rep
-/// target beneath — two lines, because one could not hold a name, a stepper,
-/// a field and two controls at 375pt without cutting the name to a word.
+/// One lift in the editor: its handle and name on top, its sets and rep target
+/// beneath. Two lines, because one could not hold a name, a stepper, a field
+/// and two controls on a phone without cutting the name to a word.
 ///
 /// **Two ways to pick it up.** The handle drags at a touch, as it always has.
-/// Holding the name lifts it too, because that is how a movement is moved in
-/// the running session, where there is no handle (see `ExerciseCard`): a
-/// lifter who learnt it there finds it works here. The second line is left
-/// alone — it is a stepper and a field, which have their own uses for a
-/// finger.
-class _MovementEditor extends StatelessWidget {
-  const _MovementEditor({
+/// Holding the name lifts it too, because that is how a lift is moved in the
+/// running session, where there is no handle (see `SetSheet`): a lifter who
+/// learnt it there finds it works here. The second line is left alone: it is a
+/// stepper and a field, which have their own uses for a finger.
+class _LiftEditor extends StatelessWidget {
+  const _LiftEditor({
     super.key,
     required this.index,
     required this.movement,
     required this.onChanged,
     required this.onRemove,
   });
-
-  /// The space under a row, inside it — where a lifted row's shadow stops.
-  static const double gapBelow = AppSpacing.sm;
 
   final int index;
   final TemplateMovement movement;
@@ -351,139 +323,135 @@ class _MovementEditor extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: gapBelow),
-      child: AppCard(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.sm,
-          AppSpacing.sm,
-          AppSpacing.xs,
-          AppSpacing.md,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Row(
-              children: <Widget>[
-                ReorderableDragStartListener(
-                  index: index,
-                  child: const Padding(
-                    padding: EdgeInsets.all(AppSpacing.sm),
+    final sets = movement.sets;
+    return Container(
+      padding: const EdgeInsets.only(top: 2, bottom: AppSpacing.sm),
+      decoration: const BoxDecoration(
+        border: Border(top: BorderSide(color: AppColors.hairline)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              ReorderableDragStartListener(
+                index: index,
+                child: const SizedBox(
+                  width: 34,
+                  height: 48,
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
                     child: Icon(
                       Icons.drag_handle,
-                      size: 20,
-                      color: AppColors.textTertiary,
+                      size: 22,
+                      color: AppColors.textLabel,
                     ),
                   ),
                 ),
-                Expanded(
-                  child: ReorderableDelayedDragStartListener(
-                    index: index,
-                    // Held anywhere across the name's width, not only on the
-                    // letters of a short one.
-                    child: ColoredBox(
-                      color: Colors.transparent,
-                      child: Text(
-                        movement.name,
-                        style: theme.textTheme.titleSmall,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
+              ),
+              Expanded(
+                child: ReorderableDelayedDragStartListener(
+                  index: index,
+                  // Held anywhere across the name's width, not only on the
+                  // letters of a short one.
+                  child: Container(
+                    color: Colors.transparent,
+                    constraints: const BoxConstraints(minHeight: 48),
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(
+                      movement.name,
+                      style: LiftType.text(
+                        16,
+                        weight: LiftType.semi,
+                        height: 1.2,
                       ),
                     ),
                   ),
                 ),
-                AppIconButton(
+              ),
+              Transform.translate(
+                offset: const Offset(14, 0),
+                child: AppIconButton(
                   icon: Icons.close,
                   onPressed: onRemove,
                   tooltip: 'Remove ${movement.name}',
-                  size: 18,
-                  color: AppColors.textTertiary,
-                  visualDensity: VisualDensity.compact,
+                  size: 20,
+                  color: AppColors.textLabel,
                 ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            // Two groups that sit at either end, and stack when the text is too
-            // large for both on one line — a row of fixed widths overflowed.
-            // Full width, or the wrap is only as wide as the two and "either
-            // end" is the same place.
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.only(left: 36, right: AppSpacing.sm),
-              child: Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                runSpacing: AppSpacing.xs,
+              ),
+            ],
+          ),
+          // Two groups that sit at either end, and stack when the text is too
+          // large for both on one line.
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            runSpacing: AppSpacing.xs,
+            children: <Widget>[
+              // Drawn smaller before it is cut, on a narrow phone at the
+              // largest text.
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    const CapLabel('Sets'),
+                    AppIconButton(
+                      icon: Icons.remove,
+                      size: 20,
+                      tooltip: 'One fewer set of ${movement.name}',
+                      color: AppColors.textPrimary,
+                      onPressed: sets <= 1
+                          ? null
+                          : () => onChanged(movement.copyWith(sets: sets - 1)),
+                    ),
+                    // At least 28 wide so the steppers do not shift between 9
+                    // and 10; wider when the text is.
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minWidth: 28),
+                      child: Text(
+                        '$sets',
+                        semanticsLabel: countOf(sets, 'set'),
+                        textAlign: TextAlign.center,
+                        style: LiftType.text(20, weight: LiftType.heavy),
+                      ),
+                    ),
+                    AppIconButton(
+                      icon: Icons.add,
+                      size: 20,
+                      tooltip: 'One more set of ${movement.name}',
+                      color: AppColors.textPrimary,
+                      onPressed: sets >= SessionLimits.setsPerMovement
+                          ? null
+                          : () => onChanged(movement.copyWith(sets: sets + 1)),
+                    ),
+                  ],
+                ),
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      const SectionLabel('Sets', emphasis: LabelEmphasis.stat),
-                      const SizedBox(width: AppSpacing.sm),
-                      AppIconButton(
-                        icon: Icons.remove,
-                        size: 18,
-                        tooltip: 'One fewer set of ${movement.name}',
-                        color: AppColors.textSecondary,
-                        onPressed: movement.sets <= 1
-                            ? null
-                            : () => onChanged(
-                                movement.copyWith(sets: movement.sets - 1),
-                              ),
+                  const CapLabel('Reps'),
+                  const SizedBox(width: AppSpacing.sm),
+                  SizedBox(
+                    // Room for "200" at the phone's text size.
+                    width: MediaQuery.textScalerOf(
+                      context,
+                    ).scale(48).clamp(58, 160).toDouble(),
+                    child: Semantics(
+                      label: 'Reps for ${movement.name}, any if left empty',
+                      child: _RepTargetField(
+                        value: movement.repTarget,
+                        onChanged: (reps) =>
+                            onChanged(movement.copyWith(repTarget: () => reps)),
                       ),
-                      // At least 28 wide so the steppers do not shift between 9 and
-                      // 10; wider when the text is.
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(minWidth: 28),
-                        child: Text(
-                          '${movement.sets}',
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontFeatures: const <FontFeature>[
-                              FontFeature.tabularFigures(),
-                            ],
-                          ),
-                        ),
-                      ),
-                      AppIconButton(
-                        icon: Icons.add,
-                        size: 18,
-                        tooltip: 'One more set of ${movement.name}',
-                        color: AppColors.textSecondary,
-                        onPressed:
-                            movement.sets >= SessionLimits.setsPerMovement
-                            ? null
-                            : () => onChanged(
-                                movement.copyWith(sets: movement.sets + 1),
-                              ),
-                      ),
-                    ],
-                  ),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      const SectionLabel('Reps', emphasis: LabelEmphasis.stat),
-                      const SizedBox(width: AppSpacing.sm),
-                      SizedBox(
-                        // Room for "200" at the phone's text size.
-                        width: MediaQuery.textScalerOf(
-                          context,
-                        ).scale(48).clamp(64, 160).toDouble(),
-                        child: _RepTargetField(
-                          value: movement.repTarget,
-                          onChanged: (reps) => onChanged(
-                            movement.copyWith(repTarget: () => reps),
-                          ),
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ],
               ),
-            ),
-          ],
-        ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -530,20 +498,11 @@ class _RepTargetFieldState extends State<_RepTargetField> {
         ),
       ],
       onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
-      decoration: InputDecoration(
-        isDense: true,
-        filled: true,
-        fillColor: AppColors.bg,
-        hintText: '–',
-        contentPadding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppRadius.chip),
-          borderSide: BorderSide.none,
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppRadius.chip),
-          borderSide: BorderSide.none,
-        ),
+      cursorColor: AppColors.textPrimary,
+      style: liftFieldText(weight: LiftType.heavy),
+      decoration: liftField(
+        hint: 'Any',
+        padding: const EdgeInsets.symmetric(vertical: 13),
       ),
       onChanged: (text) {
         final reps = int.tryParse(text);

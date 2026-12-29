@@ -5,25 +5,16 @@ import 'package:mgk_units/mgk_units.dart';
 import '../domain/coach.dart';
 import 'coach_screen.dart';
 
-/// The coach, as a sheet that comes up over whatever you were doing.
+/// The coach, as a sheet over a session.
 ///
-/// **Not a fourth destination.** Track, Plan and Profile are the app — three
-/// full pages, one nav bar. The coach is not a place you navigate to and come
-/// back from; it is something you pull up, say a thing to, and drop. Pushing it
-/// as a route said the opposite: a back arrow to a screen you had never left,
-/// and a nav bar that vanished while you talked.
+/// The conversation lives on the Coach tab (decision 0013). A screen pushed
+/// over the shell covers the tabs, so from inside a session the coach still
+/// comes up as this: something you pull up, say a thing to, and drop, with
+/// the session under it.
 ///
-/// ## Why the glass needs the photograph
-///
-/// [GlassSurface] is explicit that blur over a flat fill is a no-op — the
-/// effect is the distortion of texture, so on the charcoal base a glass panel
-/// is a plain panel that costs more. That makes the backdrop load-bearing
-/// rather than decorative: without a photograph behind it, this sheet is a grey
-/// box with a rounded top.
-///
-/// `hero_onboarding` rather than the gym plate Track uses. The two are on
-/// screen together — the sheet rises over Track — and the same image blurred
-/// over itself reads as a smear rather than as a pane in front of something.
+/// The same conversation as the tab's, on the same ground. It was the suite's
+/// frosted photograph until Lift had a look of its own (decision 0012): the
+/// coach's words are set on the ground now, and glass is not one.
 class CoachSheet extends StatelessWidget {
   const CoachSheet({
     super.key,
@@ -61,19 +52,42 @@ class CoachSheet extends StatelessWidget {
     ),
   );
 
-  /// The suite's coach sheet (`CoachSheetFrame`, 5 October 2026): the glass,
-  /// the radius and the 0.88 that were drawn here are shared with Run's
-  /// coach now, and the frame rises above the keyboard, which this sheet did
-  /// not.
+  /// The share of the screen it opens at: tall enough for a conversation,
+  /// short enough that the session behind it stays in sight.
+  static const double _share = 0.88;
+
+  static const BorderRadius _radius = BorderRadius.vertical(
+    top: Radius.circular(AppRadius.sheet),
+  );
+
   @override
-  Widget build(BuildContext context) => CoachSheetFrame(
-    photo: 'assets/images/backgrounds/hero_onboarding.webp',
-    child: CoachScreen(
-      coach: coach,
-      transcript: transcript,
-      opener: opener,
-      ask: ask,
-      massUnit: massUnit,
+  Widget build(BuildContext context) => Padding(
+    // Above the keyboard, keeping its share of what the keyboard leaves.
+    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+    child: FractionallySizedBox(
+      heightFactor: _share,
+      alignment: Alignment.bottomCenter,
+      child: DecoratedBox(
+        // The session behind is on this ground too, so the sheet has an edge.
+        position: DecorationPosition.foreground,
+        decoration: const BoxDecoration(
+          borderRadius: _radius,
+          border: Border(top: BorderSide(color: AppColors.choiceEdge)),
+        ),
+        child: ClipRRect(
+          borderRadius: _radius,
+          child: ColoredBox(
+            color: AppColors.ground,
+            child: CoachScreen(
+              coach: coach,
+              transcript: transcript,
+              opener: opener,
+              ask: ask,
+              massUnit: massUnit,
+            ),
+          ),
+        ),
+      ),
     ),
   );
 }

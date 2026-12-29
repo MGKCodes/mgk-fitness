@@ -1,20 +1,20 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mgk_run/src/features/health/data/workout_channel.dart';
+import 'package:mgk_run/src/features/health/data/run_health.dart';
 
 /// The iPhone half of the workout channel, over the real channel names.
 class FakeWorkoutPhone {
   FakeWorkoutPhone() {
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(WorkoutChannel.methods, (call) async {
+    messenger.setMockMethodCallHandler(runWorkoutChannel.methods, (call) async {
       calls.add(call.method);
       onCall?.call(call.method);
       return answers[call.method]?.call();
     });
     messenger.setMockStreamHandler(
-      WorkoutChannel.eventChannel,
+      runWorkoutChannel.eventChannel,
       MockStreamHandler.inline(
         onListen: (_, sink) {
           _sink = sink;
@@ -25,8 +25,8 @@ class FakeWorkoutPhone {
       ),
     );
     addTearDown(() {
-      messenger.setMockMethodCallHandler(WorkoutChannel.methods, null);
-      messenger.setMockStreamHandler(WorkoutChannel.eventChannel, null);
+      messenger.setMockMethodCallHandler(runWorkoutChannel.methods, null);
+      messenger.setMockStreamHandler(runWorkoutChannel.eventChannel, null);
     });
   }
 

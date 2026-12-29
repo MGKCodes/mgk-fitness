@@ -1,5 +1,7 @@
 import 'package:meta/meta.dart';
 
+import '../../health/domain/session_figures.dart';
+
 /// A training session, as the app thinks about it rather than as it is stored.
 ///
 /// Immutable: the recorder produces a new one on every change, so a widget can
@@ -15,6 +17,8 @@ class Session {
     this.exercises = const <SessionExercise>[],
     this.templateId,
     this.templateSnapshot,
+    this.feel,
+    this.figures = SessionFigures.none,
   });
 
   final String id;
@@ -31,6 +35,15 @@ class Session {
   /// Raw rather than decoded so the domain type here stays free of the
   /// template's; `TemplateMovement.decode` reads it.
   final String? templateSnapshot;
+
+  /// How the lifter said the session felt, asked once it is over. Null when
+  /// they did not say. It tempers what the session earned (decision 0014, see
+  /// `Progression`). Kept on this device only; nothing uploads it.
+  final SessionFeel? feel;
+
+  /// What Health measured beside the session, once it is over. Kept on this
+  /// device only, and never sent to the coach (decision 0015).
+  final SessionFigures figures;
 
   /// Null while the session is in progress. This is the whole crash-recovery
   /// mechanism: on launch, a workout row with no `endedAt` is a session that was
@@ -93,6 +106,22 @@ class Session {
     exercises: exercises,
     templateId: templateId,
     templateSnapshot: templateSnapshot,
+    feel: feel,
+    figures: figures,
+  );
+
+  /// This session with the answer to "How did it feel?", or with none.
+  Session withFeel(SessionFeel? feel) => Session(
+    id: id,
+    name: name,
+    startedAt: startedAt,
+    endedAt: endedAt,
+    notes: notes,
+    exercises: exercises,
+    templateId: templateId,
+    templateSnapshot: templateSnapshot,
+    feel: feel,
+    figures: figures,
   );
 
   /// This session with one set changed by [change].
@@ -427,4 +456,27 @@ enum SetType {
     'failure' => SetType.failure,
     _ => SetType.working,
   };
+}
+
+/// The four answers to "How did it feel?", in the order they are offered.
+enum SessionFeel {
+  easy('easy', 'Easy'),
+  fine('fine', 'Fine'),
+  hard('hard', 'Hard'),
+  allOut('all_out', 'All out');
+
+  const SessionFeel(this.stored, this.label);
+
+  /// The value in the database.
+  final String stored;
+  final String label;
+
+  /// Null for no answer, and for a word this build does not know: an answer
+  /// nobody gave must not change a weight.
+  static SessionFeel? fromStored(String? value) {
+    for (final feel in values) {
+      if (feel.stored == value) return feel;
+    }
+    return null;
+  }
 }

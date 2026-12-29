@@ -38,8 +38,8 @@ your IP address, your device, your name, your email or your account identifier.
 - When you ask for a plan: your goal, how many weeks and days a week you can
   train, which days those are, the equipment you have, and **your injury notes if
   you gave any.**
-- When you ask to swap a movement during a session: what you asked, and the
-  movements in that session.
+- When you ask to swap a movement, during a session or from your plan: what you
+  asked, and the movements in that session or that day.
 
 ## What we never send
 

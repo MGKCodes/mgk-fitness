@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mgk_lift/src/design/design.dart';
 import 'package:mgk_lift/src/features/coaching/presentation/plan_surface.dart';
-import 'package:mgk_ui/mgk_ui.dart';
 
 Widget wrap(Widget child) => MaterialApp(home: Scaffold(body: child));
 
@@ -31,7 +31,7 @@ void main() {
       await tester.pumpWidget(wrap(const PlanSurface()));
       await tester.pumpAndSettle();
 
-      expect(find.text('Train with a coach'), findsOneWidget);
+      expect(find.text('TRAIN WITH A COACH'), findsOneWidget);
       expect(find.text('A week, not a list'), findsOneWidget);
       expect(find.text('Numbers from your numbers'), findsOneWidget);
     });
@@ -57,7 +57,7 @@ void main() {
 
       expect(find.textContaining('£'), findsNothing);
       expect(find.text('Premium Coach'), findsNothing);
-      expect(find.text('Start coaching'), findsOneWidget);
+      expect(find.text('START COACHING'), findsOneWidget);
     });
 
     testWidgets('promises tracking stays free', (WidgetTester tester) async {
@@ -76,12 +76,7 @@ void main() {
       // cannot do anything yet — that is exactly what it was.
       await pumpTall(tester, const PlanSurface());
 
-      final button = tester.widget<FilledButton>(
-        find.descendant(
-          of: find.byType(PrimaryButton),
-          matching: find.byType(FilledButton),
-        ),
-      );
+      final button = tester.widget<SlabButton>(find.byType(SlabButton));
       expect(button.onPressed, isNull);
       expect(find.text('A week, not a list'), findsOneWidget);
     });
@@ -96,8 +91,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('No plan yet'), findsOneWidget);
-      expect(find.text('Build a plan'), findsOneWidget);
+      expect(find.text('NO PLAN YET'), findsOneWidget);
+      expect(find.text('BUILD A PLAN'), findsOneWidget);
       expect(find.text('£1'), findsNothing);
     });
 
@@ -112,7 +107,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('It builds your week'), findsOneWidget);
-      expect(find.text("Today's session appears on Track"), findsOneWidget);
+      expect(find.text("Your session appears on Today"), findsOneWidget);
     });
 
     testWidgets('says why the button is dead when the coach is unreachable', (

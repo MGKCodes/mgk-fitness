@@ -8,8 +8,9 @@ import 'package:mgk_lift/src/features/settings/data/local_coach_preference.dart'
 import 'package:mgk_lift/src/features/settings/domain/coach_preference.dart';
 import 'package:mgk_lift/src/features/settings/domain/unit_preferences.dart';
 import 'package:mgk_lift/src/features/settings/presentation/settings_screen.dart';
-import 'package:mgk_ui/mgk_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../support/shell_tabs.dart';
 
 Future<void> pumpTall(WidgetTester tester, Widget child) async {
   tester.view.physicalSize = const Size(1080, 4200);
@@ -117,7 +118,7 @@ void main() {
         ),
       );
 
-      await tester.tap(find.byType(SwitchListTile));
+      await tester.tap(find.byType(Switch));
       await tester.pumpAndSettle();
 
       expect(changes, <bool>[false]);
@@ -148,12 +149,12 @@ void main() {
   });
 
   group('what the switch actually turns off', () {
-    testWidgets('off means the mark is absent, not inert', (
+    testWidgets('off means the tab is absent, not inert', (
       WidgetTester tester,
     ) async {
       // Absent rather than inert is the same call main.dart makes when there is
-      // no server. A mark that opens something refusing to answer is worse than
-      // no mark.
+      // no server. A tab that opens something refusing to answer is worse than
+      // no tab.
       await pumpTall(
         tester,
         LiftShell(
@@ -162,10 +163,10 @@ void main() {
         ),
       );
 
-      expect(find.byType(CoachButton), findsNothing);
+      expect(shellTab('Coach'), findsNothing);
     });
 
-    testWidgets('on leaves the mark where it was', (WidgetTester tester) async {
+    testWidgets('on leaves the tab where it was', (WidgetTester tester) async {
       await pumpTall(
         tester,
         LiftShell(
@@ -174,28 +175,28 @@ void main() {
         ),
       );
 
-      expect(find.byType(CoachButton), findsOneWidget);
+      expect(shellTab('Coach'), findsOneWidget);
     });
 
-    testWidgets('the mark goes as soon as the switch does', (
+    testWidgets('the tab goes as soon as the switch does', (
       WidgetTester tester,
     ) async {
       // The reason the value lives on the shell rather than in Settings: the
-      // thing it governs floats over every surface, so flipping it has to reach
+      // thing it governs is on the bar under every surface, so flipping it has to reach
       // further than the screen holding the switch.
       final store = InMemoryCoachPreference();
       await pumpTall(
         tester,
         LiftShell(coach: FakeCoach(), coachPreference: store),
       );
-      expect(find.byType(CoachButton), findsOneWidget);
+      expect(shellTab('Coach'), findsOneWidget);
 
-      await tester.tap(find.text('Profile'));
+      await tester.tap(find.text('You'));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Settings'));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byType(SwitchListTile));
+      await tester.tap(find.byType(Switch));
       await tester.pumpAndSettle();
 
       // Persisted on the way out, not on the way back in.
@@ -204,7 +205,7 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
 
-      expect(find.byType(CoachButton), findsNothing);
+      expect(shellTab('Coach'), findsNothing);
     });
 
     testWidgets('Plan says who turned it off, not that the signal is bad', (
@@ -236,9 +237,9 @@ void main() {
     ) async {
       await pumpTall(tester, LiftShell(coach: FakeCoach()));
 
-      expect(find.byType(CoachButton), findsOneWidget);
+      expect(shellTab('Coach'), findsOneWidget);
 
-      await tester.tap(find.text('Profile'));
+      await tester.tap(find.text('You'));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Settings'));
       await tester.pumpAndSettle();

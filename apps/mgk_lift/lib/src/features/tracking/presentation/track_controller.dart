@@ -3,6 +3,8 @@ import 'package:mgk_units/mgk_units.dart';
 
 import '../../coaching/domain/coach_note.dart';
 import '../../planning/domain/coach_planner.dart';
+import '../../health/domain/health_access.dart';
+import '../../health/presentation/health_ask_screen.dart';
 import '../../sync/presentation/backup_scheduler.dart';
 import '../../planning/domain/planned_movement.dart';
 import '../../planning/domain/session_from_plan.dart';
@@ -32,9 +34,19 @@ class TrackController {
     this.restLengths,
     this.noteAfter,
     this.onAskCoach,
+    this.onFeelKept,
+    this.health,
   });
 
   final SessionRecorder recorder;
+
+  /// The Health question, put once on the way into a new session. Null is a
+  /// phone with no Apple Health.
+  final HealthAccess? health;
+
+  /// Told once the answer to "How did it feel?" is kept, so the caller's log
+  /// has it before the next session is worked out from it.
+  final VoidCallback? onFeelKept;
 
   /// What the coach says on the summary a session ends on, about the session
   /// as it was finished. Null, or a null answer, says nothing.
@@ -62,6 +74,19 @@ class TrackController {
   /// Each movement's remembered rest length. See [RestLengths].
   final RestLengths? restLengths;
 
+  /// Asks about Health before a session that is about to start, once ever.
+  ///
+  /// Before and not after: what iOS is asked decides whether a workout can run
+  /// beside this session, and one is never started part way through.
+  /// False when the start should be dropped: another one is being asked.
+  Future<bool> _askedAboutHealth(BuildContext context) async =>
+      await health?.askFirst(() async {
+        if (!context.mounted) return false;
+        await HealthAskScreen.show(context, health!);
+        return true;
+      }) ??
+      true;
+
   /// Resumes the open session if there is one, otherwise starts a fresh one.
   Future<void> openSession(
     BuildContext context, {
@@ -71,14 +96,18 @@ class TrackController {
     List<Session> log = const <Session>[],
     VoidCallback? onOpenCoach,
   }) async {
-    final Session session = await recorder.current() ?? await recorder.start();
+    var session = await recorder.current();
+    if (session == null) {
+      if (!context.mounted || !await _askedAboutHealth(context)) return;
+      session = await recorder.current() ?? await recorder.start();
+    }
 
     if (!context.mounted) return;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => ActiveSessionScreen(
           recorder: recorder,
-          session: session,
+          session: session!,
           massUnit: massUnit,
           library: library,
           backup: backup,
@@ -90,6 +119,7 @@ class TrackController {
           onOpenCoach: onOpenCoach,
           noteAfter: noteAfter,
           onAskCoach: onAskCoach,
+          onFeelKept: onFeelKept,
         ),
       ),
     );
@@ -113,6 +143,10 @@ class TrackController {
     VoidCallback? onOpenCoach,
   }) async {
     var session = await recorder.current();
+    if (session == null) {
+      if (!context.mounted || !await _askedAboutHealth(context)) return;
+      session = await recorder.current();
+    }
     if (session == null) {
       await recorder.start(name: workout.name);
       session = await recorder.fillFromLibrary(
@@ -146,6 +180,7 @@ class TrackController {
           onOpenCoach: onOpenCoach,
           noteAfter: noteAfter,
           onAskCoach: onAskCoach,
+          onFeelKept: onFeelKept,
         ),
       ),
     );
@@ -169,7 +204,11 @@ class TrackController {
     void Function(String replaced, PlannedMovement with_)? onSwapped,
     VoidCallback? onOpenCoach,
   }) async {
-    final open = await recorder.current();
+    var open = await recorder.current();
+    if (open == null) {
+      if (!context.mounted || !await _askedAboutHealth(context)) return;
+      open = await recorder.current();
+    }
     final session =
         open ?? await SessionFromPlan(recorder).start(title, movements);
     // Why each weight is what it is, for the line under the movement's name.
@@ -198,6 +237,7 @@ class TrackController {
           onOpenCoach: onOpenCoach,
           noteAfter: noteAfter,
           onAskCoach: onAskCoach,
+          onFeelKept: onFeelKept,
         ),
       ),
     );

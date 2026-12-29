@@ -5,6 +5,7 @@ import 'package:mgk_lift/src/core/database/app_database.dart';
 import 'package:mgk_lift/src/features/auth/data/phone_training_data.dart';
 import 'package:mgk_lift/src/features/coaching/data/supabase_coach.dart';
 import 'package:mgk_lift/src/features/coaching/domain/coach.dart';
+import 'package:mgk_lift/src/features/coaching/presentation/coach_door.dart';
 import 'package:mgk_lift/src/features/home/presentation/lift_shell.dart';
 import 'package:mgk_lift/src/features/onboarding/domain/intro_store.dart';
 import 'package:mgk_lift/src/features/onboarding/domain/practice_session.dart';
@@ -18,6 +19,8 @@ import 'package:mgk_lift/src/features/tracking/domain/session.dart';
 import 'package:mgk_lift/src/features/tracking/domain/workout_library.dart';
 import 'package:mgk_lift/src/features/tracking/presentation/active_session_screen.dart';
 import 'package:mgk_ui/mgk_ui.dart';
+
+import '../tracking/session_driver.dart';
 
 /// The walkthrough over the real app (ADR-0006): one control lit at a time,
 /// the tabs changing as it goes, then a practice set in a real session that
@@ -50,7 +53,7 @@ void main() {
   /// opens it after *Get started*.
   Future<void> shell(
     WidgetTester tester, {
-    WalkthroughStep from = WalkthroughStep.track,
+    WalkthroughStep from = WalkthroughStep.today,
     InMemorySessionRecorder? recorder,
     CoachService? coach,
     CoachPreferenceStore? coachPreference,
@@ -86,12 +89,12 @@ void main() {
     final store = InMemoryIntroStore();
     await tester.pumpWidget(MgkLiftApp(database: db, introStore: store));
     await tester.pumpAndSettle();
-    await tester.tap(find.text(kWelcomeStart));
+    await tester.tap(find.text(kWelcomeStart.toUpperCase()));
     await tester.pumpAndSettle();
 
-    // Track, its one button lit.
-    expect(said(WalkthroughStep.track), findsOneWidget);
-    expect(find.text('Start a session'), findsOneWidget);
+    // Today, its one button lit.
+    expect(said(WalkthroughStep.today), findsOneWidget);
+    expect(find.text('START A SESSION'), findsOneWidget);
 
     // The same button again, as the way to the workouts (TR3).
     await next(tester);
@@ -100,12 +103,19 @@ void main() {
     // Plan, on its own tab: the free offer is what is behind the veil.
     await next(tester);
     expect(said(WalkthroughStep.plan), findsOneWidget);
-    expect(find.text('Train with a coach'), findsOneWidget);
-    expect(find.text('Ready when you are'), findsNothing, reason: 'Plan shows');
+    expect(find.text('TRAIN WITH A COACH'), findsOneWidget);
+    expect(
+      find.text('Ready when you are.'),
+      findsNothing,
+      reason: 'Plan shows',
+    );
 
-    // Profile, and its way into Settings.
+    // A build with no server has no coach, so no tab to point at.
     await next(tester);
-    expect(said(WalkthroughStep.profile), findsOneWidget);
+    expect(said(WalkthroughStep.coach), findsNothing);
+
+    // You, and its way into Settings.
+    expect(said(WalkthroughStep.you), findsOneWidget);
     expect(
       find.textContaining('Log your first session and your totals'),
       findsOneWidget,
@@ -113,24 +123,22 @@ void main() {
     await next(tester);
     expect(said(WalkthroughStep.settings), findsOneWidget);
 
-    // A build with no server has no coach, so no C to point at.
     await next(tester);
-    expect(said(WalkthroughStep.coach), findsNothing);
     expect(said(WalkthroughStep.tryASet), findsOneWidget);
 
     // The practice session: a real session screen, one movement.
     await next(tester);
     expect(find.byType(ActiveSessionScreen), findsOneWidget);
-    expect(find.text(kPracticeName), findsWidgets);
+    expect(find.text(kPracticeName.toUpperCase()), findsOneWidget);
     expect(find.text(kPracticeMovement), findsOneWidget);
     expect(said(WalkthroughStep.logASet), findsOneWidget);
 
     // The lifter's own tap, through the hole, logs the set and moves on.
-    await tester.tap(find.byTooltip('Mark done').first);
+    await logSet(tester);
     await tester.pumpAndSettle();
-    expect(find.byTooltip('Mark not done'), findsOneWidget);
+    expect(sheetLines(tester).single.semanticsLabel, contains('1 of 3'));
     expect(said(WalkthroughStep.rest), findsOneWidget);
-    expect(find.text('RESTING'), findsOneWidget, reason: 'the timer started');
+    expect(heading('Rest'), findsOneWidget, reason: 'the timer started');
 
     // Unsubscribed: the swap is chosen by hand, so nobody promises to
     // suggest one.
@@ -146,11 +154,11 @@ void main() {
     await tester.tap(onCard(kWalkthroughStart));
     await tester.pumpAndSettle();
 
-    // Track, with nothing of the practice anywhere.
+    // Today, with nothing of the practice anywhere.
     expect(overlay(), findsNothing);
     expect(find.byType(ActiveSessionScreen), findsNothing);
-    expect(find.text('Ready when you are'), findsOneWidget);
-    expect(find.text('Resume session'), findsNothing);
+    expect(find.text('Ready when you are.'), findsOneWidget);
+    expect(find.text('RESUME SESSION'), findsNothing);
     expect(store.seen, isTrue);
     expect(await PhoneTrainingData(db).isEmpty(), isTrue);
     expect(await db.select(db.workouts).get(), isEmpty);
@@ -194,26 +202,26 @@ void main() {
     final store = InMemoryIntroStore();
     await tester.pumpWidget(MgkLiftApp(database: db, introStore: store));
     await tester.pumpAndSettle();
-    await tester.tap(find.text(kWelcomeStart));
+    await tester.tap(find.text(kWelcomeStart.toUpperCase()));
     await tester.pumpAndSettle();
 
     // Into the practice session, a set logged, then Skip.
     while (said(WalkthroughStep.logASet).evaluate().isEmpty) {
       await next(tester);
     }
-    await tester.tap(find.byTooltip('Mark done').first);
+    await logSet(tester);
     await tester.pumpAndSettle();
     await skip(tester);
 
     expect(overlay(), findsNothing);
     expect(find.byType(ActiveSessionScreen), findsNothing);
-    expect(find.text('Ready when you are'), findsOneWidget);
-    expect(find.text('Resume session'), findsNothing);
+    expect(find.text('Ready when you are.'), findsOneWidget);
+    expect(find.text('RESUME SESSION'), findsNothing);
     expect(store.seen, isTrue);
     expect(await PhoneTrainingData(db).isEmpty(), isTrue);
   });
 
-  testWidgets('Skip on another tab lands on Track', (tester) async {
+  testWidgets('Skip on another tab lands on Today', (tester) async {
     var ended = 0;
     await shell(tester, onEnded: () => ended++);
     await next(tester);
@@ -222,7 +230,7 @@ void main() {
 
     await skip(tester);
     expect(overlay(), findsNothing);
-    expect(find.text('Ready when you are'), findsOneWidget);
+    expect(find.text('Ready when you are.'), findsOneWidget);
     expect(ended, 1);
   });
 
@@ -237,7 +245,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(overlay(), findsNothing);
     expect(find.byType(LiftShell), findsOneWidget, reason: 'not left the app');
-    expect(find.text('Ready when you are'), findsOneWidget);
+    expect(find.text('Ready when you are.'), findsOneWidget);
     expect(ended, 1);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -247,11 +255,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(overlay(), findsNothing);
     expect(find.byType(ActiveSessionScreen), findsNothing);
-    expect(find.text('Ready when you are'), findsOneWidget);
+    expect(find.text('Ready when you are.'), findsOneWidget);
     expect(ended, 2);
   });
 
-  testWidgets('nothing under the veil takes a tap but the lit tick', (
+  testWidgets('nothing under the veil takes a tap but the lit button', (
     tester,
   ) async {
     await shell(tester);
@@ -259,22 +267,23 @@ void main() {
     await next(tester);
     expect(said(WalkthroughStep.plan), findsOneWidget);
 
-    // The bar is under the veil: Track does not open.
-    await tester.tap(find.text('Track'), warnIfMissed: false);
+    // The bar is under the veil: Today does not open.
+    await tester.tap(find.text('Today'), warnIfMissed: false);
     await tester.pumpAndSettle();
     expect(said(WalkthroughStep.plan), findsOneWidget);
-    expect(find.text('Train with a coach'), findsOneWidget);
+    expect(find.text('TRAIN WITH A COACH'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await shell(tester, from: WalkthroughStep.logASet);
-    // The second set's tick is not the one lit.
-    await tester.tap(find.byTooltip('Mark done').at(1), warnIfMissed: false);
+    // The second set's square is not what is lit.
+    await tester.tap(square(kPracticeMovement, 'set 2'), warnIfMissed: false);
     await tester.pumpAndSettle();
-    expect(find.byTooltip('Mark not done'), findsNothing);
+    expect(heading('$kPracticeMovement, set 1 of 3'), findsOneWidget);
+    expect(sheetLines(tester).single.semanticsLabel, contains('0 of 3'));
     expect(said(WalkthroughStep.logASet), findsOneWidget);
 
     // Next moves on without the tap, for anybody who would rather not; with
-    // no set ticked there is no rest to point at, so that step is passed.
+    // no set logged there is no rest to point at, so that step is passed.
     await next(tester);
     expect(said(WalkthroughStep.rest), findsNothing);
     expect(onCard(kSwapLineByHand), findsOneWidget);
@@ -292,9 +301,9 @@ void main() {
       history: history,
       restAlerts: alerts,
     );
-    await tester.tap(find.byTooltip('Mark done').first);
+    await logSet(tester);
     await tester.pumpAndSettle();
-    expect(find.text('RESTING'), findsOneWidget);
+    expect(heading('Rest'), findsOneWidget);
 
     // The phone locked mid-rest: a real session would hand the buzz over.
     for (final state in <AppLifecycleState>[
@@ -333,8 +342,8 @@ void main() {
       ),
     );
     await shell(tester, recorder: open);
-    expect(find.text('Resume session'), findsOneWidget);
-    expect(said(WalkthroughStep.track), findsOneWidget);
+    expect(find.text('RESUME SESSION'), findsOneWidget);
+    expect(said(WalkthroughStep.today), findsOneWidget);
 
     await next(tester);
     expect(said(WalkthroughStep.workouts), findsNothing);
@@ -344,17 +353,23 @@ void main() {
     expect(await open.current(), isNotNull, reason: 'their session is theirs');
   });
 
-  group('the C', () {
-    testWidgets('is pointed at when the coach is on', (tester) async {
+  group('the Coach tab', () {
+    testWidgets('is pointed at when the coach is on, and opened', (
+      tester,
+    ) async {
       await shell(
         tester,
-        from: WalkthroughStep.settings,
+        from: WalkthroughStep.plan,
         coach: FakeCoach(),
         coachPreference: InMemoryCoachPreference(),
       );
-      expect(said(WalkthroughStep.settings), findsOneWidget);
+      expect(said(WalkthroughStep.plan), findsOneWidget);
       await next(tester);
       expect(said(WalkthroughStep.coach), findsOneWidget);
+      expect(find.byType(CoachDoor), findsOneWidget);
+      await next(tester);
+      expect(said(WalkthroughStep.you), findsOneWidget);
+      expect(find.byType(CoachDoor), findsNothing);
     });
 
     testWidgets('is passed over when the coach is switched off', (
@@ -362,13 +377,13 @@ void main() {
     ) async {
       await shell(
         tester,
-        from: WalkthroughStep.settings,
+        from: WalkthroughStep.plan,
         coach: FakeCoach(),
         coachPreference: InMemoryCoachPreference(enabled: false),
       );
       await next(tester);
       expect(said(WalkthroughStep.coach), findsNothing);
-      expect(said(WalkthroughStep.tryASet), findsOneWidget);
+      expect(said(WalkthroughStep.you), findsOneWidget);
     });
   });
 
@@ -390,7 +405,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(overlay(), findsNothing);
 
-    await tester.tap(find.text('Profile'));
+    await tester.tap(find.text('You'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
@@ -399,8 +414,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(SettingsScreen), findsNothing);
-    expect(said(WalkthroughStep.track), findsOneWidget);
-    expect(find.text('Ready when you are'), findsOneWidget, reason: 'on Track');
+    expect(said(WalkthroughStep.today), findsOneWidget);
+    expect(
+      find.text('Ready when you are.'),
+      findsOneWidget,
+      reason: 'on Today',
+    );
 
     await skip(tester);
     expect(overlay(), findsNothing);
@@ -412,7 +431,7 @@ void main() {
     final semantics = tester.ensureSemantics();
     await shell(tester);
 
-    expect(find.bySemanticsLabel(WalkthroughStep.track.line), findsOneWidget);
+    expect(find.bySemanticsLabel(WalkthroughStep.today.line), findsOneWidget);
     expect(find.bySemanticsLabel(kWalkthroughNext), findsOneWidget);
     expect(find.bySemanticsLabel(kWalkthroughSkip), findsOneWidget);
     // Track's own button is behind the veil, for a double tap as for a

@@ -7,6 +7,12 @@ never shipped, and the owner asked for this record to say what was built.
 *Built, and replaced the same day*, below, keeps what the first version was
 and why it went.
 
+**The steps below are as they stand in 3.0.0.** 2.0.1 had three tabs, Track,
+Plan and Profile, and the coach as a round C floating over them. The four tabs
+of [0013](0013-the-coach-is-a-tab.md) renamed two and made the coach one, and
+the walkthrough follows them. *Context* and *Alternatives* are as they were
+written.
+
 ## Context
 
 Lift 2.0.0 had no first open. `main.dart` went straight to the shell, which
@@ -45,12 +51,12 @@ real app.** The owner's rulings, 29 October 2026:
 - **A walkthrough over the real app.** One real control at a time, lit through
   a dimmed screen with a hole cut round it, the coach's card beside it (the
   small C and a line), *Next* and *Skip*, the tabs changing as it goes:
-  Track's *Start a session*; the same button as the way to the saved workouts;
-  the Plan tab; the Profile tab; Profile's Settings; the C. Then *Let's try a
-  set*, and a **practice set** in a real session screen: the first set's tick,
-  which waits for the lifter's own tap; the rest timer it starts; the swap;
-  holding a movement to move it; and *Start training*, which closes the
-  practice and lands on Track. The words are in `walkthrough_script.dart`.
+  Today's *Start a session*; the same button as the way to the saved workouts;
+  the Plan tab; the Coach tab; the You tab; You's Settings. Then *Let's try a
+  set*, and a **practice set** in a real session screen: the first set's
+  *Log set*, which waits for the lifter's own tap; the rest timer it starts;
+  the swap; holding a movement to move it; and *Start training*, which closes
+  the practice and lands on Today. The words are in `walkthrough_script.dart`.
 - **The welcome stays, and leads into it.** *Get started* goes straight into
   the walkthrough over the app. *I already have an account* goes through
   Lift's sign-in and then straight into the app, with no walkthrough, marked
@@ -66,13 +72,14 @@ How it is built:
   root overlay (`WalkthroughOverlay` in `mgk_ui`), so it stays above the
   practice session when that is pushed, and nothing in the shell is rebuilt to
   make room for it. It takes every tap, and every screen reader action, except
-  a tap on the lit tick on the one step that waits for one. Back is *Skip*.
+  a tap on the lit *Log set* on the one step that waits for one. Back is
+  *Skip*.
 - **Controls by name, not by position.** Each lit control carries a
   `WalkthroughTarget` id (`WalkthroughSpot`), and the hole is measured on
   screen after every frame the app draws, so it follows the control at any
   width or text size, and through a tab sliding in.
-- **A step whose control is not drawn is not shown.** The C with the coach
-  switched off, or in a build with no coach; *Your workouts* behind a button
+- **A step whose control is not drawn is not shown.** The Coach tab with the
+  coach switched off, or in a build with no coach; *Your workouts* behind a button
   that resumes an open session instead, or in a build with no database; the
   rest timer when the practice set was not ticked. The walkthrough never points
   at nothing. Two lines change for the lifter they would not be true for:
@@ -85,7 +92,7 @@ How it is built:
   sets of eight at 40 kg, or 95 lb for somebody in pounds. No library, planner,
   log, rest alerts, remembered rest lengths or backup are handed to it, so
   nothing reaches the database, a backup, history, bests, the log a plan's
-  weights are read from, or Track's *Resume*; no notification is scheduled and
+  weights are read from, or Today's *Resume*; no notification is scheduled and
   none is asked for. No coach and no network anywhere in the walkthrough.
 
 **Shown once per install**, recorded on the phone (`LocalIntroStore`,
@@ -132,7 +139,7 @@ stand a welcome in front of somebody's training on every launch.
   now, by the owner's choice; Run is unchanged.
 - A lifter who signs in on a second phone does not meet it there (they arrive
   with an account). One who presses *Get started* on a second phone does.
-- Track's first-session line promises a backup only to somebody signed in.
+- Today's first-session line promises a backup only to somebody signed in.
 - Seen is written when the walkthrough ends, so a phone that dies half way
   through meets the welcome again on the next launch. If the record cannot be
   written at all, the welcome comes back until there is training on the phone
@@ -155,5 +162,5 @@ coach no more than those who skip it, it taught nothing.
 
 Reverse it if most new installs press *Skip* before the practice set, or if
 lifters who finish it log their first session no sooner than those who skip
-it. Then it is a delay in front of Track, and the in-place hints this was
+it. Then it is a delay in front of Today, and the in-place hints this was
 chosen over are worth trying in its place.

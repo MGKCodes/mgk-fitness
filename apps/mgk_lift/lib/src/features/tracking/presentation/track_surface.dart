@@ -1,18 +1,25 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
-
 import 'package:mgk_ui/mgk_ui.dart';
+import 'package:mgk_units/mgk_units.dart';
 
-import '../../../core/brand.dart';
+import '../../../design/design.dart';
 import '../../coaching/domain/coach_note.dart';
-import '../../coaching/presentation/coach_note_block.dart';
 import '../../onboarding/domain/walkthrough_spot.dart';
+import '../../planning/domain/plan_week.dart';
 import '../../planning/domain/standing_plan.dart';
-import '../../stats/domain/training_stats.dart';
 import '../../sync/presentation/backup_messages.dart';
 import '../../sync/presentation/backup_scheduler.dart';
+import '../domain/progression.dart';
 import '../domain/session.dart';
+import '../domain/template_movement.dart';
+import 'today_lines.dart';
+import 'today_opening.dart';
+import 'today_week.dart';
+import 'today_words.dart';
 
-/// **Track** — the front page, and the part that has to work in a basement.
+/// **Today** — the front page, and the part that has to work in a basement.
 ///
 /// This is the surface a lifter opens standing at a rack. Everything here is
 /// offline-first: the on-device database owns a session in progress, and
@@ -20,17 +27,17 @@ import '../domain/session.dart';
 /// set being logged right now. A gym with no signal is the normal case, not the
 /// edge case.
 ///
-/// **Rebuilt 2026-10-01 as a front page** (docs/lift-2.0.0-track.md, TR1 to
-/// TR7), on the layout Run's Home uses. The version before it led with a
-/// photograph, one big number and a pill anchored at the foot; this one is a
-/// greeting and three cards over a quiet backdrop:
+/// **Rebuilt for 3.0.0 in Lift's own look** (decision 0012). It opens on the
+/// day itself:
 ///
-/// - **Today**, which says what today is and carries the button that acts on
-///   it (TR1, TR2);
-/// - **This week**, which shows when the lifter trained, not how much (TR4);
-/// - **Last session**, with how long it took (TR6).
+/// - the day's name in the black cut over the photograph;
+/// - the session as a sheet, a square to a set, with the weight each lift
+///   opens at;
+/// - what the coach noticed about it, for a subscriber;
+/// - the one button that acts on it.
 ///
-/// The saved workouts are not here any more (TR3): *Start a session* opens
+/// The week (TR4) and the last session (TR6) are under that, for whoever
+/// scrolls. The saved workouts are not here (TR3): *Start a session* opens
 /// them.
 class TrackSurface extends StatelessWidget {
   const TrackSurface({
@@ -48,12 +55,26 @@ class TrackSurface extends StatelessWidget {
     this.backup,
     this.onBackupAction,
     this.isSignedIn = false,
+    this.opensWith,
+    this.massUnit = MassUnit.kilograms,
     this.noteFor,
     this.onAskCoach,
   });
 
+  /// What a planned day's session opens with: its lifts in order, each with the
+  /// sets and weight `Progression.next` gives it.
+  ///
+  /// Handed in and not worked out here, because the caller is also what starts
+  /// the session: asked in one place, the sheet cannot promise a weight the
+  /// session does not open with. Null shows the plan's sets and reps with no
+  /// weights.
+  final List<OpeningLift> Function(String day)? opensWith;
+
+  /// The unit weights are shown in.
+  final MassUnit massUnit;
+
   /// What the coach has to say about a planned day before it is started, or
-  /// null for nothing. Asked only for the day the Today card is offering, and
+  /// null for nothing. Asked only for the day this screen is offering, and
   /// only while it is still to do.
   ///
   /// **Null for anybody who has not bought the coach.** The caller decides
@@ -87,7 +108,7 @@ class TrackSurface extends StatelessWidget {
   final VoidCallback? onOpenLibrary;
 
   /// The open session — usually because the app was killed mid-workout. The
-  /// one state where the lifter has genuinely lost their place, so the card
+  /// one state where the lifter has genuinely lost their place, so the screen
   /// says what they were doing, not only that something is open.
   final Session? openSession;
 
@@ -129,6 +150,10 @@ class TrackSurface extends StatelessWidget {
     return p.dayFor(_now);
   }
 
+  static const AssetImage _photo = AssetImage(
+    'assets/images/backgrounds/hero_sign_in.webp',
+  );
+
   @override
   Widget build(BuildContext context) {
     final status = backup;
@@ -149,135 +174,180 @@ class TrackSurface extends StatelessWidget {
       finished: finished,
     );
 
-    return PhotoBackdrop(
-      image: 'assets/images/backgrounds/hero_track.webp',
-      // Texture, not subject (TR7). The same strength Run's Home sets its
-      // photograph at, and `balanced` for the same reason: the content starts
-      // at the top and scrolls, so the photo breathes through the middle.
-      opacity: 0.32,
-      alignment: Alignment.topCenter,
-      child: SafeArea(
-        bottom: false,
-        child: ListView(
-          padding: EdgeInsets.fromLTRB(
-            AppSpacing.xl,
-            AppSpacing.xl,
-            AppSpacing.xl,
-            // The nav bar and the coach's mark float over this tab. The shell
-            // says how much room they take (as the bottom padding); the
-            // device's own inset is under that.
-            AppSpacing.lg * 2 +
-                MediaQuery.paddingOf(context).bottom +
-                MediaQuery.viewPaddingOf(context).bottom,
+    final inset = MediaQuery.paddingOf(context);
+    final top = math.max(inset.top, AppSpacing.md) + AppSpacing.xs;
+    final caps = MediaQuery.textScalerOf(context).scale(LiftType.floor) * 1.25;
+
+    return Material(
+      color: AppColors.ground,
+      child: LayoutBuilder(
+        builder: (context, box) => _UnderClock(
+          height: inset.top,
+          child: SingleChildScrollView(
+            child: Stack(
+              children: <Widget>[
+                // Goes up with the page, so nothing is read over it but the
+                // day it belongs to.
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  top: 0,
+                  height: (box.maxHeight * 0.446).clamp(240, 420),
+                  child: const PhotoGround(
+                    image: _photo,
+                    alignment: Alignment(0, -0.1),
+                    scrim: <ScrimStop>[
+                      (0, 0.78),
+                      (0.22, 0.42),
+                      (0.5, 0.4),
+                      (0.86, 0.96),
+                      (1, 1),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    AppSpacing.screen,
+                    top,
+                    AppSpacing.screen,
+                    // The tabs float over this one. The shell says how much
+                    // room they take, the phone's own inset included, as the
+                    // bottom padding.
+                    AppSpacing.xxl + inset.bottom,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      _Caps(date: shortDate(now), count: _count(day, finished)),
+                      FootOf(
+                        room:
+                            box.maxHeight -
+                            top -
+                            caps -
+                            inset.bottom -
+                            _aboveTabs,
+                        least: AppSpacing.xl,
+                        most: 160,
+                        child: Entrance(
+                          child: _Day(
+                            now: now,
+                            state: day,
+                            lifts: _lifts(day),
+                            unit: massUnit,
+                            notice: notice,
+                            onBackupAction: onBackupAction,
+                            onResume: onStartSession,
+                            // With no library there is nothing to pick from,
+                            // so starting is a blank session.
+                            onPick: onOpenLibrary ?? onStartSession,
+                            hasLibrary: onOpenLibrary != null,
+                            onStartPlanned: onStartPlanned,
+                            isSignedIn: isSignedIn,
+                            note:
+                                day.kind == _TodayKind.planned &&
+                                    day.plannedDay != null
+                                ? noteFor?.call(day.plannedDay!)
+                                : null,
+                            onAskCoach: onAskCoach,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.xxl),
+                      Entrance(
+                        index: 1,
+                        child: TodayWeek(
+                          now: now,
+                          finished: finished,
+                          plan: plan,
+                          // A rest day has already said what is next.
+                          showNext: day.kind != _TodayKind.rest,
+                          onOpenPlan: onOpenPlan,
+                        ),
+                      ),
+
+                      // Skipped when the day above is already showing this
+                      // session: the same session twice on one screen reads
+                      // as a bug, however correct both copies are.
+                      if (last == null || last.id != day.done?.id) ...<Widget>[
+                        const SizedBox(height: AppSpacing.xxl),
+                        Entrance(
+                          index: 2,
+                          child: TodayLastSession(
+                            session: last,
+                            onOpen: onOpenSession,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
-          children: <Widget>[
-            Entrance(child: _Header(now: now)),
-            if (notice != null) ...<Widget>[
-              const SizedBox(height: AppSpacing.md),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: _BackupNotice(message: notice, onAction: onBackupAction),
-              ),
-            ],
-            const SizedBox(height: AppSpacing.xl),
-
-            // Today leads, because it is the question the app is opened to
-            // answer, and it carries the action as well as the answer.
-            Entrance(
-              index: 1,
-              child: _TodayCard(
-                now: now,
-                state: day,
-                onResume: onStartSession,
-                // With no library there is nothing to pick from, so starting
-                // is a blank session.
-                onPick: onOpenLibrary ?? onStartSession,
-                hasLibrary: onOpenLibrary != null,
-                onStartPlanned: onStartPlanned,
-                isSignedIn: isSignedIn,
-                note: day.kind == _TodayKind.planned && day.plannedDay != null
-                    ? noteFor?.call(day.plannedDay!)
-                    : null,
-                onAskCoach: onAskCoach,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            Entrance(
-              index: 2,
-              child: _WeekCard(
-                now: now,
-                finished: finished,
-                plan: plan,
-                // The Today card has already said what is next on a rest day.
-                showNext: day.kind != _TodayKind.rest,
-                onOpenPlan: onOpenPlan,
-              ),
-            ),
-
-            // Skipped when the card above is already showing this session: the
-            // same session twice on one screen reads as a bug, however correct
-            // both copies are.
-            if (last == null || last.id != day.done?.id) ...<Widget>[
-              const SizedBox(height: AppSpacing.md),
-              Entrance(
-                index: 3,
-                child: _LastSessionCard(session: last, onOpen: onOpenSession),
-              ),
-            ],
-          ],
         ),
       ),
     );
   }
-}
 
-const List<String> _weekdays = <String>[
-  'Monday', 'Tuesday', 'Wednesday', 'Thursday', //
-  'Friday', 'Saturday', 'Sunday',
-];
+  /// Between the day's last button and the tabs, clear of the fade above them.
+  static const double _aboveTabs = 24;
 
-const List<String> _months = <String>[
-  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
-  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-];
-
-bool _sameDay(DateTime a, DateTime b) =>
-    a.year == b.year && a.month == b.month && a.day == b.day;
-
-/// `18:30`, or `6:30pm` on a phone set to the twelve-hour clock. Short on
-/// purpose: it has to fit under a day's letter in the week.
-String _clock(BuildContext context, DateTime at) {
-  final minutes = at.minute.toString().padLeft(2, '0');
-  if (MediaQuery.alwaysUse24HourFormatOf(context)) {
-    return '${at.hour.toString().padLeft(2, '0')}:$minutes';
-  }
-  final hour = at.hour % 12 == 0 ? 12 : at.hour % 12;
-  return '$hour:$minutes${at.hour < 12 ? 'am' : 'pm'}';
-}
-
-/// `48m`, or `1h 02m`.
-String _span(Duration d) {
-  final minutes = d.inMinutes < 1 ? 1 : d.inMinutes;
-  if (minutes < 60) return '${minutes}m';
-  return '${minutes ~/ 60}h ${(minutes % 60).toString().padLeft(2, '0')}m';
-}
-
-/// How long a finished session ran.
-Duration _length(Session s) =>
-    (s.endedAt ?? s.startedAt).difference(s.startedAt).abs();
-
-String _count(int n, String one) => '$n ${n == 1 ? one : '${one}s'}';
-
-/// The next day the plan trains on after [weekday], looking a week ahead.
-({String day, int weekday})? _nextPlanned(StandingPlan plan, int weekday) {
-  for (var step = 1; step <= 7; step++) {
-    final candidate = (weekday - 1 + step) % 7 + 1;
-    final i = plan.weekdays.indexOf(candidate);
-    if (i >= 0 && i < plan.dayOrder.length) {
-      return (day: plan.dayOrder[i], weekday: candidate);
+  /// What the planned day opens with. Without [opensWith], the plan's own sets
+  /// and reps and no weight.
+  List<OpeningLift> _lifts(_TodayState day) {
+    final planned = day.plannedDay;
+    if (day.kind != _TodayKind.planned || planned == null) {
+      return const <OpeningLift>[];
     }
+    if (opensWith case final opensWith?) return opensWith(planned);
+    return <OpeningLift>[
+      for (final slot in plan?.slots[planned] ?? const <MovementSlot>[])
+        (
+          movement: slot.movement,
+          next: NextSets(
+            sets: List<({int reps, double weightKg})>.filled(slot.sets, (
+              reps: slot.reps,
+              weightKg: 0,
+            )),
+            call: ProgressionCall.first,
+          ),
+        ),
+    ];
   }
-  return null;
+
+  /// `Session 3 of 4`: which of the week's planned sessions this one is.
+  ///
+  /// Null when that is not true of what is on screen: no plan, a rest day, a
+  /// session that is not one of the plan's, or more done than were planned.
+  /// Counted by [PlanWeek], as Plan counts the week.
+  String? _count(_TodayState day, List<Session> finished) {
+    final plan = this.plan;
+    if (plan == null) return null;
+
+    final before = PlanWeek.sessions(plan, finished, _now);
+
+    final int number;
+    switch (day.kind) {
+      case _TodayKind.planned:
+        number = before.length + 1;
+      case _TodayKind.open:
+        final open = day.open!;
+        if (!PlanWeek.isPlans(plan, open) || !PlanWeek.isThisWeek(open, _now)) {
+          return null;
+        }
+        number = before.length + 1;
+      case _TodayKind.done:
+        final done = day.done!;
+        if (!PlanWeek.isPlans(plan, done)) return null;
+        number = before
+            .where((s) => !s.startedAt.isAfter(done.startedAt))
+            .length;
+      case _TodayKind.rest || _TodayKind.free || _TodayKind.first:
+        return null;
+    }
+    final of = plan.weekdays.length;
+    return number > of ? null : 'Session $number of $of';
+  }
 }
 
 /// What today is, decided once so the headline and the button cannot disagree.
@@ -307,7 +377,6 @@ class _TodayState {
     this.kind, {
     this.open,
     this.plannedDay,
-    this.movements = 0,
     this.movedFrom,
     this.done,
     this.next,
@@ -325,7 +394,7 @@ class _TodayState {
 
     final todays = <Session>[
       for (final s in finished)
-        if (_sameDay(s.startedAt, now)) s,
+        if (sameDay(s.startedAt, now)) s,
     ];
 
     if (plan != null && plannedDay != null) {
@@ -344,13 +413,12 @@ class _TodayState {
       if (plannedDay == movedDay) {
         final i = plan.dayOrder.indexOf(plannedDay);
         if (i >= 0 && i < plan.weekdays.length) {
-          movedFrom = _weekdays[plan.weekdays[i] - 1];
+          movedFrom = kWeekdays[plan.weekdays[i] - 1];
         }
       }
       return _TodayState._(
         _TodayKind.planned,
         plannedDay: plannedDay,
-        movements: plan.slots[plannedDay]?.length ?? 0,
         movedFrom: movedFrom,
       );
     }
@@ -361,7 +429,7 @@ class _TodayState {
     if (plan != null) {
       return _TodayState._(
         _TodayKind.rest,
-        next: _nextPlanned(plan, now.weekday),
+        next: nextPlanned(plan, now.weekday),
       );
     }
     return _TodayState._(finished.isEmpty ? _TodayKind.first : _TodayKind.free);
@@ -370,50 +438,88 @@ class _TodayState {
   final _TodayKind kind;
   final Session? open;
   final String? plannedDay;
-  final int movements;
 
   /// `Thursday`, when today's planned day was brought forward.
   final String? movedFrom;
 
-  /// The session today's card is showing as done.
+  /// The session this screen is showing as done.
   final Session? done;
 
   final ({String day, int weekday})? next;
 }
 
-/// The app's name, and a greeting. The date is on the Today card and the week
-/// is in the tile under it, so nothing about where the lifter stands is missing
-/// from here.
-class _Header extends StatelessWidget {
-  const _Header({required this.now});
+/// The date, and where the week stands, over the photograph.
+class _Caps extends StatelessWidget {
+  const _Caps({required this.date, required this.count});
 
-  final DateTime now;
+  final String date;
+  final String? count;
 
-  static String _greeting(DateTime at) {
-    if (at.hour < 12) return 'Morning';
-    if (at.hour < 17) return 'Afternoon';
-    return 'Evening';
+  @override
+  Widget build(BuildContext context) {
+    // Wraps rather than shrinks: at a large text size the two do not share a
+    // line.
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      spacing: AppSpacing.md,
+      runSpacing: AppSpacing.xs,
+      children: <Widget>[
+        CapLabel(date, color: AppColors.textPrimary),
+        if (count case final count?) CapLabel(count, color: AppColors.textSoft),
+      ],
+    );
+  }
+}
+
+/// Darkens the strip behind the phone's clock once the page has moved under
+/// it, so the two are never read on top of each other.
+class _UnderClock extends StatefulWidget {
+  const _UnderClock({required this.height, required this.child});
+
+  final double height;
+  final Widget child;
+
+  @override
+  State<_UnderClock> createState() => _UnderClockState();
+}
+
+class _UnderClockState extends State<_UnderClock> {
+  bool _moved = false;
+
+  bool _onScroll(ScrollNotification scroll) {
+    final moved = scroll.metrics.pixels > AppSpacing.xl;
+    if (moved != _moved) setState(() => _moved = moved);
+    return false;
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return Stack(
+      fit: StackFit.expand,
       children: <Widget>[
-        Text(
-          kAppName.toUpperCase(),
-          style: theme.textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.w900,
-            letterSpacing: 3,
-          ),
+        NotificationListener<ScrollNotification>(
+          onNotification: _onScroll,
+          child: widget.child,
         ),
-        const SizedBox(height: AppSpacing.sm),
-        Text(
-          _greeting(now),
-          style: theme.textTheme.displaySmall?.copyWith(
-            fontWeight: FontWeight.w700,
-            height: 1.05,
+        Positioned(
+          left: 0,
+          right: 0,
+          top: 0,
+          // A little past the clock, to go out rather than stop in a line.
+          height: widget.height + AppSpacing.md,
+          child: IgnorePointer(
+            child: AnimatedOpacity(
+              opacity: _moved ? 1 : 0,
+              duration: AppMotion.fast,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: PhotoGround.gradient(
+                    AppColors.ground,
+                    const <ScrimStop>[(0, 0.94), (0.7, 0.9), (1, 0)],
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
       ],
@@ -421,27 +527,36 @@ class _Header extends StatelessWidget {
   }
 }
 
-/// Today: what it is, and the button that acts on it (TR1). One object, so the
-/// answer and the action cannot drift apart the way a headline and a pill at
-/// opposite ends of the screen could.
-class _TodayCard extends StatelessWidget {
-  const _TodayCard({
+/// The day: what it is, what is in it, and the button that acts on it (TR1).
+/// One object, so the answer and the action cannot drift apart.
+class _Day extends StatelessWidget {
+  const _Day({
     required this.now,
     required this.state,
+    required this.lifts,
+    required this.unit,
+    required this.notice,
+    required this.onBackupAction,
     required this.onResume,
     required this.onPick,
     required this.hasLibrary,
     required this.onStartPlanned,
     required this.isSignedIn,
-    this.note,
-    this.onAskCoach,
+    required this.note,
+    required this.onAskCoach,
   });
 
   final DateTime now;
   final _TodayState state;
 
-  /// What the coach noticed about the session this card offers. Under the
-  /// buttons, so the thing the card is for stays where it always is.
+  /// What a planned day opens with. Empty in every other state.
+  final List<OpeningLift> lifts;
+  final MassUnit unit;
+
+  final BackupMessage? notice;
+  final ValueChanged<BackupAction>? onBackupAction;
+
+  /// What the coach noticed about the session on offer.
   final CoachNote? note;
   final ValueChanged<String>? onAskCoach;
 
@@ -462,169 +577,227 @@ class _TodayCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final (headline, line) = _words(context);
-    final planned = state.plannedDay;
+    final (name, line, more) = _words(context);
+    final lines = switch (state.kind) {
+      _TodayKind.planned => openingLines(lifts, unit),
+      _TodayKind.open => openLines(state.open!, unit),
+      _TodayKind.done => doneLines(state.done!, unit),
+      _ => const <SheetLine>[],
+    };
+    final weighed = lines.any((l) => l.end.isNotEmpty);
+    final pick = onPick;
 
-    return GlassSurface(
-      padding: const EdgeInsets.all(AppSpacing.xl),
-      tintOpacity: 0.12,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          // Stretched: glass sizes to its content, and this is the width of
-          // the page whatever it says.
-          const SizedBox(width: double.infinity),
-          SectionLabel(
-            'Today · ${_weekdays[now.weekday - 1]} ${now.day} '
-            '${_months[now.month - 1]}',
-            emphasis: LabelEmphasis.stat,
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Text(
-            headline,
-            style: theme.textTheme.headlineSmall?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            line,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: AppColors.textSecondary,
-              height: 1.4,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          // What the walkthrough lights first (ADR-0006), and, when this
-          // button is the way to *Your workouts*, second: TR3 put the saved
-          // workouts behind it. Resuming and starting the plan open no
-          // workouts, so neither is lit for them.
-          WalkthroughTarget(
-            id: WalkthroughSpot.start,
-            child: WalkthroughTarget(
-              id: _opensWorkouts ? WalkthroughSpot.workouts : null,
-              child: _primary(planned),
-            ),
-          ),
-          // On a planned day the button starts the plan, so starting
-          // something else is under it, quietly: offered, not pushed.
-          if (state.kind == _TodayKind.planned && onPick != null) ...<Widget>[
-            const SizedBox(height: AppSpacing.sm),
-            WalkthroughTarget(
-              id: hasLibrary ? WalkthroughSpot.workouts : null,
-              child: _SecondaryAction(
-                label: 'Start something else',
-                onPressed: onPick,
+    return Stack(
+      clipBehavior: Clip.none,
+      children: <Widget>[
+        // The photograph is bright in the middle, and on a short phone a full
+        // day climbs into it. The day brings its own ground with it.
+        const Positioned(
+          left: -AppSpacing.screen,
+          right: -AppSpacing.screen,
+          top: 0,
+          bottom: 0,
+          child: _Ground(),
+        ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            if (notice case final notice?) ...<Widget>[
+              _BackupNotice(message: notice, onAction: onBackupAction),
+              const SizedBox(height: AppSpacing.lg),
+            ],
+            DayName(name),
+            const SizedBox(height: 6),
+            Text(
+              line,
+              style: LiftType.text(
+                15,
+                weight: LiftType.semi,
+                color: AppColors.textSoft,
+                height: 1.3,
               ),
             ),
+            if (more != null) ...<Widget>[
+              const SizedBox(height: 2),
+              Text(
+                more,
+                style: LiftType.text(
+                  15,
+                  color: AppColors.textBody,
+                  height: 1.35,
+                ),
+              ),
+            ],
+            if (lines.isNotEmpty) ...<Widget>[
+              const SizedBox(height: 10),
+              SetSheet(
+                lines: lines,
+                // With no weight known there is no column to head.
+                endHeader: weighed ? unit.suffix : '',
+                endWidth: weighed ? 52 : 0,
+              ),
+            ],
+            if (note case final note?) ...<Widget>[
+              const SizedBox(height: 14),
+              _note(note),
+            ],
+            SizedBox(height: lines.isEmpty ? AppSpacing.xl : AppSpacing.md),
+            // What the walkthrough lights first (ADR-0006), and, when this
+            // button is the way to *Your workouts*, second: TR3 put the saved
+            // workouts behind it. Resuming and starting the plan open no
+            // workouts, so neither is lit for them.
+            WalkthroughTarget(
+              id: WalkthroughSpot.start,
+              child: WalkthroughTarget(
+                id: _opensWorkouts ? WalkthroughSpot.workouts : null,
+                child: _primary(),
+              ),
+            ),
+            // On a planned day the button starts the plan, so starting
+            // something else is under it, quietly: offered, not pushed.
+            if (state.kind == _TodayKind.planned && pick != null)
+              WalkthroughTarget(
+                id: hasLibrary ? WalkthroughSpot.workouts : null,
+                child: QuietAction(
+                  label: 'Start something else',
+                  onPressed: pick,
+                ),
+              ),
           ],
-          if (note case final note?) ...<Widget>[
-            const SizedBox(height: AppSpacing.lg),
-            const Divider(height: 1, color: AppColors.elevated),
-            const SizedBox(height: AppSpacing.lg),
-            CoachNoteBlock(note: note, onAsk: onAskCoach),
-          ],
-        ],
-      ),
+        ),
+      ],
     );
   }
 
-  /// Whether the card's own button opens *Your workouts*: it picks, rather
-  /// than resuming or starting the plan, in a build with a library.
+  /// The note in the coach's frame: what it noticed, the sets behind it, and
+  /// the question, when there is one to send.
+  ///
+  /// The question is written out because pressing the frame sends exactly it
+  /// (decision 0011). With nothing to ask, or nobody to ask it of, the frame
+  /// is a statement and has no arrow.
+  Widget _note(CoachNote note) {
+    final ask = note.ask;
+    final send = onAskCoach;
+    final said = '${note.headline}. ${note.detail}';
+    if (ask == null || send == null) return CoachFrame(line: said);
+    return CoachFrame(line: '$said\nAsk: $ask', onTap: () => send(ask));
+  }
+
+  /// Whether the day's own button opens *Your workouts*: it picks, rather than
+  /// resuming or starting the plan, in a build with a library.
   bool get _opensWorkouts =>
       hasLibrary &&
       state.kind != _TodayKind.open &&
       state.kind != _TodayKind.planned;
 
-  /// The card's button, for what today is.
-  Widget _primary(String? planned) => switch (state.kind) {
-    _TodayKind.open => _StartButton(label: 'Resume session', onTap: onResume),
-    _TodayKind.planned => _StartButton(
-      // The day's name, not "today's session": the card has already
-      // said it is today.
-      label: 'Start ${planned!.toLowerCase()}',
-      onTap: onStartPlanned == null ? null : () => onStartPlanned!(planned),
-    ),
-    _TodayKind.done => _StartButton(
-      label: 'Start another session',
-      onTap: onPick,
-    ),
-    // A rest day is an answer, so nothing here pushes a session. One
-    // is still a tap away, offered rather than encouraged.
-    _TodayKind.rest => _SecondaryAction(
-      label: 'Start a session anyway',
-      onPressed: onPick,
-    ),
-    _TodayKind.free ||
-    _TodayKind.first => _StartButton(label: 'Start a session', onTap: onPick),
-  };
+  /// The button, for what today is.
+  Widget _primary() {
+    final start = onStartPlanned;
+    return switch (state.kind) {
+      _TodayKind.open => SlabButton(
+        label: 'Resume session',
+        onPressed: onResume,
+      ),
+      _TodayKind.planned => SlabButton(
+        label: 'Start session',
+        onPressed: start == null ? null : () => start(state.plannedDay!),
+      ),
+      _TodayKind.done => SlabButton(
+        label: 'Start another session',
+        onPressed: onPick,
+      ),
+      // A rest day is an answer, so nothing here pushes a session. One is
+      // still a tap away, offered rather than encouraged.
+      _TodayKind.rest => SlabButton(
+        label: 'Start a session anyway',
+        filled: false,
+        onPressed: onPick,
+      ),
+      _TodayKind.free || _TodayKind.first => SlabButton(
+        label: 'Start a session',
+        onPressed: onPick,
+      ),
+    };
+  }
 
-  /// The headline and the line under it.
-  (String, String) _words(BuildContext context) {
+  /// The day's name, the line under it, and what there is to add.
+  (String, String, String?) _words(BuildContext context) {
+    // Short sentences side by side, as "5 lifts. 15 sets."
+    String said(List<String> parts) => <String>[
+      for (final p in parts) '${p[0].toUpperCase()}${p.substring(1)}.',
+    ].join(' ');
+
     switch (state.kind) {
       case _TodayKind.open:
         final open = state.open!;
         final sets = open.completedSets;
-        final movements = open.exercises.length;
-        final today = _sameDay(open.startedAt, now);
+        final count = open.exercises.length;
+        final today = sameDay(open.startedAt, now);
         return (
           open.name,
-          <String>[
+          said(<String>[
             // The app knowing something the lifter has forgotten, and saying
             // so: a session a day old is still theirs to finish.
-            if (!today) 'Left open ${_ago(open.startedAt, now)}',
-            if (sets > 0) '${_count(sets, 'set')} in',
-            if (movements > 0) _count(movements, 'movement'),
-            if (today) 'started ${_clock(context, open.startedAt)}',
-          ].join(' · '),
+            if (!today) 'left open ${agoOf(open.startedAt, now)}',
+            if (sets > 0) '${countOf(sets, 'set')} in',
+            if (count > 0) countOf(count, 'lift'),
+            if (today) 'started ${clockOf(context, open.startedAt)}',
+          ]),
+          null,
         );
       case _TodayKind.planned:
+        final sets = lifts.fold<int>(0, (n, l) => n + l.next.sets.length);
         return (
           state.plannedDay!,
-          <String>[
-            // A count and nothing more (TR5). The movements, with last time's
-            // numbers, are one tap away inside the session.
-            _count(state.movements, 'movement'),
+          said(<String>[
+            if (lifts.isEmpty)
+              'no lifts in it yet'
+            else ...<String>[
+              countOf(lifts.length, 'lift'),
+              countOf(sets, 'set'),
+            ],
             if (state.movedFrom != null) 'moved from ${state.movedFrom}',
-          ].join(' · '),
+          ]),
+          null,
         );
       case _TodayKind.done:
         final done = state.done!;
         return (
           done.name,
-          <String>[
-            'Done at ${_clock(context, done.endedAt ?? done.startedAt)}',
-            _span(_length(done)),
-            _count(done.completedSets, 'set'),
-          ].join(' · '),
+          said(<String>[
+            'done at ${clockOf(context, done.endedAt ?? done.startedAt)}',
+            spanOf(lengthOf(done)),
+            countOf(done.completedSets, 'set'),
+          ]),
+          null,
         );
       case _TodayKind.rest:
         final next = state.next;
         return (
-          'Rest day',
+          'Rest',
           next == null
               ? 'Nothing owed today.'
-              : 'Next: ${next.day} on ${_weekdays[next.weekday - 1]}.',
+              : 'Next: ${next.day} on ${kWeekdays[next.weekday - 1]}.',
+          null,
         );
       case _TodayKind.free:
         return (
-          'No session yet today',
+          'Lift',
+          'No session yet today.',
           hasLibrary
               ? 'Pick a workout, or start blank.'
-              : 'Add movements as you go.',
+              : 'Add lifts as you go.',
         );
       case _TodayKind.first:
         // **The backup half only for somebody with an account.** This said
         // "and backs up when you are back" to everybody, which on a new
         // install, signed out, promised something that does not happen: the
         // session stays on the phone until they sign in. The walkthrough says
-        // so where it lights Settings, and this card, under the walkthrough's
-        // first step, must not contradict it.
+        // so where it lights Settings, and this screen, under the
+        // walkthrough's first step, must not contradict it.
         return (
-          'Ready when you are',
+          'Lift',
+          'Ready when you are.',
           isSignedIn
               ? 'Log a session set by set. It works with no signal and backs '
                     'up when you are back.'
@@ -634,488 +807,45 @@ class _TodayCard extends StatelessWidget {
   }
 }
 
-/// A gap a person would say out loud.
-String _ago(DateTime at, DateTime now) {
-  final days = DateTime(
-    now.year,
-    now.month,
-    now.day,
-  ).difference(DateTime(at.year, at.month, at.day)).inDays;
-  if (days <= 0) return 'today';
-  if (days == 1) return 'yesterday';
-  if (days < 7) return '$days days ago';
-  if (days < 14) return 'last week';
-  return '${days ~/ 7} weeks ago';
-}
-
-/// The one physical action on Track: start, or resume.
-///
-/// The shape Run's Home uses for *Record a run*: a silver slab the width of
-/// the card, inside the card that says what it starts. Lift's own copy, since
-/// sharing it means editing Run (docs/lift-2.0.0-track.md, *Left for later*).
-class _StartButton extends StatelessWidget {
-  const _StartButton({required this.label, required this.onTap});
-
-  final String label;
-
-  /// Null draws it unavailable: a build with no recorder.
-  final VoidCallback? onTap;
+/// The ground the day stands on, coming up through the photograph behind its
+/// name and solid by the line under it.
+class _Ground extends StatelessWidget {
+  const _Ground();
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Opacity(
-      opacity: onTap == null ? 0.4 : 1,
-      // The same acknowledgement every other control gives (principle 9).
-      child: PressScale(
-        enabled: onTap != null,
-        child: Material(
-          color: AppColors.primary,
-          borderRadius: AppRadius.cardAll,
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.lg,
-                vertical: AppSpacing.md,
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: <Widget>[
-                  const Icon(
-                    Icons.play_arrow_rounded,
-                    color: AppColors.onPrimary,
-                    size: 24,
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Flexible(
-                    child: Text(
-                      label,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        color: AppColors.onPrimary,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.3,
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        SizedBox(
+          height: 110,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: PhotoGround.gradient(
+                AppColors.ground,
+                const <ScrimStop>[(0, 0), (0.6, 0.45), (1, 0.9)],
               ),
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// The second thing the card can do. Outlined, so it reads as a control
-/// without arguing with the start button above it.
-class _SecondaryAction extends StatelessWidget {
-  const _SecondaryAction({required this.label, required this.onPressed});
-
-  final String label;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return AppOutlinedButton(
-      label: label,
-      onPressed: onPressed,
-      // As wide as the start button, so the two edges agree.
-      expand: true,
-      style: OutlinedButton.styleFrom(
-        foregroundColor: AppColors.textPrimary,
-        side: const BorderSide(color: AppColors.elevated),
-        shape: RoundedRectangleBorder(borderRadius: AppRadius.cardAll),
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.lg,
-          vertical: AppSpacing.sm,
-        ),
-        textStyle: theme.textTheme.bodyMedium?.copyWith(
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-    );
-  }
-}
-
-/// The week: which days, at what time, and how long in all (TR4).
-///
-/// **When, not how much.** Volume says nothing across a leg day and an arm
-/// day; the hour a lifter was in the gym is the same kind of fact every day.
-/// Streak, volume and the rest stay on Profile.
-class _WeekCard extends StatelessWidget {
-  const _WeekCard({
-    required this.now,
-    required this.finished,
-    required this.plan,
-    required this.showNext,
-    required this.onOpenPlan,
-  });
-
-  final DateTime now;
-
-  /// Finished sessions, newest first.
-  final List<Session> finished;
-
-  final StandingPlan? plan;
-  final bool showNext;
-  final VoidCallback? onOpenPlan;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final monday = TrainingStats.startOfWeek(now);
-    final week = <Session>[
-      for (final s in finished)
-        if (!TrainingStats.startOfWeek(s.startedAt).isBefore(monday)) s,
-    ];
-    final time = week.fold<Duration>(
-      Duration.zero,
-      (sum, s) => sum + _length(s),
-    );
-    final planned = plan?.weekdays.length;
-    final next = plan == null || !showNext
-        ? null
-        : _nextPlanned(plan!, now.weekday);
-    final opens = plan != null && onOpenPlan != null;
-
-    return HomeTile(
-      label: 'This week',
-      onTap: opens ? onOpenPlan : null,
-      trailing: opens
-          ? const Icon(
-              Icons.chevron_right,
-              size: 20,
-              color: AppColors.textTertiary,
-            )
-          : null,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              for (var weekday = 1; weekday <= 7; weekday++)
-                Expanded(
-                  child: Padding(
-                    padding: EdgeInsets.only(
-                      right: weekday == 7 ? 0 : AppSpacing.xs,
-                    ),
-                    child: _DayCell(
-                      weekday: weekday,
-                      // Oldest first, so the time shown is the day's first.
-                      sessions: <Session>[
-                        for (final s in week.reversed)
-                          if (s.startedAt.weekday == weekday) s,
-                      ],
-                      planned: plan?.weekdays.contains(weekday) ?? false,
-                      isToday: weekday == now.weekday,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: planned == null
-                    ? StatBlock(
-                        label: 'Sessions',
-                        // A dash, not a zero. A week nothing has happened in
-                        // has no count to report, and the strip above has
-                        // already shown the days going by.
-                        value: week.isEmpty ? '—' : '${week.length}',
-                        valueColor: week.isEmpty
-                            ? AppColors.textTertiary
-                            : null,
-                      )
-                    : StatBlock(
-                        label: 'Sessions',
-                        // Zero is a fact here, because the plan gives it a
-                        // denominator: "0 of 4" says there are four to do.
-                        value: '${week.length} of $planned',
-                      ),
+        Expanded(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: PhotoGround.gradient(
+                AppColors.ground,
+                const <ScrimStop>[(0, 0.9), (0.2, 1), (1, 1)],
               ),
-              Expanded(
-                child: StatBlock(
-                  label: 'Time',
-                  value: week.isEmpty ? '—' : _span(time),
-                  valueColor: week.isEmpty ? AppColors.textTertiary : null,
-                ),
-              ),
-            ],
-          ),
-          if (next != null) ...<Widget>[
-            const SizedBox(height: AppSpacing.lg),
-            Text(
-              'Next · ${next.day} on ${_weekdays[next.weekday - 1]}',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: AppColors.textTertiary,
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-/// One day of the week: its letter, a dot for each session, and the time the
-/// first one started. A ring is a day the plan trains on and nothing has been
-/// logged for.
-///
-/// **A day without a session is a gap, not a cross.** Most days of most weeks
-/// are that, by design, and a row of marks for them would turn a fact into a
-/// scorecard.
-class _DayCell extends StatelessWidget {
-  const _DayCell({
-    required this.weekday,
-    required this.sessions,
-    required this.planned,
-    required this.isToday,
-  });
-
-  final int weekday;
-  final List<Session> sessions;
-  final bool planned;
-  final bool isToday;
-
-  /// Two sessions in a day is two dots. Past three they stop being countable
-  /// at this size, and nobody trains four times a day.
-  static const int _maxDots = 3;
-
-  @override
-  Widget build(BuildContext context) {
-    final name = _weekdays[weekday - 1];
-    final ink = isToday ? AppColors.onPrimary : AppColors.textTertiary;
-    final dot = isToday ? AppColors.onPrimary : AppColors.primary;
-    final time = sessions.isEmpty
-        ? null
-        : _clock(context, sessions.first.startedAt);
-
-    return Semantics(
-      label: <String>[
-        name,
-        if (isToday) 'today',
-        if (time != null)
-          sessions.length == 1
-              ? 'trained at $time'
-              : '${sessions.length} sessions, the first at $time'
-        else if (planned)
-          'planned',
-      ].join(', '),
-      excludeSemantics: true,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-        decoration: BoxDecoration(
-          color: isToday ? AppColors.primary : Colors.transparent,
-          borderRadius: AppRadius.chipAll,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Text(
-              name.substring(0, 1),
-              // Not scaled with the phone's text size: seven of these share
-              // one row, and the day is in the label above for a reader.
-              textScaler: TextScaler.noScaling,
-              style: TextStyle(
-                color: ink,
-                fontSize: 10,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.5,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            SizedBox(
-              height: 10,
-              child: sessions.isNotEmpty
-                  ? Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: <Widget>[
-                        for (
-                          var i = 0;
-                          i < sessions.length && i < _maxDots;
-                          i++
-                        )
-                          Container(
-                            width: 9,
-                            height: 9,
-                            margin: EdgeInsets.only(left: i == 0 ? 0 : 2),
-                            decoration: BoxDecoration(
-                              color: dot,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                      ],
-                    )
-                  : planned
-                  ? Center(
-                      child: Container(
-                        width: 9,
-                        height: 9,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(color: ink, width: 1.5),
-                        ),
-                      ),
-                    )
-                  : null,
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            SizedBox(
-              height: 12,
-              child: time == null
-                  ? null
-                  // Scaled down rather than clipped: a twelve-hour time is
-                  // wider than the cell on a narrow phone.
-                  : FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 2),
-                        child: Text(
-                          time,
-                          maxLines: 1,
-                          softWrap: false,
-                          textScaler: TextScaler.noScaling,
-                          style: TextStyle(
-                            color: isToday
-                                ? AppColors.onPrimary
-                                : AppColors.textSecondary,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w600,
-                            fontFeatures: const <FontFeature>[
-                              FontFeature.tabularFigures(),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// The last session: what it was, when, and how long it took (TR6). The
-/// lifter's own numbers, so none of it is gated.
-class _LastSessionCard extends StatelessWidget {
-  const _LastSessionCard({required this.session, required this.onOpen});
-
-  final Session? session;
-  final ValueChanged<Session>? onOpen;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final last = session;
-    final opens = last != null && onOpen != null;
-
-    return HomeTile(
-      label: 'Last session',
-      onTap: opens ? () => onOpen!(last) : null,
-      trailing: opens
-          ? const Icon(
-              Icons.chevron_right,
-              size: 20,
-              color: AppColors.textTertiary,
-            )
-          : null,
-      child: last == null
-          ? Text(
-              'Your latest session lands here, with how long it took.',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: AppColors.textSecondary,
-              ),
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  last.name,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  '${_weekdays[last.startedAt.weekday - 1].substring(0, 3)} '
-                  '${last.startedAt.day} '
-                  '${_months[last.startedAt.month - 1]}, '
-                  '${_clock(context, last.startedAt)}',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: AppColors.textTertiary,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    // "Length", not "Time": the week above has a Time of its
-                    // own, and that one is a total.
-                    _Figure(label: 'Length', value: _span(_length(last))),
-                    _Figure(label: 'Sets', value: '${last.completedSets}'),
-                    _Figure(
-                      label: 'Movements',
-                      value: '${last.exercises.length}',
-                    ),
-                  ],
-                ),
-              ],
-            ),
-    );
-  }
-}
-
-/// One figure in the row: label over value, sharing the width evenly.
-class _Figure extends StatelessWidget {
-  const _Figure({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Expanded(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text(
-            label.toUpperCase(),
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: AppColors.textTertiary,
-              letterSpacing: 0.8,
-              fontWeight: FontWeight.w700,
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          const SizedBox(height: 2),
-          Text(
-            value,
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-              fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
 
-/// The one line backup gets on Track, when it needs the lifter: a workout the
+/// The one line backup gets on Today, when it needs the lifter: a workout the
 /// server refused, a sign-in that lapsed, a failure with work waiting, or work
-/// waiting with no connection. Above the Today card, and gone the moment the
+/// waiting with no connection. Above the day's name, and gone the moment the
 /// thing it is about is resolved.
 class _BackupNotice extends StatelessWidget {
   const _BackupNotice({required this.message, required this.onAction});
@@ -1125,55 +855,51 @@ class _BackupNotice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final act = onAction;
     final label = switch (message.action) {
       BackupAction.retry => 'Retry',
       BackupAction.signIn => 'Sign in',
       BackupAction.review => 'Review',
       BackupAction.none => null,
     };
-    return Entrance(
-      child: GlassSurface(
-        borderRadius: BorderRadius.circular(AppRadius.pill),
-        padding: EdgeInsets.fromLTRB(
-          AppSpacing.md,
-          AppSpacing.xs,
-          label == null ? AppSpacing.md : AppSpacing.xs,
-          AppSpacing.xs,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            const Icon(
-              Icons.cloud_off_outlined,
-              size: 16,
-              color: AppColors.textSecondary,
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            Flexible(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-                child: Text(
-                  message.text,
-                  style: theme.textTheme.bodySmall,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
+    return Container(
+      constraints: const BoxConstraints(minHeight: 44),
+      padding: EdgeInsets.only(
+        left: AppSpacing.md,
+        right: label == null ? 12 : 0,
+      ),
+      decoration: BoxDecoration(
+        color: AppColors.ground.withValues(alpha: 0.82),
+        border: Border.all(color: AppColors.choiceEdge),
+        borderRadius: CoachFrame.radius,
+      ),
+      child: Row(
+        children: <Widget>[
+          const Icon(
+            Icons.cloud_off_outlined,
+            size: 18,
+            color: AppColors.textLabel,
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+              child: Text(
+                message.text,
+                style: LiftType.text(
+                  14,
+                  weight: LiftType.medium,
+                  color: AppColors.textSoft,
+                  height: 1.3,
                 ),
+                maxLines: 4,
+                overflow: TextOverflow.ellipsis,
               ),
             ),
-            if (label != null && onAction != null)
-              AppTextButton(
-                label: label,
-                onPressed: () => onAction!(message.action),
-                style: TextButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.sm,
-                  ),
-                ),
-              ),
-          ],
-        ),
+          ),
+          if (label != null && act != null)
+            QuietAction(label: label, onPressed: () => act(message.action)),
+        ],
       ),
     );
   }

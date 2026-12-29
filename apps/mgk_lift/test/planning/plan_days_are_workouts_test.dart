@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_lift/src/core/database/app_database.dart';
+import 'package:mgk_lift/src/design/design.dart';
+import 'package:mgk_lift/src/features/home/domain/lift_tab.dart';
 import 'package:mgk_lift/src/features/home/presentation/lift_shell.dart';
 import 'package:mgk_lift/src/features/planning/domain/standing_plan.dart';
 import 'package:mgk_lift/src/features/planning/domain/standing_plan_store.dart';
@@ -12,7 +14,6 @@ import 'package:mgk_lift/src/features/tracking/domain/session_recorder.dart';
 import 'package:mgk_lift/src/features/tracking/domain/workout_library.dart';
 import 'package:mgk_lift/src/features/tracking/presentation/active_session_screen.dart';
 import 'package:mgk_lift/src/features/tracking/presentation/workout_editor_screen.dart';
-import 'package:mgk_ui/mgk_ui.dart';
 
 /// A plan's day is a saved workout: set from the workouts, started as the
 /// workout, and changed by changing the workout.
@@ -78,7 +79,7 @@ void main() {
   Future<void> pumpShell(
     WidgetTester tester,
     InMemoryStandingPlanStore plans, {
-    int tab = 1,
+    LiftTab tab = LiftTab.plan,
   }) async {
     tester.view.physicalSize = const Size(430 * 3, 1800 * 3);
     tester.view.devicePixelRatio = 3;
@@ -99,10 +100,10 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// The chip for [choice] on [weekday]'s card of the week editor.
+  /// The tag for [choice] on [weekday]'s row of the week editor.
   Finder chip(String weekday, String choice) => find.descendant(
-    of: find.ancestor(of: find.text(weekday), matching: find.byType(AppCard)),
-    matching: find.text(choice),
+    of: find.byKey(ValueKey<String>('week-$weekday')),
+    matching: find.widgetWithText(ChoiceTag, choice),
   );
 
   StandingPlan weekOfPushPull() => weekOfWorkouts(
@@ -123,12 +124,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(WeekEditorScreen), findsOneWidget);
     // Nothing to save until a day is picked.
-    expect(find.text('Pick at least one day'), findsOneWidget);
+    expect(find.text('PICK AT LEAST ONE DAY'), findsOneWidget);
 
     await tester.tap(chip('Monday', 'Push'));
     await tester.tap(chip('Wednesday', 'Pull'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Save 2 days a week'));
+    await tester.tap(find.text('SAVE 2 DAYS A WEEK'));
     await tester.pumpAndSettle();
 
     final plan = (await plans.active())!;
@@ -141,19 +142,22 @@ void main() {
     expect(find.byType(WeekEditorScreen), findsNothing);
     expect(find.text('Push / Pull'), findsOneWidget);
     expect(find.text('Bench Press'), findsOneWidget);
-    expect(find.text('4 × 6'), findsOneWidget);
+    final lines = tester.widget<SetSheet>(find.byType(SetSheet)).lines;
+    expect(lines.first.squares.map((s) => s.text), <String>[
+      for (var i = 0; i < 4; i++) '6',
+    ]);
     // Dips has no rep target on the workout, and is not given one here.
-    expect(find.text('3 sets'), findsOneWidget);
+    expect(lines.last.squares.map((s) => s.text), <String>['', '', '']);
   });
 
   testWidgets('a day starts as its workout', (tester) async {
     await pumpShell(
       tester,
       InMemoryStandingPlanStore(weekOfPushPull()),
-      tab: 0,
+      tab: LiftTab.today,
     );
 
-    await tester.tap(find.text('Start push'));
+    await tester.tap(find.text('START SESSION'));
     await tester.pumpAndSettle();
     expect(find.byType(ActiveSessionScreen), findsOneWidget);
 
@@ -192,11 +196,25 @@ void main() {
     await pumpShell(
       tester,
       InMemoryStandingPlanStore(weekOfPushPull()),
-      tab: 0,
+      tab: LiftTab.today,
     );
 
-    expect(find.text('Start push'), findsNothing);
-    expect(find.text('Start another session'), findsOneWidget);
+    expect(find.text('START SESSION'), findsNothing);
+    expect(find.text('START ANOTHER SESSION'), findsOneWidget);
+  });
+
+  testWidgets("You outlines the week's days still to do", (tester) async {
+    await pumpShell(
+      tester,
+      InMemoryStandingPlanStore(weekOfPushPull()),
+      tab: LiftTab.you,
+    );
+    Finder day(String label) => find.byWidgetPredicate(
+      (w) => w is Semantics && w.properties.label == label,
+    );
+    expect(day('Monday 21 December, today, planned'), findsOneWidget);
+    expect(day('Tuesday 22 December, still to come'), findsOneWidget);
+    expect(day('Wednesday 23 December, planned'), findsOneWidget);
   });
 
   testWidgets('changing the workout changes the day', (tester) async {
@@ -263,13 +281,13 @@ void main() {
     final plans = InMemoryStandingPlanStore(_coachPlan);
     await pumpShell(tester, plans);
 
-    await tester.tap(find.text('Change your week'));
+    await tester.tap(find.text('EDIT THE WEEK'));
     await tester.pumpAndSettle();
     // Lower is on Thursday, and on offer everywhere beside the workouts.
     await tester.tap(chip('Thursday', 'Rest'));
     await tester.tap(chip('Friday', 'Lower'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Save 2 days a week'));
+    await tester.tap(find.text('SAVE 2 DAYS A WEEK'));
     await tester.pumpAndSettle();
 
     final plan = (await plans.active())!;
@@ -284,10 +302,12 @@ void main() {
   testWidgets('a week that was not changed cannot be saved', (tester) async {
     await pumpShell(tester, InMemoryStandingPlanStore(weekOfPushPull()));
 
-    await tester.tap(find.text('Change your week'));
+    await tester.tap(find.text('EDIT THE WEEK'));
     await tester.pumpAndSettle();
 
-    final save = tester.widget<PrimaryButton>(find.byType(PrimaryButton));
+    final save = tester.widget<SlabButton>(
+      find.widgetWithText(SlabButton, 'SAVE 2 DAYS A WEEK'),
+    );
     expect(save.label, 'Save 2 days a week');
     expect(save.onPressed, isNull);
   });

@@ -43,6 +43,13 @@ number:
   front page, *Your workouts* reworked, and the launch. It replaces the
   redesign's Track (R1, R12 and the workouts row).
 
+## In 3.0.0
+
+Being built. [lift-3.0.0.md](lift-3.0.0.md) has the rulings, the pieces and
+where each stands. The app has four tabs, Today, Plan, Coach and You
+([ADR-0013](decisions/0013-the-coach-is-a-tab.md)): what the lists below call
+Track is Today, Profile is You, and the coach's floating C is the Coach tab.
+
 ## In 2.0.1
 
 **Released 30 October 2026** (build 55 on iOS, 56 on Android): the App Store's
@@ -102,8 +109,9 @@ lifter would notice is recorded.
   that moves a movement, and *Start training* lands on Track with nothing of
   the practice kept anywhere. Coaching and plans are said to be a subscription
   and logging not; sessions are said to stay on the phone until somebody signs
-  in. *I already have an account* goes through sign-in and straight into the
-  app. Shown once, never to anybody upgrading from 2.0.0, and played again
+  in. (In 3.0.0 the walk is through Today, Plan, Coach, You and Settings, and
+  ends on Today.) *I already have an account* goes through sign-in and straight
+  into the app. Shown once, never to anybody upgrading from 2.0.0, and played again
   from Settings › *Show me around*. Track's first card no longer promises a
   backup to somebody signed out.
 

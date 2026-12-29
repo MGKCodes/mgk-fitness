@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mgk_run/src/features/health/domain/run_heart.dart';
+import 'package:mgk_health/mgk_health.dart';
 import 'package:mgk_run/src/features/recording/data/live_readout_recorder.dart';
 import 'package:mgk_run/src/features/recording/data/platform_live_readout.dart';
 import 'package:mgk_run/src/features/recording/domain/live_readout.dart';

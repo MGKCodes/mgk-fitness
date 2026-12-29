@@ -18,12 +18,14 @@
 /// through the coach's server with the lifter's session, and the coach is the
 /// paid half. Nothing here needs it either. These are statements about
 /// controls the lifter can see, and a statement has no wrong answer to
-/// recover from. **No network, anywhere in the walkthrough**, the practice
-/// set included.
+/// recover from. **No request to the coach, anywhere in the walkthrough**, the
+/// practice set included. (A subscriber playing it again from Settings has
+/// their own stored conversation read back when the Coach tab opens, as it is
+/// whenever they open it.)
 ///
 /// ## The rules the lines keep
 ///
-/// - **The price is said once, plainly, where the C is.** "Coaching is a
+/// - **The price is said once, plainly, where the coach is.** "Coaching is a
 ///   subscription. Logging never is." A coach that introduces itself and is
 ///   then found to cost money has hidden something. No figure: prices are the
 ///   store's, and a number written here would be wrong in every other
@@ -60,7 +62,7 @@ const String kWelcomeStart = 'Get started';
 /// account has a reason to be here already, and can play it from Settings.
 const String kWelcomeHaveAccount = 'I already have an account';
 
-/// The last step's one button, which ends the walkthrough on Track.
+/// The last step's one button, which ends the walkthrough on Today.
 const String kWalkthroughStart = 'Start training';
 
 /// The card's two buttons on every other step.
@@ -72,9 +74,10 @@ const String kShowMeAround = 'Show me around';
 
 /// Where a step is shown.
 enum WalkthroughPlace {
-  track,
+  today,
   plan,
-  profile,
+  coach,
+  you,
 
   /// The practice session, a real session screen over an in-memory recorder
   /// that nothing keeps (`PracticeSession`).
@@ -84,27 +87,30 @@ enum WalkthroughPlace {
 /// The walkthrough, in order: over the shell, then in a practice session.
 ///
 /// **Each step names a control, and a control that is not drawn is a step
-/// that is not shown.** The C is not drawn with the coach switched off;
-/// *Your workouts* is not behind Track's button while a session is open; a
+/// that is not shown.** There is no Coach tab with the coach switched off;
+/// *Your workouts* is not behind Today's button while a session is open; a
 /// build with no database has no workouts at all. The walkthrough never
 /// points at nothing.
 ///
 /// The words are the owner's (29 October 2026), kept as given except where a
-/// control did not fit them, each said on the step it changes.
+/// control did not fit them, each said on the step it changes. The four tabs
+/// of 3.0.0 (decision 0013) renamed two places and moved the coach onto the
+/// bar, and the lines that named them follow; the tabs are lit in the order
+/// they sit.
 enum WalkthroughStep {
-  track(
-    WalkthroughPlace.track,
+  today(
+    WalkthroughPlace.today,
     WalkthroughSpot.start,
-    'Track is where you log. Start a session here and log it set by set. It '
+    'Today is where you log. Start a session here and log it set by set. It '
     'works with no signal.',
   ),
 
   /// **"This opens your workouts." is added to the owner's line.** TR3 took
-  /// the saved workouts off Track: they are behind *Start a session*, which
+  /// the saved workouts off the front page: they are behind *Start a session*, which
   /// on a new install is the same button the step before lit. Without the
   /// first sentence the same button is lit twice with no reason given.
   workouts(
-    WalkthroughPlace.track,
+    WalkthroughPlace.today,
     WalkthroughSpot.workouts,
     'This opens your workouts. Save a session as a workout and next time it '
     'starts with every set filled in.',
@@ -120,29 +126,30 @@ enum WalkthroughStep {
     'working around. Plans come with the subscription.',
   ),
 
-  profile(
-    WalkthroughPlace.profile,
-    WalkthroughSpot.profileTab,
-    'Profile keeps your history, your bests and your progress photos.',
+  /// The tab, with the door or the conversation open behind the veil, and the
+  /// price. Skipped when there is no Coach tab: the coach switched off, or a
+  /// build with no coach.
+  coach(
+    WalkthroughPlace.coach,
+    WalkthroughSpot.coachTab,
+    'And this is me. Open Coach any time to ask about your training. Coaching '
+    'is a subscription. Logging never is.',
+  ),
+
+  you(
+    WalkthroughPlace.you,
+    WalkthroughSpot.youTab,
+    'Your history, your bests and your progress photos are under You.',
   ),
 
   /// Said to somebody signed out. Somebody signed in, replaying it from
   /// Settings, is told [kSettingsLineSignedIn] instead: their sessions do not
   /// stay on the phone, and an offer to sign in would be wrong twice.
   settings(
-    WalkthroughPlace.profile,
+    WalkthroughPlace.you,
     WalkthroughSpot.settings,
     'Your sessions stay on this phone. Sign in from Settings whenever you '
     'want them backed up.',
-  ),
-
-  /// Skipped when the C is not drawn: the coach switched off, or a build
-  /// with no coach.
-  coach(
-    null,
-    WalkthroughSpot.coach,
-    'And this is me. Tap the C any time to ask about your training. Coaching '
-    'is a subscription. Logging never is.',
   ),
 
   /// Lights nothing; the next step opens the practice session.
@@ -179,15 +186,15 @@ enum WalkthroughStep {
   reorder(
     WalkthroughPlace.practice,
     WalkthroughSpot.movement,
-    'Hold a movement and drag it to change the order.',
+    'Hold a lift and drag it to change the order.',
   ),
 
   /// The last step: [kWalkthroughStart], and no Skip, since the button is the
-  /// way out. Closes the practice session and lands on Track.
+  /// way out. Closes the practice session and lands on Today.
   done(
     WalkthroughPlace.practice,
     null,
-    "That's it. Your real sessions start from Track.",
+    "That's it. Your real sessions start from Today.",
   );
 
   const WalkthroughStep(
@@ -198,7 +205,7 @@ enum WalkthroughStep {
   });
 
   /// Where the step is shown. Null stays wherever the step before left the
-  /// app: the C floats over every tab.
+  /// app.
   final WalkthroughPlace? place;
 
   /// The control the step lights. Null lights nothing.

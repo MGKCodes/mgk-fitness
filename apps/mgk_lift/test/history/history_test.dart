@@ -2,14 +2,23 @@ import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_lift/src/core/database/app_database.dart';
+import 'package:mgk_lift/src/design/design.dart';
+import 'package:mgk_lift/src/features/home/domain/lift_tab.dart';
 import 'package:mgk_lift/src/features/home/presentation/lift_shell.dart';
 import 'package:mgk_lift/src/features/stats/data/drift_session_history.dart';
 import 'package:mgk_lift/src/features/stats/presentation/history_screen.dart';
 import 'package:mgk_lift/src/features/sync/data/sync_queue.dart';
+import 'package:mgk_lift/src/features/sync/domain/sync_status.dart';
+import 'package:mgk_lift/src/features/sync/presentation/backup_scheduler.dart';
 import 'package:mgk_lift/src/features/tracking/data/drift_session_recorder.dart';
 import 'package:mgk_lift/src/features/tracking/domain/session.dart';
 import 'package:mgk_lift/src/features/tracking/domain/session_recorder.dart';
 import 'package:mgk_lift/src/features/tracking/presentation/session_summary_screen.dart';
+import 'package:mgk_ui/mgk_ui.dart';
+import 'package:mgk_units/mgk_units.dart';
+
+import '../tracking/phone_sizes.dart';
+import '../tracking/session_driver.dart';
 
 /// Phase 6 — history you can fix: every session, each one openable, editable
 /// with the session screen's own rules, and deletable with Undo.
@@ -201,7 +210,7 @@ void main() {
       expect(opened, <String>['b']);
     });
 
-    testWidgets('the first week starts below the glass bar, not under it', (
+    testWidgets('the first week starts below the head, not under it', (
       tester,
     ) async {
       await tester.pumpWidget(
@@ -216,9 +225,139 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         tester.getTopLeft(find.text('THIS WEEK')).dy,
-        greaterThanOrEqualTo(tester.getBottomLeft(find.byType(AppBar)).dy),
+        greaterThanOrEqualTo(tester.getBottomLeft(find.byType(PageHead)).dy),
       );
     });
+
+    /// Three sets of five at 100 kg.
+    Session lifted(String id, DateTime at, {String name = 'Push'}) => Session(
+      id: id,
+      name: name,
+      startedAt: at,
+      endedAt: at.add(const Duration(minutes: 64)),
+      exercises: <SessionExercise>[
+        SessionExercise(
+          id: 'e-$id',
+          name: 'Barbell Bench Press',
+          orderIndex: 0,
+          sets: <SessionSet>[
+            for (var n = 1; n <= 3; n++)
+              SessionSet(
+                id: '$id-$n',
+                setNumber: n,
+                reps: 5,
+                weightKg: 100,
+                isCompleted: true,
+              ),
+          ],
+        ),
+      ],
+    );
+
+    HistoryScreen history(
+      List<Session> log, {
+      MassUnit unit = MassUnit.kilograms,
+      ValueNotifier<BackupStatus>? backup,
+    }) => HistoryScreen(
+      now: DateTime(2026, 9, 29, 12),
+      log: log,
+      massUnit: unit,
+      backup: backup,
+      onOpen: (_) {},
+    );
+
+    testWidgets('a row says the date, time, sets and load, as You does', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await pumpPhone(
+        tester,
+        history(<Session>[lifted('a', DateTime(2026, 9, 28, 18))]),
+      );
+      expect(
+        find.bySemanticsLabel('Push, Mon 28 Sep, 1h 04m, 3 sets, 1,500 kg'),
+        findsOneWidget,
+      );
+      expect(find.byType(PhotoBackdrop), findsNothing);
+      semantics.dispose();
+    });
+
+    testWidgets('in pounds', (tester) async {
+      await pumpPhone(
+        tester,
+        history(<Session>[
+          lifted('a', DateTime(2026, 9, 28, 18)),
+        ], unit: MassUnit.pounds),
+      );
+      expect(find.textContaining('lb'), findsOneWidget);
+      expect(find.textContaining('kg'), findsNothing);
+    });
+
+    testWidgets('nothing logged says so', (tester) async {
+      await pumpPhone(tester, history(const <Session>[]));
+      expect(find.text('Nothing logged yet.'), findsOneWidget);
+      expect(find.byTooltip('Back'), findsOneWidget);
+    });
+
+    testWidgets('marks the one not backed up, and only when signed in', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final status = ValueNotifier<BackupStatus>(
+        const BackupStatus(
+          pending: SyncPending(
+            workouts: 1,
+            lastSyncedAt: null,
+            waitingIds: <String>{'a'},
+          ),
+        ),
+      );
+      await pumpPhone(
+        tester,
+        history(<Session>[
+          lifted('a', DateTime(2026, 9, 28, 18)),
+          lifted('b', DateTime(2026, 9, 23, 18)),
+        ], backup: status),
+      );
+      expect(find.byTooltip('Not backed up yet'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(RegExp('not backed up yet')),
+        findsOneWidget,
+      );
+
+      status.value = BackupStatus(
+        state: BackupState.signedOut,
+        pending: status.value.pending,
+      );
+      await tester.pump();
+      expect(find.byTooltip('Not backed up yet'), findsNothing);
+      semantics.dispose();
+    });
+
+    for (final phone in kTightPhones) {
+      testWidgets('fits at ${phone.name}, full and empty', (tester) async {
+        await pumpPhone(
+          tester,
+          history(<Session>[
+            for (var i = 0; i < 9; i++)
+              lifted(
+                '$i',
+                DateTime(2026, 9, 28 - 3 * i, 18),
+                name: 'Upper body, heavy, the long version',
+              ),
+          ]),
+          size: phone.size,
+          text: phone.text,
+        );
+        await scrollThrough(tester);
+        await pumpPhone(
+          tester,
+          history(const <Session>[]),
+          size: phone.size,
+          text: phone.text,
+        );
+      });
+    }
   });
 
   group('a past session\'s page', () {
@@ -243,11 +382,12 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Session summary'), findsOneWidget);
-      expect(find.text('Wednesday 23 Sep  ·  Push'), findsOneWidget);
+      expect(find.text('PUSH, WED 23 SEP'), findsOneWidget);
+      expect(find.byTooltip('Back'), findsOneWidget);
+      expect(find.byTooltip('Ask the coach'), findsNothing);
       expect(find.text('Back to Track'), findsNothing);
       expect(find.text('Talk it over with your coach'), findsNothing);
-      await tester.tap(find.text('Edit session'));
+      await tester.tap(slab('Edit session'));
       await tester.tap(find.text('Delete session'));
       expect(edits, 1);
       expect(deletes, 1);
@@ -271,7 +411,7 @@ void main() {
               idFactory: () => 'e-${++n}',
             ),
             history: DriftSessionHistory(db),
-            initialTab: 2,
+            initialTab: LiftTab.you,
           ),
         ),
       );
@@ -286,7 +426,7 @@ void main() {
 
       await tester.tap(find.text('Delete session'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(TextButton, 'Delete'));
+      await tester.tap(slab('Delete'));
       await tester.pumpAndSettle();
 
       expect(await DriftSessionHistory(db).all(), isEmpty);
@@ -303,21 +443,24 @@ void main() {
       await finished('past', rows: 2, ticked: 1);
       await openFromProfile(tester);
 
-      await tester.tap(find.text('Edit session'));
+      await tester.tap(slab('Edit session'));
       await tester.pumpAndSettle();
 
-      expect(find.text('EDITING'), findsOneWidget);
+      expect(find.textContaining('Editing, '), findsOneWidget);
+      await sessionMenu(tester);
       expect(find.text('Discard session'), findsNothing);
-      // Tick the second set: no rest timer while editing.
-      await tester.tap(find.byTooltip('Mark done').first);
+      await tester.tapAt(const Offset(10, 10));
       await tester.pumpAndSettle();
-      expect(find.text('RESTING'), findsNothing);
+      // Log the second set: no rest while editing, and none to start.
+      expect(find.textContaining(RegExp('^REST')), findsNothing);
+      await logSet(tester);
+      expect(find.textContaining(RegExp('^REST')), findsNothing);
 
-      await tester.tap(find.widgetWithText(FilledButton, 'Done'));
+      await tester.tap(headerButton('Done'));
       await tester.pumpAndSettle();
 
       // Back on the session's page, as it now is.
-      expect(find.text('Edit session'), findsOneWidget);
+      expect(slab('Edit session'), findsOneWidget);
       final log = await DriftSessionHistory(db).all();
       expect(log.single.completedSets, 2);
     });

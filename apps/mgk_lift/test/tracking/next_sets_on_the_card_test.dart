@@ -8,11 +8,13 @@ import 'package:mgk_lift/src/features/tracking/presentation/active_session_scree
 import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
 
+import 'session_driver.dart';
+
 /// A session says why each movement opened at the weight it did.
 ///
 /// The app worked the weight out and then kept the reason to itself: the
 /// fields held a number and nothing said where it came from. The same call
-/// that fills the sets in now writes one line under the movement's name.
+/// that fills the sets in now writes one line under what is in hand.
 void main() {
   late AppDatabase db;
   late DriftSessionRecorder recorder;
@@ -113,6 +115,10 @@ void main() {
       find.text('Up to 82.5 kg. You got all 3 sets of 8 at 80 kg.'),
       findsOneWidget,
     );
+    expect(find.text('Last time, 18 Dec: 80 kg for 8, 8, 8.'), findsOneWidget);
+    expect(find.textContaining('20 kg again'), findsNothing);
+    await tester.tap(liftName('Cable Fly'));
+    await tester.pumpAndSettle();
     expect(
       find.text('20 kg again. All 3 sets of 12 moves it up.'),
       findsOneWidget,
@@ -124,6 +130,10 @@ void main() {
     expect(fly.sets.map((s) => s.weightKg), <double>[20, 20, 20]);
     expect(fly.sets.map((s) => s.reps), <int>[12, 12, 12]);
     // Never done, and the workout names no reps: nothing to say.
+    await tester.tap(liftName('Dips'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Last time'), findsNothing);
+    expect(find.textContaining('again'), findsNothing);
     expect(find.textContaining('comfortably'), findsNothing);
   });
 

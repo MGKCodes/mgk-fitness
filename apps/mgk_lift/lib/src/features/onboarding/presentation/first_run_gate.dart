@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:mgk_ui/mgk_ui.dart' show AppColors;
 
 import '../../auth/domain/account.dart';
 import '../../auth/presentation/sign_in_screen.dart';
@@ -249,7 +250,10 @@ class _FirstRunGateState extends State<FirstRunGate> {
     // curtain, and a loader that flashes before a first impression reads as
     // a fault. Blank also means the welcome never flashes for somebody who
     // has seen it.
-    _Arrival.reading => const Scaffold(body: SizedBox.shrink()),
+    _Arrival.reading => const Scaffold(
+      backgroundColor: AppColors.ground,
+      body: SizedBox.shrink(),
+    ),
     _Arrival.welcome || _Arrival.signingIn => WelcomeScreen(
       onGetStarted: _getStarted,
       onHaveAccount: widget.auth == null ? null : () => unawaited(_signIn()),

@@ -4,8 +4,12 @@ import 'package:mgk_units/mgk_units.dart';
 
 import '../../legal/domain/legal_copy.dart';
 import '../../legal/presentation/legal_document_screen.dart';
+import '../../../design/design.dart';
 import '../domain/coach.dart';
+import '../domain/coach_questions.dart';
+import 'coach_conversation.dart';
 import 'coach_history_sheet.dart';
+import 'day_label.dart';
 
 /// The conversation.
 ///
@@ -32,6 +36,10 @@ class CoachScreen extends StatefulWidget {
     this.transcript,
     this.opener,
     this.ask,
+    this.questions,
+    this.draft,
+    this.asTab = false,
+    this.now,
     this.massUnit = MassUnit.kilograms,
   });
 
@@ -61,6 +69,24 @@ class CoachScreen extends StatefulWidget {
   /// it and not above.
   final String? ask;
 
+  /// Questions asked elsewhere while this screen stays open, each sent as
+  /// [ask] is: the Coach tab, which a note on Today asks from another tab.
+  final CoachQuestions? questions;
+
+  /// What is written and not sent, when it has to outlive this screen: the
+  /// Coach tab is built again whenever its conversation is read again, and a
+  /// question half written is still the lifter's. Null keeps it here.
+  final TextEditingController? draft;
+
+  /// Drawn as the Coach tab rather than as a sheet: under Lift's own heading,
+  /// with no handle to drag and no close, since there is nothing to go back
+  /// to (decision 0013).
+  final bool asTab;
+
+  /// What the days above the turns are named against. Null is the wall clock;
+  /// the plates and the preview pin it.
+  final DateTime? now;
+
   /// What the lifter works in. Only the asked-for values read it — height and
   /// weight are offered in the system they already use everywhere else, and
   /// height follows the mass unit rather than carrying a preference of its own.
@@ -72,11 +98,25 @@ class CoachScreen extends StatefulWidget {
 
 class _CoachScreenState extends State<CoachScreen> with WidgetsBindingObserver {
   final List<CoachTurn> _turns = <CoachTurn>[];
-  final TextEditingController _input = TextEditingController();
+  late final TextEditingController _input =
+      widget.draft ?? TextEditingController();
   final ScrollController _scroll = ScrollController();
 
   bool _waiting = false;
   CoachFailure? _failure;
+
+  /// The question [_failure] is about, for "Try again".
+  String? _unanswered;
+
+  /// Round the field, to know whether the keyboard is up for it.
+  final FocusNode _writing = FocusNode(
+    canRequestFocus: false,
+    skipTraversal: true,
+    debugLabel: 'Coach field',
+  );
+
+  /// How much of the screen the keyboard had taken when it last changed.
+  double _keyboard = 0;
   int _counter = 0;
 
   /// Where the newest turn sits in a counted sequence, if it is in one.
@@ -89,7 +129,7 @@ class _CoachScreenState extends State<CoachScreen> with WidgetsBindingObserver {
     return (step, total);
   }
 
-  /// The value under the slider, while a turn is asking for one. Reset on every
+  /// The value on the wheel, while a turn is asking for one. Reset on every
   /// new ask, so the previous answer never becomes the next question's default.
   double? _asked;
 
@@ -107,6 +147,8 @@ class _CoachScreenState extends State<CoachScreen> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    _ask = widget.ask;
+    widget.questions?.addListener(_sendAsk);
     WidgetsBinding.instance.addObserver(this);
     final transcript = widget.transcript;
     if (transcript != null) {
@@ -118,11 +160,29 @@ class _CoachScreenState extends State<CoachScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) => _sendAsk());
   }
 
-  /// Sends [CoachScreen.ask], once.
+  /// [CoachScreen.ask], until it has been sent.
+  String? _ask;
+
+  /// Sends whatever question is waiting, once: [CoachScreen.ask], then
+  /// [CoachScreen.questions].
+  ///
+  /// Left waiting while the stored conversation is being read, so it lands
+  /// under it, and while the coach is answering, which takes one question at a
+  /// time. Both call this again when they are done.
   void _sendAsk() {
-    final ask = widget.ask;
-    if (ask == null || !mounted) return;
+    if (!mounted || _resuming || _waiting) return;
+    final ask = _ask ?? widget.questions?.take();
+    _ask = null;
+    if (ask == null) return;
     _sendText(ask, startsSession: true);
+  }
+
+  @override
+  void didUpdateWidget(CoachScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.questions == widget.questions) return;
+    oldWidget.questions?.removeListener(_sendAsk);
+    widget.questions?.addListener(_sendAsk);
   }
 
   /// The session boundary, applied on the way back in.
@@ -139,6 +199,47 @@ class _CoachScreenState extends State<CoachScreen> with WidgetsBindingObserver {
     if (last == null) return;
     if (DateTime.now().difference(last) <= coachSessionWindow) return;
     _conversationId = null;
+  }
+
+  /// Follows the conversation up as the keyboard rises, or the keyboard would
+  /// stand over the last thing said.
+  ///
+  /// Read from the view: the shell takes the keyboard out of [MediaQuery]
+  /// before this screen sees it. Only for this screen's own field, since the
+  /// tab stays built while something is written on another one.
+  @override
+  void didChangeMetrics() {
+    if (!mounted) return;
+    final keyboard = View.of(context).viewInsets.bottom;
+    final rising = keyboard > _keyboard;
+    _keyboard = keyboard;
+    if (!rising || !_writing.hasFocus) return;
+    // At once rather than eased: the keyboard is the thing moving, and this is
+    // called again for every step of it.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_scroll.hasClients) return;
+      _scroll.jumpTo(_scroll.position.maxScrollExtent);
+    });
+  }
+
+  /// How tall the conversation was when it was last laid out.
+  double? _room;
+
+  /// Keeps the end in view as the field grows a line at a time and takes the
+  /// room from the conversation. Only when the end was in view before: a
+  /// lifter reading further up while they write stays where they are.
+  bool _followField(ScrollMetricsNotification moved) {
+    if (moved.depth != 0) return false;
+    final metrics = moved.metrics;
+    final taken = (_room ?? 0) - metrics.viewportDimension;
+    _room = metrics.viewportDimension;
+    if (taken <= 0 || !_writing.hasFocus) return false;
+    if (metrics.extentAfter > taken + 1) return false;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_scroll.hasClients) return;
+      _scroll.jumpTo(_scroll.position.maxScrollExtent);
+    });
+    return false;
   }
 
   /// Draws the stored conversation, then scrolls to the end of it.
@@ -189,13 +290,22 @@ class _CoachScreenState extends State<CoachScreen> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    widget.questions?.removeListener(_sendAsk);
     WidgetsBinding.instance.removeObserver(this);
-    _input.dispose();
+    if (widget.draft == null) _input.dispose();
     _scroll.dispose();
+    _writing.dispose();
     super.dispose();
   }
 
-  Future<void> _send() => _sendText(_input.text);
+  /// Sends what was typed. Only this empties the field: a question that was
+  /// tapped leaves whatever was half written where it is.
+  Future<void> _send() async {
+    final text = _input.text;
+    if (text.trim().isEmpty || _waiting) return;
+    _input.clear();
+    await _sendText(text);
+  }
 
   /// Sends [raw], whether it was typed or tapped.
   ///
@@ -214,7 +324,6 @@ class _CoachScreenState extends State<CoachScreen> with WidgetsBindingObserver {
     if (text.isEmpty || _waiting) return;
 
     if (startsSession) _conversationId = null;
-    final conversation = _conversationId ??= newCoachConversationId();
 
     setState(() {
       _turns.add(
@@ -225,9 +334,24 @@ class _CoachScreenState extends State<CoachScreen> with WidgetsBindingObserver {
           at: DateTime.now(),
         ),
       );
-      _input.clear();
+    });
+    await _deliver(text);
+  }
+
+  /// Sends the unanswered question again, as it was. It is already on screen,
+  /// so nothing is added to the conversation but the answer.
+  Future<void> _tryAgain() async {
+    final text = _unanswered;
+    if (text == null || _waiting) return;
+    await _deliver(text);
+  }
+
+  Future<void> _deliver(String text) async {
+    final conversation = _conversationId ??= newCoachConversationId();
+    setState(() {
       _waiting = true;
       _failure = null;
+      _unanswered = null;
     });
     _toBottom();
 
@@ -253,14 +377,20 @@ class _CoachScreenState extends State<CoachScreen> with WidgetsBindingObserver {
       setState(() {
         _waiting = false;
         _failure = e.failure;
+        _unanswered = text;
       });
     }
     _toBottom();
+    _sendAsk();
   }
 
   void _toBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!_scroll.hasClients) return;
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _scroll.jumpTo(_scroll.position.maxScrollExtent);
+        return;
+      }
       _scroll.animateTo(
         _scroll.position.maxScrollExtent,
         duration: AppMotion.base,
@@ -269,100 +399,124 @@ class _CoachScreenState extends State<CoachScreen> with WidgetsBindingObserver {
     });
   }
 
-  /// The turns, the thinking indicator and whatever the newest turn is
-  /// asking for. Lifted out of build so the top bar can be stacked over it.
-  Widget _conversation(BuildContext context) {
-    return _resuming && _turns.isEmpty
-        // Bounded by SupabaseCoachTranscript.requestTimeout, which is
-        // what keeps this from becoming a spinner nobody can leave.
-        // The composer below stays live throughout.
-        ? const Center(child: CircularProgressIndicator())
-        : _turns.isEmpty && !_waiting
-        ? CoachEmptyState(
-            lead: 'It has read your log',
-            detail:
-                'Ask about any lift, session or week, or start with one of '
-                'these.',
-            // Concrete openers, because "ask me anything" is the least
-            // useful prompt in software. Run's empty coach offers its own
-            // three the same way.
-            suggestions: _openers,
-            onSuggestion: (String s) => _sendText(s, startsSession: true),
-            // Said before the first message rather than discovered later.
-            // The coach keeps notes about somebody's training and their
-            // body; a lifter who has not been told that cannot decide what
-            // to tell it. Settings is where they can read and clear it.
-            footnote:
-                'It also remembers you between conversations. Settings shows '
-                'exactly what it has kept, and clears it.',
-          )
-        : ConversationView(
-            controller: _scroll,
-            // Room for the bar stacked over this. Without it the
-            // first turn opens already underneath the blur.
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              CoachTopBar.height,
-              AppSpacing.lg,
-              AppSpacing.lg,
+  /// The turns, the wait for an answer and whatever the newest turn is
+  /// asking for, or what an empty conversation says.
+  Widget _conversation() {
+    // Room for the heading, which stands over this.
+    final padding = EdgeInsets.fromLTRB(
+      AppSpacing.screen,
+      CoachHeading.heightOf(asTab: widget.asTab) + AppSpacing.xs,
+      AppSpacing.screen,
+      AppSpacing.sm,
+    );
+    if (_turns.isEmpty && !_waiting) {
+      if (_resuming) {
+        // Bounded by SupabaseCoachTranscript.requestTimeout, which is what
+        // keeps this from becoming a spinner nobody can leave. The field below
+        // stays live throughout.
+        return const Center(child: CircularProgressIndicator());
+      }
+      return ConversationOpening(
+        lead: 'It has read your log',
+        detail:
+            'Ask about any lift, session or week, or start with one of these.',
+        // Concrete openers, because "ask me anything" is the least useful
+        // prompt in software.
+        questions: _openers,
+        onQuestion: (s) => _sendText(s, startsSession: true),
+        // Said before the first message rather than discovered later. The
+        // coach keeps notes about somebody's training and their body, and a
+        // lifter who has not been told that cannot decide what to tell it.
+        footnote:
+            'It also remembers you between conversations. Settings shows '
+            'exactly what it has kept, and clears it.',
+        padding: padding,
+      );
+    }
+    final last = _turns.lastOrNull;
+    return ConversationView(
+      controller: _scroll,
+      padding: padding,
+      children: <Widget>[
+        for (final (i, turn) in _turns.indexed) ...<Widget>[
+          if (_dayAbove(i) case final day?)
+            Padding(
+              padding: EdgeInsets.only(
+                top: i == 0 ? 0 : AppSpacing.sm,
+                bottom: AppSpacing.md,
+              ),
+              child: CapLabel(day),
             ),
-            children: <Widget>[
-              for (final turn in _turns) ...<Widget>[
-                // Keyed by the turn, so Entrance plays once when a
-                // message ARRIVES and never again — an un-keyed list
-                // reuses element state positionally and the whole
-                // conversation re-zooms every time somebody speaks.
-                Entrance(
-                  key: ValueKey<String>(turn.id),
-                  // Settling into place reads as something being
-                  // said; a plain fade reads as something loading.
-                  scaleFrom: 0.94,
-                  offset: 8,
-                  child: ConversationBubble(
-                    text: turn.body,
-                    fromCoach: turn.fromCoach,
-                  ),
-                ),
-                // Only under the newest turn. Chips under an old
-                // message offer to answer a question that has already
-                // been answered, and tapping one would send it as
-                // though it were the reply to the latest thing said.
-                if (turn == _turns.last &&
-                    !_waiting &&
-                    turn.suggestions.isNotEmpty)
-                  OptionStack(
-                    options: turn.suggestions,
-                    onSelected: (String o) => _sendText(o, startsSession: true),
-                  ),
-                if (turn == _turns.last && !_waiting && turn.ask != null)
-                  _AskField(
-                    ask: turn.ask!,
-                    massUnit: widget.massUnit,
-                    value: _asked ?? turn.ask!.initial,
-                    onChanged: (v) => setState(() => _asked = v),
-                    onConfirm: () {
-                      final v = _asked ?? turn.ask!.initial;
-                      _asked = null;
-                      _sendText(_render(turn.ask!, v));
-                    },
-                    // Declining is an answer, not a cancel. Age,
-                    // height and weight are health data collected to
-                    // build a plan, and a plan can be built without
-                    // any of them -- worse, but built.
-                    onSkip: () {
-                      _asked = null;
-                      _sendText('Prefer not to say');
-                    },
-                  ),
-              ],
-              if (_waiting) const ThinkingIndicator(),
-              // Attached to the message it refers to, not stranded at
-              // the bottom of the screen with the question at the top.
-              if (_failure case final CoachFailure failure)
-                CoachFailureLine(message: failure.message),
-            ],
-          );
+          // Keyed by the turn, so Entrance plays once when a message ARRIVES
+          // and never again: an un-keyed list reuses element state by position
+          // and the whole conversation would move every time somebody speaks.
+          Entrance(
+            key: ValueKey<String>(turn.id),
+            // A block settles into place. Text on the ground only rises.
+            scaleFrom: turn.fromCoach ? 1 : 0.94,
+            offset: 8,
+            child: ConversationTurn(text: turn.body, fromCoach: turn.fromCoach),
+          ),
+        ],
+        // Only under the newest turn. Tags under an old message offer to
+        // answer a question that has already been answered.
+        if (last != null && !_waiting) ...<Widget>[
+          if (last.suggestions.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+              child: ConversationTags(
+                options: last.suggestions,
+                onSelected: (o) => _sendText(o, startsSession: true),
+              ),
+            ),
+          if (last.ask case final ask?) _askFor(ask),
+        ],
+        if (_waiting) const ConversationWait(),
+        // Attached to the message it refers to, not stranded at the bottom of
+        // the screen with the question at the top.
+        if (_failure case final failure?)
+          ConversationFailure(
+            message: failure.message,
+            onRetry: _canTryAgain(failure) ? _tryAgain : null,
+          ),
+      ],
+    );
   }
+
+  /// Whether sending the same question again could go differently. The others
+  /// are answers about the account, and stay the same however often it is sent.
+  static bool _canTryAgain(CoachFailure failure) => switch (failure) {
+    CoachFailure.serverError || CoachFailure.unavailable => true,
+    CoachFailure.signedOut ||
+    CoachFailure.notEntitled ||
+    CoachFailure.limitReached ||
+    CoachFailure.consentRequired => false,
+  };
+
+  /// The day turn [i] was said on, when it is the first of that day on screen.
+  String? _dayAbove(int i) {
+    final now = widget.now ?? DateTime.now();
+    final day = dayLabel(_turns[i].at, now);
+    return i > 0 && dayLabel(_turns[i - 1].at, now) == day ? null : day;
+  }
+
+  Widget _askFor(CoachAsk ask) => _AskField(
+    ask: ask,
+    massUnit: widget.massUnit,
+    onChanged: (v) => _asked = v,
+    onConfirm: () {
+      final v = _asked ?? ask.initial;
+      _asked = null;
+      _sendText(_render(ask, v));
+    },
+    // Declining is an answer, not a cancel. Age, height and weight are health
+    // data collected to build a plan, and a plan can be built without any of
+    // them: worse, but built.
+    onSkip: () {
+      _asked = null;
+      _sendText('Prefer not to say');
+    },
+  );
 
   /// The questions an empty coach offers, as a lifter would ask them.
   static const List<String> _openers = <String>[
@@ -371,53 +525,161 @@ class _CoachScreenState extends State<CoachScreen> with WidgetsBindingObserver {
     'Was this week enough?',
   ];
 
+  /// Opens the past conversations. **Null where there is nowhere to look**:
+  /// with no transcript wired there are none, and a control that opens an
+  /// empty list is a promise the app cannot keep.
+  VoidCallback? get _openHistory {
+    final transcript = widget.transcript;
+    if (transcript == null) return null;
+    return () => PastConversationsSheet.show(
+      context,
+      transcript: transcript,
+      liveConversationId: _conversationId,
+    );
+  }
+
+  /// The disclosure, at the point of use (Guideline 5.1.2(i)). Shown
+  /// mid-intake as well, unlike history: the questionnaire is where the injury
+  /// notes are typed, so it is the last moment the answer is worth having.
+  void _openDisclosure() => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => const LegalDocumentScreen(document: aiDisclosure),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
-    // **No Scaffold and no AppBar.** The coach is not a page any more — it is
-    // the sheet that slides up over whichever of the three surfaces you were
-    // on, so the chrome it needs is a drag handle rather than a title bar with
-    // a back arrow to a place you never left. Material, because the composer is
-    // a TextField and ink has to land somewhere.
+    // **No Scaffold and no AppBar.** The coach is a tab of the shell, which has
+    // the Scaffold, or a sheet over a session, which is dragged away. Neither
+    // has a back arrow to a place you never left.
     //
-    // The suite's coach sheet (5 October 2026): Lift's design, now in mgk_ui
-    // so Run's coach is drawn by the same pieces. [CoachSheet] paints the
-    // photograph and the glass behind this.
+    // The same conversation in both: [CoachSheet] paints the ground behind it,
+    // and the shell does for the tab.
     return CoachSheetLayout(
-      bar: CoachTopBar(
-        // "[icon] Coach", as Run's says it: the icon is what tells the two
-        // apps' coaches apart.
-        icon: const AssetImage('assets/images/brand/app_icon.png'),
+      bar: CoachHeading(
         progress: _progress,
-        // Only where there is somewhere to look. With no transcript wired
-        // there are no past conversations, and a control that opens an empty
-        // list is a promise the app cannot keep.
-        onHistory: widget.transcript == null
-            ? null
-            : () => PastConversationsSheet.show(
-                context,
-                transcript: widget.transcript!,
-                liveConversationId: _conversationId,
-              ),
-        // The disclosure, at the point of use (Guideline 5.1.2(i)). Shown
-        // mid-intake as well, unlike history: the questionnaire is where the
-        // injury notes are typed, so it is the last moment the answer is
-        // worth having.
-        onDisclosure: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => const LegalDocumentScreen(document: aiDisclosure),
-          ),
-        ),
-        disclosureTooltip: aiDisclosure.title,
-        onClose: () => Navigator.of(context).maybePop(),
+        onHistory: _openHistory,
+        onDisclosure: _openDisclosure,
+        onClose: widget.asTab ? null : () => Navigator.of(context).maybePop(),
       ),
-      conversation: _conversation(context),
-      footer: CoachComposer(
-        controller: _input,
-        enabled: !_waiting,
-        onSend: _send,
+      conversation: NotificationListener<ScrollMetricsNotification>(
+        onNotification: _followField,
+        child: _conversation(),
+      ),
+      footer: Focus(
+        focusNode: _writing,
+        child: ConversationField(
+          controller: _input,
+          enabled: !_waiting,
+          onSend: _send,
+        ),
       ),
     );
   }
+}
+
+/// The head of the conversation: the coach's mark and its name, and the ways
+/// off to the side of it.
+///
+/// Solid until its foot, so a line scrolling under it goes out rather than
+/// showing through the name.
+class CoachHeading extends StatelessWidget {
+  const CoachHeading({
+    super.key,
+    required this.onDisclosure,
+    this.progress,
+    this.onHistory,
+    this.onClose,
+  });
+
+  /// Step and total, in a counted run of questions. The way into old
+  /// conversations is hidden meanwhile: it is an invitation to abandon them.
+  final (int, int)? progress;
+
+  final VoidCallback? onHistory;
+  final VoidCallback onDisclosure;
+
+  /// Closes the sheet. Null on the tab, which has nothing to close and no
+  /// handle to drag.
+  final VoidCallback? onClose;
+
+  static const double _row = 64;
+  static const double _handle = 14;
+
+  /// The room the conversation leaves at its top.
+  static double heightOf({required bool asTab}) =>
+      asTab ? _row : _row + _handle;
+
+  @override
+  Widget build(BuildContext context) {
+    final steps = progress;
+    final close = onClose;
+    return Container(
+      height: heightOf(asTab: close == null),
+      decoration: BoxDecoration(
+        gradient: PhotoGround.gradient(AppColors.ground, const <ScrimStop>[
+          (0, 1),
+          (0.8, 1),
+          (1, 0),
+        ]),
+      ),
+      child: Column(
+        children: <Widget>[
+          if (close != null)
+            const SizedBox(
+              height: _handle,
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: SheetHandle(bottomSpacing: 0),
+              ),
+            ),
+          SizedBox(
+            height: _row,
+            child: Padding(
+              padding: const EdgeInsets.only(
+                left: AppSpacing.screen,
+                right: AppSpacing.sm,
+              ),
+              child: Row(
+                children: <Widget>[
+                  const CoachBadge(size: 28),
+                  const SizedBox(width: 10),
+                  const Expanded(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: CapLabel('Coach', color: AppColors.textPrimary),
+                    ),
+                  ),
+                  if (steps != null) ...<Widget>[
+                    StepProgress(step: steps.$1, total: steps.$2),
+                    const SizedBox(width: AppSpacing.md),
+                  ],
+                  if (onHistory != null && steps == null)
+                    _button(
+                      Icons.history,
+                      'Previous conversations',
+                      onHistory!,
+                    ),
+                  _button(Icons.info_outline, aiDisclosure.title, onDisclosure),
+                  if (close != null) _button(Icons.close, 'Close', close),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _button(IconData icon, String tooltip, VoidCallback onPressed) =>
+      AppIconButton(
+        icon: icon,
+        size: 20,
+        color: AppColors.textSecondary,
+        tooltip: tooltip,
+        onPressed: onPressed,
+      );
 }
 
 /// What the lifter's answer reads as in the transcript.
@@ -443,7 +705,6 @@ class _AskField extends StatelessWidget {
   const _AskField({
     required this.ask,
     required this.massUnit,
-    required this.value,
     required this.onChanged,
     required this.onConfirm,
     required this.onSkip,
@@ -453,7 +714,6 @@ class _AskField extends StatelessWidget {
 
   /// What the lifter works in. Height follows it — see build.
   final MassUnit massUnit;
-  final double value;
   final ValueChanged<double> onChanged;
   final VoidCallback onConfirm;
   final VoidCallback onSkip;
@@ -509,22 +769,16 @@ class _AskField extends StatelessWidget {
     };
 
     return Padding(
-      padding: const EdgeInsets.only(top: AppSpacing.md),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          WheelPicker(
-            label: label,
-            min: min,
-            max: max,
-            initial: initial,
-            format: fmt,
-            onChanged: (v) => onChanged(v.toDouble()),
-            onSkip: onSkip,
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          PrimaryButton(label: 'That is me', onPressed: onConfirm),
-        ],
+      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+      child: ConversationWheel(
+        label: label,
+        min: min,
+        max: max,
+        initial: initial,
+        format: fmt,
+        onChanged: (v) => onChanged(v.toDouble()),
+        onConfirm: onConfirm,
+        onSkip: onSkip,
       ),
     );
   }

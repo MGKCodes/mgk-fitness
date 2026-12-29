@@ -43,6 +43,7 @@ class NextSets {
     this.lastReps = const <int>[],
     this.weeksAway,
     this.then,
+    this.feel,
   });
 
   /// One per set the workout asks for. A zero weight is a blank field.
@@ -68,6 +69,12 @@ class NextSets {
 
   /// The weight the extra reps are earning. Only for [ProgressionCall.reps].
   final Mass? then;
+
+  /// The lifter's answer to "How did it feel?", when it is what made this
+  /// differ from the plain rule: [SessionFeel.allOut] on a rise that was held,
+  /// [SessionFeel.easy] on one that took two steps. Null otherwise, whatever
+  /// they answered.
+  final SessionFeel? feel;
 }
 
 /// Decides what a movement opens with, from what was actually lifted.
@@ -107,6 +114,16 @@ class NextSets {
 /// has to beat the target by [extraReps] before the weight moves. The 2 to 10%
 /// band is the old ACSM guidance (c17-when-to-add-weight), which is a
 /// convention and not a finding, and so is this.
+///
+/// ## How the session felt tempers the rise it earned
+///
+/// Asked when a session ends, and only ever about a rise (decision 0014).
+/// **All out** holds it: the same weight once more, and getting there again
+/// earns it as usual. **Easy** makes it two steps, as long as the two together
+/// are no big jump; past [bigJump] it is one. Any other answer, or none, is
+/// the rule as it stands. So is a weight that did not earn a rise, one that is
+/// coming down, and a return after [gapWeeks] weeks: how a session felt a
+/// month ago says nothing about today.
 ///
 /// ## The target, when the workout names none
 ///
@@ -217,15 +234,17 @@ abstract final class Progression {
     final step = _step(ladder, last.kg, equipment, unit);
     final weeks = now.difference(last.on).inDays ~/ 7;
 
-    NextSets at(double kg, ProgressionCall call) => NextSets(
-      sets: open(kg, target),
-      call: call,
-      weight: Mass.kilograms(kg),
-      from: (kg - last.kg).abs() < _gram ? null : Mass.kilograms(last.kg),
-      target: target,
-      lastReps: last.reps,
-      weeksAway: call == ProgressionCall.returning ? weeks : null,
-    );
+    NextSets at(double kg, ProgressionCall call, {SessionFeel? feel}) =>
+        NextSets(
+          sets: open(kg, target),
+          call: call,
+          feel: feel,
+          weight: Mass.kilograms(kg),
+          from: (kg - last.kg).abs() < _gram ? null : Mass.kilograms(last.kg),
+          target: target,
+          lastReps: last.reps,
+          weeksAway: call == ProgressionCall.returning ? weeks : null,
+        );
 
     // A step down with nowhere to go (the lightest weight there is) is the
     // same weight, and is said as one.
@@ -250,6 +269,29 @@ abstract final class Progression {
           lastReps: last.reps,
           then: Mass.kilograms(higher),
         );
+      }
+      final feel = weeks >= gapWeeks ? null : last.feel;
+      if (feel == SessionFeel.allOut) {
+        // The reps that earned it, so the same session again earns it again.
+        final reps = big ? more : target;
+        return NextSets(
+          sets: open(last.kg, reps),
+          call: ProgressionCall.hold,
+          weight: Mass.kilograms(last.kg),
+          target: reps,
+          lastReps: last.reps,
+          feel: feel,
+        );
+      }
+      if (feel == SessionFeel.easy) {
+        final further = _up(
+          ladder,
+          higher,
+          _step(ladder, higher, equipment, unit),
+        );
+        if (further <= last.kg * (1 + bigJump) + _gram) {
+          return at(further, ProgressionCall.up, feel: feel);
+        }
       }
       return at(higher, ProgressionCall.up);
     }
@@ -330,7 +372,7 @@ abstract final class Progression {
                 s,
       ];
       if (raw.isEmpty) continue;
-      out.add(_Performance.of(session.startedAt, raw));
+      out.add(_Performance.of(session.startedAt, raw, session.feel));
     }
     return out..sort((a, b) => b.on.compareTo(a.on));
   }
@@ -402,15 +444,26 @@ class _Performance {
     required this.raw,
     required this.kg,
     required this.reps,
+    required this.feel,
   });
 
-  factory _Performance.of(DateTime on, List<SessionSet> raw) {
+  factory _Performance.of(
+    DateTime on,
+    List<SessionSet> raw,
+    SessionFeel? feel,
+  ) {
     final counted = <SessionSet>[
       for (final s in raw)
         if (s.reps >= 1) s,
     ];
     if (counted.isEmpty) {
-      return _Performance(on: on, raw: raw, kg: 0, reps: const <int>[]);
+      return _Performance(
+        on: on,
+        raw: raw,
+        kg: 0,
+        reps: const <int>[],
+        feel: feel,
+      );
     }
     // The weight most sets were done at. When several are as common, the
     // middle one, and the lower of two: after 80, 85 and 90 the session opens
@@ -436,6 +489,7 @@ class _Performance {
       on: on,
       raw: raw,
       kg: kg,
+      feel: feel,
       reps: <int>[
         for (final s in counted)
           // A heavier set counts toward the target at this weight: whoever did
@@ -456,6 +510,9 @@ class _Performance {
   /// Reps of the sets done at the working weight or above it, in order. Empty
   /// when nothing was counted in reps.
   final List<int> reps;
+
+  /// How the session it was done in felt.
+  final SessionFeel? feel;
 }
 
 /// The decision, said to a person.
@@ -477,7 +534,11 @@ extension NextSetsDisplay on NextSets {
             ? null
             : 'Pick a weight you could do $target with comfortably, '
                   'and leave a couple in the tank.',
+      ProgressionCall.up when feel == SessionFeel.easy =>
+        'Up two steps to $w. You got $all at $f, and said it was easy.',
       ProgressionCall.up => 'Up to $w. You got $all at $f.',
+      ProgressionCall.hold when feel == SessionFeel.allOut =>
+        'Holding $w. You got every set, and said it was all out.',
       ProgressionCall.hold => '$w again. ${_capital(all)} moves it up.',
       ProgressionCall.reps =>
         '$w again, for $target this time. ${then?.label(unit)} is a big jump, '

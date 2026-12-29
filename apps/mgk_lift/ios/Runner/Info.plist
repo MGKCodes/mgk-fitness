@@ -42,6 +42,19 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>Take progress photos to track your training over time.</string>
+	<!-- Both Health strings are required for the UPLOAD, not only the feature.
+	     What triggers it is the HealthKit entitlement, whatever the code asks
+	     for: App Store Connect refused an upload of Run with error 90683 for a
+	     missing update string while nothing in it wrote to Health. No test
+	     catches it. Do not remove either while the entitlement is there.
+
+	     And say only what is true in them. They describe pieces H1 and H2 of
+	     docs/lift-3.0.0.md; a build without those must not go to review. A
+	     type added to what Lift reads is added to the first string too. -->
+	<key>NSHealthShareUsageDescription</key>
+	<string>Read your heart rate and active energy from Health during the sessions you record in Lift, to show your heart rate and calories on each session. Workouts are asked for because heart rate is measured during one. Lift does not import your other workouts, and nothing read from Health is sent to your coach.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Save each session you record in Lift to Health as a workout, with the time it took and what Health measured during it, so your sessions are in Health too.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Import existing progress photos to include in your training timelapse.</string>
 	<key>UIApplicationSceneManifest</key>

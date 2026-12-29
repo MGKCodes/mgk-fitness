@@ -8,11 +8,13 @@ import 'package:mgk_lift/src/features/tracking/data/drift_session_recorder.dart'
 import 'package:mgk_lift/src/features/tracking/domain/rest_alerts.dart';
 import 'package:mgk_lift/src/features/tracking/domain/rest_lengths.dart';
 import 'package:mgk_lift/src/features/tracking/presentation/active_session_screen.dart';
-import 'package:mgk_lift/src/features/tracking/presentation/exercise_card.dart';
 import 'package:mgk_lift/src/features/tracking/presentation/exercise_picker_sheet.dart';
+import 'package:mgk_lift/src/features/tracking/presentation/set_number_field.dart';
+import 'package:mgk_lift/src/design/design.dart';
 import 'package:mgk_lift/src/features/settings/domain/unit_preferences.dart';
 import 'package:mgk_lift/src/features/settings/presentation/settings_screen.dart';
-import 'package:mgk_ui/mgk_ui.dart';
+
+import 'session_driver.dart';
 
 /// The in-workout gaps the 2026-09-29 competitor research found, closed:
 /// a rest alert that reaches a locked phone, rest remembered per movement,
@@ -32,8 +34,8 @@ void main() {
 
   tearDown(() async => db.close());
 
-  /// A session with one movement per name, two sets each, reps filled so a
-  /// tick is allowed.
+  /// A session with one movement per name, two sets each, reps filled so they
+  /// can be logged.
   Future<void> seed(List<String> names) async {
     await recorder.start();
     for (final name in names) {
@@ -72,8 +74,8 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> tickFirst(WidgetTester tester) async {
-    await tester.tap(find.byTooltip('Mark done').first);
+  Future<void> logFirst(WidgetTester tester) async {
+    await logSet(tester);
     await tester.pumpAndSettle();
   }
 
@@ -107,7 +109,7 @@ void main() {
       final alerts = FakeRestAlerts();
       await pump(tester, alerts: alerts);
 
-      await tickFirst(tester);
+      await logFirst(tester);
       await background(tester);
 
       expect(alerts.scheduledAt, now.add(const Duration(seconds: 90)));
@@ -121,7 +123,7 @@ void main() {
       final alerts = FakeRestAlerts();
       await pump(tester, alerts: alerts);
 
-      await tickFirst(tester);
+      await logFirst(tester);
       await background(tester);
       await foreground(tester);
 
@@ -146,7 +148,7 @@ void main() {
       final alerts = FakeRestAlerts(isAllowed: false, wasAsked: false);
       await pump(tester, alerts: alerts);
 
-      await tickFirst(tester);
+      await logFirst(tester);
       expect(find.textContaining('buzz when rest is over'), findsOneWidget);
       // Offered is answered: never offered again, whatever they do next.
       expect(alerts.wasAsked, isTrue);
@@ -163,7 +165,7 @@ void main() {
       final alerts = FakeRestAlerts(wasAsked: false);
       await pump(tester, alerts: alerts);
 
-      await tickFirst(tester);
+      await logFirst(tester);
       expect(find.textContaining('buzz when rest is over'), findsNothing);
     });
   });
@@ -180,7 +182,7 @@ void main() {
         }),
       );
 
-      await tickFirst(tester);
+      await logFirst(tester);
 
       expect(find.text('3:00'), findsOneWidget);
     });
@@ -192,8 +194,8 @@ void main() {
       final lengths = InMemoryRestLengths();
       await pump(tester, lengths: lengths);
 
-      await tickFirst(tester);
-      await tester.tap(find.text('+30s'));
+      await logFirst(tester);
+      await tester.tap(slab('+30 s'));
       await tester.pumpAndSettle();
 
       expect((await lengths.all())['squat'], const Duration(minutes: 2));
@@ -218,14 +220,14 @@ void main() {
     ) async {
       final alerts = FakeRestAlerts(isAllowed: false);
       await openSettings(tester, alerts);
-      expect(find.widgetWithText(SettingsRow, 'Off'), findsOneWidget);
+      expect(find.widgetWithText(LiftRow, 'Off'), findsOneWidget);
 
       alerts.isAllowed = true;
       await tester.tap(find.text('Rest timer alerts'));
       await tester.pumpAndSettle();
 
       expect(alerts.calls, contains('ask'));
-      expect(find.widgetWithText(SettingsRow, 'On'), findsOneWidget);
+      expect(find.widgetWithText(LiftRow, 'On'), findsOneWidget);
       // What On means, behind the row.
       await tester.tap(find.text('Rest timer alerts'));
       await tester.pumpAndSettle();
@@ -239,7 +241,7 @@ void main() {
       await openSettings(tester, alerts);
       await tester.tap(find.text('Rest timer alerts'));
       await tester.pumpAndSettle();
-      expect(find.widgetWithText(SettingsRow, 'Not allowed'), findsOneWidget);
+      expect(find.widgetWithText(LiftRow, 'Not allowed'), findsOneWidget);
 
       await tester.tap(find.text('Rest timer alerts'));
       await tester.pumpAndSettle();
@@ -279,16 +281,16 @@ void main() {
     });
   });
 
-  /// Reordering, in place (29 October 2026): a movement is held by its
-  /// picture and name — or a folded one anywhere — and dragged where it sits,
-  /// carried folded to its header. It replaced a button at the foot of the
-  /// list and a sheet of its own.
+  /// Reordering, in place (decision 0005): a movement is held by its name on
+  /// the sheet and dragged where it sits. Its row goes with it, squares and
+  /// all, so nothing has to fold first.
   group('moving a movement, by holding it', () {
     Future<List<String>> storedOrder() async => <String>[
       for (final e in (await recorder.current())!.exercises) e.name,
     ];
 
-    Finder card(int i) => find.byType(ExerciseCard).at(i);
+    /// From one row of the sheet to the next, a little past the middle.
+    const row = 52.0;
 
     /// Holds [from] past the long-press delay, drags it by [by] in small steps
     /// as a thumb would, and lets go.
@@ -331,8 +333,11 @@ void main() {
       await pump(tester);
       final haptics = recordHaptics(tester);
 
-      final up = tester.getTopLeft(card(0)).dy - tester.getTopLeft(card(1)).dy;
-      await holdAndDrag(tester, find.text('Incline press'), Offset(0, up));
+      await holdAndDrag(
+        tester,
+        liftName('Incline press'),
+        const Offset(0, -row),
+      );
 
       expect(await storedOrder(), <String>['Incline press', 'Bench press']);
       final stored = (await recorder.current())!.exercises;
@@ -348,197 +353,124 @@ void main() {
       );
       // And the screen agrees, without waiting to be reopened.
       expect(
-        tester.getTopLeft(find.text('Incline press')).dy,
-        lessThan(tester.getTopLeft(find.text('Bench press')).dy),
+        tester.getTopLeft(liftName('Incline press')).dy,
+        lessThan(tester.getTopLeft(liftName('Bench press')).dy),
       );
       // One light tick, as it lifted; nothing on the drop.
       expect(haptics, <String>['HapticFeedbackType.selectionClick']);
     });
 
-    testWidgets('carried, an open card folds to its header, and opens again '
-        'where it lands', (tester) async {
+    testWidgets('the set in hand is still in hand when its lift has moved', (
+      tester,
+    ) async {
       await seed(<String>['Bench press', 'Incline press']);
       await pump(tester);
-      Finder rowsOf(int i) =>
-          find.descendant(of: card(i), matching: find.byType(SetRow));
-      expect(rowsOf(1), findsNWidgets(2));
+      expect(heading('Bench press, set 1 of 2'), findsOneWidget);
 
-      final gesture = await tester.startGesture(
-        tester.getCenter(find.text('Incline press')),
+      await holdAndDrag(
+        tester,
+        liftName('Incline press'),
+        const Offset(0, -row),
       );
-      await tester.pump(const Duration(milliseconds: 600));
-      await tester.pump();
-      // In flight: the name and its icons, and none of its sets. The card it
-      // is carried past keeps all of its own.
-      expect(find.text('Incline press'), findsOneWidget);
-      expect(
-        find.byTooltip('Remove Incline press'),
-        findsOneWidget,
-        reason: 'its own header, not a stand-in',
-      );
-      expect(rowsOf(0), findsNWidgets(2));
-      expect(find.byType(SetRow), findsNWidgets(2));
-
-      await gesture.up();
-      await tester.pump(const Duration(milliseconds: 300));
-      await tester.pumpAndSettle();
-      expect(find.byType(SetRow), findsNWidgets(4));
+      expect(heading('Bench press, set 1 of 2'), findsOneWidget);
     });
 
-    testWidgets('held still, a card whose sets run past the foot of the '
-        'screen stays where it is', (tester) async {
-      // Four movements of three sets: the second one's name is on screen
-      // and most of its sets are below the fold. Carried at full height,
-      // the list scrolled itself under a thumb that had not moved and took
-      // the card to the end — see HoldToMove.
-      await recorder.start();
-      for (final name in <String>['A one', 'B two', 'C three', 'D four']) {
-        final s = await recorder.addExercise(name);
-        for (var i = 0; i < 3; i++) {
-          await recorder.addSet(s.exercises.last.id);
-        }
-      }
+    testWidgets('held still in a sheet longer than its room, a lift stays '
+        'where it is', (tester) async {
+      final names = <String>[for (var i = 1; i <= 16; i++) 'Lift number $i'];
+      await seed(names);
       await pump(tester);
-      final view = tester.view.physicalSize / tester.view.devicePixelRatio;
-      expect(
-        tester.getBottomLeft(card(1)).dy,
-        greaterThan(view.height),
-        reason: 'the case: a card reaching past the foot of the screen',
+      final sheet = find.descendant(
+        of: find.byType(SetSheet),
+        matching: find.byType(Scrollable),
       );
+      await tester.drag(sheet.first, const Offset(0, -5000));
+      await tester.pumpAndSettle();
+      final thumb = tester.getCenter(liftName('Lift number 16'));
 
-      final gesture = await tester.startGesture(
-        tester.getCenter(find.text('B two')),
-      );
+      final gesture = await tester.startGesture(thumb);
       await tester.pump(const Duration(milliseconds: 600));
       for (var i = 0; i < 100; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      expect(
+        tester.getCenter(find.text('Lift number 16').last).dy,
+        moreOrLessEquals(thumb.dy, epsilon: 3),
+      );
+      await gesture.up();
+      await tester.pumpAndSettle();
+
+      expect(await storedOrder(), names);
+      expect(
+        tester.getCenter(liftName('Lift number 16')).dy,
+        moreOrLessEquals(thumb.dy, epsilon: 1),
+      );
+    });
+
+    testWidgets('carried to the edge, the sheet scrolls to take it further', (
+      tester,
+    ) async {
+      final names = <String>[for (var i = 1; i <= 16; i++) 'Lift number $i'];
+      await seed(names);
+      await pump(tester);
+      final foot = tester.getBottomLeft(find.byType(SetSheet)).dy;
+
+      final from = tester.getCenter(liftName('Lift number 2'));
+      final gesture = await tester.startGesture(from);
+      await tester.pump(const Duration(milliseconds: 600));
+      for (var i = 0; i < 20; i++) {
+        await gesture.moveBy(Offset(0, (foot - 10 - from.dy) / 20));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      for (var i = 0; i < 300; i++) {
         await tester.pump(const Duration(milliseconds: 20));
       }
       await gesture.up();
       await tester.pumpAndSettle();
 
-      expect(await storedOrder(), <String>[
-        'A one',
-        'B two',
-        'C three',
-        'D four',
-      ]);
+      expect((await storedOrder()).indexOf('Lift number 2'), greaterThan(10));
     });
 
-    testWidgets('scrolled to the end, the folded card stays under the thumb, '
-        'and nothing jumps when it opens again', (tester) async {
-      await recorder.start();
-      for (final name in <String>['A one', 'B two', 'C three', 'D four']) {
-        final s = await recorder.addExercise(name);
-        for (var i = 0; i < 3; i++) {
-          await recorder.addSet(s.exercises.last.id);
-        }
-      }
-      await pump(tester);
-      await tester.drag(find.byType(Scrollable).first, const Offset(0, -5000));
-      await tester.pumpAndSettle();
-      final thumb = tester.getCenter(find.text('D four'));
-
-      // Folding takes most of the last card away. A list scrolled to its
-      // end that got shorter would scroll back, and carry the card off.
-      final gesture = await tester.startGesture(thumb);
-      await tester.pump(const Duration(milliseconds: 600));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 16));
-      expect(
-        tester.getCenter(find.text('D four').last).dy,
-        moreOrLessEquals(thumb.dy, epsilon: 1),
-      );
-
-      await gesture.up();
-      await tester.pump(const Duration(milliseconds: 300));
-      await tester.pumpAndSettle();
-      expect(
-        tester.getCenter(find.text('D four')).dy,
-        moreOrLessEquals(thumb.dy, epsilon: 1),
-        reason: 'opened again where it was, with the list where it was',
-      );
-    });
-
-    testWidgets('a folded movement is held anywhere on its line', (
-      tester,
-    ) async {
+    testWidgets('a finished movement is held like any other', (tester) async {
       await seed(<String>['Bench press', 'Incline press']);
       for (final s in (await recorder.current())!.exercises.first.sets) {
         await recorder.updateSet(s.id, isCompleted: true);
       }
       await pump(tester);
-      // Folded, it reads as its summary — held there, not on its name.
-      final line = find.text('2 sets · 100 kg × 5');
-      expect(line, findsOneWidget);
 
-      final down = tester.getSize(card(1)).height;
-      await holdAndDrag(tester, line, Offset(0, down));
-
+      await holdAndDrag(tester, liftName('Bench press'), const Offset(0, row));
       expect(await storedOrder(), <String>['Incline press', 'Bench press']);
     });
 
-    testWidgets('a tap is still a tap: a number takes the keyboard and the '
-        'name opens its stats', (tester) async {
+    testWidgets('a tap is still a tap: a number takes the keyboard, and a '
+        'name takes its lift in hand', (tester) async {
       await seed(<String>['Bench press', 'Incline press']);
       await pump(tester);
-      final weight = (await recorder.current())!.exercises[1].sets.first;
 
-      await tester.tap(
-        find
-            .descendant(of: card(1), matching: find.byType(SetNumberField))
-            .first,
-      );
+      await tester.tap(find.byType(SetNumberField).first);
       await tester.pump();
-      expect(
-        FocusManager.instance.primaryFocus?.debugLabel,
-        '${weight.id}:weight',
-      );
-      FocusManager.instance.primaryFocus?.unfocus();
-      await tester.pumpAndSettle();
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'weight');
+      await leaveField(tester);
 
-      await tester.tap(find.text('Incline press'));
+      await tester.tap(liftName('Incline press'));
       await tester.pumpAndSettle();
-      expect(find.byType(ExerciseStatsScreen), findsOneWidget);
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-
+      expect(heading('Incline press, set 1 of 2'), findsOneWidget);
       expect(await storedOrder(), <String>['Bench press', 'Incline press']);
     });
 
-    testWidgets("held on a set's number, nothing lifts", (tester) async {
+    testWidgets('held on a square, nothing lifts: its menu opens', (
+      tester,
+    ) async {
       await seed(<String>['Bench press', 'Incline press']);
       await pump(tester);
-      final haptics = recordHaptics(tester);
 
-      // A thumb resting on the weight while deciding what to type, then
-      // moving: the list scrolls, and no card comes with it.
-      final up = tester.getTopLeft(card(0)).dy - tester.getTopLeft(card(1)).dy;
       await holdAndDrag(
         tester,
-        find
-            .descendant(of: card(1), matching: find.byType(SetNumberField))
-            .first,
-        Offset(0, up),
+        square('Incline press', 'set 1'),
+        const Offset(0, -row),
         hold: const Duration(seconds: 1),
       );
 
-      expect(await storedOrder(), <String>['Bench press', 'Incline press']);
-      expect(haptics, isEmpty);
-    });
-
-    testWidgets("holding a set's label still opens its menu", (tester) async {
-      await seed(<String>['Bench press', 'Incline press']);
-      await pump(tester);
-
-      await tester.longPress(
-        find
-            .descendant(
-              of: find.descendant(of: card(1), matching: find.byType(SetRow)),
-              matching: find.text('1'),
-            )
-            .first,
-      );
-      await tester.pumpAndSettle();
       expect(find.text('Warm-up'), findsOneWidget);
       expect(await storedOrder(), <String>['Bench press', 'Incline press']);
     });
@@ -571,15 +503,6 @@ void main() {
     testWidgets('the button and its sheet are gone', (tester) async {
       await seed(<String>['Bench press', 'Incline press']);
       await pump(tester);
-      await tester.scrollUntilVisible(
-        find.text('Discard session'),
-        200,
-        scrollable: find
-            .byWidgetPredicate(
-              (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
-            )
-            .first,
-      );
       expect(find.text('Reorder movements'), findsNothing);
       expect(find.byIcon(Icons.swap_vert), findsNothing);
     });
@@ -590,22 +513,23 @@ void main() {
       expect(find.byType(ReorderableDelayedDragStartListener), findsNothing);
 
       final haptics = recordHaptics(tester);
-      await holdAndDrag(tester, find.text('Bench press'), const Offset(0, 200));
+      await holdAndDrag(tester, liftName('Bench press'), const Offset(0, 200));
       expect(haptics, isEmpty, reason: 'nothing lifted');
       expect(await storedOrder(), <String>['Bench press']);
     });
   });
 
-  testWidgets("a movement's name opens its stats, mid-session", (tester) async {
+  testWidgets("a movement's stats open from its menu, mid-session", (
+    tester,
+  ) async {
     await seed(<String>['Barbell Bench Press']);
     await pump(tester);
 
-    await tester.tap(find.text('Barbell Bench Press'));
-    await tester.pumpAndSettle();
+    await liftMenu(tester, 'How this lift is going');
 
     expect(find.byType(ExerciseStatsScreen), findsOneWidget);
     // Nothing from this session counts until it is finished.
-    expect(find.textContaining('Nothing logged on this yet'), findsOneWidget);
+    expect(find.text('NOTHING YET'), findsOneWidget);
 
     await tester.pageBack();
     await tester.pumpAndSettle();

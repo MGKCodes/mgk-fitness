@@ -7,17 +7,17 @@
 /// a screen that removes one makes the walkthrough skip a step rather than
 /// point at the place it used to be.
 ///
-/// A file of its own so the screens that carry the marks (Track, Profile, the
+/// A file of its own so the screens that carry the marks (Today, You, the
 /// session) need nothing of the walkthrough but its names.
 library;
 
 enum WalkthroughSpot {
-  /// Track's one action: *Start a session*, or whatever the Today card offers
-  /// in its place (*Resume session*, *Start push*, *Start a session anyway*).
+  /// Today's one action: *Start a session*, or whatever the day offers
+  /// in its place (*Resume session*, *Start session*, *Start a session anyway*).
   start,
 
-  /// Whatever on Track opens *Your workouts*. Usually the same button as
-  /// [start], since TR3 took the saved workouts off Track and put them behind
+  /// Whatever on Today opens *Your workouts*. Usually the same button as
+  /// [start], since TR3 took the saved workouts off it and put them behind
   /// it; on a planned day it is *Start something else*. Absent with a
   /// session open, where the button resumes it instead.
   workouts,
@@ -25,26 +25,26 @@ enum WalkthroughSpot {
   /// The Plan tab, on the bar.
   planTab,
 
-  /// The Profile tab, on the bar.
-  profileTab,
+  /// The Coach tab, on the bar. Absent with the coach switched off, or in a
+  /// build with no coach.
+  coachTab,
 
-  /// Profile's way into Settings.
+  /// The You tab, on the bar.
+  youTab,
+
+  /// You's way into Settings.
   settings,
 
-  /// The coach's C, floating over every tab. Absent with the coach switched
-  /// off, or in a build with no coach.
-  coach,
-
-  /// In a session: the tick of the set that is next.
+  /// In a session: *Log set*, for the set in hand.
   setTick,
 
   /// In a session: the rest timer, while it runs.
   rest,
 
-  /// In a session: a movement's swap control.
+  /// In a session: the swap control of the lift in hand.
   swap,
 
-  /// In a session: a movement's picture and name, where it is held to be
+  /// In a session: the sheet, where a movement is held by its name to be
   /// moved (ADR-0005).
   movement,
 }

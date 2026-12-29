@@ -6,7 +6,7 @@ import 'package:mgk_run/preview/fake_run_recorder.dart';
 import 'package:mgk_run/src/features/coaching/domain/pace_model.dart';
 import 'package:mgk_run/src/features/coaching/domain/session_steps.dart';
 import 'package:mgk_run/src/features/coaching/domain/training_plan.dart';
-import 'package:mgk_run/src/features/health/domain/run_heart.dart';
+import 'package:mgk_health/mgk_health.dart';
 import 'package:mgk_run/src/features/recording/domain/run_point.dart';
 import 'package:mgk_run/src/features/recording/domain/run_recorder.dart';
 import 'package:mgk_units/mgk_units.dart';

@@ -1,7 +1,10 @@
 import 'package:drift/drift.dart';
+import 'package:mgk_health/mgk_health.dart' show HeartOff, LiveHeart;
 
 import '../../../core/database/app_database.dart';
+import '../../../core/database/health_figure.dart';
 import '../../../core/database/row_id.dart';
+import '../../health/domain/session_heart.dart';
 import '../domain/session.dart';
 import '../domain/session_recorder.dart';
 import 'session_hydration.dart';
@@ -33,9 +36,13 @@ import 'session_hydration.dart';
 /// removed; the first removal produced `1, 3, 3` and movements sharing a
 /// position, which SQLite then returned in whatever order it liked.
 class DriftSessionRecorder implements SessionRecorder {
-  DriftSessionRecorder(this._db, {String Function()? idFactory})
-    : _newId = idFactory ?? newRowId,
-      _editing = null;
+  DriftSessionRecorder(
+    this._db, {
+    String Function()? idFactory,
+    SessionHeart? heart,
+  }) : _newId = idFactory ?? newRowId,
+       _editing = null,
+       _heart = heart;
 
   /// A recorder aimed at **one finished session**, for fixing it afterwards —
   /// every change the live recorder can make, with the same limits and the
@@ -50,10 +57,25 @@ class DriftSessionRecorder implements SessionRecorder {
     String workoutId, {
     String Function()? idFactory,
   }) : _newId = idFactory ?? newRowId,
-       _editing = workoutId;
+       _editing = workoutId,
+       _heart = null;
 
   final AppDatabase _db;
   final String Function() _newId;
+
+  /// The workout in Health beside the open session, where there can be one.
+  ///
+  /// **Every write here comes first.** It is told of a session once that
+  /// session is on the phone, so whatever Health does, or never answers, the
+  /// training is whole.
+  final SessionHeart? _heart;
+
+  @override
+  LiveHeart get heart => _heart?.heart ?? const HeartOff();
+
+  @override
+  Stream<LiveHeart> get heartChanges =>
+      _heart?.changes ?? const Stream<LiveHeart>.empty();
 
   /// The finished session this edits, or null for the live recorder.
   final String? _editing;
@@ -151,6 +173,7 @@ class DriftSessionRecorder implements SessionRecorder {
             ),
           );
     });
+    _heart?.begin(id);
     return (await current())!;
   }
 
@@ -175,7 +198,7 @@ class DriftSessionRecorder implements SessionRecorder {
   ) async {
     final existing = await _exerciseRows(workoutId);
     if (existing.length + names.length > SessionLimits.movements) {
-      throw const SessionLimitReached('${SessionLimits.movements} movements');
+      throw const SessionLimitReached('${SessionLimits.movements} lifts');
     }
     var next = existing.isEmpty
         ? 0
@@ -221,7 +244,7 @@ class DriftSessionRecorder implements SessionRecorder {
         final existing = await _exerciseRows(open.id);
         if (existing.length + movements.length > SessionLimits.movements) {
           throw const SessionLimitReached(
-            '${SessionLimits.movements} movements',
+            '${SessionLimits.movements} lifts',
           );
         }
         var next = existing.isEmpty
@@ -307,13 +330,13 @@ class DriftSessionRecorder implements SessionRecorder {
     SetType? setType,
     int? durationS,
     double? distanceM,
-  }) {
+  }) async {
     // Refused rather than clamped. The field cannot produce these; anything
     // that does is a bug, and a clamped number would hide it as a quietly
     // wrong one.
     if (reps != null) _repsInRange(reps);
     if (weightKg != null) _weightInRange(weightKg);
-    return _change((open) async {
+    final session = await _change((open) async {
       // Scoped to the open session in the same statement. A set id from a
       // finished workout — or a removed one, reached by an edit queued just
       // before it went — writes nothing rather than editing history.
@@ -343,6 +366,8 @@ class DriftSessionRecorder implements SessionRecorder {
             ),
           );
     });
+    if (isCompleted ?? false) _heart?.setLogged();
+    return session;
   }
 
   @override
@@ -407,7 +432,7 @@ class DriftSessionRecorder implements SessionRecorder {
   ) async {
     final existing = await _exerciseRows(open.id);
     if (existing.length >= SessionLimits.movements) {
-      throw const SessionLimitReached('${SessionLimits.movements} movements');
+      throw const SessionLimitReached('${SessionLimits.movements} lifts');
     }
     for (final e in existing.where(
       (e) => e.orderIndex >= exercise.orderIndex,
@@ -474,7 +499,7 @@ class DriftSessionRecorder implements SessionRecorder {
     } else {
       final existing = await _exerciseRows(open.id);
       if (existing.length >= SessionLimits.movements) {
-        throw const SessionLimitReached('${SessionLimits.movements} movements');
+        throw const SessionLimitReached('${SessionLimits.movements} lifts');
       }
     }
     for (final e in await _exerciseRows(open.id)) {
@@ -572,11 +597,46 @@ class DriftSessionRecorder implements SessionRecorder {
         ),
       );
     });
+    await _keepFigures(open.id);
     final row = await (_db.select(
       _db.workouts,
     )..where((w) => w.id.equals(open.id))).getSingle();
     return hydrateWorkout(_db, row);
   }
+
+  /// Ends the workout beside the session, and keeps what it measured on the
+  /// row. The session is finished by the time this is asked, so nothing here
+  /// can cost it, and `updatedAt` is left alone for [setFeel]'s reason.
+  Future<void> _keepFigures(String id) async {
+    final figures = await _heart?.finish(id);
+    if (figures == null || figures.isEmpty) return;
+    try {
+      HealthFigure? held(num? value) =>
+          value == null ? null : HealthFigure(value);
+      await (_db.update(_db.workouts)..where((w) => w.id.equals(id))).write(
+        WorkoutsCompanion(
+          heartAverageBpm: Value(held(figures.averageBpm)),
+          heartMaximumBpm: Value(held(figures.maximumBpm)),
+          activeKilocalories: Value(held(figures.activeKilocalories)),
+        ),
+      );
+    } on Object {
+      // Swallowed whole: SQLite puts the values of a failed write into its
+      // error, and this one's may not be printed.
+    }
+  }
+
+  /// Writes the one column. `updatedAt` is what backup reads as "changed
+  /// since", and the answer is not backed up, so it is left as it was.
+  @override
+  Future<void> setFeel(String sessionId, SessionFeel? feel) =>
+      (_db.update(_db.workouts)..where(
+            (w) =>
+                w.id.equals(sessionId) &
+                w.endedAt.isNotNull() &
+                w.isTemplate.equals(false),
+          ))
+          .write(WorkoutsCompanion(feel: Value(feel?.stored)));
 
   @override
   Future<void> discard() async {
@@ -588,6 +648,7 @@ class DriftSessionRecorder implements SessionRecorder {
     // must not sync or appear in a log. Deleting a *finished* session is a soft
     // delete, which is a different operation entirely.
     await (_db.delete(_db.workouts)..where((w) => w.id.equals(open.id))).go();
+    _heart?.discard();
   }
 
   // ---- helpers --------------------------------------------------------------

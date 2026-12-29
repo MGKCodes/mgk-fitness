@@ -13,12 +13,12 @@ void main() {
   group('what the coach says', () {
     test('a step for each place, in the order the walkthrough goes', () {
       expect(WalkthroughStep.values, <WalkthroughStep>[
-        WalkthroughStep.track,
+        WalkthroughStep.today,
         WalkthroughStep.workouts,
         WalkthroughStep.plan,
-        WalkthroughStep.profile,
-        WalkthroughStep.settings,
         WalkthroughStep.coach,
+        WalkthroughStep.you,
+        WalkthroughStep.settings,
         WalkthroughStep.tryASet,
         WalkthroughStep.logASet,
         WalkthroughStep.rest,
@@ -26,22 +26,22 @@ void main() {
         WalkthroughStep.reorder,
         WalkthroughStep.done,
       ]);
-      // The owner's words, as given, where nothing on screen contradicts
-      // them.
+      // The owner's words, as given, but for the names of the tabs, which
+      // are 3.0.0's (decision 0013).
       expect(
-        WalkthroughStep.track.line,
-        'Track is where you log. Start a session here and log it set by set. '
+        WalkthroughStep.today.line,
+        'Today is where you log. Start a session here and log it set by set. '
         'It works with no signal.',
       );
       expect(
         WalkthroughStep.coach.line,
-        'And this is me. Tap the C any time to ask about your training. '
+        'And this is me. Open Coach any time to ask about your training. '
         'Coaching is a subscription. Logging never is.',
       );
       expect(WalkthroughStep.tryASet.line, "Let's try a set.");
       expect(
         WalkthroughStep.done.line,
-        "That's it. Your real sessions start from Track.",
+        "That's it. Your real sessions start from Today.",
       );
     });
 
@@ -132,7 +132,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('Get started'), findsOneWidget);
+      expect(find.text('GET STARTED'), findsOneWidget);
 
       await tester.tap(find.text('I already have an account'));
       expect(signIns, 1);
