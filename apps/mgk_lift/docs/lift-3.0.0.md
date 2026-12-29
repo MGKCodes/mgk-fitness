@@ -79,10 +79,15 @@ the screens themselves:
   to the coach, so it is reworded when the coach function is next touched, and
   not before.
 - **A stale lift is swapped from Plan.** This sends the coach the day's lifts
-  with no session under way. The AI disclosure speaks only of a swap "during a
-  session", and its words were not to change in this piece, so that line has to
-  be settled before 3.0.0 is submitted: in `legal_copy.dart`,
-  [ai-disclosure.md](ai-disclosure.md) and the copy on the site.
+  with no session under way. The AI disclosure spoke only of a swap "during a
+  session", so he approved a new line on 29 December: "When you ask to swap a
+  movement, during a session or from your plan: what you asked, and the
+  movements in that session or that day." It is in `legal_copy.dart`,
+  [ai-disclosure.md](ai-disclosure.md) and the page on the site, which shows it
+  once the site is next published. Two things are still open. Whether somebody
+  who agreed under the old line is asked again is not decided. And the coach is
+  still told "The lifter is mid-session" for every swap, which is reworded when
+  the coach function is next touched.
 
 ## Health: what is needed outside the code
 
