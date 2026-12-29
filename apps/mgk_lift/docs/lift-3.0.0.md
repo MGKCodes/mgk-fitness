@@ -12,7 +12,8 @@ What was ruled, and when:
 | The coach speaks first | [0011](decisions/0011-the-coach-speaks-first-from-the-apps-own-sums.md) |
 | Lift's own look: the sheet, heavy figures, the bar | [0012](decisions/0012-lift-has-a-look-of-its-own.md) |
 | Four tabs, the coach one of them | [0013](decisions/0013-the-coach-is-a-tab.md) |
-| Health figures stay on the phone and the coach does not see them | 24 December 2026, to be written with H1 |
+| Health figures stay on the phone and the coach does not see them | [0015](decisions/0015-health-figures-stay-on-the-phone.md) |
+| Health is a package both apps share | [0016](decisions/0016-health-comes-from-a-shared-package.md) |
 | "How did it feel?" after a session adjusts the next | [0014](decisions/0014-how-a-session-felt-tempers-the-next.md) |
 
 ## The picture to build to
@@ -61,8 +62,146 @@ screen.
 | L6 | Coach: the conversation, and a proposed change as rows of the sheet | Done, but for a proposed change in the conversation, which needs the coach function |
 | L7 | You | Done, but for health, which is H1 |
 | L8 | The screens behind those: workouts, history, a movement, settings, sign in, the sales screen, photos, the menus and the questions asked before something goes | Done. The steps of signing in, the sales screen's cards, the deletion choice and the question asked of a second account are drawn in mgk_ui and take only Lift's type, fields and buttons |
-| H1 | Health: the ask, and what is read | |
+| H1 | Health: the ask, and what is read | Native side and paperwork written, uncompiled; Dart side waits on `mgk_health` |
 | H2 | Heart rate in a session, and the workout saved to Health | |
+
+## Health: what is needed outside the code
+
+The iPhone half is written and has never been compiled or run. By Run's own
+record the file it was copied from has not been either: what a phone has
+proved is the order of the calls, in a test build of Run.
+
+### Before the next iOS build, or signing fails
+
+Lift now asks for the HealthKit entitlement. A profile is a snapshot of the
+App ID's capabilities, so the one in use does not carry it.
+
+- [ ] Apple Developer › Identifiers › Lift's App ID › tick **HealthKit** ›
+      Save. Leave *Clinical Health Records* off. Check that Sign in with Apple
+      is still on.
+- [ ] Apple Developer › Profiles › *Lift MGKFitness App Store* › Edit › choose
+      MGKFitness's own certificate, **the one expiring 2027-09-30** (Apple
+      offers every certificate in the team and has picked the wrong one
+      before) › Save › Download.
+- [ ] Codemagic › iOS provisioning profiles › delete the old one and upload
+      the new one under **the same reference name**. Lift's profile is
+      uploaded by hand and is not fetched. The steps are as in
+      [store-setup.md](store-setup.md), 7b.
+
+### For whoever builds the Dart side
+
+- Lift's iOS target is 13.0. The `health` plugin (13.2.0) needs 14.0 and Run
+  is on 15.0, so Lift's target goes up when the plugin arrives. That ends
+  updates for phones on iOS 13, and on 14 if it goes to 15: ask first.
+- The accepted drawing of the ask has a row for body weight. The ruling covers
+  heart rate and active energy, and the purpose string names only those. Drop
+  the row, or have it ruled in and the string changed with it.
+- The practice set in the walkthrough must not start a workout or ask for
+  Health.
+- A lift session can be left open and resumed after the app has been closed. A
+  run cannot. `endLeftover` ends and discards what iOS kept, so a resumed
+  session needs a rule: measure again from there, or show no figures.
+- A session forgotten overnight must not keep a workout running all night.
+- Starting a workout may end one another app is running, as a comment in Run's
+  code warns. A lifter recording on a watch would lose theirs, or have the
+  session in Health twice.
+- iOS never says that reading was refused. A refusal looks like no data, so
+  the screen shows nothing and gives no reason.
+
+### On a phone
+
+iOS 26 or later, with something worn that measures heart rate.
+
+- [ ] The build compiles, signs and uploads.
+- [ ] The Health sheet appears once, asks for heart rate, active energy and
+      workouts and nothing else, and shows Lift's two sentences. It does not
+      come back at the next session.
+- [ ] The first workout may bring a second question, about workout data while
+      the phone is locked. Try both answers.
+- [ ] A reading shows within about fifteen seconds of the session starting.
+- [ ] Readings go on with the phone locked, through a rest of several minutes
+      and with Lift behind another app. Run also has location to keep it
+      awake. Lift has only the workout.
+- [ ] The rest alert still fires, with the phone locked and unlocked.
+- [ ] Take the sensor off: the reading goes away after about fifteen seconds.
+      Put it back: it returns.
+- [ ] Pausing, if Lift offers it, stops the figures counting, and resuming
+      starts them again. Lift has no pause today.
+- [ ] Finishing gives average and highest heart rate and calories, and the
+      summary is not held up for more than about six seconds.
+- [ ] **The calories are believable for a whole lifting session.** A developer
+      reported this API giving wrong calories for strength training on an iOS
+      26 beta, and no confirmed fix was found. Compare with a watch, or with a
+      session in Apple's Fitness app. If they are wrong, do not ship them.
+- [ ] The workout is in Health as traditional strength training, indoor, with
+      the right start and end, once.
+- [ ] Finish with the phone locked. From iOS 26.4 the save can return nothing
+      and no error, so the workout may be missing. The app must not claim it
+      was saved.
+- [ ] Refuse everything: the session logs and finishes as before, with no
+      figures, no zeros and no error.
+- [ ] Discard a session: nothing is saved to Health.
+- [ ] Close the app in the middle of a session: iOS may keep the workout until
+      Lift is opened again. After opening it nothing is left running and
+      nothing was saved.
+- [ ] Below iOS 26: no sheet, no figures, and the session works.
+- [ ] Run still measures a run, with both apps installed.
+
+### Before release
+
+- [ ] **The two purpose strings** in `ios/Runner/Info.plist` are approved. They
+      describe H1 and H2, so no build goes to review without both.
+- [ ] **The privacy policy gains a Health paragraph**, here, in the app's copy
+      and on the site together, with a new date. *Draft for approval, not
+      published anywhere:*
+
+  > **Apple Health.** On an iPhone with iOS 26 or later, and only if you allow
+  > it, Lift reads your heart rate and active energy from Apple Health during
+  > the sessions you record, to show your heart rate and calories on each
+  > session. Heart rate needs something you wear that measures it and passes
+  > it to Health. We never receive these figures. They are kept on your phone,
+  > they are not part of the backup to our servers, so signing in on a new
+  > phone does not bring them back, and they are never sent to the coach or to
+  > any AI provider. They are not used for advertising and are not shared with
+  > anyone.
+  >
+  > If you allow it, each session you record is also saved to Apple Health as
+  > a workout, with when it started and ended and what Health measured during
+  > it. Your iPhone also asks to let Lift read workouts, because Apple needs
+  > that before it measures heart rate. Lift does not read or import your
+  > other workouts. A workout saved to Health is yours from then on, and other
+  > apps you let read Health can see it. Deleting a session, your account or
+  > Lift itself does not remove it: delete it in the Health app. To stop Lift
+  > reading or saving, use Settings › Privacy & Security › Health on your
+  > iPhone. Your sessions log the same without it.
+  >
+  > On Android, Lift asks for no health permissions.
+
+- [ ] **App Store Connect, App Privacy.** Matthew answers the form. What the
+      app does: heart rate and active energy are read on the phone, shown on
+      the phone, and never sent to us or to anyone else. Apple counts data as
+      collected when it leaves the device, and the form has no answer for
+      data that does not. *Health* and *Fitness* are already answered Yes in
+      [store-listing.md](store-listing.md), for injury notes, coach messages
+      and logged sessions, so check that those answers still stand and that
+      their notes do not suggest heart rate is among what is collected.
+- [ ] **The listing and the review notes.** Apple's guideline 2.5.1 asks an
+      app to say in its description that it uses HealthKit. Say what it reads
+      and saves, and that it needs iOS 26 and something worn. In the review
+      notes say where Health is asked for, and that the app works when it is
+      refused.
+- [ ] **Screenshots**, only if one shows heart rate or calories: it must be a
+      screen the app really has, and must not suggest the phone measures heart
+      rate by itself.
+
+### Android
+
+Android gets no health figures in 3.0.0. Lift's manifest has no health
+permission and none is to be added, so there is no health permission to
+declare to Play for this. The existing health apps declaration, that Lift is a
+fitness tracker, stays as it is in [store-listing.md](store-listing.md). If the
+shared package's plugin adds a health permission to the merged release
+manifest, it has to be taken out there: read the merged one, not only ours.
 
 ## Rules for whoever builds a piece
 
