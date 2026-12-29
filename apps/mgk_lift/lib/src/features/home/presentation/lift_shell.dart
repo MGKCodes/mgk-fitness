@@ -1675,6 +1675,7 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
           library: library,
           source: widget.photoSource,
           isEntitled: _entitled,
+          hasAccount: _account != null && widget.photoBackup != null,
           onSubscribe: _flow == null ? null : _startPurchase,
           onRestore: _flow == null ? null : _restorePurchases,
         ),

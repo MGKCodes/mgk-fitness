@@ -148,6 +148,43 @@ void main() {
     });
   });
 
+  testWidgets('deleting names the account only where the photo is kept there', (
+    tester,
+  ) async {
+    for (final (subscribed, account, says) in const <(bool, bool, String)>[
+      (
+        true,
+        true,
+        'It goes from this phone and your account, and cannot be undone.',
+      ),
+      (true, false, 'It goes from this phone, and cannot be undone.'),
+      (false, true, 'It goes from this phone, and cannot be undone.'),
+      (false, false, 'It goes from this phone, and cannot be undone.'),
+    ]) {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await pumpPhone(
+        tester,
+        PhotosSurface(
+          library: InMemoryPhotoLibrary(<ProgressPhoto>[_photo(0)]),
+          isEntitled: subscribed,
+          hasAccount: account,
+          now: _now,
+        ),
+      );
+      await tester.tap(find.byType(PhotoThumb));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(shortDay(_week)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete photo'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(says),
+        findsOneWidget,
+        reason: 'subscribed $subscribed, account $account',
+      );
+    }
+  });
+
   testWidgets('lapsed, a past week cannot be filled either', (tester) async {
     final library = InMemoryPhotoLibrary(<ProgressPhoto>[_photo(0), _photo(2)]);
     await pumpPhone(

@@ -46,6 +46,7 @@ class PhotosSurface extends StatefulWidget {
     required this.library,
     this.source,
     this.isEntitled = false,
+    this.hasAccount = false,
     this.onSubscribe,
     this.onRestore,
     this.poses = Pose.defaults,
@@ -62,6 +63,11 @@ class PhotosSurface extends StatefulWidget {
   /// [PlanSurface]: a default that silently hands over the paid half is the one
   /// mistake worth making impossible.
   final bool isEntitled;
+
+  /// Whether somebody is signed in to an account photos are backed up to.
+  /// They are only for the paid tier, so this and [isEntitled] together say
+  /// whether a photo deleted here goes from the account as well.
+  final bool hasAccount;
 
   /// Opens the sales screen, and answers whether this account is entitled
   /// afterwards. Null when there is no store, which the offer says out loud
@@ -321,6 +327,7 @@ class _PhotosSurfaceState extends State<PhotosSurface> {
           // Without the paid tier a past week cannot be filled either.
           source: _canAdd ? widget.source : null,
           onAdd: !_canAdd ? null : () => _add(series.pose),
+          inAccount: _entitled && widget.hasAccount,
         ),
       ),
     );

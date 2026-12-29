@@ -247,7 +247,7 @@ void main() {
         await _draw(
           tester,
           '1-ask-photo$suffix',
-          _under(confirmPhotoDelete),
+          _under((c) => confirmPhotoDelete(c, inAccount: true)),
           phone: phone,
           then: () => tester.tap(find.text('open')),
         );

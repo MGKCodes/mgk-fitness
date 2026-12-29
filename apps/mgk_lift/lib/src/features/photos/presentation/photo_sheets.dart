@@ -79,13 +79,22 @@ Future<String?> showPhotoActionsSheet(
 
 /// The last word before a photo is gone. True to delete.
 ///
-/// Blunt on purpose. There is no copy anywhere else, and a photo of your own
-/// body from eight months ago cannot be retaken.
-Future<bool?> confirmPhotoDelete(BuildContext context) {
+/// Blunt on purpose: a photo of your own body from eight months ago cannot be
+/// retaken.
+///
+/// [inAccount] is whether deleting it here deletes it from the account too.
+/// It does for a subscriber who is signed in, whose photos are backed up. For
+/// anybody else nothing leaves the phone, so the account is not mentioned.
+Future<bool?> confirmPhotoDelete(
+  BuildContext context, {
+  bool inAccount = false,
+}) {
   return showConfirmSheet<bool>(
     context: context,
     question: 'Delete this photo?',
-    explanation: 'It is only on this device, so this cannot be undone.',
+    explanation: inAccount
+        ? 'It goes from this phone and your account, and cannot be undone.'
+        : 'It goes from this phone, and cannot be undone.',
     choices: <ConfirmChoice<bool>>[
       const ConfirmChoice<bool>('Keep it', false),
       ConfirmChoice<bool>.danger('Delete', true, said: 'Delete this photo'),

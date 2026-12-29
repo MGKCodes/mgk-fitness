@@ -22,6 +22,7 @@ class PoseSeriesScreen extends StatefulWidget {
     required this.library,
     this.onAdd,
     this.source,
+    this.inAccount = false,
   });
 
   final PoseSeries series;
@@ -32,6 +33,10 @@ class PoseSeriesScreen extends StatefulWidget {
   /// Needed to fill a week other than this one. Null leaves past gaps
   /// read-only.
   final PhotoSource? source;
+
+  /// Whether these photos are backed up, so deleting one deletes it there as
+  /// well. See [confirmPhotoDelete].
+  final bool inAccount;
 
   @override
   State<PoseSeriesScreen> createState() => _PoseSeriesScreenState();
@@ -203,7 +208,10 @@ class _PoseSeriesScreenState extends State<PoseSeriesScreen> {
   }
 
   Future<void> _confirmDelete(ProgressPhoto photo) async {
-    final confirmed = await confirmPhotoDelete(context);
+    final confirmed = await confirmPhotoDelete(
+      context,
+      inAccount: widget.inAccount,
+    );
     if (confirmed != true) return;
     await widget.library.delete(photo.id);
     await _reload();
