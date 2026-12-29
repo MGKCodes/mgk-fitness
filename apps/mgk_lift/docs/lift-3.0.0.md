@@ -65,6 +65,25 @@ screen.
 | H1 | Health: the ask, and what is read | Dart side built and tested; native side uncompiled; first proven at a device build |
 | H2 | Heart rate in a session, and the workout saved to Health | Dart side built and tested; native side uncompiled; first proven at a device build. When a workout runs is [decision 0017](decisions/0017-a-workout-belongs-to-a-session-that-is-being-trained.md) |
 
+## Settled on 2026-12-29
+
+Matthew's answers to what the rebuild left open, where they are not plain from
+the screens themselves:
+
+- **You outlines the days the plan still has to come**, on its four weeks of
+  squares. He asked for it, and it is built. Today and later days only: a day
+  gone by is never marked as planned or missed, and a day that was trained
+  looks the same whether it was planned or not.
+- **The consent sheet stays as it is.** *Not now* is the same size as *Agree*.
+- **The dash in the first plan question is still there.** The same text is sent
+  to the coach, so it is reworded when the coach function is next touched, and
+  not before.
+- **A stale lift is swapped from Plan.** This sends the coach the day's lifts
+  with no session under way. The AI disclosure speaks only of a swap "during a
+  session", and its words were not to change in this piece, so that line has to
+  be settled before 3.0.0 is submitted: in `legal_copy.dart`,
+  [ai-disclosure.md](ai-disclosure.md) and the copy on the site.
+
 ## Health: what is needed outside the code
 
 The iPhone half is written and has never been compiled or run. By Run's own

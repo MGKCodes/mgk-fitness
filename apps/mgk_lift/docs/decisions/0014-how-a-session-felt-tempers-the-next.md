@@ -1,6 +1,7 @@
 # 0014 — How a session felt tempers the next one
 
-**Status:** Accepted (2026-12-24)
+**Status:** Accepted (2026-12-24). Matthew confirmed the rule as built on
+2026-12-29.
 
 ## Context
 
