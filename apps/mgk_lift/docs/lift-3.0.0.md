@@ -86,9 +86,11 @@ the screens themselves:
 
 ## Health: what is needed outside the code
 
-The iPhone half is written and has never been compiled or run. By Run's own
-record the file it was copied from has not been either: what a phone has
-proved is the order of the calls, in a test build of Run.
+The iPhone half is written and has never been compiled or run. It is one
+Swift file in `packages/mgk_health`, shared with Run, which the app's
+`AppDelegate` registers as Lift
+([decision 0016](decisions/0016-health-comes-from-a-shared-package.md)). What
+a phone has proved is the order of the calls, in a test build of Run.
 
 ### Before the next iOS build, or signing fails
 

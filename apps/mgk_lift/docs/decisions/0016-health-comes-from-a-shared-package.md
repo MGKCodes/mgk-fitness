@@ -32,19 +32,22 @@ compiled yet:
    it, with what differs held in one value (`WorkoutChannelConfiguration`)
    passed to `register`. So until stage 3 **the Swift is a copy**, which is
    what this decision set out to avoid.
-3. **The two Swift files become one**, in the package, at the first device
-   build that can prove it for both apps.
+3. **The two Swift files become one**, in the package. Done on 29 December
+   2026, at Matthew's word and ahead of a device build: the package is an iOS
+   plugin, its `WorkoutChannel.swift` is the only one, and each app's
+   `AppDelegate` registers it with its own configuration (`.run`, `.lift`).
+   Neither Runner has a copy.
 
 ## Consequences
 
 - The methods, events and fields between Dart and Swift are the same in both
-  apps. A change to one needs both Swift files changed until stage 3.
-- A fault found in either Swift file is fixed in both. Lift's says so at its
-  top, and names the commit it was copied from.
+  apps, and there is one Swift file to change.
 - Run's Dart is moved without a phone to try it on. Its tests are what hold
   it until the next device build.
-- Neither Swift file has been compiled. The device test in
-  [lift-3.0.0.md](../lift-3.0.0.md) is the first proof of Lift's.
+- The shared Swift has not been compiled, and neither has the plugin around
+  it. The device test in [lift-3.0.0.md](../lift-3.0.0.md) is the first proof
+  for Lift. What is most likely to fail at that build is listed in the
+  package's README.
 
 ## What would undo it
 

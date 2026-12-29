@@ -36,11 +36,26 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test("the channel is the one Lift's iPhone half registers", () {
-    // Against the Swift itself, so neither side can be renamed alone.
-    final swift = File('ios/Runner/WorkoutChannel.swift').readAsStringSync();
+    // Against the Swift itself, so neither side can be renamed alone. The
+    // Swift is the package's, shared with Run.
+    final swift = File(
+      '../../packages/mgk_health/ios/mgk_health/Sources/mgk_health/'
+      'WorkoutChannel.swift',
+    ).readAsStringSync();
     expect(liftWorkoutChannel.methodName, 'com.mgkcodes.fitness.lift/workout');
     expect(swift, contains('"${liftWorkoutChannel.methodName}"'));
     expect(swift, contains('"${liftWorkoutChannel.eventName}"'));
+
+    // The app registers the package's, as Lift, and has no copy of its own: a
+    // copy in the Runner would hide the package's with no warning.
+    final delegate = File('ios/Runner/AppDelegate.swift').readAsStringSync();
+    expect(delegate, contains('import mgk_health'));
+    expect(delegate, contains('configuration: .lift'));
+    expect(File('ios/Runner/WorkoutChannel.swift').existsSync(), isFalse);
+    expect(
+      File('ios/Runner.xcodeproj/project.pbxproj').readAsStringSync(),
+      isNot(contains('WorkoutChannel.swift')),
+    );
   });
 
   test('the source that wins is the app as it is built', () {

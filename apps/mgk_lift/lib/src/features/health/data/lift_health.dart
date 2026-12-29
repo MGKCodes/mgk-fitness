@@ -6,7 +6,7 @@ import 'health_types.dart';
 import 'local_health_answer.dart';
 
 /// Lift's half of the workout channel. Both names are also written in
-/// `WorkoutChannel.swift`.
+/// `WorkoutChannel.swift` in `packages/mgk_health`.
 const WorkoutChannel liftWorkoutChannel = WorkoutChannel(
   methodName: 'com.mgkcodes.fitness.lift/workout',
   eventName: 'com.mgkcodes.fitness.lift/workout/events',

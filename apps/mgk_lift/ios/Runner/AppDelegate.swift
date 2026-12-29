@@ -1,6 +1,7 @@
 import Flutter
 import UIKit
 import UserNotifications
+import mgk_health
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
@@ -16,7 +17,9 @@ import UserNotifications
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
-    // Heart rate and calories beside a session. See WorkoutChannel.swift.
+    // Heart rate and calories beside a session. The Swift is in
+    // packages/mgk_health, whose own plugin class opens no channel, so it is
+    // opened here.
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WorkoutChannel") {
       WorkoutChannel.register(with: registrar.messenger(), configuration: .lift)
     }
