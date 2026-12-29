@@ -193,6 +193,57 @@ void main() {
     expect(find.text('Landmine press.'), findsOneWidget);
   });
 
+  testWidgets('"Try again" sends the same question, without saying it twice', (
+    tester,
+  ) async {
+    final coach = _Patchy();
+    await pump(tester, screen(<CoachTurn>[_turn('a', 'Hi')], coach: coach));
+    await send(tester, 'What instead?');
+    await tester.enterText(find.byType(TextField), 'Half a thou');
+
+    // Still down: it says so again, and can be tried again.
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(find.text('What instead?'), findsOneWidget);
+    expect(find.byType(ConversationFailure), findsOneWidget);
+
+    coach.up = true;
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(coach.asked, List<String>.filled(3, 'What instead?'));
+    expect(coach.askedIn, <String>{'lift:open'});
+    expect(find.text('What instead?'), findsOneWidget);
+    expect(find.text('Landmine press.'), findsOneWidget);
+    expect(find.byType(ConversationFailure), findsNothing);
+    expect(find.text('Try again'), findsNothing);
+    // What was being written is still there.
+    expect(find.text('Half a thou'), findsOneWidget);
+  });
+
+  testWidgets('"Try again" is offered only where it could go differently', (
+    tester,
+  ) async {
+    for (final failure in CoachFailure.values) {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await pump(
+        tester,
+        screen(<CoachTurn>[
+          _turn('a', 'Hi'),
+        ], coach: FakeCoach(failWith: failure)),
+      );
+      await send(tester, 'What instead?');
+      expect(find.text(failure.message), findsOneWidget);
+      expect(
+        find.text('Try again'),
+        failure == CoachFailure.serverError ||
+                failure == CoachFailure.unavailable
+            ? findsOneWidget
+            : findsNothing,
+        reason: failure.name,
+      );
+    }
+  });
+
   testWidgets('a question asked for the lifter leaves what they were writing', (
     tester,
   ) async {

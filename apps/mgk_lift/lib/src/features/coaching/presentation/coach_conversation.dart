@@ -165,12 +165,34 @@ class ConversationWait extends StatelessWidget {
 
 /// Why the last question got no answer, under the question.
 class ConversationFailure extends StatelessWidget {
-  const ConversationFailure({super.key, required this.message});
+  const ConversationFailure({super.key, required this.message, this.onRetry});
 
   final String message;
 
+  /// Sends the same question again. Null where that would change nothing, and
+  /// where another way to ask again is already on screen.
+  final VoidCallback? onRetry;
+
   @override
-  Widget build(BuildContext context) => Semantics(
+  Widget build(BuildContext context) {
+    final retry = onRetry;
+    if (retry == null) return _said();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        _said(),
+        // Under the words rather than the icon: the icon and the gap after
+        // it, less the action's own padding.
+        Padding(
+          padding: const EdgeInsets.only(left: 20),
+          child: QuietAction(label: 'Try again', onPressed: retry),
+        ),
+      ],
+    );
+  }
+
+  Widget _said() => Semantics(
     liveRegion: true,
     child: Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.sm),

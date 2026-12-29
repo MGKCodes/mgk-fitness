@@ -269,6 +269,89 @@ void main() {
     });
   });
 
+  testWidgets('the last reply comes up with the keyboard, on the tab and in '
+      'the sheet', (tester) async {
+    const last = 'The last thing the coach said.';
+    final transcript = FakeCoachTranscript(
+      openId: 'lift:open',
+      turns: <CoachTurn>[
+        for (var i = 0; i < 12; i++)
+          CoachTurn(
+            id: 't$i',
+            body: i == 11 ? last : 'Turn $i. ${'More of it. ' * 8}',
+            fromCoach: i.isOdd,
+            at: DateTime.now(),
+          ),
+      ],
+    );
+    addTearDown(tester.view.reset);
+
+    Future<void> check(String where) async {
+      final field = find.byType(ConversationField);
+      final reply = find.text(last);
+      await tester.tap(
+        find.descendant(of: field, matching: find.byType(TextField)),
+      );
+      // The keyboard arrives in steps, as a phone sends it.
+      for (final height in <double>[80, 200, 300]) {
+        tester.view.viewInsets = FakeViewPadding(bottom: height * 3);
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await tester.pumpAndSettle();
+      expect(tester.getRect(field).bottom, lessThanOrEqualTo(844 - 300));
+      expect(
+        tester.getRect(reply).bottom,
+        lessThanOrEqualTo(tester.getRect(field).top),
+        reason: where,
+      );
+
+      // And stays clear of the field as the question runs to more lines.
+      final oneLine = tester.getSize(field).height;
+      await tester.enterText(
+        find.descendant(of: field, matching: find.byType(TextField)),
+        'Long enough to wrap. ' * 6,
+      );
+      await tester.pumpAndSettle();
+      expect(tester.getSize(field).height, greaterThan(oneLine));
+      expect(
+        tester.getRect(reply).bottom,
+        lessThanOrEqualTo(tester.getRect(field).top),
+        reason: '$where, a long question',
+      );
+
+      // Scrolled back up to read, and left there while the keyboard goes.
+      await tester.drag(
+        find.ancestor(of: reply, matching: find.byType(ConversationView)),
+        const Offset(0, 300),
+      );
+      await tester.pumpAndSettle();
+      final read = tester.getRect(reply).top;
+      tester.view.viewInsets = FakeViewPadding.zero;
+      await tester.pumpAndSettle();
+      expect(tester.getRect(reply).top, greaterThanOrEqualTo(read - 1));
+    }
+
+    await pump(
+      tester,
+      subscribed(transcript: transcript, open: _open()),
+      size: const Size(390, 844),
+    );
+    await openTab(tester, 'Coach');
+    await check('the tab');
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await pump(
+      tester,
+      subscribed(transcript: transcript, open: _open()),
+      size: const Size(390, 844),
+    );
+    await tester.tap(find.text('RESUME SESSION'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Ask the coach'));
+    await tester.pumpAndSettle();
+    await check('the sheet');
+  });
+
   group('switched off', () {
     testWidgets('from Settings, You stays You', (tester) async {
       await pump(

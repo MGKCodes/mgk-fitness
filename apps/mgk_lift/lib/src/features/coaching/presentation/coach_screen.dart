@@ -104,6 +104,19 @@ class _CoachScreenState extends State<CoachScreen> with WidgetsBindingObserver {
 
   bool _waiting = false;
   CoachFailure? _failure;
+
+  /// The question [_failure] is about, for "Try again".
+  String? _unanswered;
+
+  /// Round the field, to know whether the keyboard is up for it.
+  final FocusNode _writing = FocusNode(
+    canRequestFocus: false,
+    skipTraversal: true,
+    debugLabel: 'Coach field',
+  );
+
+  /// How much of the screen the keyboard had taken when it last changed.
+  double _keyboard = 0;
   int _counter = 0;
 
   /// Where the newest turn sits in a counted sequence, if it is in one.
@@ -188,6 +201,47 @@ class _CoachScreenState extends State<CoachScreen> with WidgetsBindingObserver {
     _conversationId = null;
   }
 
+  /// Follows the conversation up as the keyboard rises, or the keyboard would
+  /// stand over the last thing said.
+  ///
+  /// Read from the view: the shell takes the keyboard out of [MediaQuery]
+  /// before this screen sees it. Only for this screen's own field, since the
+  /// tab stays built while something is written on another one.
+  @override
+  void didChangeMetrics() {
+    if (!mounted) return;
+    final keyboard = View.of(context).viewInsets.bottom;
+    final rising = keyboard > _keyboard;
+    _keyboard = keyboard;
+    if (!rising || !_writing.hasFocus) return;
+    // At once rather than eased: the keyboard is the thing moving, and this is
+    // called again for every step of it.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_scroll.hasClients) return;
+      _scroll.jumpTo(_scroll.position.maxScrollExtent);
+    });
+  }
+
+  /// How tall the conversation was when it was last laid out.
+  double? _room;
+
+  /// Keeps the end in view as the field grows a line at a time and takes the
+  /// room from the conversation. Only when the end was in view before: a
+  /// lifter reading further up while they write stays where they are.
+  bool _followField(ScrollMetricsNotification moved) {
+    if (moved.depth != 0) return false;
+    final metrics = moved.metrics;
+    final taken = (_room ?? 0) - metrics.viewportDimension;
+    _room = metrics.viewportDimension;
+    if (taken <= 0 || !_writing.hasFocus) return false;
+    if (metrics.extentAfter > taken + 1) return false;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_scroll.hasClients) return;
+      _scroll.jumpTo(_scroll.position.maxScrollExtent);
+    });
+    return false;
+  }
+
   /// Draws the stored conversation, then scrolls to the end of it.
   ///
   /// [CoachTranscript.read] does not throw, so there is no failure branch here:
@@ -240,6 +294,7 @@ class _CoachScreenState extends State<CoachScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     if (widget.draft == null) _input.dispose();
     _scroll.dispose();
+    _writing.dispose();
     super.dispose();
   }
 
@@ -269,7 +324,6 @@ class _CoachScreenState extends State<CoachScreen> with WidgetsBindingObserver {
     if (text.isEmpty || _waiting) return;
 
     if (startsSession) _conversationId = null;
-    final conversation = _conversationId ??= newCoachConversationId();
 
     setState(() {
       _turns.add(
@@ -280,8 +334,24 @@ class _CoachScreenState extends State<CoachScreen> with WidgetsBindingObserver {
           at: DateTime.now(),
         ),
       );
+    });
+    await _deliver(text);
+  }
+
+  /// Sends the unanswered question again, as it was. It is already on screen,
+  /// so nothing is added to the conversation but the answer.
+  Future<void> _tryAgain() async {
+    final text = _unanswered;
+    if (text == null || _waiting) return;
+    await _deliver(text);
+  }
+
+  Future<void> _deliver(String text) async {
+    final conversation = _conversationId ??= newCoachConversationId();
+    setState(() {
       _waiting = true;
       _failure = null;
+      _unanswered = null;
     });
     _toBottom();
 
@@ -307,6 +377,7 @@ class _CoachScreenState extends State<CoachScreen> with WidgetsBindingObserver {
       setState(() {
         _waiting = false;
         _failure = e.failure;
+        _unanswered = text;
       });
     }
     _toBottom();
@@ -404,10 +475,23 @@ class _CoachScreenState extends State<CoachScreen> with WidgetsBindingObserver {
         // Attached to the message it refers to, not stranded at the bottom of
         // the screen with the question at the top.
         if (_failure case final failure?)
-          ConversationFailure(message: failure.message),
+          ConversationFailure(
+            message: failure.message,
+            onRetry: _canTryAgain(failure) ? _tryAgain : null,
+          ),
       ],
     );
   }
+
+  /// Whether sending the same question again could go differently. The others
+  /// are answers about the account, and stay the same however often it is sent.
+  static bool _canTryAgain(CoachFailure failure) => switch (failure) {
+    CoachFailure.serverError || CoachFailure.unavailable => true,
+    CoachFailure.signedOut ||
+    CoachFailure.notEntitled ||
+    CoachFailure.limitReached ||
+    CoachFailure.consentRequired => false,
+  };
 
   /// The day turn [i] was said on, when it is the first of that day on screen.
   String? _dayAbove(int i) {
@@ -478,11 +562,17 @@ class _CoachScreenState extends State<CoachScreen> with WidgetsBindingObserver {
         onDisclosure: _openDisclosure,
         onClose: widget.asTab ? null : () => Navigator.of(context).maybePop(),
       ),
-      conversation: _conversation(),
-      footer: ConversationField(
-        controller: _input,
-        enabled: !_waiting,
-        onSend: _send,
+      conversation: NotificationListener<ScrollMetricsNotification>(
+        onNotification: _followField,
+        child: _conversation(),
+      ),
+      footer: Focus(
+        focusNode: _writing,
+        child: ConversationField(
+          controller: _input,
+          enabled: !_waiting,
+          onSend: _send,
+        ),
       ),
     );
   }
