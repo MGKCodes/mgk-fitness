@@ -14,8 +14,8 @@ import 'ask_coach_sheet.dart';
 
 /// "I don't like barbell bench press, can we swap it out."
 ///
-/// Opens from a movement in the live session, asks the coach, and shows what it
-/// suggests. **Nothing changes until the lifter taps one** — the coach proposes,
+/// Opens from a movement in the live session, or from a lift in the plan that
+/// has gone stale, asks the coach, and shows what it suggests. **Nothing changes until the lifter taps one** — the coach proposes,
 /// and a coach that rewrote the session somebody was halfway through would be
 /// worse than one that could not help at all.
 ///
@@ -36,7 +36,8 @@ class SwapSheet extends StatefulWidget {
   final CoachPlanner planner;
 
   /// The session as it stands. Sent to the coach because it is not a record
-  /// yet — the device owns it until it is finished.
+  /// yet — the device owns it until it is finished. From the plan it is the
+  /// day's lifts, with none of them done.
   final Session session;
 
   /// The movement they want rid of.

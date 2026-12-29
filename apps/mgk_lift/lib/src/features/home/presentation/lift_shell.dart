@@ -47,6 +47,7 @@ import '../../planning/domain/week_of_workouts.dart';
 import '../../planning/domain/routine_week.dart';
 import '../../planning/presentation/plan_intake_screen.dart';
 import '../../planning/presentation/plan_options_screen.dart';
+import '../../planning/presentation/swap_sheet.dart';
 import '../../planning/presentation/week_editor_screen.dart';
 import '../../profile/presentation/profile_surface.dart';
 import '../../settings/domain/unit_preferences.dart';
@@ -1163,6 +1164,11 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
                   // Both need somewhere to save to and workouts to save.
                   onEditDay: _canEditWeek ? _editDay : null,
                   onEditWeek: _canEditWeek ? _editWeek : null,
+                  // An AI request that changes the plan, so it needs the coach
+                  // on as well as somewhere to save the answer.
+                  onSwapSlot: _gatedPlanner != null && _canEditWeek
+                      ? (slot) => unawaited(_swapSlot(slot))
+                      : null,
                   // The same log and the same openings Today is given, so the
                   // two tabs cannot disagree about the week or a weight.
                   log: _log,
@@ -2154,6 +2160,100 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
         ),
       ),
     );
+  }
+
+  /// *Swap Cable Fly*, beside a lift that has gone stale: asks the coach for
+  /// something else and puts what the lifter picks in its place, from the next
+  /// session on.
+  ///
+  /// The sheet a live session uses, with the day standing in for the session:
+  /// its lifts, and no set of them done. Permission and the disclaimer come
+  /// first, as they do for a plan, because the sheet asks as it opens.
+  Future<void> _swapSlot(MovementSlot slot) async {
+    final planner = _gatedPlanner;
+    if (planner == null) return;
+    if (!await _askedFirst() || !mounted) return;
+    if (!await _acceptedDisclaimer() || !mounted) return;
+
+    final plan = _planAsLifted;
+    if (plan == null) return;
+    final day = plan.dayOrder
+        .where((d) => plan.slots[d]?.any((s) => s.id == slot.id) ?? false)
+        .firstOrNull;
+    if (day == null) return;
+    final slots = plan.slots[day]!;
+    final choice = await SwapSheet.show(
+      context,
+      planner: planner,
+      session: Session(
+        id: slot.id,
+        name: day,
+        startedAt: widget.today ?? DateTime.now(),
+        exercises: <SessionExercise>[
+          for (final (i, s) in slots.indexed)
+            SessionExercise(
+              id: s.id,
+              name: s.movement,
+              orderIndex: i,
+              sets: <SessionSet>[
+                for (var n = 0; n < s.sets; n++)
+                  SessionSet(id: '${s.id}-$n', setNumber: n + 1),
+              ],
+            ),
+        ],
+      ),
+      movement: slot.movement,
+      log: _log,
+      unit: _units.mass,
+    );
+    if (choice == null || !mounted) return;
+
+    // A day that is a saved workout is changed by changing the workout.
+    if (await _workoutBehind(plan, day) case final workout?) {
+      final at = workout.movements.indexWhere((m) => m.name == slot.movement);
+      if (at < 0) return;
+      await widget.library?.update(
+        workout.copyWith(
+          movements: <TemplateMovement>[
+            for (final (i, m) in workout.movements.indexed)
+              i == at
+                  ? TemplateMovement(
+                      choice.name,
+                      sets: choice.sets,
+                      repTarget: choice.reps,
+                    )
+                  : m,
+          ],
+        ),
+      );
+      return;
+    }
+
+    // A day of the coach's own stays the coach's, with the one lift changed.
+    // The slot keeps its role: that is what the replacement was asked to do.
+    final swapped = DayChoice.kept(day, <MovementSlot>[
+      for (final s in slots)
+        s.id == slot.id
+            ? MovementSlot(
+                id: s.id,
+                role: s.role,
+                movement: choice.name,
+                sets: choice.sets,
+                reps: choice.reps,
+              )
+            : s,
+    ]);
+    final choices = choicesOf(
+      plan,
+      await widget.library?.all() ?? const <SavedWorkout>[],
+    );
+    if (!mounted) return;
+    for (final (i, name) in plan.dayOrder.indexed) {
+      if (name == day && i < plan.weekdays.length) {
+        choices[plan.weekdays[i]] = swapped;
+      }
+    }
+    await _saveWeek(choices);
   }
 
   /// Starts a session from a saved workout, every set laid out.
