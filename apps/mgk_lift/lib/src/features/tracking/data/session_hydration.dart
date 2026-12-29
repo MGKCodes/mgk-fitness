@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import '../../../core/database/app_database.dart';
+import '../../health/domain/session_figures.dart';
 import '../domain/session.dart';
 
 /// Builds a [Session] from its stored rows.
@@ -99,6 +100,11 @@ Future<List<Session>> hydrateWorkouts(
         templateId: row.templateId,
         templateSnapshot: row.templateSnapshot,
         feel: SessionFeel.fromStored(row.feel),
+        figures: SessionFigures(
+          averageBpm: row.heartAverageBpm?.value.toInt(),
+          maximumBpm: row.heartMaximumBpm?.value.toInt(),
+          activeKilocalories: row.activeKilocalories?.value.toDouble(),
+        ),
       ),
   ];
 }

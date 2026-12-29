@@ -1,3 +1,5 @@
+import 'package:mgk_health/mgk_health.dart' show HeartOff, LiveHeart;
+
 import '../domain/session.dart';
 import '../domain/session_recorder.dart';
 
@@ -24,6 +26,13 @@ import '../domain/session_recorder.dart';
 /// and positions stay contiguous.
 class InMemorySessionRecorder implements SessionRecorder {
   InMemorySessionRecorder([Session? session]) : _current = session;
+
+  /// Nothing measures a practice set.
+  @override
+  LiveHeart get heart => const HeartOff();
+
+  @override
+  Stream<LiveHeart> get heartChanges => const Stream<LiveHeart>.empty();
 
   Session? _current;
   int _ids = 0;

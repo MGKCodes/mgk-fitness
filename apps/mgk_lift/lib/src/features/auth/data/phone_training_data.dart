@@ -4,6 +4,7 @@ import 'package:flutter/painting.dart';
 import 'package:mgk_auth/mgk_auth.dart';
 
 import '../../../core/database/app_database.dart';
+import '../../health/domain/session_heart.dart';
 import '../../planning/data/cached_standing_plan_store.dart';
 
 /// Everything on this phone that belongs to one lifter, so it can be asked
@@ -23,7 +24,9 @@ import '../../planning/data/cached_standing_plan_store.dart';
 ///
 /// Imports `dart:io`, so only `main.dart` constructs it.
 class PhoneTrainingData implements LocalTrainingData {
-  PhoneTrainingData(this._db, {PlanCache? plan}) : _plan = plan;
+  PhoneTrainingData(this._db, {PlanCache? plan, SessionHeart? heart})
+    : _plan = plan,
+      _heart = heart;
 
   final AppDatabase _db;
 
@@ -31,6 +34,10 @@ class PhoneTrainingData implements LocalTrainingData {
   /// ever the server's last answer — but it is the account's, so it goes with
   /// the rest.
   final PlanCache? _plan;
+
+  /// The workout beside an open session, which has to stop with it: erased
+  /// here, the session is never finished or discarded.
+  final SessionHeart? _heart;
 
   @override
   Future<bool> isEmpty() async {
@@ -66,6 +73,7 @@ class PhoneTrainingData implements LocalTrainingData {
       }
     });
 
+    _heart?.discard();
     await _plan?.clear();
 
     // The photographs themselves. A file left behind is a photograph of

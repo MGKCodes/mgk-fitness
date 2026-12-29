@@ -1,3 +1,5 @@
+import 'package:mgk_health/mgk_health.dart' show LiveHeart;
+
 import 'session.dart';
 
 /// Owns a training session while it is happening.
@@ -11,6 +13,13 @@ import 'session.dart';
 /// Nothing here touches the network. Sync is a separate concern that runs when
 /// there is a connection, and its absence must never block a set being logged.
 abstract interface class SessionRecorder {
+  /// The heart beside the open session. `HeartOff` where nothing measures it,
+  /// which is every phone but an iPhone on iOS 26.
+  LiveHeart get heart;
+
+  /// Every change of [heart].
+  Stream<LiveHeart> get heartChanges;
+
   /// The session in progress, or null.
   ///
   /// Non-null after a crash if one was interrupted — a workout row with no
