@@ -539,9 +539,7 @@ void main() {
       expect(find.text('2'), findsNWidgets(2));
     });
 
-    testWidgets('an empty week says "None" rather than zeroes', (
-      tester,
-    ) async {
+    testWidgets('an empty week says "None" rather than zeroes', (tester) async {
       // A nought on day one reads as a scoreboard somebody is already losing.
       await pump(tester);
       expect(find.text('THIS WEEK'), findsOneWidget);

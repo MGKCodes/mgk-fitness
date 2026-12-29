@@ -354,8 +354,7 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
         : widget.massUnit.suffix.toUpperCase();
     // Whole numbers on the way up, so only the figure it lands on can have a
     // decimal.
-    String written(double n) =>
-        totalOf(n == total ? total : n.roundToDouble());
+    String written(double n) => totalOf(n == total ? total : n.roundToDouble());
     HeroFigure hero(String figure) => HeroFigure(
       figure,
       size: 72,

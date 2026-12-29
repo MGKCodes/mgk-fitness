@@ -162,7 +162,9 @@ void main() {
           library: library,
           plans: plans,
           planner: planner,
-          auth: FakeAuth(account: const Account(id: 'u', email: 'a@b.com')),
+          auth: FakeAuth(
+            account: const Account(id: 'u', email: 'a@b.com'),
+          ),
           aiConsent: consent,
           disclaimers: disclaimers,
           coachPreference: InMemoryCoachPreference(enabled: coachOn),
