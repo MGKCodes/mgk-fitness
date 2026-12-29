@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
+import '../../../core/brand.dart';
 import '../../../design/design.dart';
 
 /// Where the app says whose work it is built on.
@@ -68,7 +69,7 @@ class CreditsScreen extends StatelessWidget {
                   _Credit(
                     label: 'This app',
                     body:
-                        'MGK Lift is open source. The code is AGPL-3.0: if you run a '
+                        '$kProductName is open source. The code is AGPL-3.0: if you run a '
                         'modified version as a service, you have to publish your '
                         'changes.',
                     notice: 'Built by Matthew Kay under MGKCodes.',
