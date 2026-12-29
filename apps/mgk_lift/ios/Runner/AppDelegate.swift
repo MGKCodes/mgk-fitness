@@ -16,5 +16,9 @@ import UserNotifications
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    // Heart rate and calories beside a session. See WorkoutChannel.swift.
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WorkoutChannel") {
+      WorkoutChannel.register(with: registrar.messenger(), configuration: .lift)
+    }
   }
 }

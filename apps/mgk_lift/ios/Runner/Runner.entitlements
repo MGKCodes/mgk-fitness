@@ -2,6 +2,19 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- HealthKit: heart rate and active energy during a session, and the
+	     session saved as a workout. Without this entitlement the HealthKit
+	     APIs are present but every query returns nothing, which cannot be told
+	     from a lifter who declined.
+
+	     The App ID must have HealthKit switched on and the provisioning
+	     profile must be made again after it, or the signing step fails. See
+	     docs/lift-3.0.0.md, "Health: what is needed outside the code".
+
+	     `healthkit.access` is deliberately absent: it is only needed for
+	     clinical health records, which this app does not read. -->
+	<key>com.apple.developer.healthkit</key>
+	<true/>
 	<!-- Sign in with Apple (R10). Lift's App ID is the primary of the group
 	     Run's joins, so one Apple ID is one account in both apps, and the
 	     Apple accounts Liftio 1.x made keep working: their user ids belong to
