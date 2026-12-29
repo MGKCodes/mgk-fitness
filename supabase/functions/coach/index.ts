@@ -48,6 +48,7 @@ import {
 import {
   type App,
   type Body,
+  intakeSurface,
   modelFor,
   providerRequest,
   reasoningFor,
@@ -364,7 +365,11 @@ Deno.serve(async (req: Request): Promise<Response> => {
   if (!isSurface(surfaceName)) {
     return json({ error: "unsupported_surface" }, 400);
   }
-  const surface = SURFACES[surfaceName];
+  // Run's intake says which question it asked to an app that shows answers to
+  // tap. Every other request gets its surface as it stands.
+  const surface = surfaceName === "intake"
+    ? intakeSurface(body)
+    : SURFACES[surfaceName];
 
   // A request that cannot produce a useful answer (a chat turn with no message,
   // a summary of no conversation) is refused here, before the limiter, because

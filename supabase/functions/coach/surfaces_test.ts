@@ -22,6 +22,7 @@ import {
   editRunMessages,
   LIFT_INTAKE_FIELDS,
   LIFT_PERSONA,
+  intakeSurface,
   liftChatMessages,
   liftIntakeMessages,
   liftPlanMessages,
@@ -35,6 +36,7 @@ import {
   REASONING_EFFORTS,
   reasoningFor,
   renderSessionInProgress,
+  RUN_INTAKE_FIELDS,
   RUN_PERSONA,
   setGoalMessages,
   summariseMessages,
@@ -1007,6 +1009,49 @@ Deno.test("intake asks which weekdays, not only how many", () => {
     SURFACES.intake.messages({ slots: {}, missing: [], history: [] } as Body),
   );
   assertStringIncludes(system, "which weekdays");
+});
+
+Deno.test("intake names its question only for an app that shows answers to tap", () => {
+  // Run 2.0.0 hangs the distances, a calendar and the seven days under the
+  // question, by what the coach says it asked. A build in the stores does not
+  // send `ready_answers`, and must get the surface it always got: the very
+  // object, so its prompt and schema cannot have moved.
+  const plain = { slots: {}, missing: ["goal"], history: [] } as Body;
+  assert(intakeSurface(plain) === SURFACES.intake);
+  assert(intakeSurface({ ...plain, ready_answers: "true" }) === SURFACES.intake);
+
+  const asking = intakeSurface({ ...plain, ready_answers: true });
+  const schema = asking.schema as {
+    required: string[];
+    properties: Record<string, { enum?: string[] }>;
+  };
+  assert(schema.required.includes("asking"), "strict mode needs it required");
+  assertEquals(schema.properties.asking.enum, [...RUN_INTAKE_FIELDS, "done"]);
+  // By the names the app sends in `missing`, which are Dart's `PlanAnswer.slot`.
+  assertEquals([...RUN_INTAKE_FIELDS], [
+    "intent",
+    "goal",
+    "event_date",
+    "rhythm",
+    "weekly_volume",
+    "longest_run",
+    "days_per_week",
+    "time_trial",
+    "injury_notes",
+  ]);
+
+  const system = systemOf(asking.messages({ ...plain, ready_answers: true }));
+  const before = systemOf(SURFACES.intake.messages(plain));
+  assertStringIncludes(system, 'in "asking"');
+  assertStringIncludes(system, "- days_per_week:");
+  assertStringIncludes(system, "Still missing: goal");
+  assert(!before.includes('"asking"'), "an old app is told nothing of it");
+  // Everything an old app is told is still said, in the same words.
+  const [head, tail] = before.split("\n\nAlready known");
+  assert(system.startsWith(head));
+  assert(system.endsWith(`\n\nAlready known${tail}`));
+  // And what comes back is judged as it was.
+  assert(asking.valid({ reply: "Which days?", extracted: {} }));
 });
 
 Deno.test("both intakes ask one question per turn, and say so identically", () => {
