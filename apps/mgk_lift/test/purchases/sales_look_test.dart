@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_lift/src/features/auth/data/fake_auth.dart';
 import 'package:mgk_lift/src/features/entitlement/domain/entitlement.dart';
@@ -84,6 +85,27 @@ void main() {
       for (final link in <String>['Restore', 'Terms', 'Privacy']) {
         expect(find.text(link).hitTestable(), findsOneWidget, reason: '$size');
       }
+    }
+  });
+
+  testWidgets('both tiers are named in full, down to 320 wide', (tester) async {
+    for (final width in const <double>[320, 335, 336, 350, 359, 360, 393]) {
+      await tester.pumpWidget(const SizedBox());
+      await pumpPhone(tester, sales(FakePurchases()), size: Size(width, 568));
+      for (final tier in <PurchaseOffer>[
+        FakePurchases.coach,
+        FakePurchases.premiumCoach,
+      ]) {
+        final name = find.text(tier.tier.label);
+        final drawn = tester.renderObject<RenderParagraph>(
+          find.descendant(of: name, matching: find.byType(RichText)),
+        );
+        expect(drawn.didExceedMaxLines, isFalse, reason: '$width');
+        // And all of it on the phone.
+        expect(tester.getRect(name).left, greaterThan(0));
+        expect(tester.getRect(name).right, lessThan(width));
+      }
+      expect(tester.getRect(find.byTooltip('Close')).left, greaterThan(0));
     }
   });
 

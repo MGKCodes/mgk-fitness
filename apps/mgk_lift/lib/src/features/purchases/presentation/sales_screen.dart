@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -285,31 +286,69 @@ class _SalesScreenState extends State<SalesScreen> {
     // its own type and buttons, and nothing else.
     return LiftTheme(
       compact: true,
-      child: CoachPaywall(
-        appIcon: const AssetImage('assets/images/brand/app_icon.png'),
-        appName: kProductName,
-        photo: 'assets/images/backgrounds/hero_paywall.webp',
-        headline: 'A plan built for you, and a coach to ask',
-        benefits: _benefits,
-        tiers: tiers,
-        loading: _loading,
-        busyTierId: busyId,
-        restoring: _restoring,
-        note: _note,
-        signedOut: signedOut && _offers.isNotEmpty,
-        platform: _platform,
-        onSubscribe: _busy
-            ? null
-            : (tier) {
-                final offer = offerFor(tier.id);
-                if (offer != null) unawaited(_choose(offer));
-              },
-        onRestore: _busy ? null : () => unawaited(_restore()),
-        onClose: _busy ? null : () => Navigator.of(context).maybePop(),
-        onTerms: () => _open(const LegalDocumentScreen(document: termsOfUse)),
-        onPrivacy: () =>
-            _open(const LegalDocumentScreen(document: privacyPolicy)),
+      child: _RoomForTheTiers(
+        child: CoachPaywall(
+          appIcon: const AssetImage('assets/images/brand/app_icon.png'),
+          appName: kProductName,
+          photo: 'assets/images/backgrounds/hero_paywall.webp',
+          headline: 'A plan built for you, and a coach to ask',
+          benefits: _benefits,
+          tiers: tiers,
+          loading: _loading,
+          busyTierId: busyId,
+          restoring: _restoring,
+          note: _note,
+          signedOut: signedOut && _offers.isNotEmpty,
+          platform: _platform,
+          onSubscribe: _busy
+              ? null
+              : (tier) {
+                  final offer = offerFor(tier.id);
+                  if (offer != null) unawaited(_choose(offer));
+                },
+          onRestore: _busy ? null : () => unawaited(_restore()),
+          onClose: _busy ? null : () => Navigator.of(context).maybePop(),
+          onTerms: () => _open(const LegalDocumentScreen(document: termsOfUse)),
+          onPrivacy: () =>
+              _open(const LegalDocumentScreen(document: privacyPolicy)),
+        ),
       ),
+    );
+  }
+}
+
+/// Room for a tier's name on a phone 320 wide, where the longer of the two
+/// was cut short.
+///
+/// The suite's screen keeps each name to one line beside its tick, in half the
+/// width between its margins. Under [_enough] the names are a size smaller,
+/// and under [_least] the screen is laid out at that width and centred, which
+/// takes the difference off its margins and nothing else: they are 12 on a
+/// phone 320 wide, for 20.
+class _RoomForTheTiers extends StatelessWidget {
+  const _RoomForTheTiers({required this.child});
+
+  final Widget child;
+
+  static const double _enough = 360;
+  static const double _least = 336;
+
+  @override
+  Widget build(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+    if (width >= _enough) return child;
+    final theme = Theme.of(context);
+    final laidOut = math.max(width, _least);
+    return Theme(
+      data: theme.copyWith(
+        textTheme: theme.textTheme.copyWith(
+          titleSmall: theme.textTheme.titleSmall?.copyWith(
+            fontSize: LiftType.floor,
+            letterSpacing: -0.1,
+          ),
+        ),
+      ),
+      child: OverflowBox(minWidth: laidOut, maxWidth: laidOut, child: child),
     );
   }
 }

@@ -397,6 +397,19 @@ void main() {
       sales(FakePurchases(onRestore: PurchaseStatus.failed)),
       then: () => press(tester, find.text('Restore')),
     );
+    await _draw(
+      tester,
+      '8-sales-small',
+      sales(FakePurchases()),
+      size: const Size(320, 568),
+    );
+    await _draw(
+      tester,
+      '8-sales-small-foot',
+      sales(FakePurchases()),
+      size: const Size(320, 568),
+      then: () => tester.ensureVisible(find.text('Privacy')),
+    );
     await _tight(tester, '8-sales-small-large-text', sales(FakePurchases()));
     await _tight(
       tester,
