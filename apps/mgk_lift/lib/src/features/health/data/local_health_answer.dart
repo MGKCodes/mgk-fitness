@@ -26,7 +26,6 @@ class LocalHealthAnswer implements HealthAnswerStore {
   Future<HealthAnswer> load() async {
     final prefs = await _prefs;
     return switch (prefs?.getString(_key)) {
-      'not_now' => HealthAnswer.notNow,
       'asked' => HealthAnswer.asked,
       _ => HealthAnswer.unasked,
     };
@@ -37,7 +36,6 @@ class LocalHealthAnswer implements HealthAnswerStore {
     final prefs = await _prefs;
     await prefs?.setString(_key, switch (answer) {
       HealthAnswer.unasked => 'unasked',
-      HealthAnswer.notNow => 'not_now',
       HealthAnswer.asked => 'asked',
     });
   }

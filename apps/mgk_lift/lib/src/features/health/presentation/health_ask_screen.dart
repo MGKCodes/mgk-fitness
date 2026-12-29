@@ -17,6 +17,11 @@ const String kHealthStays =
 /// Asked once, on the way into the first session: what Lift reads from Health,
 /// what it saves there, and where the figures go. iOS asks its own question
 /// over this one.
+///
+/// **One button, and no other way off it.** Saying no is done on iOS's own
+/// sheet, where every line can be left off. App Review has turned an app down
+/// for a way out on a page shown before a permission question (guideline
+/// 5.1.1), so there is none here: no second button and no back gesture.
 class HealthAskScreen extends StatefulWidget {
   const HealthAskScreen({super.key, required this.access});
 
@@ -46,20 +51,13 @@ class _HealthAskScreenState extends State<HealthAskScreen> {
     Navigator.of(context).pop();
   }
 
-  Future<void> _notNow() async {
-    if (_busy) return;
-    await widget.access.notNow();
-    if (!mounted) return;
-    Navigator.of(context).pop();
-  }
-
   @override
   Widget build(BuildContext context) {
     final margin = MediaQuery.sizeOf(context).width < 360
         ? AppSpacing.lg
         : AppSpacing.screen;
     return PopScope(
-      canPop: !_busy,
+      canPop: false,
       child: Scaffold(
         backgroundColor: AppColors.ground,
         body: SafeArea(
@@ -108,21 +106,10 @@ class _HealthAskScreenState extends State<HealthAskScreen> {
               ),
               Padding(
                 padding: EdgeInsets.fromLTRB(margin, 8, margin, 16),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    SlabButton(
-                      label: 'Continue',
-                      busy: _busy,
-                      onPressed: _continue,
-                    ),
-                    const SizedBox(height: 10),
-                    SlabButton(
-                      label: 'Not now',
-                      filled: false,
-                      onPressed: _busy ? null : _notNow,
-                    ),
-                  ],
+                child: SlabButton(
+                  label: 'Continue',
+                  busy: _busy,
+                  onPressed: _continue,
                 ),
               ),
             ],

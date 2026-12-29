@@ -354,36 +354,29 @@ void main() {
       await tester.pumpAndSettle();
     });
 
-    for (final (String how, Future<void> Function(WidgetTester) leave)
-        in <(String, Future<void> Function(WidgetTester))>[
-          ('Not now', (tester) => tester.tap(slab('Not now'))),
-          (
-            'the back gesture',
-            (tester) async => tester.binding.handlePopRoute(),
-          ),
-        ]) {
-      testWidgets('$how goes into the session with no workout, and it is not '
-          'asked again', (tester) async {
-        await app(tester);
-        await start(tester);
-        await leave(tester);
-        await tester.pumpAndSettle();
-        expect(find.byType(ActiveSessionScreen), findsOneWidget);
-        expect(store.answer, HealthAnswer.notNow);
-        expect(ios.asked, 0);
-        expect(made, isEmpty);
+    testWidgets('has one button and no other way off it: saying no is done '
+        'on the sheet iOS puts up', (tester) async {
+      await app(tester);
+      await start(tester);
+      expect(
+        find.descendant(
+          of: find.byType(HealthAskScreen),
+          matching: find.byType(SlabButton),
+        ),
+        findsOneWidget,
+      );
+      expect(slab('Not now'), findsNothing);
+      expect(find.byType(CloseButton), findsNothing);
+      expect(find.byType(BackButton), findsNothing);
 
-        // Thrown away, and another started.
-        await tester.tap(find.text('Discard session'));
-        await tester.pumpAndSettle();
-        await tester.tap(slab('Discard'));
-        await tester.pumpAndSettle();
-        await start(tester);
-        expect(find.byType(HealthAskScreen), findsNothing);
-        expect(find.byType(ActiveSessionScreen), findsOneWidget);
-        expect(made, isEmpty);
-      });
-    }
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(HealthAskScreen), findsOneWidget);
+      expect(find.byType(ActiveSessionScreen), findsNothing);
+      expect(store.answer, HealthAnswer.unasked);
+      expect(ios.asked, 0);
+      expect(made, isEmpty);
+    });
 
     testWidgets('is never put where no workout can run, and the session '
         'opens', (tester) async {
@@ -469,7 +462,8 @@ void main() {
       );
       up.complete(true);
       expect(await first, isTrue);
-      expect(store.answer, HealthAnswer.notNow);
+      // Gone without an answer: it is put again before the next session.
+      expect(store.answer, HealthAnswer.unasked);
     });
 
     for (final phone in kTightPhones) {
@@ -482,7 +476,6 @@ void main() {
         );
         await scrollThrough(tester);
         expect(slab('Continue').hitTestable(), findsOneWidget);
-        expect(slab('Not now').hitTestable(), findsOneWidget);
       });
     }
   });
@@ -508,11 +501,11 @@ void main() {
       expect(find.text('Apple Health'), findsNothing);
     });
 
-    testWidgets('turns it on later for somebody who said not now', (
+    testWidgets('turns it on for somebody who has not been asked yet', (
       tester,
     ) async {
       final ios = FakeWarmUp();
-      final store = InMemoryHealthAnswer(HealthAnswer.notNow);
+      final store = InMemoryHealthAnswer();
       await settings(tester, fakeHealth(warmUp: ios, store: store));
       expect(find.text('Off'), findsOneWidget);
       await bringIntoView(tester, find.text('Apple Health'));

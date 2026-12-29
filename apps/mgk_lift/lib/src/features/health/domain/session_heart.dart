@@ -36,7 +36,7 @@ class SessionHeart {
   final LiveWorkout Function() _workout;
 
   /// Whether the lifter has been through the Health question. Somebody who
-  /// said not now gets no workout at all.
+  /// has not gets no workout at all.
   final Future<bool> Function()? _allowed;
   final DateTime Function() _now;
   final Duration quietAfter;

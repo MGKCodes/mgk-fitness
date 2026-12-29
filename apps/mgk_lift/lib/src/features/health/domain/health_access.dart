@@ -8,11 +8,9 @@ import 'package:mgk_health/mgk_health.dart';
 /// phone with no sensor look the same from here and nothing may claim to know
 /// which it is.
 enum HealthAnswer {
-  /// Never asked.
+  /// Never asked, or the question went away before it was answered. It is put
+  /// again before the next session.
   unasked,
-
-  /// Lift asked and the lifter said not now. Not asked again unprompted.
-  notNow,
 
   /// The lifter went on to the question iOS asks.
   asked,
@@ -85,10 +83,7 @@ class HealthAccess {
     _asking = true;
     try {
       if (await answer() == HealthAnswer.unasked && await available()) {
-        // Left without either button: a not now.
-        if (await show() && await answer() == HealthAnswer.unasked) {
-          await notNow();
-        }
+        await show();
       }
       return true;
     } finally {
@@ -97,8 +92,6 @@ class HealthAccess {
   }
 
   bool _asking = false;
-
-  Future<void> notNow() => _keep(HealthAnswer.notNow);
 
   /// Goes on to iOS's question and waits for it to be answered.
   Future<void> connect() async {

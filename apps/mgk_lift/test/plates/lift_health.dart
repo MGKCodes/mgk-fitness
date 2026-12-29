@@ -173,10 +173,10 @@ void main() {
     await draw(tester, '11-past-all', _finished(_all, past: true));
   });
   testWidgets('the row in Settings', (tester) async {
-    await draw(tester, '12-settings-off', _settings(HealthAnswer.notNow));
+    await draw(tester, '12-settings-off', _settings(HealthAnswer.unasked));
   });
   for (final (n, state, answer) in const <(int, String, HealthAnswer)>[
-    (13, 'off', HealthAnswer.notNow),
+    (13, 'off', HealthAnswer.unasked),
     (14, 'asked', HealthAnswer.asked),
   ]) {
     testWidgets('its sheet, $state', (tester) async {
