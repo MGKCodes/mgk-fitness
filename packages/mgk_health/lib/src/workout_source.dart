@@ -2,7 +2,7 @@ import 'health_workout.dart';
 
 /// Where workouts recorded outside this app come from.
 ///
-/// A port, so the training log depends on "workouts from Health" rather than on
+/// A port, so an app's log depends on "workouts from Health" rather than on
 /// a plugin — and so the parts worth testing can be tested without a device.
 abstract class WorkoutSource {
   /// Puts the Health permission sheet in front of the person.
@@ -10,8 +10,8 @@ abstract class WorkoutSource {
   /// **The bool says the request completed, not that anything was granted.**
   /// iOS deliberately refuses to tell an app which read permissions were
   /// allowed, so there is no honest way to return that
-  /// (docs/architecture/run-recording.md). Treat `false` as "we could not ask"
-  /// — a platform without Health, or a failure — and never as a refusal.
+  /// (Run's docs/architecture/run-recording.md). Treat `false` as "we could not
+  /// ask" — a platform without Health, or a failure — and never as a refusal.
   Future<bool> requestAccess();
 
   /// Workouts starting at or after [from], deduplicated.
@@ -30,9 +30,9 @@ abstract class WorkoutSource {
 /// kind of fault that looks like a working app until someone reads their own
 /// numbers.
 ///
-/// **Returns null rather than guessing.** An unrecognised unit becomes a run
-/// with no distance, which the log already renders honestly (principle 7 in
-/// docs/design.md) — far better than a plausible wrong number.
+/// **Returns null rather than guessing.** An unrecognised unit becomes a
+/// workout with no distance, which a log can show honestly — far better than a
+/// plausible wrong number.
 double? metresFrom(num? value, String? unitName) {
   if (value == null || unitName == null) return null;
   final double v = value.toDouble();

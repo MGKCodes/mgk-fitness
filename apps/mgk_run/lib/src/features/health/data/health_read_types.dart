@@ -46,24 +46,3 @@ const Set<HealthDataType> kLiveWorkoutTypes = <HealthDataType>{
   HealthDataType.ACTIVE_ENERGY_BURNED,
   HealthDataType.WORKOUT,
 };
-
-/// The types to ask for on this phone.
-List<HealthDataType> healthTypesToAsk({required bool liveWorkouts}) =>
-    <HealthDataType>[
-      for (final type in kHealthReadTypes)
-        if (liveWorkouts || !kLiveWorkoutTypes.contains(type)) type,
-    ];
-
-/// The access to ask for with [types], one for one.
-///
-/// Built from the list rather than written out beside it, because the plugin
-/// throws `ArgumentError` when the two lengths disagree — so a type added above
-/// and forgotten here would turn the app's Health permission moment into a
-/// crash.
-List<HealthDataAccess> healthAccessFor(List<HealthDataType> types) =>
-    <HealthDataAccess>[
-      for (final type in types)
-        kHealthWriteTypes.contains(type)
-            ? HealthDataAccess.READ_WRITE
-            : HealthDataAccess.READ,
-    ];

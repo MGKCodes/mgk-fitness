@@ -1,0 +1,15 @@
+# Static analysis for the shared health package. The same strictness as Run,
+# where this code came from.
+analyzer:
+  language:
+    strict-casts: true
+    strict-inference: true
+    strict-raw-types: true
+  exclude:
+    - build/**
+
+linter:
+  rules:
+    - prefer_final_locals
+    - prefer_single_quotes
+    - unawaited_futures

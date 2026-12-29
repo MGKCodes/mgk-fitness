@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../health/domain/workout_source.dart';
+import 'package:mgk_health/mgk_health.dart';
 import 'permissions_section.dart';
 import 'settings_pieces.dart';
 

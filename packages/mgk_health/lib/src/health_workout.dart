@@ -1,8 +1,8 @@
 /// A workout as reported by HealthKit, from some source app.
 ///
 /// The `sourceBundleId` is the `HKSource` bundle identifier — the key signal for
-/// deduplication, since the same physical run can be written to Health by the
-/// watch, by Runio, and by a third-party app.
+/// deduplication, since the same physical workout can be written to Health by
+/// the watch, by this app, and by a third-party app.
 class HealthWorkout {
   const HealthWorkout({
     required this.sourceBundleId,
@@ -21,7 +21,7 @@ class HealthWorkout {
   final double? distanceMeters;
   final double? energyKcal;
 
-  /// The `HKWorkout` UUID, used to reconcile with a stored run.
+  /// The `HKWorkout` UUID, used to reconcile with a stored workout.
   final String? externalId;
 
   Duration get duration => end.difference(start);

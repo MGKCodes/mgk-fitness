@@ -60,6 +60,7 @@ mgk-fitness/
 ├─ packages/
 │  ├─ mgk_ui/              the design system: tokens, motion, components
 │  ├─ mgk_auth/            the one account both apps sign into
+│  ├─ mgk_health/          heart rate and energy beside a workout
 │  └─ mgk_units/           metric storage, km/mi at display
 ├─ supabase/
 │  ├─ migrations/          the schema; this repository is the source of truth

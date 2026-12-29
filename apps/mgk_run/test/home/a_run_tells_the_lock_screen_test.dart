@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_run/preview/fake_auth_repository.dart';
 import 'package:mgk_run/preview/fake_run_recorder.dart';
-import 'package:mgk_run/src/features/health/domain/run_workout.dart';
+import 'package:mgk_health/mgk_health.dart';
 import 'package:mgk_run/src/features/home/presentation/home_shell.dart';
 import 'package:mgk_run/src/features/recording/domain/live_readout.dart';
 import 'package:mgk_ui/mgk_ui.dart';

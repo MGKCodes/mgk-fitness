@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:health/health.dart';
-import 'package:mgk_run/src/features/health/domain/workout_source.dart';
+import 'package:mgk_health/mgk_health.dart';
 
 /// Unit conversion is the quiet, expensive kind of bug: a run imported from a
 /// watch logging miles would land in the log 1.6× too long, and every number

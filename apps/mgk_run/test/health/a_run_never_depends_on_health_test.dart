@@ -4,9 +4,9 @@ import 'package:drift/native.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_run/src/core/database/app_database.dart';
-import 'package:mgk_run/src/features/health/data/channel_run_workout.dart';
+import 'package:mgk_health/mgk_health.dart';
+import 'package:mgk_run/src/features/health/data/run_health.dart';
 import 'package:mgk_run/src/features/health/domain/run_health_metrics.dart';
-import 'package:mgk_run/src/features/health/domain/run_heart.dart';
 import 'package:mgk_run/src/features/history/data/drift_run_repository.dart';
 import 'package:mgk_run/src/features/recording/data/location_source.dart';
 import 'package:mgk_run/src/features/recording/data/recording_run_recorder.dart';
@@ -68,7 +68,8 @@ void main() {
     source: sky,
     db: db,
     health: _NoSteps(),
-    workout: ChannelRunWorkout(
+    workout: ChannelWorkout(
+      channel: runWorkoutChannel,
       now: () => clock,
       endTimeout: const Duration(milliseconds: 100),
     ),
@@ -360,14 +361,14 @@ void main() {
       await run(r);
       // The process dies here. What main() does at the next launch:
       await recoverInterruptedRun(db);
-      await endLeftoverWorkout();
+      await endLeftoverWorkout(runWorkoutChannel);
       expect(phone.calls, <String>['start', 'endLeftover']);
       await expectWhole();
     });
 
     test('and nothing about ending it can throw', () async {
       phone.answers['endLeftover'] = () => throw MissingPluginException();
-      await endLeftoverWorkout();
+      await endLeftoverWorkout(runWorkoutChannel);
     });
   });
 }

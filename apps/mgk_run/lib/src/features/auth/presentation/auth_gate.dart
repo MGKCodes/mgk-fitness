@@ -9,7 +9,7 @@ import '../../coaching/data/plan_client.dart';
 import '../../coaching/data/coach_memory_store.dart';
 import '../../coaching/data/screen_words_client.dart';
 import '../../coaching/data/screen_words_store.dart';
-import '../../health/domain/run_workout.dart';
+import 'package:mgk_health/mgk_health.dart';
 import '../../voice/domain/run_speaker.dart';
 import '../../voice/domain/voice_setting.dart';
 import '../../history/domain/run_writer.dart';

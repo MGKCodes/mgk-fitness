@@ -73,7 +73,7 @@ import '../../settings/presentation/settings_screen.dart';
 import '../../recording/domain/run_recorder.dart';
 import '../../recording/data/live_readout_recorder.dart';
 import '../../recording/domain/live_readout.dart';
-import '../../health/domain/run_workout.dart';
+import 'package:mgk_health/mgk_health.dart';
 import '../../recording/domain/run_summary.dart';
 import '../../recording/presentation/finished_feel.dart';
 import '../../recording/presentation/finished_review.dart';

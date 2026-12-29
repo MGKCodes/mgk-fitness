@@ -5,8 +5,8 @@ import 'package:geolocator/geolocator.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
 import '../../auth/presentation/form_pieces.dart';
-import '../../health/data/health_kit_workouts.dart';
-import '../../health/domain/workout_source.dart';
+import 'package:mgk_health/mgk_health.dart';
+import '../../health/data/run_health.dart';
 import '../../onboarding/data/intro_permission_requester.dart';
 import '../../onboarding/presentation/intro_screen.dart';
 import 'settings_pieces.dart';
@@ -51,7 +51,7 @@ class PermissionsSection extends StatefulWidget {
 }
 
 class _PermissionsSectionState extends State<PermissionsSection> {
-  late final WorkoutSource _health = widget.health ?? HealthKitWorkouts();
+  late final WorkoutSource _health = widget.health ?? runHealthWorkouts();
 
   LocationPermission? _location;
   String? _healthResult;

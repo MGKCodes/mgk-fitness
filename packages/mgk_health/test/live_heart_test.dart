@@ -1,13 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mgk_run/src/features/health/data/channel_run_workout.dart';
-import 'package:mgk_run/src/features/health/data/health_warm_up.dart';
-import 'package:mgk_run/src/features/health/domain/health_workout.dart';
-import 'package:mgk_run/src/features/health/domain/run_heart.dart';
-import 'package:mgk_run/src/features/health/domain/workout_source.dart';
-import 'package:mgk_run/src/features/recording/domain/run_point.dart';
+import 'package:mgk_health/mgk_health.dart';
 
-import '../support/fake_workout_phone.dart';
+import 'support/fake_workout_phone.dart';
 
 class _Health implements WorkoutSource {
   int requests = 0;
@@ -23,7 +18,7 @@ class _Health implements WorkoutSource {
       const <HealthWorkout>[];
 }
 
-/// The states a running screen can be in, and the rule that a number is never
+/// The states a screen can be in, and the rule that a number is never
 /// shown once it is old. `testWidgets` for its clock: the timers are fake.
 void main() {
   late DateTime clock;
@@ -36,7 +31,7 @@ void main() {
 
   testWidgets('waiting, reading, lost, and reading again', (tester) async {
     final phone = FakeWorkoutPhone();
-    final workout = ChannelRunWorkout(now: () => clock);
+    final workout = ChannelWorkout(channel: testChannel, now: () => clock);
     final seen = <LiveHeart>[];
     workout.heartChanges.listen(seen.add);
     expect(workout.heart, isA<HeartOff>());
@@ -44,7 +39,11 @@ void main() {
     await workout.start();
     expect(workout.heart, isA<HeartWaiting>());
     await pass(tester, const Duration(minutes: 5));
-    expect(workout.heart, isA<HeartWaiting>(), reason: 'no sensor, all run');
+    expect(
+      workout.heart,
+      isA<HeartWaiting>(),
+      reason: 'no sensor, all workout',
+    );
 
     phone.reading(1, clock);
     await tester.pump();
@@ -77,7 +76,7 @@ void main() {
     tester,
   ) async {
     final phone = FakeWorkoutPhone();
-    final workout = ChannelRunWorkout(now: () => clock);
+    final workout = ChannelWorkout(channel: testChannel, now: () => clock);
     await workout.start();
     await tester.pump();
     phone.reading(1, clock);
@@ -97,7 +96,7 @@ void main() {
     tester,
   ) async {
     final phone = FakeWorkoutPhone();
-    final workout = ChannelRunWorkout(now: () => clock);
+    final workout = ChannelWorkout(channel: testChannel, now: () => clock);
     await workout.start();
     await tester.pump();
     phone
@@ -112,7 +111,7 @@ void main() {
 
   testWidgets('a session that ends by itself turns it off', (tester) async {
     final phone = FakeWorkoutPhone();
-    final workout = ChannelRunWorkout(now: () => clock);
+    final workout = ChannelWorkout(channel: testChannel, now: () => clock);
     await workout.start();
     await tester.pump();
     phone.reading(1, clock);
@@ -127,57 +126,15 @@ void main() {
     expect(const HeartReading(1).toString(), 'HeartReading');
   });
 
-  group('the average of each split', () {
-    final start = DateTime(2026, 12, 23, 9);
-    // A fix every 10 s, about 50 m apart: a kilometre every 200 s or so, and
-    // 1.5 km in all.
-    final trace = <RunPoint>[
-      for (var i = 0; i <= 30; i++)
-        RunPoint(
-          latitude: 51.5 + i * 0.00045,
-          longitude: -0.1,
-          accuracyMeters: 5,
-          timestamp: start.add(Duration(seconds: i * 10)),
-        ),
-    ];
-    HeartSample at(int second, double bpm) => HeartSample(
-      at: start.add(Duration(seconds: second)),
-      bpm: bpm,
-    );
-
-    test('takes the readings from its own stretch', () {
-      final rates = splitHeartRates(trace, <HeartSample>[
-        for (var s = 0; s < 190; s += 5) at(s, 1),
-        for (var s = 210; s <= 300; s += 5) at(s, 3),
-      ]);
-      expect(rates, <int, int>{1: 1, 2: 3});
-    });
-
-    test('is absent where there were too few, never 0', () {
-      final rates = splitHeartRates(trace, <HeartSample>[
-        for (var s = 0; s < 190; s += 5) at(s, 1),
-        at(220, 3),
-        at(225, 3),
-        at(400, 3), // after the last fix
-      ]);
-      expect(rates, <int, int>{1: 1});
-      expect(splitHeartRates(trace, const <HeartSample>[]), isEmpty);
-      expect(
-        splitHeartRates(const <RunPoint>[], <HeartSample>[at(1, 1)]),
-        isEmpty,
-      );
-    });
-  });
-
-  group('before a run', () {
+  group('before a workout', () {
     testWidgets('Health is asked only where a workout can run', (tester) async {
       final phone = FakeWorkoutPhone();
       final health = _Health();
-      await HealthWarmUp(health: health).ask();
+      await HealthWarmUp(channel: testChannel, health: health).ask();
       expect(health.requests, 1);
 
       phone.answers['isAvailable'] = () => false;
-      await HealthWarmUp(health: health).ask();
+      await HealthWarmUp(channel: testChannel, health: health).ask();
       expect(health.requests, 1);
     });
 
@@ -186,8 +143,8 @@ void main() {
       phone.answers['isAvailable'] = () => throw MissingPluginException();
       phone.answers['prepare'] = () => throw PlatformException(code: 'no');
       final health = _Health();
-      await HealthWarmUp(health: health).ask();
-      await HealthWarmUp(health: health).prepare();
+      await HealthWarmUp(channel: testChannel, health: health).ask();
+      await HealthWarmUp(channel: testChannel, health: health).prepare();
       expect(health.requests, 0);
     });
   });

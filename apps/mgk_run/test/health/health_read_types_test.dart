@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:health/health.dart';
+import 'package:mgk_health/mgk_health.dart';
 import 'package:mgk_run/src/features/health/data/health_read_types.dart';
 
 /// **A Health type left out of the permission request has no symptom.**
@@ -22,23 +23,21 @@ void main() {
     // Apple's page for AirPods asks an app to read heart rate and to read and
     // record workouts. A phone below iOS 26, and every Android phone, does none
     // of it yet, so it is not asked to agree to it.
-    expect(healthTypesToAsk(liveWorkouts: true), <HealthDataType>[
+    expect(_asked(liveWorkouts: true), <HealthDataType>[
       HealthDataType.STEPS,
       HealthDataType.HEART_RATE,
       HealthDataType.ACTIVE_ENERGY_BURNED,
       HealthDataType.WORKOUT,
     ]);
-    expect(healthTypesToAsk(liveWorkouts: false), <HealthDataType>[
-      HealthDataType.STEPS,
-    ]);
+    expect(_asked(liveWorkouts: false), <HealthDataType>[HealthDataType.STEPS]);
   });
 
   test('the only thing Run may write is the workout', () {
     // One for one with the types: the plugin throws ArgumentError when the two
     // lists differ in length, which would turn the permission moment into a
     // crash.
-    final types = healthTypesToAsk(liveWorkouts: true);
-    final access = healthAccessFor(types);
+    final types = _asked(liveWorkouts: true);
+    final access = healthAccessFor(types, writeTypes: kHealthWriteTypes);
     expect(access, hasLength(types.length));
     for (var i = 0; i < types.length; i++) {
       expect(
@@ -58,3 +57,10 @@ void main() {
     expect(kHealthReadTypes, hasLength(4));
   });
 }
+
+/// Run's own lists, as `runHealthWorkouts` passes them.
+List<HealthDataType> _asked({required bool liveWorkouts}) => healthTypesToAsk(
+  kHealthReadTypes,
+  liveWorkoutTypes: kLiveWorkoutTypes,
+  liveWorkouts: liveWorkouts,
+);
