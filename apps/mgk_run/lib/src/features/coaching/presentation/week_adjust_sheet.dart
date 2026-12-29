@@ -195,7 +195,7 @@ class _WeekAdjustSheetState extends State<WeekAdjustSheet> {
       onSubmitted: (_) => _ask(),
       style: AppType.text(16),
       decoration: InputDecoration(
-        hintText: "What needs to change? e.g. can't run Tuesday",
+        hintText: 'What needs to change? e.g. can’t run Tuesday',
         hintStyle: AppType.text(16, color: AppColors.textLabel),
         hintMaxLines: 2,
         fillColor: AppColors.fieldVeil,
@@ -214,12 +214,16 @@ class _WeekAdjustSheetState extends State<WeekAdjustSheet> {
   ];
 
   List<Widget> _reviewView(AdaptationProposal proposal) => <Widget>[
-    Text("Here's what I'd change:", style: AppType.body),
+    Text('Here’s what I’d change:', style: AppType.body),
     const SizedBox(height: AppSpacing.md),
     RuledTable(
       rows: <RuledRow>[
         for (final SessionChange change in proposal.changes)
           _changeRow(change, widget.unit),
+        // What the days above come to. A day made shorter and another made
+        // longer say nothing on their own about whether the week got lighter,
+        // which is what somebody tired or sore asked for.
+        _totalRow(widget.week, proposal.week, widget.unit),
       ],
     ),
     const SizedBox(height: 18),
@@ -229,12 +233,73 @@ class _WeekAdjustSheetState extends State<WeekAdjustSheet> {
     ),
     const SizedBox(height: 10),
     PillButton(
-      label: 'Back',
+      // Not "Back": it goes to the question, not out of the sheet.
+      label: 'Ask again',
       kind: PillButtonKind.quietOnPhoto,
       size: PillButtonSize.compact,
       onPressed: () => setState(() => _proposal = null),
     ),
   ];
+}
+
+/// The week's running before and after, as the rows above are written.
+RuledRow _totalRow(TrainingWeek before, TrainingWeek after, UnitSystem unit) {
+  // The sum of the figures as they are shown, not of what they were rounded
+  // from, so the rows above add up to it.
+  String far(TrainingWeek week) {
+    final double sum = week.runs.fold<double>(
+      0,
+      (sum, s) => sum + prescribedValue(s.distanceMeters, unit),
+    );
+    return '${sum.toStringAsFixed(0)} ${unit.distanceSuffix}';
+  }
+
+  final String was = far(before);
+  final String now = far(after);
+  final bool same = was == now;
+  return RuledRow(
+    semanticsLabel: same
+        ? 'The week stays at $was'
+        : 'The week, now $was, instead $now',
+    cells: <RuledCell>[
+      RuledCell.label(
+        48,
+        Text(
+          'Week',
+          style: AppType.text(
+            15,
+            weight: FontWeight.w500,
+            color: AppColors.textLabel,
+          ),
+        ),
+      ),
+      RuledCell(
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Text.rich(
+            TextSpan(
+              children: <TextSpan>[
+                if (same)
+                  TextSpan(
+                    text: 'Stays at $was',
+                    style: AppType.text(16, weight: FontWeight.w600),
+                  )
+                else ...<TextSpan>[
+                  TextSpan(text: was),
+                  const TextSpan(text: '  →  '),
+                  TextSpan(
+                    text: now,
+                    style: AppType.text(16, weight: FontWeight.w600),
+                  ),
+                ],
+              ],
+              style: AppType.text(16, color: AppColors.textBody),
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
 }
 
 RuledRow _changeRow(SessionChange change, UnitSystem unit) {

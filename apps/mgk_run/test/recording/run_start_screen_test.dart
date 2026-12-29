@@ -237,7 +237,7 @@ void main() {
     expect(find.text('Easy run'), findsOneWidget);
     expect(find.text('Pace /km'), findsOneWidget);
     expect(
-      find.textContaining(RegExp(r'^About \d+ min\. Effort 3–4/10\.$')),
+      find.textContaining(RegExp(r'^About \d+ min\. Effort 3–4 out of 10\.$')),
       findsOneWidget,
     );
     expect(find.textContaining('Conversational the whole way'), findsOneWidget);
@@ -260,7 +260,7 @@ void main() {
 
       expect(find.text('Pace /km'), findsNothing);
       expect(find.textContaining('About'), findsNothing);
-      expect(find.text('Effort 3–4/10.'), findsOneWidget);
+      expect(find.text('Effort 3–4 out of 10.'), findsOneWidget);
       expect(
         find.textContaining('Conversational the whole way'),
         findsOneWidget,

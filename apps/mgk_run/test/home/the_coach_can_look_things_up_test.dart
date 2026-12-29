@@ -134,7 +134,12 @@ class _Entitlements implements EntitlementRepository {
   Future<CoachAccess> access() async => answer;
 
   @override
-  Future<CoachSubscription> subscription() async => CoachSubscription.none;
+  Future<CoachSubscription> subscription() async => answer.isSubscribed
+      ? const CoachSubscription(
+          tier: CoachTier.coach,
+          standing: SubscriptionStanding.active,
+        )
+      : CoachSubscription.none;
 }
 
 /// The shell hands the conversation the phone's own database to look in.
@@ -270,7 +275,7 @@ void main() {
         expect(find.byType(CoachConversation), findsNothing);
         expect(find.text(CoachOff.title), findsOneWidget);
 
-        await tester.tap(find.text('Continue'));
+        await tester.tap(find.text(CoachOff.action));
         await tester.pumpAndSettle();
         await tester.tap(find.text(AiConsentSheet.agreeLabel));
         await tester.pumpAndSettle();
@@ -320,7 +325,7 @@ void main() {
       );
       expect(find.text(CoachOff.title), findsOneWidget);
 
-      await tester.tap(find.text('Continue'));
+      await tester.tap(find.text(CoachOff.action));
       await tester.pumpAndSettle();
       expect(
         find.textContaining('Our server does not have your permission'),

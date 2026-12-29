@@ -109,6 +109,50 @@ void main() {
     expect(steps.progress.completed, 2);
   });
 
+  test('the warm-up and the cool-down have an end of the bar each', () {
+    final StepFollower steps = session();
+    expect(steps.lead, 0);
+    expect(steps.tail, 0);
+    steps.update(500, const Duration(minutes: 2));
+    expect(steps.lead, closeTo(0.5, 0.001));
+    expect(steps.progress.completed, 0);
+    steps.update(1250, const Duration(minutes: 6));
+    expect(steps.lead, 1);
+    expect(steps.tail, 0);
+    // Through both reps and the jog after each, to the start of the cool-down.
+    steps.update(1500, const Duration(minutes: 7));
+    steps.update(1700, const Duration(minutes: 9));
+    steps.update(2200, const Duration(minutes: 11));
+    expect(steps.current!.step.role, StepRole.recovery);
+    expect(steps.tail, 0);
+    steps.update(2400, const Duration(minutes: 13));
+    expect(steps.current!.step.role, StepRole.coolDown);
+    expect(steps.tail, 0);
+    steps.update(2900, const Duration(minutes: 16));
+    expect(steps.tail, closeTo(0.5, 0.001));
+    steps.update(9000, const Duration(hours: 1));
+    expect(steps.current, isNull);
+    expect(steps.lead, 1);
+    expect(steps.tail, 1);
+  });
+
+  test('a session with no reps has no ends: every step is a part', () {
+    final StepFollower steps = StepFollower(const <SessionStep>[
+      SingleStep.distance(
+        role: StepRole.warmUp,
+        meters: 500,
+        effort: SessionKind.easy,
+      ),
+      SingleStep.distance(
+        role: StepRole.work,
+        meters: 500,
+        effort: SessionKind.marathonPace,
+      ),
+    ]);
+    expect(steps.lead, isNull);
+    expect(steps.tail, isNull);
+  });
+
   group('skipping', () {
     test('the first step, and the next is measured from there', () {
       final StepFollower steps = session()

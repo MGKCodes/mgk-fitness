@@ -131,6 +131,24 @@ class StepFollower {
     return (total: reps, completed: before ? 0 : reps, current: 0);
   }
 
+  /// How far through what comes before the first rep, from 0 to 1. Null where
+  /// the session has no reps, or starts on one.
+  double? get lead {
+    final int first = _steps.indexWhere((s) => s.rep != null);
+    if (first <= 0) return null;
+    return _index >= first ? 1 : (_index + _through) / first;
+  }
+
+  /// How far through what comes after the last rep and its jog. Null where
+  /// the session has no reps, or ends on them.
+  double? get tail {
+    final int last = _steps.lastIndexWhere((s) => s.rep != null);
+    final int after = _steps.length - 1 - last;
+    if (last < 0 || after == 0) return null;
+    if (_index <= last) return 0;
+    return _index >= _steps.length ? 1 : (_index - last - 1 + _through) / after;
+  }
+
   double get _through {
     final SingleStep? step = current?.step;
     if (step == null) return 0;

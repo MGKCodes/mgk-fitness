@@ -196,7 +196,6 @@ class PlanScreen extends StatelessWidget {
           unit: unit,
           runs: runs,
           onOpenBlock: onOpenBlock,
-          onReplacePlan: onReplacePlan,
         ),
       ),
       const SizedBox(height: 14),
@@ -234,10 +233,22 @@ class PlanScreen extends StatelessWidget {
         const SizedBox(height: AppSpacing.md),
         _inset(Text(raceAfterPlanLine(race, today), style: AppType.body)),
       ],
-      if (says != null) ...<Widget>[
-        const SizedBox(height: 18),
+      // The way to change the week stands directly under it. It was under the
+      // coach's line, which put it below the tab bar on an ordinary phone: the
+      // one thing this tab is for doing, found by scrolling.
+      if (adjust != null || onOpenCalendar != null) ...<Widget>[
+        const SizedBox(height: 12),
         Entrance(
           index: 2,
+          child: _inset(
+            _Actions(onAdjustWeek: adjust, onOpenCalendar: onOpenCalendar),
+          ),
+        ),
+      ],
+      if (says != null) ...<Widget>[
+        const SizedBox(height: 10),
+        Entrance(
+          index: 3,
           child: _inset(
             PlanCoachLine(
               says: says,
@@ -247,12 +258,18 @@ class PlanScreen extends StatelessWidget {
           ),
         ),
       ],
-      if (adjust != null || onOpenCalendar != null) ...<Widget>[
-        const SizedBox(height: 18),
+      // Last, and in words. It was an unlabelled arrow in the top corner, which
+      // reads as "refresh" and stood where the eye lands first: the rarest
+      // thing to do here, and the only one that replaces the plan.
+      if (onReplacePlan != null) ...<Widget>[
+        const SizedBox(height: AppSpacing.sm),
         Entrance(
-          index: 3,
-          child: _inset(
-            _Actions(onAdjustWeek: adjust, onOpenCalendar: onOpenCalendar),
+          index: 4,
+          child: Center(
+            child: AppTextButton(
+              label: 'Start a new plan',
+              onPressed: onReplacePlan,
+            ),
           ),
         ),
       ],
@@ -419,7 +436,6 @@ class _Goal extends StatelessWidget {
     required this.unit,
     required this.runs,
     required this.onOpenBlock,
-    required this.onReplacePlan,
   });
 
   final StoredPlan plan;
@@ -431,14 +447,10 @@ class _Goal extends StatelessWidget {
   final UnitSystem unit;
   final List<RunSummary> runs;
   final VoidCallback? onOpenBlock;
-  final VoidCallback? onReplacePlan;
 
-  /// The button in the corner is bigger than its icon, and reaches this far
-  /// over the title and this far past the text's margin for the icon to line
-  /// up with both. The room is inside this widget: a press outside a [Stack]
-  /// does not reach what is drawn there.
+  /// The room over the title, which the page takes back off its own top
+  /// margin.
   static const double above = 4;
-  static const double _beside = 12;
 
   @override
   Widget build(BuildContext context) {
@@ -448,16 +460,10 @@ class _Goal extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        Padding(
-          // Room for the button that stands over the corner.
-          padding: EdgeInsets.only(right: onReplacePlan == null ? 0 : 40),
-          // A cell for how it treats large text: it wraps between words, and
-          // shrinks before it breaks one.
-          child: Row(
-            children: <Widget>[
-              RuledCell(Text(title.goal, style: AppType.title)),
-            ],
-          ),
+        // A cell for how it treats large text: it wraps between words, and
+        // shrinks before it breaks one.
+        Row(
+          children: <Widget>[RuledCell(Text(title.goal, style: AppType.title))],
         ),
         const SizedBox(height: 2),
         Row(
@@ -484,56 +490,42 @@ class _Goal extends StatelessWidget {
               ),
           ],
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 12),
+        // Shorter here than on the block's own page. The week, the way to
+        // change it and the coach's line all have to be on an ordinary phone
+        // without scrolling, and this is the one thing above them with room
+        // to give.
         PlanVolumeLine(
           weeks: weeksAsDrawn(plan, stored: weeks, unit: unit),
           currentIndex: currentIndex,
           unit: unit,
+          height: 60,
         ),
       ],
     );
 
     return Padding(
-      padding: const EdgeInsets.only(
-        left: AppSpacing.screen,
-        right: AppSpacing.screen - _beside,
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.screen,
+        above,
+        AppSpacing.screen,
+        0,
       ),
-      child: Stack(
-        children: <Widget>[
-          Padding(
-            padding: const EdgeInsets.only(top: above, right: _beside),
-            child: MergeSemantics(
-              child: Semantics(
-                header: true,
-                button: onOpenBlock != null ? true : null,
-                hint: onOpenBlock != null ? 'Opens every week of it' : null,
-                child: onOpenBlock == null
-                    ? words
-                    : PressScale(
-                        haptic: false,
-                        scale: 0.99,
-                        onTap: onOpenBlock,
-                        focusInset: const EdgeInsets.symmetric(horizontal: -10),
-                        child: ColoredBox(
-                          color: Colors.transparent,
-                          child: words,
-                        ),
-                      ),
-              ),
-            ),
-          ),
-          if (onReplacePlan != null)
-            Positioned(
-              right: 0,
-              top: 0,
-              child: AppIconButton(
-                icon: Icons.autorenew,
-                tooltip: 'Start a new plan',
-                color: AppColors.textSoft,
-                onPressed: onReplacePlan,
-              ),
-            ),
-        ],
+      child: MergeSemantics(
+        child: Semantics(
+          header: true,
+          button: onOpenBlock != null ? true : null,
+          hint: onOpenBlock != null ? 'Opens every week of it' : null,
+          child: onOpenBlock == null
+              ? words
+              : PressScale(
+                  haptic: false,
+                  scale: 0.99,
+                  onTap: onOpenBlock,
+                  focusInset: const EdgeInsets.symmetric(horizontal: -10),
+                  child: ColoredBox(color: Colors.transparent, child: words),
+                ),
+        ),
       ),
     );
   }

@@ -183,7 +183,7 @@ void main() {
 
     expect(find.text('No plan yet'), findsNothing);
     // Today's card came back with the plan, carrying its own action.
-    expect(find.text(dayAndLongDate(DateTime.now())), findsOneWidget);
+    expect(find.textContaining(dayAndLongDate(DateTime.now())), findsOneWidget);
     expect(find.text('Start'), findsOneWidget);
   });
 
@@ -253,7 +253,7 @@ void main() {
     // The shell still opens on Home, with the plan quietly loaded behind it —
     // and Home shows today's session from that plan rather than a coach prompt.
     expect(find.text('Start'), findsOneWidget);
-    expect(find.text(dayAndLongDate(DateTime.now())), findsOneWidget);
+    expect(find.textContaining(dayAndLongDate(DateTime.now())), findsOneWidget);
   });
 
   testWidgets('with no store injected the tab still works, in memory', (

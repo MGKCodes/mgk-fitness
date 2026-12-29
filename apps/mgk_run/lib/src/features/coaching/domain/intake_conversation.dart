@@ -17,8 +17,13 @@ class IntakeMessage {
 /// turn. The caller merges [extracted] into its running [IntakeSlots] and
 /// decides completeness — the model never holds the slot state (onboarding.md).
 class IntakeTurn {
-  const IntakeTurn({required this.reply, required this.extracted});
+  const IntakeTurn({required this.reply, required this.extracted, this.asking});
 
   final String reply;
   final IntakeSlots extracted;
+
+  /// Which answer [reply] asks for, by its slot's name, where the coach said.
+  /// The app hangs answers to tap under a question it can name. Null from a
+  /// coach that did not say, and then the runner types, as they always could.
+  final String? asking;
 }

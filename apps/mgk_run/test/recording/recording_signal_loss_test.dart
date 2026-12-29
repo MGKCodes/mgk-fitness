@@ -138,7 +138,9 @@ void main() {
     ]) {
       expect(find.textContaining(verdict), findsNothing);
     }
-    expect(find.text('Finding your pace.'), findsOneWidget);
+    // And it says why, not that it is looking for one.
+    expect(find.text('Finding your pace.'), findsNothing);
+    expect(find.text('No GPS signal. Time is still running.'), findsOneWidget);
 
     await recorder.stop();
   });

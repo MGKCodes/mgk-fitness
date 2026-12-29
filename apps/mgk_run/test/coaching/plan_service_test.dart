@@ -107,6 +107,28 @@ void main() {
   PlanService service(_FakePlanClient client) =>
       PlanService(client: client, now: () => now);
 
+  test('a plan that holds a level is not put to the coach', () async {
+    // No race and no distance to reach: twice a week, to keep fit. The coach's
+    // instructions describe a block, and it drew this runner sixteen climbing
+    // weeks with a taper. Its outline is the same week again, so the app draws
+    // it; the coach still writes the weeks.
+    const keepingFit = RunnerProfile(
+      currentWeeklyMeters: 5000,
+      longestRecentMeters: 5000,
+      daysPerWeek: 2,
+      availableWeekdays: <int>{1, 2, 3, 4, 5, 6, 7},
+    );
+    final client = _FakePlanClient(skeletons: <PlanSkeleton?>[skeleton]);
+    final res = await service(client).generateSkeleton(keepingFit);
+
+    expect(res.source, PlanSource.rule);
+    expect(client.skeletonViolations, isEmpty, reason: 'never asked');
+    expect(res.plan.weeks.map((w) => w.volumeMeters).toSet(), <double>{
+      5000,
+    }, reason: 'every week is the week they run now');
+    expect(res.plan.weeks.every((w) => w.phase == Phase.base), isTrue);
+  });
+
   test('a valid skeleton on the first attempt is used', () async {
     final client = _FakePlanClient(skeletons: <PlanSkeleton?>[skeleton]);
     final res = await service(client).generateSkeleton(profile);

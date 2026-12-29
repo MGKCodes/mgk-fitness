@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_ui/mgk_ui.dart';
+import 'package:mgk_run/src/features/coaching/domain/training_plan.dart';
 import 'package:mgk_run/src/features/recording/data/run_recovery.dart';
 import 'package:mgk_run/src/features/recording/domain/run_point.dart';
 import 'package:mgk_run/src/features/recording/domain/run_split.dart';
@@ -217,6 +218,55 @@ void main() {
 
       expect(find.textContaining('21 Jul 2026'), findsOneWidget);
       expect(find.textContaining('Just now'), findsNothing);
+    });
+  });
+
+  group('what the run was', () {
+    Future<void> pump(
+      WidgetTester tester,
+      RunSummary run, {
+      PlannedSession? planned,
+    }) {
+      _useTallPhone(tester);
+      return tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark,
+          home: RunSummaryScreen(summary: run, plannedSession: planned),
+        ),
+      );
+    }
+
+    const PlannedSession easy = PlannedSession(
+      weekday: 2,
+      kind: SessionKind.easy,
+      distanceMeters: 5000,
+    );
+
+    testWidgets('the day’s session by its name, where this run was it', (
+      tester,
+    ) async {
+      await pump(tester, withData, planned: easy);
+      expect(find.textContaining('Easy run'), findsOneWidget);
+      expect(find.textContaining('Outdoor run'), findsNothing);
+    });
+
+    testWidgets('and not a short jog on the same day', (tester) async {
+      await pump(
+        tester,
+        RunSummary(
+          startedAt: DateTime(2026, 7, 21, 7, 32),
+          duration: const Duration(minutes: 10),
+          distanceMeters: 1500,
+        ),
+        planned: easy,
+      );
+      expect(find.textContaining('Outdoor run'), findsOneWidget);
+      expect(find.textContaining('Easy run'), findsNothing);
+    });
+
+    testWidgets('nor a run on a day with nothing planned', (tester) async {
+      await pump(tester, withData);
+      expect(find.textContaining('Outdoor run'), findsOneWidget);
     });
   });
 

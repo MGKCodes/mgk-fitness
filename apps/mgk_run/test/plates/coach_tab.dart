@@ -27,6 +27,7 @@ import 'package:mgk_run/src/features/coaching/data/drift_plan_store.dart';
 import 'package:mgk_run/src/features/coaching/domain/ai_consent.dart';
 import 'package:mgk_run/src/features/coaching/domain/coach_access.dart';
 import 'package:mgk_run/src/features/coaching/domain/coach_lookup.dart';
+import 'package:mgk_run/src/features/coaching/domain/coach_off.dart';
 import 'package:mgk_run/src/features/coaching/domain/coach_memory.dart';
 import 'package:mgk_run/src/features/coaching/domain/runner_profile.dart';
 import 'package:mgk_run/src/features/coaching/domain/training_plan.dart';
@@ -113,8 +114,8 @@ class _EasesTheLongRun extends FakePlanClient {
 const String _question = 'My calf is still a bit sore. Should I do Sunday?';
 
 const String _answer =
-    'Yes, but shorter. Your easy pace has held steady and the soreness has '
-    'not changed your stride, so I would cut the long run rather than skip it. '
+    'Yes, but shorter. Your easy pace has held steady all week, so I would '
+    'cut the long run rather than skip it. '
     'If it hurts more than a little in the first ten minutes, turn round.';
 
 const String _long =
@@ -471,7 +472,7 @@ void main() {
       says: (_) async => throw const CoachConsentRequiredException(),
       then: (tester) async {
         await ask(tester);
-        await tester.tap(find.text('Continue'));
+        await tester.tap(find.text(CoachOff.action));
         await settle(tester);
       },
     );
@@ -512,7 +513,7 @@ void main() {
       aiConsent: InMemoryAiConsentStore(),
       disclaimer: InMemoryDisclaimerStore(),
       then: (tester) async {
-        await tester.tap(find.text('Continue'));
+        await tester.tap(find.text(CoachOff.action));
         await settle(tester);
       },
     );

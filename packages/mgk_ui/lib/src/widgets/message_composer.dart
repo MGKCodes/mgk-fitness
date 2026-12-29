@@ -17,6 +17,7 @@ class MessageComposer extends StatelessWidget {
     required this.onSend,
     this.hintText = 'Ask your coach',
     this.enabled = true,
+    this.needsText = false,
     this.focusNode,
   });
 
@@ -26,6 +27,11 @@ class MessageComposer extends StatelessWidget {
 
   /// Off while an answer is on its way.
   final bool enabled;
+
+  /// Whether the button looks off while the field is empty, for a caller that
+  /// sends nothing then. How it looks and reads only: a press still reaches
+  /// [onSend], as the keyboard's send does.
+  final bool needsText;
   final FocusNode? focusNode;
 
   /// The field on one line, and the button.
@@ -89,12 +95,23 @@ class MessageComposer extends StatelessWidget {
             ),
           ),
           const SizedBox(width: _gap),
-          Semantics(
-            button: true,
-            enabled: enabled,
-            label: 'Send',
-            onTap: enabled ? onSend : null,
-            excludeSemantics: true,
+          ValueListenableBuilder<TextEditingValue>(
+            valueListenable: controller,
+            builder: (context, value, child) {
+              final ready = !needsText || value.text.trim().isNotEmpty;
+              return Semantics(
+                button: true,
+                enabled: enabled && ready,
+                label: 'Send',
+                onTap: enabled && ready ? onSend : null,
+                excludeSemantics: true,
+                // Not on top of the whole composer's own dimming.
+                child: Opacity(
+                  opacity: enabled && !ready ? AppOpacity.disabled : 1,
+                  child: child,
+                ),
+              );
+            },
             child: PressScale(
               enabled: enabled,
               onTap: onSend,

@@ -45,6 +45,7 @@ class HomeTodayTile extends StatelessWidget {
     this.lastRun,
     this.outcomes = const <int, DayOutcome>{},
     this.onCloseRace,
+    this.effortOpen,
   });
 
   /// One reading of the clock for the whole card, handed down rather than taken
@@ -68,6 +69,11 @@ class HomeTodayTile extends StatelessWidget {
 
   /// Today's prescribed session, when a plan exists.
   final TodayView? today;
+
+  /// Whether the effort is explained, where the screen around the tile wants to
+  /// know: the coach's line under it says the first of the same words. Null
+  /// leaves it to the line itself.
+  final ValueNotifier<bool>? effortOpen;
 
   /// The newest run on record, whenever it was. Read only to answer "have they
   /// run today" and, for a runner with no plan, to say what that run was.
@@ -148,6 +154,7 @@ class HomeTodayTile extends StatelessWidget {
             ranToday: _ranToday,
             onFreeRun: onFreeRun,
             onStartSession: onStartSession,
+            effortOpen: effortOpen,
           )
         : _RestDay(session: view, onRecord: onFreeRun);
     if (race == null) return day;
@@ -361,6 +368,7 @@ class _PrescribedDay extends StatelessWidget {
     required this.ranToday,
     required this.onFreeRun,
     required this.onStartSession,
+    this.effortOpen,
   });
 
   final PlannedSession session;
@@ -368,6 +376,7 @@ class _PrescribedDay extends StatelessWidget {
   final bool ranToday;
   final VoidCallback onFreeRun;
   final VoidCallback onStartSession;
+  final ValueNotifier<bool>? effortOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -400,7 +409,11 @@ class _PrescribedDay extends StatelessWidget {
       ],
       children: <Widget>[
         // A new session closes it again.
-        _EffortLine(key: ValueKey<SessionKind>(session.kind), session: session),
+        _EffortLine(
+          key: ValueKey<SessionKind>(session.kind),
+          session: session,
+          open: effortOpen,
+        ),
         SessionStepsTable(session: session, unit: unit),
         if (ranToday) ...<Widget>[
           const SizedBox(height: AppSpacing.lg),
@@ -437,18 +450,31 @@ class _PrescribedDay extends StatelessWidget {
 /// that mean", and an answer that replaces the screen it was asked on makes the
 /// runner navigate back to where they already were.
 class _EffortLine extends StatefulWidget {
-  const _EffortLine({super.key, required this.session});
+  const _EffortLine({super.key, required this.session, this.open});
 
   final PlannedSession session;
+
+  /// Where the open state is kept, when somebody else reads it too.
+  final ValueNotifier<bool>? open;
 
   @override
   State<_EffortLine> createState() => _EffortLineState();
 }
 
 class _EffortLineState extends State<_EffortLine> {
-  bool _open = false;
+  final ValueNotifier<bool> _own = ValueNotifier<bool>(false);
 
-  void _toggle() => setState(() => _open = !_open);
+  ValueNotifier<bool> get _state => widget.open ?? _own;
+
+  bool get _open => _state.value;
+
+  void _toggle() => setState(() => _state.value = !_state.value);
+
+  @override
+  void dispose() {
+    _own.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {

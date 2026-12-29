@@ -125,3 +125,34 @@ List<PlanCommitment> decodeCommitments(String? raw) {
   }
   return out;
 }
+
+/// How many runs a week of [profile]'s plan holds: the days they said they
+/// run, as many as they have free, and never fewer than what they committed to.
+int runsAWeek(RunnerProfile profile) {
+  final free = profile.availableWeekdays.length;
+  final asked = profile.daysPerWeek < 1 ? 1 : profile.daysPerWeek;
+  final days = free > 0 && asked > free ? free : asked;
+  final committed = profile.commitments.length;
+  return committed > days ? committed : days;
+}
+
+/// The longest run's share of a week of [runs] runs, as the plan draws it.
+///
+/// **It is arithmetic before it is coaching.** The longest of two runs is at
+/// least half of them, and one run is the whole week. Around a third is right
+/// from three runs up, and was once the only answer, so a runner who goes out
+/// twice a week was shown a 2 km long run in a week of 3 km and 2 km.
+double longRunShare(int runs) => runs <= 1
+    ? 1.0
+    : runs == 2
+    ? 0.58
+    : 0.35;
+
+/// The most of a week its longest run may be, where [usual] is the rule for
+/// three runs or more. One run is all of it. Two may sit at 60 to 40 and no
+/// further, so that one long run and a token one is still refused.
+double longRunShareCap(int runs, double usual) => runs <= 1
+    ? 1.0
+    : runs == 2
+    ? (usual > 0.60 ? usual : 0.60)
+    : usual;

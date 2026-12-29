@@ -61,6 +61,13 @@ extracted slots. Terminate when required slots are full.
   line opens that one answer. The summary at the end is the same lines together,
   with the build button. There is no form
   ([0056](../decisions/0056-a-plan-is-set-up-in-one-pass.md)).
+- **Three answers can be tapped.** A race distance, race day and the days of
+  the week have their answers over the field, under a question the coach says
+  it asked (`asking`, sent only to an app that sends `ready_answers: true`). A
+  tap goes into the conversation as words and into the slots as tapped; the
+  model's reading of those words is not taken for that answer. See the
+  amendment to
+  [0056](../decisions/0056-a-plan-is-set-up-in-one-pass.md).
 - **Turn cap (12)** to prevent loops, and *only* to prevent loops. It was 6–7,
   sized for the batching above. From `IntakeSlots.requiredSlots`, a block is the
   deepest shape at six required slots and a runner whose shape is unknown spends

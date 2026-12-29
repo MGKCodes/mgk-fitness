@@ -7,6 +7,7 @@ import 'package:mgk_run/src/features/coaching/data/coach_client.dart';
 import 'package:mgk_run/src/features/coaching/data/plan_client.dart';
 import 'package:mgk_run/src/features/coaching/domain/ai_consent.dart';
 import 'package:mgk_run/src/features/coaching/domain/coach_access.dart';
+import 'package:mgk_run/src/features/coaching/domain/coach_off.dart';
 import 'package:mgk_run/src/features/coaching/domain/intake_conversation.dart';
 import 'package:mgk_run/src/features/coaching/domain/intake_slots.dart';
 import 'package:mgk_run/src/features/coaching/domain/pace_model.dart';
@@ -163,9 +164,10 @@ void main() {
     await tapText(tester, 'Coach');
     expect(sheet(), findsNothing);
     expect(find.byType(MedicalDisclaimerScreen), findsNothing);
+    final ask = find.widgetWithText(PillButton, CoachOff.action);
     final settle = find.widgetWithText(PillButton, 'Continue');
     final signIn = find.widgetWithText(PillButton, 'Sign in');
-    for (final button in <Finder>[settle, signIn]) {
+    for (final button in <Finder>[ask, settle, signIn]) {
       if (button.evaluate().isEmpty) continue;
       await tester.tap(button);
       await tester.pumpAndSettle();

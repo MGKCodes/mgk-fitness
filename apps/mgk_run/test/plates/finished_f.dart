@@ -339,7 +339,11 @@ void main() {
 
   // --- Out of the log ---------------------------------------------------------
 
-  one('log', () => finished(easyRun(heart: measured), just: false));
+  // The run of the finish, opened later: named for the session it was there too.
+  one(
+    'log',
+    () => finished(easyRun(heart: measured), just: false, planned: eightEasy),
+  );
   one(
     'log-miles',
     () => finished(
@@ -359,7 +363,8 @@ void main() {
   );
   one(
     'map',
-    () => finished(easyRun(heart: measured), just: false),
+    // As long as the run, so the last mark is the 8 the page before promised.
+    () => finished(asRecorded(easyRun(heart: measured), 3), just: false),
     then: (tester) async {
       final Finder map = find.bySemanticsLabel('Open the map of your route');
       await tester.ensureVisible(map);
@@ -490,7 +495,7 @@ void main() {
     ),
     size: const Size(393, 2900),
     then: (tester) async {
-      await press(tester, 'Add');
+      await press(tester, 'Add time');
       await press(tester, 'Save race · 2:00:47');
     },
   );
@@ -510,14 +515,14 @@ void main() {
       await press(tester, 'Other');
     },
   );
-  one('sheet-edit', race, then: (tester) => press(tester, 'Edit'));
+  one('sheet-edit', race, then: (tester) => press(tester, 'Edit time'));
   one(
     'sheet-edit-320-large',
     race,
     size: kSmallPhone,
     text: 1.5,
     then: (tester) async {
-      await press(tester, 'Edit');
+      await press(tester, 'Edit time');
       await tester.drag(find.byType(Scrollable).last, const Offset(0, -3000));
     },
   );

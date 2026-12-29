@@ -44,7 +44,12 @@ class RuledTable extends StatelessWidget {
             child: header,
           ),
         for (int i = 0; i < rows.length; i++)
-          _RuledRowBox(row: rows[i], last: i == rows.length - 1, inset: inset),
+          _RuledRowBox(
+            row: rows[i],
+            last: i == rows.length - 1,
+            underHighlight: i > 0 && rows[i - 1].highlighted,
+            inset: inset,
+          ),
       ],
     );
   }
@@ -186,10 +191,16 @@ class _RuledRowBox extends StatelessWidget {
     required this.row,
     required this.last,
     required this.inset,
+    this.underHighlight = false,
   });
 
   final RuledRow row;
   final bool last;
+
+  /// The row above is the highlighted one. This row's rule would stand against
+  /// the foot of that fill and show past its rounded corners, so it keeps the
+  /// room and draws nothing.
+  final bool underHighlight;
   final double inset;
 
   @override
@@ -218,7 +229,12 @@ class _RuledRowBox extends StatelessWidget {
         margin: EdgeInsets.symmetric(horizontal: inset),
         constraints: BoxConstraints(minHeight: height + (last ? 2 : 1)),
         decoration: BoxDecoration(
-          border: Border(top: side, bottom: last ? side : BorderSide.none),
+          border: Border(
+            top: underHighlight
+                ? const BorderSide(color: Colors.transparent)
+                : side,
+            bottom: last ? side : BorderSide.none,
+          ),
         ),
         child: Row(children: row.cells),
       );

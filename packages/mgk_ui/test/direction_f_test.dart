@@ -302,7 +302,8 @@ void main() {
               as Border;
       expect(first.top.color, AppColors.hairline);
       expect(first.bottom, BorderSide.none);
-      expect(last.top.color, AppColors.hairline);
+      // Its top is the highlighted row's foot here, which has a test of its
+      // own below.
       expect(last.bottom.color, AppColors.hairline);
     });
 
@@ -324,6 +325,21 @@ void main() {
         );
       },
     );
+
+    // Its rule stood against the foot of the fill and showed past the rounded
+    // corners. Seen on the Plan tab's board, 29 December.
+    testWidgets('the row under the highlighted one draws no rule over it', (
+      tester,
+    ) async {
+      await tester.pumpWidget(_host(_week()));
+      final Border under =
+          (_rowBox(tester, 'Thu 14').decoration! as BoxDecoration).border!
+              as Border;
+      expect(under.top.color, Colors.transparent);
+      // And keeps the room, so the rows under it do not move up.
+      expect(under.top.width, 1);
+      expect(under.bottom.color, AppColors.hairline);
+    });
 
     testWidgets('a highlighted row with no margin to bleed into stays inside', (
       tester,
@@ -1239,6 +1255,31 @@ void main() {
       expect(drawn[3].gradient, isNull);
     });
 
+    testWidgets('a warm-up and a cool-down are a short bar at each end', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _host(
+          const SegmentProgress(total: 4, completed: 0, lead: 0.5, tail: 0),
+        ),
+      );
+      final List<BoxDecoration> drawn = bars(tester);
+      expect(drawn, hasLength(6));
+      expect(drawn.first.gradient!.stops, <double>[0, 0.5, 0.5, 1]);
+      expect(drawn[1].color, AppColors.elevated);
+      expect(drawn.last.color, AppColors.elevated);
+
+      final Finder all = find.descendant(
+        of: find.byType(SegmentProgress),
+        matching: find.byType(Container),
+      );
+      final double end = tester.getSize(all.first).width;
+      final double part = tester.getSize(all.at(1)).width;
+      expect(end, tester.getSize(all.last).width);
+      expect(end, lessThan(part / 2));
+      expect(end, greaterThan(12));
+    });
+
     testWidgets('a set that has run past its end draws full', (tester) async {
       await tester.pumpWidget(
         _host(const SegmentProgress(total: 4, completed: 5, current: 3)),
@@ -1347,6 +1388,75 @@ void main() {
       expect(
         tester.getSemantics(find.byIcon(Icons.arrow_upward)),
         matchesSemantics(label: 'Send', isButton: true, hasEnabledState: true),
+      );
+    });
+
+    testWidgets('asked to, the button looks off until something is typed', (
+      tester,
+    ) async {
+      int sent = 0;
+      await tester.pumpWidget(
+        _host(
+          MessageComposer(
+            controller: message,
+            needsText: true,
+            onSend: () => sent++,
+          ),
+        ),
+      );
+      final Finder button = find.byIcon(Icons.arrow_upward);
+      double dimming() => tester
+          .widget<Opacity>(
+            find.ancestor(of: button, matching: find.byType(Opacity)).first,
+          )
+          .opacity;
+
+      expect(dimming(), AppOpacity.disabled);
+      expect(
+        tester.getSemantics(button),
+        matchesSemantics(label: 'Send', isButton: true, hasEnabledState: true),
+      );
+
+      // Spaces are not a message.
+      await tester.enterText(find.byType(TextField), '   ');
+      await tester.pump();
+      expect(dimming(), AppOpacity.disabled);
+
+      await tester.enterText(find.byType(TextField), 'Should I run today?');
+      await tester.pump();
+      expect(dimming(), 1);
+      expect(
+        tester.getSemantics(button),
+        matchesSemantics(
+          label: 'Send',
+          isButton: true,
+          hasEnabledState: true,
+          isEnabled: true,
+          hasTapAction: true,
+        ),
+      );
+      await tester.tap(button);
+      expect(sent, 1);
+    });
+
+    testWidgets('not asked, the button is bright with nothing typed', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _host(MessageComposer(controller: message, onSend: _nothing)),
+      );
+      expect(
+        tester
+            .widget<Opacity>(
+              find
+                  .ancestor(
+                    of: find.byIcon(Icons.arrow_upward),
+                    matching: find.byType(Opacity),
+                  )
+                  .first,
+            )
+            .opacity,
+        1,
       );
     });
 

@@ -53,6 +53,7 @@ PlanSkeleton buildSkeleton(
   // A rhythm holds a level rather than climbing to one: every week is the
   // volume the runner already runs, and the deloads and taper that shape a
   // block would be inventing a peak nobody is training for.
+  final runs = runsAWeek(profile);
   if (!shape.progresses) {
     return PlanSkeleton(
       weeks: <SkeletonWeek>[
@@ -61,7 +62,7 @@ PlanSkeleton buildSkeleton(
             index: i + 1,
             phase: Phase.base,
             volumeMeters: profile.currentWeeklyMeters,
-            longRunMeters: _longRun(profile.currentWeeklyMeters),
+            longRunMeters: _longRun(profile.currentWeeklyMeters, runs),
           ),
       ],
     );
@@ -81,7 +82,7 @@ PlanSkeleton buildSkeleton(
   var lastNormal = profile.currentWeeklyMeters; // the non-deload trajectory
   var peak = profile.currentWeeklyMeters; // running max of normal weeks
   volumes[0] = profile.currentWeeklyMeters;
-  longRuns[0] = _longRun(volumes[0]);
+  longRuns[0] = _longRun(volumes[0], runs);
 
   for (var i = 1; i < total; i++) {
     final week = i + 1; // 1-based
@@ -104,12 +105,12 @@ PlanSkeleton buildSkeleton(
       peak = math.max(peak, v);
     }
     volumes[i] = v;
-    longRuns[i] = _longRun(v);
+    longRuns[i] = _longRun(v, runs);
   }
 
   return PlanSkeleton(
     weeks: <SkeletonWeek>[
-      ..._baseWeeks(lead, profile.currentWeeklyMeters),
+      ..._baseWeeks(lead, profile.currentWeeklyMeters, runs),
       for (var i = 0; i < total; i++)
         SkeletonWeek(
           index: lead + i + 1,
@@ -137,15 +138,16 @@ PlanSkeleton buildSkeleton(
 /// One base week cannot be both the first and the last of those. It is a down
 /// week, and a lighter cut than the rest, because a plan's first week has to
 /// stay near what the runner runs.
-List<SkeletonWeek> _baseWeeks(int count, double volume) => <SkeletonWeek>[
-  for (var week = 1; week <= count; week++)
-    if (count == 1)
-      _baseWeek(week, volume * 0.85, isDeload: true)
-    else if (week > 1 && (count - week) % 4 == 0)
-      _baseWeek(week, volume * _downWeek, isDeload: true)
-    else
-      _baseWeek(week, volume),
-];
+List<SkeletonWeek> _baseWeeks(int count, double volume, int runs) =>
+    <SkeletonWeek>[
+      for (var week = 1; week <= count; week++)
+        if (count == 1)
+          _baseWeek(week, volume * 0.85, runs, isDeload: true)
+        else if (week > 1 && (count - week) % 4 == 0)
+          _baseWeek(week, volume * _downWeek, runs, isDeload: true)
+        else
+          _baseWeek(week, volume, runs),
+    ];
 
 /// A stored plan's [weeks], with [SkeletonWeek.easyOnly] put back on its base
 /// weeks. The flag has no column (ADR-0053).
@@ -161,12 +163,25 @@ List<SkeletonWeek> markBaseWeeks(
   RunnerProfile profile,
 ) {
   if (shapeOf(profile) != PlanShape.block) return weeks;
+  // As made for this runner now, or as they were made before a week of one or
+  // two runs was given a long run it could hold: a plan saved then still has
+  // the old numbers, and is still owed its easy base.
+  final count = baseWeeksIn(weeks.length);
+  bool matches(List<SkeletonWeek> made) {
+    for (final (i, week) in made.indexed) {
+      if (!_sameWeek(weeks[i], week)) return false;
+    }
+    return true;
+  }
+
   final base = _baseWeeks(
-    baseWeeksIn(weeks.length),
+    count,
     profile.currentWeeklyMeters,
+    runsAWeek(profile),
   );
-  for (final (i, made) in base.indexed) {
-    if (!_sameWeek(weeks[i], made)) return weeks;
+  if (!matches(base) &&
+      !matches(_baseWeeks(count, profile.currentWeeklyMeters, 3))) {
+    return weeks;
   }
   return <SkeletonWeek>[
     for (final (i, w) in weeks.indexed)
@@ -196,15 +211,19 @@ bool _sameWeek(SkeletonWeek a, SkeletonWeek b) =>
 /// profile they are worked out from, come back rounded.
 const double _storedTolerance = 1;
 
-SkeletonWeek _baseWeek(int index, double volume, {bool isDeload = false}) =>
-    SkeletonWeek(
-      index: index,
-      phase: Phase.base,
-      volumeMeters: volume,
-      longRunMeters: _longRun(volume),
-      isDeload: isDeload,
-      easyOnly: true,
-    );
+SkeletonWeek _baseWeek(
+  int index,
+  double volume,
+  int runs, {
+  bool isDeload = false,
+}) => SkeletonWeek(
+  index: index,
+  phase: Phase.base,
+  volumeMeters: volume,
+  longRunMeters: _longRun(volume, runs),
+  isDeload: isDeload,
+  easyOnly: true,
+);
 
 /// Fills a single week deterministically from its skeleton [slot] — the
 /// "provisional" fallback after two failed generations (plan-generation.md):
@@ -232,7 +251,7 @@ TrainingWeek buildFallbackWeek(
   final available =
       (usable.isEmpty ? profile.availableWeekdays.toList() : usable)..sort();
   final n = profile.daysPerWeek.clamp(1, available.length);
-  final days = _spread(available, n);
+  final days = _spread(available, n, repeats: true);
 
   final sessions = <PlannedSession>[
     // The long run is the slot's own declared long run, not a fresh
@@ -664,7 +683,9 @@ TrainingWeek _buildRhythmWeek(SkeletonWeek slot, RunnerProfile profile) {
   final fillCount = (target - committed.length).clamp(0, fillDays.length);
   // None left to choose is none: [_spread] never answers with fewer than one,
   // and a runner whose commitments were all the days they run got a run more.
-  final chosen = fillCount == 0 ? <int>[] : _spread(fillDays, fillCount);
+  final chosen = fillCount == 0
+      ? <int>[]
+      : _spread(fillDays, fillCount, repeats: true);
 
   // Whatever the commitments do not account for is shared between the runs
   // whose length is ours to choose: the filler runs, and any commitment that
@@ -984,9 +1005,24 @@ List<int> _strengthDays(List<int> available, List<int> runDays, int count) {
 
 /// Picks [count] weekdays evenly spread across [sorted], keeping the latest day
 /// (so the long run lands toward the weekend).
-List<int> _spread(List<int> sorted, int count) {
+///
+/// [repeats] says the week comes round again, which matters for two runs: the
+/// first and last free days are furthest apart inside one week and next to each
+/// other across two, so a runner free every day was given Sunday then Monday
+/// and five days off. The other run then goes as far from the latest day as the
+/// week allows both ways round, the earlier of two that tie.
+List<int> _spread(List<int> sorted, int count, {bool repeats = false}) {
   if (count >= sorted.length) return List<int>.of(sorted);
   if (count <= 1) return <int>[sorted.last];
+  if (repeats && count == 2) {
+    final last = sorted.last;
+    var other = sorted.first;
+    for (final day in sorted) {
+      if (day == last) continue;
+      if (_weekdayGap(day, last) > _weekdayGap(other, last)) other = day;
+    }
+    return <int>[other, last];
+  }
   return <int>[
     for (var k = 0; k < count; k++)
       sorted[(k * (sorted.length - 1) / (count - 1)).round()],
@@ -1033,7 +1069,11 @@ const int _rhythmWeeks = 12;
 /// working — 35% of a week that came to 19,462 m — and the week prescribes
 /// 19 km from it. Anything comparing the two has to allow for the difference;
 /// [prescribedGridSlackMeters] is how much.
-double _longRun(double volume) => math.min(volume * 0.35, 37000);
+///
+/// A third is for three runs a week or more. Two and one have a longest run
+/// that is more of the week by arithmetic alone: see [longRunShare].
+double _longRun(double volume, int runs) =>
+    math.min(volume * longRunShare(runs), 37000);
 
 /// Phase per week (0-based). base ~40%, build ~40%, peak the rest, then taper.
 List<Phase> _phases(int total, int taperWeeks) {

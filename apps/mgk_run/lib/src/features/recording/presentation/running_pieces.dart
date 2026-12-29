@@ -69,6 +69,8 @@ class RunningHeader extends StatelessWidget {
     this.status,
     this.statusLoud = false,
     this.progress,
+    this.lead,
+    this.tail,
     this.distance,
     this.showFigures = true,
     this.onCancel,
@@ -88,6 +90,11 @@ class RunningHeader extends StatelessWidget {
   final bool statusLoud;
 
   final ({int total, int completed, double current})? progress;
+
+  /// The warm-up before the reps and the cool-down after them, each from 0 to
+  /// 1. See [SegmentProgress.lead].
+  final double? lead;
+  final double? tail;
 
   /// The run's distance, where the leading figure is not already it.
   final double? distance;
@@ -161,6 +168,8 @@ class RunningHeader extends StatelessWidget {
             total: p.total,
             completed: p.completed,
             current: p.current,
+            lead: lead,
+            tail: tail,
           ),
         ],
         const SizedBox(height: AppSpacing.sm),

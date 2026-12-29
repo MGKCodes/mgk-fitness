@@ -824,7 +824,7 @@ const INTAKE_SCHEMA = {
   },
 };
 
-function intakeMessages(body: Body): Message[] {
+function intakeMessages(body: Body, asking = ""): Message[] {
   const slots = (body.slots as Record<string, unknown>) ?? {};
   const missing = (body.missing as string[]) ?? [];
   const history = (body.history as { role: string; text: string }[]) ?? [];
@@ -836,7 +836,8 @@ function intakeMessages(body: Body): Message[] {
   // coach said "you can review the details on the next screen" and no next
   // screen ever appeared. A dead end, not a warning.
   const system =
-    `${RUN_PERSONA}\n\nToday is ${today(body)}.\n\n${INTAKE_INSTRUCTIONS}\n\n` +
+    `${RUN_PERSONA}\n\nToday is ${today(body)}.\n\n${INTAKE_INSTRUCTIONS}` +
+    `${asking}\n\n` +
     `Already known, do not re-ask: ${JSON.stringify(slots)}\n` +
     `Still missing: ${missing.length ? missing.join(", ") : "nothing"}`;
 
@@ -848,6 +849,76 @@ function intakeMessages(body: Body): Message[] {
     : [{ role: "user", content: "Let's get started." }];
 
   return [{ role: "system", content: system }, ...turns];
+}
+
+// ---- intake, saying which question it asked ---------------------------------
+//
+// Run 2.0.0 puts answers to tap under the coach's question: the distances for
+// a goal, a calendar for race day, the seven days. It can only do that for a
+// question it can name, so an app that sends `ready_answers: true` is told
+// which one was asked. **Only that app.** A build that does not send it gets
+// `SURFACES.intake` exactly as it was, which is what old_surfaces_test.ts
+// holds. The same idea as Lift's `asking`, by the names Run's app already
+// sends in `missing`.
+
+/// What the reply can be asking for, by the names of Dart's `PlanAnswer.slot`.
+export const RUN_INTAKE_FIELDS = [
+  "intent",
+  "goal",
+  "event_date",
+  "rhythm",
+  "weekly_volume",
+  "longest_run",
+  "days_per_week",
+  "time_trial",
+  "injury_notes",
+] as const;
+
+const INTAKE_ASKING = `
+
+The app shows answers to tap under your question, chosen from what you say you
+are asking. Put the name of the ONE thing your reply asks for in "asking":
+- intent: what kind of plan they are after
+- goal: the distance they are training for
+- event_date: the day of their race
+- rhythm: what they repeat every week
+- weekly_volume: how far they run in a week now
+- longest_run: their longest recent run
+- days_per_week: how many days they want to run, and which
+- time_trial: a recent race or a hard run they timed
+- injury_notes: anything that hurts
+Set "asking" to "done" when your reply asks for none of these. Name one thing
+only: a question that asks for two ("which race, and when?") gets answers for
+neither, so ask for the distance and the date in separate turns.`;
+
+const INTAKE_ASKING_SCHEMA = {
+  ...INTAKE_SCHEMA,
+  required: ["reply", "asking", "extracted"],
+  properties: {
+    reply: INTAKE_SCHEMA.properties.reply,
+    asking: {
+      type: "string",
+      enum: [...RUN_INTAKE_FIELDS, "done"],
+      description:
+        "Which one thing the reply asks for, or 'done' when it asks for none " +
+        "of them.",
+    },
+    extracted: INTAKE_SCHEMA.properties.extracted,
+  },
+};
+
+/**
+ * The intake this request gets: with `asking` for an app that says it shows
+ * answers to tap, and as it always was for every other.
+ */
+export function intakeSurface(body: Body): SurfaceSpec {
+  const intake = SURFACES.intake;
+  if (body.ready_answers !== true) return intake;
+  return {
+    ...intake,
+    schema: INTAKE_ASKING_SCHEMA,
+    messages: (b) => intakeMessages(b, INTAKE_ASKING),
+  };
 }
 
 // ---- skeleton (the arc) -----------------------------------------------------
@@ -865,6 +936,8 @@ Rules the skeleton MUST follow (a validator rejects violations):
 - A deload every 3 to 4 weeks, its volume ~70% of the week before (is_deload true).
 - The block ends in a taper (phase "taper"): the last weeks drop below the peak.
 - Long run at most ~35% of that week's volume, and never over 37000 meters.
+  If the profile gives long_run_share, the runner has only one or two runs a
+  week: make each week's long run that share of its volume instead.
 - Phases progress base -> build -> peak -> taper.
 All volumes and long runs are in METERS.`;
 
@@ -920,7 +993,9 @@ Rules the week MUST follow (a validator rejects violations):
 - Exactly days_per_week running sessions, only on the runner's available weekdays.
 - Total distance within ~15% of the slot's volume.
 - Exactly one long run; it is the week's longest session, at most ~40% of the
-  week's volume, never over 37000 meters, close to the slot's long run.
+  week's volume, never over 37000 meters, close to the slot's long run. If the
+  profile gives long_run_share, the runner has only one or two runs a week and
+  the ~40% does not apply: the longest run is about that share of the week.
 - Never two hard sessions (threshold or interval) on consecutive days.
 - A deload week is all easy or recovery — no threshold or interval.
 - If the slot gives quality_sessions as 0, the week is easy running only: easy

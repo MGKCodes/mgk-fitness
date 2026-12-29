@@ -167,9 +167,9 @@ void main() {
           size: size,
           text: text,
         );
-        await tester.ensureVisible(find.text('Edit'));
+        await tester.ensureVisible(find.text('Edit time'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Edit'));
+        await tester.tap(find.text('Edit time'));
         await tester.pumpAndSettle();
         expect(find.text('Your race'), findsOneWidget);
         await tester.ensureVisible(find.text('Other'));

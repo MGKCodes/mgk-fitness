@@ -37,8 +37,11 @@ const TURNS = [
 /** A body of the kind each surface is really sent, and the request's hash. */
 const OLD: Record<string, [Body, string]> = {
   intake: [{ slots: PROFILE, missing: ["event_date"], history: TURNS }, "9c1f93983ebc1df3f25697c2005f8f09a80e85e656fb0e1351a9df375890d3f6"],
-  skeleton: [{ profile: PROFILE, violations: ["week 2 is too long"] }, "d737e40ef83766713ba05ac484fc0a40b8d71b2a16de41ee20a865c6043ad3c7"],
-  week: [{ slot: SLOT, profile: PROFILE }, "671795c39570b9d0b436e84ce52d32502485219538f76b5688697e83bfe9b1e6"],
+  // skeleton and week changed on 24 December 2026: each gained a sentence that
+  // starts "If the profile gives long_run_share". Builds in the stores never
+  // send that key, so what they are told to do is what it was.
+  skeleton: [{ profile: PROFILE, violations: ["week 2 is too long"] }, "81c0f8f3ec950dee7dcf79db618fcef8e7612c7bdd58d4c7abc0750e8968045a"],
+  week: [{ slot: SLOT, profile: PROFILE }, "4b9072083f45dc11f90f43343cb9e1ffb92a3d05d3d8ab5bd7091158f4fa6b61"],
   adapt: [{
     request: "move Thursday",
     week: WEEK,

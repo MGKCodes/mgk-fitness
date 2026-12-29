@@ -344,6 +344,24 @@ class _RecordingScreenState extends State<RecordingScreen> {
   /// Running while a skip can still be taken back.
   Timer? _undoSkip;
 
+  /// The step the last skip left, said under the figure while it can still be
+  /// taken back.
+  RunStep? _skipped;
+
+  /// What was skipped, and that it can be undone for now. Null once it cannot.
+  String? get _skipLine {
+    final RunStep? left = _skipped;
+    if (_undoSkip == null || left == null) return null;
+    final String what = switch (left.step.role) {
+      StepRole.warmUp => 'Warm-up',
+      StepRole.coolDown => 'Cool-down',
+      StepRole.recovery => 'Jog',
+      StepRole.work when left.rep != null => 'Rep ${left.rep}',
+      StepRole.work || StepRole.steady => 'Block',
+    };
+    return '$what skipped. Undo for ${kUndoSkipFor.inSeconds} seconds.';
+  }
+
   /// Running just after a skip. See [kSkipSettles].
   Timer? _skipSettling;
 
@@ -353,10 +371,13 @@ class _RecordingScreenState extends State<RecordingScreen> {
   /// recorder is not told, and the distance, the clock, the splits and the laps
   /// go on as they were.
   void _skipStep() {
+    final RunStep? left = _follower?.current;
     if (!(_follower?.skip(_distanceM, _elapsed) ?? false)) return;
     unawaited(AppHaptics.commit());
     setState(() {
       _standing = PaceStanding.unknown;
+      _paceWasOut = false;
+      _skipped = left;
       _undoSkip?.cancel();
       _undoSkip = Timer(kUndoSkipFor, () {
         if (mounted) setState(() => _undoSkip = null);
@@ -373,6 +394,7 @@ class _RecordingScreenState extends State<RecordingScreen> {
     unawaited(AppHaptics.commit());
     setState(() {
       _standing = PaceStanding.unknown;
+      _paceWasOut = false;
       _undoSkip?.cancel();
       _undoSkip = null;
     });
@@ -447,6 +469,9 @@ class _RecordingScreenState extends State<RecordingScreen> {
   /// on the edge rather than every second it stays lost.
   bool _signalWasLost = false;
 
+  /// Whether the last verdict put the pace outside its range. See [_feelPace].
+  bool _paceWasOut = false;
+
   @override
   void initState() {
     super.initState();
@@ -457,6 +482,7 @@ class _RecordingScreenState extends State<RecordingScreen> {
         _distanceM = processedDistanceMeters(_points);
         _splits = splitsFor(_points, splitMeters: splitMetersFor(widget.unit));
         _followSteps();
+        _feelPace();
       });
       _feelMilestone();
       _speak();
@@ -485,7 +511,10 @@ class _RecordingScreenState extends State<RecordingScreen> {
     if (_status == RecorderStatus.recording) {
       _ticker ??= Timer.periodic(const Duration(seconds: 1), (_) {
         if (!mounted) return;
-        setState(_followSteps);
+        setState(() {
+          _followSteps();
+          _feelPace();
+        });
         _feelSignal();
         _speak();
       });
@@ -538,7 +567,10 @@ class _RecordingScreenState extends State<RecordingScreen> {
   void _followSteps() {
     final bool moved = _follower?.update(_distanceM, _elapsed) ?? false;
     // A new step is judged on its own running.
-    if (moved) _standing = PaceStanding.unknown;
+    if (moved) {
+      _standing = PaceStanding.unknown;
+      _paceWasOut = false;
+    }
   }
 
   /// The finish time the race is on for, at the average pace so far.
@@ -816,6 +848,7 @@ class _RecordingScreenState extends State<RecordingScreen> {
   /// not judge anybody for standing still.
   String? _paceLine(PaceBand? band, Pace? current) {
     if (_problem != null) return null;
+    if (_skipLine case final String skipped) return skipped;
     if (band == null) {
       return _follower?.current?.step.role == StepRole.recovery
           ? 'Jog. Very easy.'
@@ -826,7 +859,11 @@ class _RecordingScreenState extends State<RecordingScreen> {
         // and on these days it does not.
         ? 'No faster than ${_bare(band.fast)}.'
         : 'Hold ${formatPaceRange(band, widget.unit)}.';
+    // The figure over this is the last pace run, and nobody is running it.
+    if (_status == RecorderStatus.paused) return 'Paused. $ask';
     if (!_recording) return ask;
+    // Said for what it is: with the fixes gone there is no pace to find.
+    if (_signalLost) return 'No GPS signal. Time is still running.';
     if (current == null) return 'Finding your pace.';
     return switch (_standing) {
       PaceStanding.under => 'Pick it up. $ask',
@@ -849,7 +886,7 @@ class _RecordingScreenState extends State<RecordingScreen> {
 
   /// A kilometre — or a mile — turning over.
   ///
-  /// **One of only two haptics on this screen the runner did not ask for**, and
+  /// **One of only three haptics on this screen the runner did not ask for**, and
   /// it is the case [AppHaptics.milestone] exists for: somebody mid-stride
   /// cannot read a screen, and the distance ticking past a round number is the
   /// thing they would look down for if they could.
@@ -871,7 +908,7 @@ class _RecordingScreenState extends State<RecordingScreen> {
 
   /// The signal going, felt on the edge.
   ///
-  /// The other unbidden one, and it earns the exception the same way: the run
+  /// Another unbidden one, and it earns the exception the same way: the run
   /// carries on looking like a run — the clock still moves — while the distance
   /// quietly stops growing. A runner who cannot look would otherwise find out
   /// at the end. Fired once as it goes and once as it returns, never every
@@ -881,6 +918,27 @@ class _RecordingScreenState extends State<RecordingScreen> {
     if (lost == _signalWasLost) return;
     _signalWasLost = lost;
     unawaited(lost ? AppHaptics.problem() : AppHaptics.selection());
+  }
+
+  /// The pace leaving its range, and coming back to it.
+  ///
+  /// The third unbidden one. The sentence under the figure changes by two
+  /// words, which nobody mid-stride reads, and spoken cues are off until the
+  /// runner turns them on. Without this a rep run too fast is found out at the
+  /// end of it. Fired once as the pace goes out and once as it returns, with
+  /// the verdict's own margin, so a pace on the edge does not buzz twice a
+  /// minute. A new step starts again: it has a range of its own.
+  ///
+  /// Judged here as well as in `build`, because a locked phone draws nothing.
+  void _feelPace() {
+    final PaceBand? band = _band;
+    if (band == null || !_recording || _problem != null) return;
+    _standing = _warmedUp ? _standingFor(band, _current) : PaceStanding.unknown;
+    if (_standing == PaceStanding.unknown) return;
+    final bool out = _standing != PaceStanding.inBand;
+    if (out == _paceWasOut) return;
+    _paceWasOut = out;
+    unawaited(out ? AppHaptics.drift() : AppHaptics.selection());
   }
 
   /// A state the runner chose, and one they often choose without looking: at a
@@ -907,7 +965,7 @@ class _RecordingScreenState extends State<RecordingScreen> {
       builder: (dialogContext) => StatementDialog(
         title: 'Discard this run?',
         body: <Widget>[
-          Text("Your progress won't be saved.", style: StatementDialog.words),
+          Text('Your progress won’t be saved.', style: StatementDialog.words),
         ],
         actions: <Widget>[
           PillButton(
@@ -1068,7 +1126,7 @@ class _RecordingScreenState extends State<RecordingScreen> {
         switch (heart) {
           HeartReading(:final int bpm) => RunRow(
             'Heart rate',
-            '$bpm',
+            '$bpm bpm',
             said: 'Heart rate, $bpm beats per minute',
           ),
           HeartOff() || HeartWaiting() || HeartLost() => const RunRow(
@@ -1088,7 +1146,8 @@ class _RecordingScreenState extends State<RecordingScreen> {
         label: 'Pace ${unit.paceSuffix}',
         value: _currentPace,
         said: 'Pace, ${sayPace(_currentPace, unit) ?? 'not known yet'}',
-        absent: _currentPace == _dashes,
+        // Standing still, it is the last pace run and not this one.
+        absent: _currentPace == _dashes || _status == RecorderStatus.paused,
         line: _paceLine(band, current),
       );
     }
@@ -1176,7 +1235,20 @@ class _RecordingScreenState extends State<RecordingScreen> {
             ),
             if (_stepped) ...<Widget>[
               const SizedBox(height: AppSpacing.md),
-              SessionStepsTable(session: session, unit: unit),
+              // Wider than the column by the highlight's reach, so the step
+              // under way is lifted out and every row still lines up.
+              LayoutBuilder(
+                builder: (context, box) => FractionallySizedBox(
+                  widthFactor:
+                      (box.maxWidth + 2 * RuledTable.bleed) / box.maxWidth,
+                  child: SessionStepsTable(
+                    session: session,
+                    unit: unit,
+                    inset: RuledTable.bleed,
+                    current: _follower?.current?.step,
+                  ),
+                ),
+              ),
             ],
             // Not twice on one panel.
             if (!brief) ...<Widget>[
@@ -1274,6 +1346,8 @@ class _RecordingScreenState extends State<RecordingScreen> {
       sinceFix: widget.recorder.sinceLastFix,
     ),
     progress: _progress,
+    lead: _stepped && !_neverStarted ? _follower!.lead : null,
+    tail: _stepped && !_neverStarted ? _follower!.tail : null,
     distance: _paceLeads ? _distanceM : null,
     showFigures: !_peeking && !_neverStarted,
     onCancel: widget.onCancel == null ? null : _cancel,
@@ -1773,28 +1847,56 @@ class _PanelState extends State<_Panel> {
       snapSizes: stops.all,
       builder: (context, controller) => ColoredBox(
         color: AppColors.groundLive,
-        child: ListView(
-          controller: controller,
-          // At the lowest stop nothing overflows, and without this there would
-          // be nothing to scroll and no way to drag the panel back up.
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.screen),
-          // **One `ListView` throughout.** Swapping the list itself would detach
-          // the `ScrollController` in the middle of a drag.
-          children: _peeking
-              ? <Widget>[const _Handle(), widget.peek]
-              : <Widget>[
-                  widget.figures,
-                  for (final Widget part in widget.details) ...<Widget>[
-                    const SizedBox(height: AppSpacing.xl),
-                    part,
-                  ],
-                  const SizedBox(height: AppSpacing.xl),
-                ],
+        child: Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            _list(controller),
+            // Scrolled, what leaves the top goes into the ground and is not
+            // cut off against the header. The figure is as tall as a thumb,
+            // and half of one is a fault to look at.
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: 40,
+              child: ListenableBuilder(
+                listenable: controller,
+                builder: (context, child) => AnimatedOpacity(
+                  opacity:
+                      controller.positions.length == 1 && controller.offset > 0
+                      ? 1
+                      : 0,
+                  duration: AppMotion.fast,
+                  child: child,
+                ),
+                child: const _Fade(down: true),
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
+
+  Widget _list(ScrollController controller) => ListView(
+    controller: controller,
+    // At the lowest stop nothing overflows, and without this there would
+    // be nothing to scroll and no way to drag the panel back up.
+    physics: const AlwaysScrollableScrollPhysics(),
+    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.screen),
+    // **One `ListView` throughout.** Swapping the list itself would detach
+    // the `ScrollController` in the middle of a drag.
+    children: _peeking
+        ? <Widget>[const _Handle(), widget.peek]
+        : <Widget>[
+            widget.figures,
+            for (final Widget part in widget.details) ...<Widget>[
+              const SizedBox(height: AppSpacing.xl),
+              part,
+            ],
+            const SizedBox(height: AppSpacing.xl),
+          ],
+  );
 }
 
 /// How the session should feel, in the runner's words and not a watch's.

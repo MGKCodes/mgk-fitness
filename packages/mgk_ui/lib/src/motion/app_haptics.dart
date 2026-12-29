@@ -59,4 +59,9 @@ abstract final class AppHaptics {
   /// Something has gone wrong, or stopped working, and carrying on as though it
   /// had not would mislead. The heaviest, and the rarest.
   static Future<void> problem() => HapticFeedback.heavyImpact();
+
+  /// What the person is doing has left what they set out to do, and they
+  /// cannot look: a pace outside its range. A buzz and not a tap, so it is not
+  /// taken for a [milestone]. Once as it happens, never while it lasts.
+  static Future<void> drift() => HapticFeedback.vibrate();
 }

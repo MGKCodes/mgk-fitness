@@ -151,20 +151,35 @@ void main() {
     });
   });
 
-  group('the line at the top', () {
+  // It was two things at the top corners of the photograph, the date and then
+  // the countdown or the time of day. Sent back from the first phone that had
+  // it: out of place, and "Evening" told the runner what their window had.
+  group('the line over the session', () {
     testWidgets('is the date and the days left', (tester) async {
       await pump(tester, tab(daysToRace: 45));
-      expect(find.text('Thursday 14 January'), findsOneWidget);
-      expect(find.text('45 days to go'), findsOneWidget);
+      final line = find.textContaining('Thursday 14 January');
+      expect(line, findsOneWidget);
+      expect(tester.widget<Text>(line).data, endsWith('45 days to go'));
       expect(find.text('Morning'), findsNothing);
     });
 
-    testWidgets('greets a runner with nothing to count down to', (
+    testWidgets('is the date alone with nothing to count down to', (
       tester,
     ) async {
       await pump(tester, tab());
-      expect(find.text('Morning'), findsOneWidget);
+      expect(find.text('Thursday 14 January'), findsOneWidget);
+      expect(find.text('Morning'), findsNothing);
       expect(find.textContaining('to go'), findsNothing);
+    });
+
+    testWidgets('sits on the session, not at the top of the photograph', (
+      tester,
+    ) async {
+      await pump(tester, tab(daysToRace: 45));
+      final date = tester.getRect(find.textContaining('Thursday 14 January'));
+      final name = tester.getTopLeft(find.textContaining('Threshold run'));
+      expect(name.dy - date.bottom, inInclusiveRange(0, 12));
+      expect(date.left, name.dx);
     });
   });
 
@@ -189,6 +204,25 @@ void main() {
       await tester.tap(find.text(todayCoachLine(threshold)));
       expect(offered, <String>['Tell me more about this threshold run.']);
       expect(asked, isEmpty);
+    });
+
+    testWidgets('gives way while the effort is explained, and comes back', (
+      tester,
+    ) async {
+      // Opened, the effort says the same sentence the line does. Sent back
+      // from the board on 29 December: it was on the screen twice.
+      await pump(tester, tab(onAskCoach: (_) {}, onPutToCoach: (_) {}));
+      final String line = todayCoachLine(threshold);
+      expect(find.text(line), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.expand_more));
+      await tester.pumpAndSettle();
+      expect(find.text(line), findsNothing);
+      expect(find.text(effortFor(threshold.kind).purpose), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.expand_less));
+      await tester.pumpAndSettle();
+      expect(find.text(line), findsOneWidget);
     });
 
     testWidgets('is not there in a build with no coach', (tester) async {

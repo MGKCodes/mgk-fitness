@@ -48,7 +48,9 @@ class SessionEffort {
   final int rpeLow;
   final int rpeHigh;
 
-  String get rpe => rpeLow == rpeHigh ? '$rpeLow/10' : '$rpeLow–$rpeHigh/10';
+  /// `7–8 out of 10`, as every screen says it.
+  String get rpe =>
+      '${rpeLow == rpeHigh ? '$rpeLow' : '$rpeLow–$rpeHigh'} out of 10';
 }
 
 /// The effort for a session kind. Every kind has one, including rest.

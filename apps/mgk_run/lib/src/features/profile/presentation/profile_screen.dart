@@ -279,6 +279,7 @@ class ProfileScreen extends StatelessWidget {
             child: RunTile(
               run: runs[i],
               unit: unit,
+              today: at,
               last: i == runs.length - 1,
               onTap: onOpenRun == null ? null : () => onOpenRun!(runs[i]),
             ),

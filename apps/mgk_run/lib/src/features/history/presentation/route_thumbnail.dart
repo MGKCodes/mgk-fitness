@@ -37,7 +37,8 @@ class RouteThumbnail extends StatelessWidget {
   }
 
   IconData _glyph(String type) => switch (type) {
-    'treadmill' => Icons.fitness_center,
+    // A runner, not a dumbbell: that is a strength day everywhere else.
+    'treadmill' => Icons.directions_run,
     'manual' => Icons.edit_outlined,
     _ => Icons.route_outlined,
   };

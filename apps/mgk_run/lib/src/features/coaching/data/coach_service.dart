@@ -121,6 +121,10 @@ class CoachService
   }) async => intakeTurnFromResponse(
     await _invokeConversation(<String, dynamic>{
       'surface': 'intake',
+      // This build hangs answers to tap under a question, so the coach is
+      // asked to say which one it asked. An app that does not send this is
+      // answered as it always was.
+      'ready_answers': true,
       'slots': intakeSlotsToContext(slots),
       'missing': slots.missingRequired.toList(),
       'history': <Map<String, String>>[
@@ -488,6 +492,7 @@ class CoachService
         // The function puts the whole profile in front of the model, so the
         // length the validator will insist on goes with it.
         ...planLengthToJson(profile, comingMondayFrom(_now())),
+        ...longRunShareToJson(profile),
       },
       'violations': violations,
     });
@@ -503,7 +508,10 @@ class CoachService
   }) async {
     final data = await _invokeSurface('week', <String, dynamic>{
       'slot': skeletonWeekToJson(slot),
-      'profile': runnerProfileToJson(profile),
+      'profile': <String, dynamic>{
+        ...runnerProfileToJson(profile),
+        ...longRunShareToJson(profile),
+      },
       'violations': violations,
       // Omitted rather than sent as null: the surface tests for a number, and
       // a key present but empty is a third state nobody wants to reason about.

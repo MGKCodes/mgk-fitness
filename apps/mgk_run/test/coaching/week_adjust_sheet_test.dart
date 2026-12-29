@@ -141,6 +141,19 @@ void main() {
 
     expect(find.text('Apply'), findsOneWidget);
     expect(find.textContaining('→'), findsWidgets); // diff rows
+    // Under the days, what the week comes to before and after: a day made
+    // shorter and another longer do not say whether the week got lighter.
+    expect(find.text('Week'), findsOneWidget);
+    expect(
+      find.textContaining(
+        RegExp(r'Stays at \d+ km|^\d+ km  →  \d+ km'),
+        findRichText: true,
+      ),
+      findsOneWidget,
+    );
+    // Not "Back": it returns to the question, not out of the sheet.
+    expect(find.text('Ask again'), findsOneWidget);
+    expect(find.text('Back'), findsNothing);
 
     await tester.tap(find.text('Apply'));
     await tester.pumpAndSettle();

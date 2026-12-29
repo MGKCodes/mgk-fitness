@@ -220,68 +220,95 @@ class HomeTab extends StatelessWidget {
         session != null && (phase == null || phase == RacePhase.approaching);
 
     return _TodayPage(
-      header: _Header(at: at, trailing: _besideTheDate(at)),
       // The question a runner opens the app to answer, and the button with it.
-      day: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          Entrance(
-            index: 1,
-            child: WalkthroughTarget(
+      day: _EffortOpen(
+        // A new session is one whose effort has not been opened.
+        key: ValueKey<Object?>(session?.kind),
+        builder: (effortOpen) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            // The date belongs to the day, so the tour lights the two together.
+            // Lit on its own, the tile left the date half under the tour's card.
+            WalkthroughTarget(
               id: TourSpot.today,
-              child: HomeTodayTile(
-                now: at,
-                unit: unit,
-                today: today,
-                lastRun: lastRun,
-                outcomes: outcomes,
-                onFreeRun: onRecord,
-                onStartSession: onStartSession ?? onRecord,
-                onCloseRace: onCloseRace,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  _DateLine(at: at, countdown: _countdown()),
+                  const SizedBox(height: 6),
+                  Entrance(
+                    index: 1,
+                    child: HomeTodayTile(
+                      now: at,
+                      unit: unit,
+                      today: today,
+                      lastRun: lastRun,
+                      outcomes: outcomes,
+                      onFreeRun: onRecord,
+                      onStartSession: onStartSession ?? onRecord,
+                      onCloseRace: onCloseRace,
+                      effortOpen: effortOpen,
+                    ),
+                  ),
+                ],
               ),
             ),
-          ),
-          // **One thing from the coach at a time.** A missed session is a
-          // question that wants an answer, so it takes the place of the line
-          // about today.
-          if (missed != null && ask != null) ...<Widget>[
-            const SizedBox(height: 18),
+            // **One thing from the coach at a time.** A missed session is a
+            // question that wants an answer, so it takes the place of the line
+            // about today.
+            if (missed != null && ask != null) ...<Widget>[
+              const SizedBox(height: 18),
+              Entrance(
+                index: 2,
+                child: _Missed(prompt: missed!, onAsk: ask),
+              ),
+            ] else if (put != null &&
+                (sessionDay || coachLine != null)) ...<Widget>[
+              Entrance(
+                index: 2,
+                // The line is the first sentence of what the effort says when it
+                // is opened, so while that is open it would be on the screen
+                // twice. A line the coach wrote, or that it is off, is not that
+                // sentence and stays.
+                child: ValueListenableBuilder<bool>(
+                  valueListenable: effortOpen,
+                  builder: (context, open, line) =>
+                      open && coachLine == null && !coachIsOff
+                      ? const SizedBox.shrink()
+                      : line!,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: AppSpacing.md),
+                    child: TodayCoachLine(
+                      session: session,
+                      written: coachLine,
+                      isOff: coachIsOff,
+                      onTap: put,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: 16),
             Entrance(
-              index: 2,
-              child: _Missed(prompt: missed!, onAsk: ask),
-            ),
-          ] else if (put != null &&
-              (sessionDay || coachLine != null)) ...<Widget>[
-            const SizedBox(height: AppSpacing.md),
-            Entrance(
-              index: 2,
-              child: TodayCoachLine(
-                session: session,
-                written: coachLine,
-                isOff: coachIsOff,
-                onTap: put,
+              index: 3,
+              child: WalkthroughTarget(
+                id: TourSpot.week,
+                child: HomeWeekStrip(
+                  today: at.weekday,
+                  unit: unit,
+                  week: thisWeek,
+                  race: _raceThisWeek(at),
+                  outcomes: outcomes,
+                  runDays: thisWeeksDays,
+                  ranMeters: ranMeters,
+                  onOpenPlan: onOpenPlan,
+                ),
               ),
             ),
           ],
-          const SizedBox(height: 16),
-          Entrance(
-            index: 3,
-            child: WalkthroughTarget(
-              id: TourSpot.week,
-              child: HomeWeekStrip(
-                today: at.weekday,
-                unit: unit,
-                week: thisWeek,
-                race: _raceThisWeek(at),
-                outcomes: outcomes,
-                runDays: thisWeeksDays,
-                ranMeters: ranMeters,
-                onOpenPlan: onOpenPlan,
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
       below: <Widget>[
         HomeWeekTile(
@@ -315,30 +342,46 @@ class HomeTab extends StatelessWidget {
     );
   }
 
-  /// How long until the race, or the time of day when there is none to count
-  /// to.
+  /// How long until the race, when there is one to count to.
   ///
   /// Inside the last ten days the race speaks for itself in the day below
   /// ([RaceOutlook]), and saying it here as well would be saying it twice.
-  String _besideTheDate(DateTime at) {
+  String? _countdown() {
     final days = daysToRace;
-    if (days == null || days <= 1 || today?.race != null) {
-      return timeOfDayName(at);
-    }
+    if (days == null || days <= 1 || today?.race != null) return null;
     return '$days days to go';
   }
+}
+
+/// Keeps whether today's effort is explained, for the tile that opens it and
+/// the coach's line under it, which gives way while it is open.
+class _EffortOpen extends StatefulWidget {
+  const _EffortOpen({super.key, required this.builder});
+
+  final Widget Function(ValueNotifier<bool> effortOpen) builder;
+
+  @override
+  State<_EffortOpen> createState() => _EffortOpenState();
+}
+
+class _EffortOpenState extends State<_EffortOpen> {
+  final ValueNotifier<bool> _open = ValueNotifier<bool>(false);
+
+  @override
+  void dispose() {
+    _open.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(_open);
 }
 
 /// The tab's ground and its scroll: a photograph across the top, the day at
 /// the foot of the first screen, and the rest under it.
 class _TodayPage extends StatefulWidget {
-  const _TodayPage({
-    required this.header,
-    required this.day,
-    required this.below,
-  });
+  const _TodayPage({required this.day, required this.below});
 
-  final Widget header;
   final Widget day;
   final List<Widget> below;
 
@@ -433,10 +476,9 @@ class _TodayPageState extends State<_TodayPage> {
                         ConstrainedBox(
                           constraints: BoxConstraints(minHeight: first),
                           child: Column(
-                            // From the foot up, so the day's scrim is painted
-                            // before the date and not over it.
-                            verticalDirection: VerticalDirection.up,
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            // The day sits at the foot of the first screen,
+                            // and the photograph has the rest of it.
+                            mainAxisAlignment: MainAxisAlignment.end,
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: <Widget>[
                               CustomPaint(
@@ -454,12 +496,6 @@ class _TodayPageState extends State<_TodayPage> {
                                   ),
                                   child: widget.day,
                                 ),
-                              ),
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: AppSpacing.screen,
-                                ),
-                                child: widget.header,
                               ),
                             ],
                           ),
@@ -541,46 +577,52 @@ class _DayScrim extends CustomPainter {
       old.room != room || old.clearFrom != clearFrom || old.fade != fade;
 }
 
-/// The date, and one thing beside it.
+/// The date, and how long to the race when there is one.
 ///
-/// Two lines when they do not fit on one.
-class _Header extends StatelessWidget {
-  const _Header({required this.at, required this.trailing});
+/// **Over the session, not over the photograph.** It was two things at the top
+/// corners of the screen: the date on the left and, on the right, the countdown
+/// or else the time of day. On a phone they floated in the picture, belonging
+/// to nothing, and "Evening" told a runner what their own window had. The date
+/// is what the session is for, so it sits on it, and the photograph is left
+/// alone.
+class _DateLine extends StatelessWidget {
+  const _DateLine({required this.at, required this.countdown});
 
   final DateTime at;
-  final String trailing;
+  final String? countdown;
 
   @override
-  Widget build(BuildContext context) => ConstrainedBox(
-    constraints: const BoxConstraints(minHeight: 48),
-    child: Center(
-      child: SizedBox(
-        width: double.infinity,
-        child: Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          spacing: AppSpacing.md,
-          runSpacing: 2,
-          children: <Widget>[
-            Semantics(
-              header: true,
-              child: Text(
-                dayAndLongDate(at),
-                style: AppType.text(15, weight: FontWeight.w600),
-              ),
-            ),
-            Text(
-              trailing,
-              style: AppType.text(
-                15,
-                weight: FontWeight.w500,
-                color: AppColors.textSoft,
-              ),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final date = dayAndLongDate(at);
+    final count = countdown;
+    final style = AppType.text(
+      14,
+      weight: FontWeight.w500,
+      color: AppColors.textSoft,
+    );
+    if (count == null) {
+      return Semantics(header: true, child: Text(date, style: style));
+    }
+    final together = '$date  ·  $count';
+    return LayoutBuilder(
+      builder: (context, box) {
+        // On one line with a dot between them, or on two with none: left to
+        // wrap, the dot was the last thing on the first line.
+        final measured = TextPainter(
+          text: TextSpan(text: together, style: style),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          maxLines: 1,
+        )..layout();
+        final fits = measured.width <= box.maxWidth;
+        measured.dispose();
+        return Semantics(
+          header: true,
+          child: Text(fits ? together : '$date\n$count', style: style),
+        );
+      },
+    );
+  }
 }
 
 class _FirstRun extends StatelessWidget {

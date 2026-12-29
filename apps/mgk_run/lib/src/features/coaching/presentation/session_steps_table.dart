@@ -32,10 +32,16 @@ class SessionStepsTable extends StatelessWidget {
     required this.session,
     required this.unit,
     this.inset = 0,
+    this.current,
   });
 
   final PlannedSession session;
   final UnitSystem unit;
+
+  /// The step being run, on the running screen: its row is the highlighted
+  /// one. One of [session]'s own steps, or a repeat's work or recovery. Null
+  /// everywhere else, and once the steps are done.
+  final SingleStep? current;
 
   /// The margin at each side. See [RuledTable.inset].
   final double inset;
@@ -79,6 +85,7 @@ class SessionStepsTable extends StatelessWidget {
                     '${_sayPace(step.work)}, '
                     '${formatRepeatTotal(step, unit)} in all',
                 main: true,
+                now: identical(step.work, current),
                 stacked: stacked,
               ),
               _row(
@@ -88,6 +95,7 @@ class SessionStepsTable extends StatelessWidget {
                 amount: step.recovery.duration == null
                     ? _repsCome(step.count, step.recovery, unit)
                     : _formatTime(step.recovery.duration! * step.count),
+                now: identical(step.recovery, current),
                 stacked: stacked,
               ),
             ],
@@ -131,6 +139,7 @@ class SessionStepsTable extends StatelessWidget {
       amount: amount,
       said: easyEnd ? null : '$label, ${_sayPace(step)}, $amount',
       main: !easyEnd,
+      now: identical(step, current),
       stacked: stacked,
     );
   }
@@ -142,6 +151,7 @@ class SessionStepsTable extends StatelessWidget {
     required bool stacked,
     String? said,
     bool main = false,
+    bool now = false,
   }) {
     final Widget name = Text(
       label,
@@ -157,6 +167,7 @@ class SessionStepsTable extends StatelessWidget {
     );
     return RuledRow(
       height: _rowHeight,
+      highlighted: now,
       semanticsLabel: said ?? '$label, $how, $amount',
       cells: <RuledCell>[
         if (stacked)
@@ -192,10 +203,12 @@ class SessionStepsTable extends StatelessWidget {
 
   String _paceOrEffort(SingleStep step) {
     final PaceBand? pace = step.pace;
-    return pace == null ? _effortWord(step) : formatPaceRange(pace, unit);
+    return pace == null
+        ? _effortWord(step)
+        : '${formatPaceRange(pace, unit)} ${unit.paceSuffix}';
   }
 
-  /// The range with its unit, which the drawn row leaves out.
+  /// The range with its unit in words.
   String _sayPace(SingleStep step) => step.pace == null
       ? _effortWord(step)
       : '${formatPaceRange(step.pace!, unit)} a '

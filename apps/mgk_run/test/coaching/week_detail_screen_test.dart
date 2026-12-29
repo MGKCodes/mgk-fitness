@@ -127,7 +127,7 @@ void main() {
     await adjust(tester, onRevised: (_) async => throw Exception('disk full'));
 
     expect(find.text('Week updated.'), findsNothing);
-    expect(find.textContaining("Couldn't save"), findsOneWidget);
+    expect(find.textContaining('Couldn’t save'), findsOneWidget);
   });
 
   testWidgets('with no persistence hook the screen still applies the revision', (
@@ -169,6 +169,33 @@ void main() {
       )
       .evaluate()
       .isNotEmpty;
+
+  // Opened from the calendar it said "Mon, Tue" and no more, under a title
+  // that gave a week number. From the board, 29 December.
+  testWidgets('given its Monday, each day carries its date', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: WeekDetailScreen(
+          week: base,
+          slot: slot,
+          paces: paces,
+          weekStart: DateTime(2026, 8, 24),
+        ),
+      ),
+    );
+    expect(find.text('Mon 24'), findsOneWidget);
+    expect(find.text('Sun 30'), findsOneWidget);
+    expect(find.text('Mon'), findsNothing);
+  });
+
+  testWidgets('and without one it names the weekdays alone', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: WeekDetailScreen(week: base, slot: slot, paces: paces),
+      ),
+    );
+    expect(find.text('Mon'), findsOneWidget);
+  });
 
   testWidgets('the focused day is lifted, and only that day', (tester) async {
     await pumpWeek(tester, focusedWeekday: DateTime.thursday);

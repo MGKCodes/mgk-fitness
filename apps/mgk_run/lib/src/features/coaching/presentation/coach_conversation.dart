@@ -221,13 +221,32 @@ class _CoachConversationState extends State<CoachConversation> {
     // The way back to what was said before. A conversation ends when the
     // session window lapses, so opening the app no longer puts last week's
     // transcript in front of the runner. This is where it went.
-    trailing: AppIconButton(
-      icon: Icons.history,
-      tooltip: 'Previous conversations',
-      size: 24,
-      color: AppColors.textQuiet,
-      onPressed: () =>
-          unawaited(PastConversationsSheet.show(context, controller: _c)),
+    trailing: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        // A conversation used to end only by being left alone for half an
+        // hour, which nobody can see from here. Asked for on the first phone
+        // that had the tab: "there is no way to start a new conversation?"
+        // Only while there is one to end, and never over a reply still coming.
+        if (!_c.isEmpty)
+          AppIconButton(
+            icon: Icons.add_comment_outlined,
+            tooltip: 'New conversation',
+            size: 24,
+            color: AppColors.textQuiet,
+            onPressed: _c.isAnswering
+                ? null
+                : () => unawaited(_c.startNewSession()),
+          ),
+        AppIconButton(
+          icon: Icons.history,
+          tooltip: 'Previous conversations',
+          size: 24,
+          color: AppColors.textQuiet,
+          onPressed: () =>
+              unawaited(PastConversationsSheet.show(context, controller: _c)),
+        ),
+      ],
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -257,6 +276,7 @@ class _CoachConversationState extends State<CoachConversation> {
           child: MessageComposer(
             controller: _input,
             enabled: _c.canSend,
+            needsText: true,
             onSend: () => unawaited(_send()),
           ),
         ),
@@ -343,7 +363,9 @@ class _CoachConversationState extends State<CoachConversation> {
     Semantics(
       header: true,
       child: Text(
-        'It has read your runs',
+        // Held together, so a phone too narrow for one line breaks it in
+        // the middle and not before the last word.
+        'Your coach has read\u00A0your\u00A0runs',
         style: AppType.text(
           26,
           weight: FontWeight.w600,
@@ -354,8 +376,9 @@ class _CoachConversationState extends State<CoachConversation> {
     ),
     const SizedBox(height: AppSpacing.sm),
     Text(
-      'Your coach can see your plan and your recent runs. Ask about any of '
-      'it, or start with one of these.',
+      widget.suggestions.isEmpty
+          ? 'And your plan. Ask about any of it.'
+          : 'And your plan. Ask about any of it, or start with one of these.',
       style: AppType.text(16, color: AppColors.textBody, line: 24),
     ),
     if (widget.suggestions.isNotEmpty) ...<Widget>[

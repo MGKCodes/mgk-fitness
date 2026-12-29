@@ -301,7 +301,7 @@ ValidationResult validateSkeleton(
     }
   }
 
-  _checkLongRuns(weeks, rules, v);
+  _checkLongRuns(weeks, rules, v, runs: runsAWeek(profile));
 
   // Race day must fall in the final week (EDGE-18, ADR-0052). A plan that ends
   // the week before leaves the runner a long run on race day; one that ends
@@ -638,13 +638,24 @@ ValidationResult validateWeek(
   final judgedVolume = week.volumeMeters + (soFar?.unplannedMeters ?? 0);
   // Not asked of race week. It has no long run, and with two or three short
   // runs the longest of them is half the week by arithmetic alone.
-  if (!raceWeek &&
-      judgedLongRun > judgedVolume * rules.longRunMaxFraction + 1) {
+  //
+  // **The same arithmetic holds for a runner who goes out once or twice a
+  // week, every week.** Held to 40%, no week they could be set passed: not the
+  // coach's, on either try, and not the app's own. So the share allowed goes
+  // with the number of runs, and for one or two it is given the grid's slack,
+  // because 3 km over two runs can only be prescribed as 2 km and 1 km.
+  //
+  // The runs the runner does, not the runs in this week: a four-day runner
+  // whose week has come down to two is still held to what four days allow.
+  final runCount = runsAWeek(profile);
+  final longRunCap = longRunShareCap(runCount, rules.longRunMaxFraction);
+  final longRunSlack = runCount <= 2 ? prescribedGridSlackMeters : 1.0;
+  if (!raceWeek && judgedLongRun > judgedVolume * longRunCap + longRunSlack) {
     v.add(
       Violation(
         'long_run_fraction',
         'long run (${judgedLongRun.round()} m) exceeds '
-            '${(rules.longRunMaxFraction * 100).round()}% of weekly volume',
+            '${(longRunCap * 100).round()}% of weekly volume',
       ),
     );
   }
@@ -842,15 +853,38 @@ double _longRunAhead(TrainingWeek week, WeekAsRun soFar) {
 void _checkLongRuns(
   List<SkeletonWeek> weeks,
   PlanRules rules,
-  List<Violation> v,
-) {
+  List<Violation> v, {
+  required int runs,
+}) {
+  final cap = longRunShareCap(runs, rules.longRunMaxFraction);
   for (final w in weeks) {
-    if (w.longRunMeters > w.volumeMeters * rules.longRunMaxFraction + 1) {
+    if (w.longRunMeters > w.volumeMeters * cap + 1) {
       v.add(
         Violation(
           'long_run_fraction',
           'week ${w.index} long run (${w.longRunMeters.round()} m) exceeds '
-              '${(rules.longRunMaxFraction * 100).round()}% of volume',
+              '${(cap * 100).round()}% of volume',
+        ),
+      );
+    }
+    // A long run no week of one or two runs could have. The week's longest run
+    // has to sit beside the slot's, and its runs have to come to the slot's
+    // volume: with two runs the longest is at least half of that, so an outline
+    // that gives them a third has every one of its weeks refused later.
+    final reach =
+        w.longRunMeters +
+        math.max(
+          w.longRunMeters * rules.longRunTolerance,
+          prescribedGridSlackMeters,
+        );
+    final least = w.volumeMeters * (1 - rules.weekVolumeTolerance) / runs;
+    if (runs <= 2 && w.longRunMeters > 0 && reach < least) {
+      v.add(
+        Violation(
+          'long_run_too_short',
+          'week ${w.index} long run (${w.longRunMeters.round()} m) is too '
+              'short: with $runs runs a week the longest is at least '
+              '${least.round()} m',
         ),
       );
     }

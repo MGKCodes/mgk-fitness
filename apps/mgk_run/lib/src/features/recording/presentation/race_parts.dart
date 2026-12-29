@@ -60,9 +60,13 @@ class RaceTimeLine extends StatelessWidget {
               'normal for a race: it starts before the mat and picks up the '
               'weaving.';
 
-    return Row(
+    // Under the words and named for what it changes. Beside them it floated
+    // against four lines, and a bare "Edit" read as the pencil over again.
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        Expanded(child: Text(text, style: AppType.body)),
+        Text(text, style: AppType.body),
         if (onEdit != null)
           Semantics(
             button: true,
@@ -72,9 +76,8 @@ class RaceTimeLine extends StatelessWidget {
             onTap: onEdit,
             excludeSemantics: true,
             child: QuietButton(
-              label: official == null ? 'Add' : 'Edit',
-              // Ends on the margin, where the tables under it end.
-              padding: const EdgeInsets.only(left: AppSpacing.lg),
+              label: official == null ? 'Add time' : 'Edit time',
+              padding: const EdgeInsets.only(right: AppSpacing.lg),
               onPressed: onEdit,
             ),
           ),

@@ -288,7 +288,8 @@ class WeekList extends StatelessWidget {
     final pace = reps.work.pace;
     return pace == null
         ? '${repeatLabel(reps, unit)}, $cue'
-        : '${repeatLabel(reps, unit)} at ${formatPaceRange(pace, unit)}';
+        : '${repeatLabel(reps, unit)} at ${formatPaceRange(pace, unit)} '
+              '${unit.paceSuffix}';
   }
 
   /// The sum of the figures above it, not of what they were rounded from: a
@@ -307,15 +308,28 @@ class WeekList extends StatelessWidget {
       (sum, s) => sum + prescribedValue(s.distanceMeters, unit),
     );
     double ran = 0;
+    // A run the week asked for has gone by. Until one has, nothing run is
+    // nothing to report; after, an empty total under a day marked as not run
+    // reads as a figure that failed to load.
+    bool owed = false;
     if (now != null) {
       for (int weekday = 1; weekday <= 7; weekday++) {
         if (weekday == raceDay?.weekday) continue;
         final double on = _ranOn(weekday);
         if (on > 0) ran += double.parse(_exact(on));
+        final DateTime date = addDays(weekStart, weekday - 1);
+        if (daysBetweenDates(now!, date) < 0 &&
+            (week!.sessionOn(weekday)?.kind.isRun ?? false)) {
+          owed = true;
+        }
       }
     }
     final String plannedFigure = planned.toStringAsFixed(0);
-    final String ranFigure = ran > 0 ? ran.toStringAsFixed(1) : '';
+    final String ranFigure = ran > 0
+        ? ran.toStringAsFixed(1)
+        : owed
+        ? '–'
+        : '';
     return RuledRow(
       height: 44,
       semanticsLabel:
@@ -338,7 +352,12 @@ class WeekList extends StatelessWidget {
         ),
         RuledCell.end(_plan, _figure(plannedFigure)),
         if (now != null)
-          RuledCell.end(_ran, _figure(ranFigure, weight: FontWeight.w600)),
+          RuledCell.end(
+            _ran,
+            ran > 0
+                ? _figure(ranFigure, weight: FontWeight.w600)
+                : _figure(ranFigure, color: AppColors.textLabel),
+          ),
       ],
     );
   }
