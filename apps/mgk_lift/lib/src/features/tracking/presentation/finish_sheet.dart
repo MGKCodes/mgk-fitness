@@ -5,6 +5,7 @@ import 'package:mgk_units/mgk_units.dart';
 import '../../../design/design.dart';
 import '../domain/session.dart';
 import '../domain/workout_library.dart';
+import 'today_words.dart';
 
 /// What Finish can offer to do about a workout, worked out before the sheet
 /// opens (R3, R4). Null when there is nothing to offer.
@@ -193,7 +194,7 @@ class _FinishSheetState extends State<FinishSheet> {
           Text(
             <String>[
               count(sets, 'set'),
-              if (volume > 0) Mass.kilograms(volume).label(widget.massUnit),
+              if (volume > 0) totalLabel(volume, widget.massUnit),
               count(kept, 'lift'),
             ].join(', '),
             style: LiftType.text(16, color: AppColors.textSoft, height: 1.3),

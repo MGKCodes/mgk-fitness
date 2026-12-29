@@ -710,7 +710,7 @@ void main() {
     await tester.pumpAndSettle();
     await sessionMenu(tester);
     // 500 kg is 1102.31 lb, snapped to the pound.
-    expect(find.textContaining('1102 lb'), findsOneWidget);
+    expect(find.textContaining('1,102 lb'), findsOneWidget);
   });
 }
 

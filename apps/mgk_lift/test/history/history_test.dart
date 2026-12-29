@@ -275,7 +275,7 @@ void main() {
         history(<Session>[lifted('a', DateTime(2026, 9, 28, 18))]),
       );
       expect(
-        find.bySemanticsLabel('Push, Mon 28 Sep, 1h 04m, 3 sets, 1500 kg'),
+        find.bySemanticsLabel('Push, Mon 28 Sep, 1h 04m, 3 sets, 1,500 kg'),
         findsOneWidget,
       );
       expect(find.byType(PhotoBackdrop), findsNothing);

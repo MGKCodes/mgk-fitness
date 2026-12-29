@@ -148,7 +148,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byType(HeroFigure),
-          matching: find.textContaining('1150'),
+          matching: find.textContaining('1,150'),
         ),
         findsOneWidget,
       );

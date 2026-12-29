@@ -71,6 +71,15 @@ String weightOf(double shown) => shown == shown.roundToDouble()
     ? shown.round().toString()
     : shown.toStringAsFixed(1);
 
+/// A total of load, as it is written everywhere: `8,220`, `1,102.5`. A single
+/// weight is [weightOf].
+String totalOf(double shown) =>
+    weightOf(shown).replaceAll(RegExp(r'\B(?=(\d{3})+(?!\d))'), ',');
+
+/// `8,220 kg`: [kilograms] of load in [unit], for a row or a sentence.
+String totalLabel(double kilograms, MassUnit unit) =>
+    '${totalOf(Mass.kilograms(kilograms).displayValue(unit))} ${unit.suffix}';
+
 /// `Chest, barbell`: what a lift works and how it is loaded. Null is one the
 /// lifter typed in, which the catalogue says nothing about.
 String aboutLift(Exercise? known) => known == null

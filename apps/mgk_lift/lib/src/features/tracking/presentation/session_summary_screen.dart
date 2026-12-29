@@ -291,7 +291,8 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         _total(),
-        const SizedBox(height: 8),
+        // Room for the tail of the comma in a total.
+        const SizedBox(height: AppSpacing.md),
         // One height, though a long time is drawn smaller to fit.
         IntrinsicHeight(
           child: Row(
@@ -354,7 +355,7 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
     // Whole numbers on the way up, so only the figure it lands on can have a
     // decimal.
     String written(double n) =>
-        n == total ? weightOf(total) : n.round().toString();
+        totalOf(n == total ? total : n.roundToDouble());
     HeroFigure hero(String figure) => HeroFigure(
       figure,
       size: 72,

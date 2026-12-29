@@ -31,7 +31,7 @@ class YouRecords extends StatelessWidget {
     }
     LiftRow row(String name, double kg) => LiftRow(
       name: name,
-      end: kg == 0 ? 'None yet' : Mass.kilograms(kg).label(unit),
+      end: kg == 0 ? 'None yet' : totalLabel(kg, unit),
       quiet: kg == 0,
     );
     return LiftRows(

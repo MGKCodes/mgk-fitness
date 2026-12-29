@@ -301,7 +301,7 @@ void main() {
 
     expect(row('Heaviest lift, 120 kg'), findsOneWidget);
     // 100x5 + 80x10, more than the squat session's 600.
-    expect(row('Biggest session, 1300 kg'), findsOneWidget);
+    expect(row('Biggest session, 1,300 kg'), findsOneWidget);
   });
 
   group('most trained', () {
@@ -452,8 +452,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(lead('1102', 'LB'), findsOneWidget);
-      expect(row('Biggest session, 1102 lb'), findsOneWidget);
+      expect(lead('1,102', 'LB'), findsOneWidget);
+      expect(row('Biggest session, 1,102 lb'), findsOneWidget);
       expect(find.textContaining(RegExp(r'\bkg\b')), findsNothing);
     });
 
@@ -796,7 +796,7 @@ void main() {
       'Streak, 1 week',
       'Heaviest lift, 100 kg',
       'Barbell Bench Press, 2 sessions',
-      'Evening session, Wed 5 Aug, 1h 00m, 1 set, 1000 kg',
+      'Evening session, Wed 5 Aug, 1h 00m, 1 set, 1,000 kg',
     ]) {
       expect(find.bySemanticsLabel(said), findsOneWidget, reason: said);
     }

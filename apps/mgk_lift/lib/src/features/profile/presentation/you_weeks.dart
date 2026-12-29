@@ -304,7 +304,7 @@ class _YouYearState extends State<YouYear> {
   String _held(DateTime day) {
     if (!widget.byDay.containsKey(day)) return 'rest day';
     final kg = _load(day);
-    return kg > 0 ? Mass.kilograms(kg).label(widget.unit) : 'trained';
+    return kg > 0 ? totalLabel(kg, widget.unit) : 'trained';
   }
 
   @override

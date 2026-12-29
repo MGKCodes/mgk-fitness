@@ -191,7 +191,7 @@ void main() {
       'you-4-year-day',
       _you(_log),
       year: true,
-      press: 'Saturday 9 January, 8220 kg',
+      press: 'Saturday 9 January, 8,220 kg',
     );
   });
   testWidgets('pounds', (tester) async {

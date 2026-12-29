@@ -29,12 +29,12 @@ class SessionRow extends StatelessWidget {
   /// For the mark on a session not backed up yet. Null shows no mark.
   final ValueListenable<BackupStatus>? backup;
 
-  /// `Thu 14 Jan`, `58m`, `15 sets`, `4830 kg`.
+  /// `Thu 14 Jan`, `58m`, `15 sets`, `4,830 kg`.
   List<String> get _parts => <String>[
     shortDate(session.startedAt),
     if (session.endedAt != null) spanOf(lengthOf(session)),
     countOf(session.completedSets, 'set'),
-    if (session.volumeKg > 0) Mass.kilograms(session.volumeKg).label(unit),
+    if (session.volumeKg > 0) totalLabel(session.volumeKg, unit),
   ];
 
   @override

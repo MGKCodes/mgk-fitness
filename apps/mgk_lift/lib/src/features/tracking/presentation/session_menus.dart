@@ -5,6 +5,7 @@ import 'package:mgk_units/mgk_units.dart';
 import '../../../design/design.dart';
 import '../domain/session.dart';
 import 'session_lines.dart';
+import 'today_words.dart';
 
 /// What was chosen from one of the session's menus.
 sealed class SessionChoice {
@@ -135,7 +136,7 @@ Future<bool?> showSessionMenu(
         '$sets ${sets == 1 ? 'set' : 'sets'} logged',
         '$lifts ${lifts == 1 ? 'lift' : 'lifts'}',
         if (session.volumeKg > 0)
-          '${Mass.kilograms(session.volumeKg).label(unit)} lifted',
+          '${totalLabel(session.volumeKg, unit)} lifted',
       ].join(', '),
       children: <Widget>[
         if (lifts >= SessionLimits.movements)
