@@ -1391,6 +1391,75 @@ void main() {
       );
     });
 
+    testWidgets('asked to, the button looks off until something is typed', (
+      tester,
+    ) async {
+      int sent = 0;
+      await tester.pumpWidget(
+        _host(
+          MessageComposer(
+            controller: message,
+            needsText: true,
+            onSend: () => sent++,
+          ),
+        ),
+      );
+      final Finder button = find.byIcon(Icons.arrow_upward);
+      double dimming() => tester
+          .widget<Opacity>(
+            find.ancestor(of: button, matching: find.byType(Opacity)).first,
+          )
+          .opacity;
+
+      expect(dimming(), AppOpacity.disabled);
+      expect(
+        tester.getSemantics(button),
+        matchesSemantics(label: 'Send', isButton: true, hasEnabledState: true),
+      );
+
+      // Spaces are not a message.
+      await tester.enterText(find.byType(TextField), '   ');
+      await tester.pump();
+      expect(dimming(), AppOpacity.disabled);
+
+      await tester.enterText(find.byType(TextField), 'Should I run today?');
+      await tester.pump();
+      expect(dimming(), 1);
+      expect(
+        tester.getSemantics(button),
+        matchesSemantics(
+          label: 'Send',
+          isButton: true,
+          hasEnabledState: true,
+          isEnabled: true,
+          hasTapAction: true,
+        ),
+      );
+      await tester.tap(button);
+      expect(sent, 1);
+    });
+
+    testWidgets('not asked, the button is bright with nothing typed', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _host(MessageComposer(controller: message, onSend: _nothing)),
+      );
+      expect(
+        tester
+            .widget<Opacity>(
+              find
+                  .ancestor(
+                    of: find.byIcon(Icons.arrow_upward),
+                    matching: find.byType(Opacity),
+                  )
+                  .first,
+            )
+            .opacity,
+        1,
+      );
+    });
+
     testWidgets('grows with a long message at 320 wide, to four lines', (
       tester,
     ) async {
