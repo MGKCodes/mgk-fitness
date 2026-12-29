@@ -493,7 +493,7 @@ void main() {
           );
           await tester.pump(const Duration(milliseconds: 100));
           for (var i = 0; i < 6; i++) {
-            await hold.moveBy(const Offset(0, 15));
+            await hold.moveBy(const Offset(0, 25));
             await tester.pump(const Duration(milliseconds: 50));
           }
         },
@@ -510,7 +510,7 @@ void main() {
         size: _tight.size,
         text: _tight.text,
         then: () => tester.drag(
-          find.byType(ReorderableListView),
+          find.byType(SingleChildScrollView),
           const Offset(0, -330),
         ),
       ),
