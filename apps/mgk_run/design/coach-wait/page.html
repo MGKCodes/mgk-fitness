@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How the coach waits</title>
+<meta name="claude:search" content="Three looping films of a loading animation for a running app's coach, shown side by side on two phone screens each: while a training plan is made, and between answers. A speed control and a close-up switch drive all six films together. Dark page with white type. A design options page, an animation comparison.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&display=swap" rel="stylesheet">
+<style>
+  /* One dark world, the app's own: three columns of phones, one option each,
+     two rows for the two places the coach waits. Controls stay in reach. */
+  :root {
+    color-scheme: dark;
+    --ground: #0A0A0A;
+    --raised: #161616;
+    --rule: #2A2A2A;
+    --ink: #FFFFFF;
+    --body: #C9CDD3;
+    --label: #8E949E;
+    --text: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--ground); color: var(--body); }
+  body { font-family: var(--text); font-size: 15px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+  main { max-width: 1180px; margin: 0 auto; padding: 40px 20px 72px; display: flex; flex-direction: column; gap: 28px; }
+
+  header { display: flex; flex-direction: column; gap: 10px; max-width: 62ch; }
+  h1 { margin: 0; color: var(--ink); font-size: 30px; line-height: 1.15; font-weight: 600; letter-spacing: -0.01em; text-wrap: balance; }
+  header p { margin: 0; }
+
+  .controls { position: sticky; top: 0; z-index: 2; background: var(--ground); border-bottom: 1px solid var(--rule); padding: 12px 0; display: flex; flex-wrap: wrap; gap: 12px 28px; align-items: center; }
+  .group { display: flex; align-items: center; gap: 10px; }
+  .group > span { color: var(--label); font-size: 13px; }
+  .seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 999px; padding: 3px; gap: 2px; }
+  .seg button, .plain { font: inherit; font-size: 13px; font-weight: 500; color: var(--body); background: none; border: 0; border-radius: 999px; padding: 6px 14px; cursor: pointer; font-variant-numeric: tabular-nums; }
+  .seg button[aria-pressed="true"] { background: var(--ink); color: #111; }
+  .plain { border: 1px solid var(--rule); }
+  button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+  .options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px 24px; }
+  .option { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  .option h2 { margin: 0; color: var(--ink); font-size: 18px; font-weight: 600; }
+  .option h2 b { font-weight: 800; margin-right: 8px; }
+  .option .idea { margin: 0; min-height: 4.5em; }
+  figure { margin: 0; display: flex; flex-direction: column; gap: 8px; }
+  figcaption { color: var(--label); font-size: 13px; }
+  .phone { position: relative; overflow: hidden; border-radius: 22px; border: 1px solid var(--rule); background: #000; aspect-ratio: 393 / 852; }
+  .phone video { display: block; width: 100%; height: auto; }
+  /* Close up: the frame takes the shape of the part looked at, and the film
+     is moved so that part fills it. --x --y --w --h are in the film's points. */
+  body.close .phone { aspect-ratio: var(--w) / var(--h); border-radius: 14px; }
+  body.close .phone video { width: calc(393 / var(--w) * 100%); margin-left: calc(var(--x) / var(--w) * -100%); margin-top: calc(var(--y) / var(--w) * -100%); }
+
+  .pick { border-top: 1px solid var(--rule); padding-top: 24px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px 40px; }
+  .pick h2 { margin: 0 0 8px; color: var(--ink); font-size: 18px; font-weight: 600; }
+  .pick p { margin: 0 0 10px; max-width: 60ch; }
+  .pick ul { margin: 0; padding-left: 18px; max-width: 60ch; }
+  .pick li { margin-bottom: 6px; }
+
+  @media (max-width: 760px) {
+    .options, .pick { grid-template-columns: minmax(0, 1fr); }
+    .option .idea { min-height: 0; }
+    .phone { max-width: 393px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>How the coach waits</h1>
+    <p>Three options for what Run shows while its coach is working, in place of the small orb. Each is on the two screens it appears on in plan setup, as the app draws them. Only the orb has been replaced.</p>
+  </header>
+
+  <div class="controls">
+    <div class="group"><span>Speed</span>
+      <div class="seg" id="speed">
+        <button type="button" data-rate="1" aria-pressed="true">1x</button>
+        <button type="button" data-rate="0.5" aria-pressed="false">0.5x</button>
+        <button type="button" data-rate="0.25" aria-pressed="false">0.25x</button>
+      </div>
+    </div>
+    <div class="group"><span>View</span>
+      <div class="seg" id="view">
+        <button type="button" data-view="whole" aria-pressed="true">Whole screen</button>
+        <button type="button" data-view="close" aria-pressed="false">Close up</button>
+      </div>
+    </div>
+    <button type="button" class="plain" id="restart">Play all from the start</button>
+  </div>
+
+  <section class="options" aria-label="The three options">
+    <article class="option">
+      <h2><b>A</b>Badge</h2>
+      <p class="idea">The coach's own mark, the one beside everything it writes, with a light going round it.</p>
+      <figure>
+        <div class="phone" style="--x:8;--y:652;--w:200;--h:150"><video src="films/Badge-building.mp4" muted loop playsinline autoplay preload="auto"></video></div>
+        <figcaption>While the plan is made</figcaption>
+      </figure>
+      <figure>
+        <div class="phone" style="--x:8;--y:676;--w:140;--h:105"><video src="films/Badge-thinking.mp4" muted loop playsinline autoplay preload="auto"></video></div>
+        <figcaption>Between answers</figcaption>
+      </figure>
+    </article>
+
+    <article class="option">
+      <h2><b>B</b>Stride</h2>
+      <p class="idea">Run's mark, the one the app opens on, running on the spot while the air goes past.</p>
+      <figure>
+        <div class="phone" style="--x:8;--y:652;--w:200;--h:150"><video src="films/Stride-building.mp4" muted loop playsinline autoplay preload="auto"></video></div>
+        <figcaption>While the plan is made</figcaption>
+      </figure>
+      <figure>
+        <div class="phone" style="--x:8;--y:676;--w:140;--h:105"><video src="films/Stride-thinking.mp4" muted loop playsinline autoplay preload="auto"></video></div>
+        <figcaption>Between answers</figcaption>
+      </figure>
+    </article>
+
+    <article class="option">
+      <h2><b>C</b>Line</h2>
+      <p class="idea">The plan's own drawing being made: the dotted line from The whole block, laid down by its dot.</p>
+      <figure>
+        <div class="phone" style="--x:0;--y:557;--w:393;--h:295"><video src="films/Line-building.mp4" muted loop playsinline autoplay preload="auto"></video></div>
+        <figcaption>While the plan is made</figcaption>
+      </figure>
+      <figure>
+        <div class="phone" style="--x:8;--y:676;--w:140;--h:105"><video src="films/Line-thinking.mp4" muted loop playsinline autoplay preload="auto"></video></div>
+        <figcaption>Between answers</figcaption>
+      </figure>
+    </article>
+  </section>
+
+  <section class="pick">
+    <div>
+      <h2>Which I would pick</h2>
+      <p><strong>A, the badge, wherever the coach waits.</strong> It is the coach's own mark, so nobody has to learn what it means, and it is the only one of the three that is as clear at the small size beside a word as it is on its own.</p>
+      <p><strong>And C, the line, on the plan-making screen alone.</strong> That wait is the long one, on a screen that is mostly empty. The line uses the room, shows what is being made, and is the same drawing the runner meets on the Plan tab a moment later. Beside "Thinking..." it is too small to read as a plan.</p>
+      <p>B is the weakest. The chevrons are the app's mark, not the coach's, and next to text they read as a fast-forward sign.</p>
+      <p>If you want one design in both places, take A.</p>
+    </div>
+    <div>
+      <h2>What happens after you choose</h2>
+      <ul>
+        <li>The one you pick is rebuilt in Flutter as Run's own piece, with the same timings. Lift's coach keeps the orb.</li>
+        <li>It holds still when the phone has Reduce Motion on, as the orb does.</li>
+        <li>It also replaces the orb in the Coach tab, where the coach waits the same way.</li>
+        <li>The Flutter version is filmed from the app and checked against these before it goes in.</li>
+      </ul>
+    </div>
+  </section>
+</main>
+<script>
+  const films = [...document.querySelectorAll('video')];
+  const press = (group, on) => group.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === on)));
+  const playAll = () => films.forEach(v => { v.currentTime = 0; const p = v.play(); if (p) p.catch(() => {}); });
+
+  document.getElementById('speed').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    press(e.currentTarget, b);
+    films.forEach(v => { v.playbackRate = Number(b.dataset.rate); });
+  });
+  document.getElementById('view').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    press(e.currentTarget, b);
+    document.body.classList.toggle('close', b.dataset.view === 'close');
+  });
+  document.getElementById('restart').addEventListener('click', playAll);
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) films.forEach(v => { v.removeAttribute('autoplay'); v.pause(); });
+</script>
+</body>
+</html>
