@@ -41,9 +41,16 @@ mixin _ShellAccess on _ShellBase {
   /// a burst of them to one round trip; see [didChangeAppLifecycleState].
   Future<void>? _resolvingAccess;
 
+  /// The store that bills their subscription, where its row says. Only ever
+  /// printed, on the Coach tab while the coach is off.
+  BillingStore? _billedBy;
+
   Future<void> _doResolveAccess(EntitlementRepository source) async {
-    final resolved = await source.access();
-    _adoptAccess(resolved);
+    // One read for the tier and the store. `access()` is this answer's
+    // `isSubscribed`, by the repository's own rule.
+    final read = await source.subscription();
+    _billedBy = read.store;
+    _adoptAccess(read.isSubscribed ? CoachAccess.subscribed : CoachAccess.free);
   }
 
   /// Tells RevenueCat who this is, so a purchase can be attributed.

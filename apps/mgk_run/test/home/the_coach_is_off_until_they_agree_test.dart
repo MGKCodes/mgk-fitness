@@ -3,11 +3,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_run/preview/fake_auth_repository.dart';
 import 'package:mgk_run/preview/fake_coach_service.dart';
 import 'package:mgk_run/preview/fake_plan_client.dart';
+import 'package:mgk_run/preview/fake_purchases.dart';
+import 'package:mgk_run/src/features/coaching/data/entitlement_repository.dart';
 import 'package:mgk_run/src/features/coaching/data/plan_repository.dart';
 import 'package:mgk_run/src/features/coaching/data/plan_store.dart';
 import 'package:mgk_run/src/features/coaching/domain/ai_consent.dart';
 import 'package:mgk_run/src/features/coaching/domain/coach_access.dart';
 import 'package:mgk_run/src/features/coaching/domain/coach_off.dart';
+import 'package:mgk_run/src/features/coaching/domain/coach_subscription.dart';
 import 'package:mgk_run/src/features/coaching/domain/runner_profile.dart';
 import 'package:mgk_run/src/features/coaching/presentation/adjust_reasons_sheet.dart';
 import 'package:mgk_run/src/features/coaching/presentation/ai_consent_sheet.dart';
@@ -76,6 +79,7 @@ void main() {
     WidgetTester tester, {
     int tab = HomeTabs.today,
     CoachAccess access = CoachAccess.subscribed,
+    EntitlementRepository? entitlements,
     List<RunSummary> runs = const <RunSummary>[],
   }) async {
     await tester.binding.setSurfaceSize(const Size(420, 1600));
@@ -85,7 +89,9 @@ void main() {
         theme: AppTheme.dark,
         home: HomeShell(
           auth: FakeAuthRepository(signedIn: true, email: 'sam@example.com'),
-          access: access,
+          // A tier that is pinned is never read, so one or the other.
+          access: entitlements == null ? access : null,
+          entitlements: entitlements,
           aiConsent: consent,
           disclaimer: InMemoryDisclaimerStore(acknowledged: true),
           coach: FakeCoachService(),
@@ -121,6 +127,27 @@ void main() {
     expect(consent.answerFor('fake-user')!.version, 1);
   });
 
+  testWidgets('a subscriber Apple bills is sent to the App Store, on an '
+      'Android phone too', (tester) async {
+    await pumpShell(
+      tester,
+      entitlements: const FakeEntitlements.of(
+        CoachSubscription(
+          tier: CoachTier.coach,
+          standing: SubscriptionStanding.active,
+          store: BillingStore.appStore,
+        ),
+      ),
+    );
+    await press(tester, tabCalled('Coach'));
+
+    expect(
+      find.textContaining('You can cancel it in the App Store.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Google Play'), findsNothing);
+  });
+
   testWidgets('the Coach tab says it is off, that they still pay, and holds '
       'the way to the question', (tester) async {
     await pumpShell(tester);
@@ -128,9 +155,13 @@ void main() {
 
     expect(find.text(CoachOff.title), findsOneWidget);
     expect(find.textContaining(CoachOff.rest), findsOneWidget);
-    expect(find.textContaining(CoachOff.subscription), findsOneWidget);
+    // No row to say which store, so this phone's: a test runs as Android.
+    expect(
+      find.textContaining('You can cancel it in Google Play.'),
+      findsOneWidget,
+    );
 
-    await press(tester, find.widgetWithText(PillButton, 'Continue'));
+    await press(tester, find.widgetWithText(PillButton, CoachOff.action));
     expect(find.text(AiConsentSheet.askedAgain), findsOneWidget);
 
     await press(tester, find.text(AiConsentSheet.notNowLabel));
@@ -139,7 +170,7 @@ void main() {
     expect(consent.answerFor('fake-user')!.version, 1);
     expect(consent.withdrawals, 0);
 
-    await press(tester, find.widgetWithText(PillButton, 'Continue'));
+    await press(tester, find.widgetWithText(PillButton, CoachOff.action));
     await press(tester, find.text(AiConsentSheet.agreeLabel));
     expect(find.byType(CoachConversation), findsOneWidget);
     expect(consent.answerFor('fake-user')!.version, 2);
@@ -150,7 +181,7 @@ void main() {
   ) async {
     consent = InMemoryAiConsentStore(userId: () => 'fake-user');
     await pumpShell(tester, tab: HomeTabs.coach);
-    await press(tester, find.widgetWithText(PillButton, 'Continue'));
+    await press(tester, find.widgetWithText(PillButton, CoachOff.action));
 
     expect(sheet, findsOneWidget);
     expect(find.text(AiConsentSheet.askedAgain), findsNothing);
@@ -260,7 +291,7 @@ void main() {
     await press(tester, tabCalled('Plan'));
     expect(line, findsOneWidget);
     await press(tester, tabCalled('Coach'));
-    await press(tester, find.widgetWithText(PillButton, 'Continue'));
+    await press(tester, find.widgetWithText(PillButton, CoachOff.action));
     expect(sheet, findsOneWidget);
     // An answer taken back is not an older answer.
     expect(find.text(AiConsentSheet.askedAgain), findsNothing);

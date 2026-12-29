@@ -15,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_run/src/core/database/app_database.dart';
 import 'package:mgk_run/src/features/coaching/data/drift_plan_store.dart';
 import 'package:mgk_run/src/features/coaching/domain/ai_consent.dart';
+import 'package:mgk_run/src/features/coaching/domain/coach_off.dart';
 import 'package:mgk_run/src/features/coaching/presentation/ai_consent_sheet.dart';
 import 'package:mgk_run/src/features/home/presentation/plan_tab.dart';
 
@@ -84,8 +85,8 @@ void main() {
 
   Future<void> toQuestion(WidgetTester tester) async {
     await toTab(tester, 'Coach');
-    await tester.ensureVisible(find.text('Continue'));
-    await tester.tap(find.text('Continue'));
+    await tester.ensureVisible(find.text(CoachOff.action));
+    await tester.tap(find.text(CoachOff.action));
     await settle(tester);
   }
 

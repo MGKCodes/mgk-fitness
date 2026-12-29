@@ -36,6 +36,7 @@ import '../../coaching/domain/coach_lookup.dart';
 import '../../coaching/domain/coach_lookup_answers.dart' show keepsWhatWasSet;
 import '../../coaching/domain/coach_note.dart';
 import '../../coaching/domain/coach_off.dart';
+import '../../coaching/domain/coach_subscription.dart';
 import '../../coaching/domain/prescribed_distance.dart' show fulfils;
 import '../../coaching/domain/screen_prose.dart';
 import '../../coaching/domain/screen_words.dart';

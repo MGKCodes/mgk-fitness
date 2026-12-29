@@ -1,3 +1,5 @@
+import 'coach_subscription.dart';
+
 /// What Run says where the coach would be, to a runner who has not agreed to
 /// what it sends: never asked, asked and said no, or agreed to an older
 /// question.
@@ -18,7 +20,11 @@ abstract final class CoachOff {
 
   static const String statement = '$line $rest';
 
-  /// To somebody who is paying for it.
-  static const String subscription =
-      'Your subscription carries on. You can cancel it in your store.';
+  /// On the button that opens the question, where a page has one. Says what
+  /// pressing it shows, which "Continue" did not.
+  static const String action = 'See what is sent';
+
+  /// To somebody who is paying for it, naming the store that bills them.
+  static String subscription(BillingStore store) =>
+      'Your subscription carries on. You can cancel it in ${store.label}.';
 }

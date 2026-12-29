@@ -518,6 +518,7 @@ mixin _ShellCoach on _ShellBase, _ShellTour, _ShellAccess {
       suggestions: _coachSuggestions,
       unit: _unit,
       subscribed: _access.isSubscribed,
+      billedBy: _billedBy,
       beforeSend: _ensureAiConsent,
       onRefused: _coachRefused,
       onSeePlans: canSell ? () => unawaited(_buyCoach()) : null,

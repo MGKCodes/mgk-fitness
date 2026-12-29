@@ -276,6 +276,7 @@ class _CoachConversationState extends State<CoachConversation> {
           child: MessageComposer(
             controller: _input,
             enabled: _c.canSend,
+            needsText: true,
             onSend: () => unawaited(_send()),
           ),
         ),
@@ -362,7 +363,9 @@ class _CoachConversationState extends State<CoachConversation> {
     Semantics(
       header: true,
       child: Text(
-        'It has read your runs',
+        // Held together, so a phone too narrow for one line breaks it in
+        // the middle and not before the last word.
+        'Your coach has read\u00A0your\u00A0runs',
         style: AppType.text(
           26,
           weight: FontWeight.w600,
@@ -373,8 +376,9 @@ class _CoachConversationState extends State<CoachConversation> {
     ),
     const SizedBox(height: AppSpacing.sm),
     Text(
-      'Your coach can see your plan and your recent runs. Ask about any of '
-      'it, or start with one of these.',
+      widget.suggestions.isEmpty
+          ? 'And your plan. Ask about any of it.'
+          : 'And your plan. Ask about any of it, or start with one of these.',
       style: AppType.text(16, color: AppColors.textBody, line: 24),
     ),
     if (widget.suggestions.isNotEmpty) ...<Widget>[

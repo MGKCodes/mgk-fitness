@@ -1,8 +1,11 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
 
 import '../domain/coach_off.dart';
+import '../domain/coach_subscription.dart';
+import '../domain/manage_subscription.dart';
 import '../domain/plan_gate_copy.dart';
 import 'chat_controller.dart';
 import 'coach_conversation.dart';
@@ -43,6 +46,7 @@ class CoachTab extends StatelessWidget {
     this.suggestions = const <String>[],
     this.unit = UnitSystem.metric,
     this.subscribed = false,
+    this.billedBy,
     this.beforeSend,
     this.onRefused,
     this.onSeePlans,
@@ -67,6 +71,10 @@ class CoachTab extends StatelessWidget {
   /// Whether they are paying for the coach, who are told that being off does
   /// not stop that.
   final bool subscribed;
+
+  /// The store that bills them, where their subscription's row says. Null is
+  /// this phone's own store, which is right for nearly everybody.
+  final BillingStore? billedBy;
 
   /// See [CoachConversation.beforeSend].
   final Future<bool> Function()? beforeSend;
@@ -97,6 +105,9 @@ class CoachTab extends StatelessWidget {
         child: CoachStatement(detail: kCoachUnavailableCopy),
       );
     }
+    final store =
+        billedBy ??
+        billingStoreFor(CoachSubscription.none, defaultTargetPlatform);
     return switch (view) {
       CoachTabView.checking => const CoachPage(child: SizedBox.shrink()),
       CoachTabView.door => CoachPage(
@@ -126,10 +137,10 @@ class CoachTab extends StatelessWidget {
         child: CoachStatement(
           title: CoachOff.title,
           detail: subscribed
-              ? '${CoachOff.rest}\n\n${CoachOff.subscription}'
+              ? '${CoachOff.rest}\n\n${CoachOff.subscription(store)}'
               : CoachOff.rest,
           actions: <Widget>[
-            PillButton(label: 'Continue', onPressed: onContinue),
+            PillButton(label: CoachOff.action, onPressed: onContinue),
           ],
         ),
       ),

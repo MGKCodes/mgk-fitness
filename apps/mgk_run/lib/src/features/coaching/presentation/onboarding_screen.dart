@@ -288,6 +288,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             focusNode: _inputFocus,
             hintText: ready ? 'Or type your answer' : 'Type your answer',
             enabled: _c.canSend,
+            needsText: true,
             onSend: _submit,
           ),
         ],

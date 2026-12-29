@@ -581,7 +581,8 @@ Drafted 23 December, for Matthew to approve. It takes the place of the words in
 - **If they say no**, the sheet closes and nothing is sent or deleted. The Coach
   tab says: "Your coach is off until you agree. Recording, your log and the plan
   you have all work without it." To a subscriber it adds: "Your subscription
-  carries on. You can cancel it in your store."
+  carries on. You can cancel it in the App Store." or "in Google Play.",
+  whichever bills them. The button under it says "See what is sent".
 - **A runner who agreed to version 1** sees the same sheet with one line above
   the first: "Your coach now sends more than when you agreed, so we are asking
   again." Until they answer, the coach sends nothing.

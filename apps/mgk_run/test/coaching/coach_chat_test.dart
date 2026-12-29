@@ -339,11 +339,15 @@ void main() {
           'What could I run a half marathon in?',
         ],
       );
-      expect(
-        find.textContaining('can see your plan and your recent runs'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('Your coach has read'), findsOneWidget);
+      expect(find.textContaining('or start with one of these'), findsOneWidget);
       expect(find.text('How has my training been going?'), findsOneWidget);
+    });
+
+    testWidgets('with no openers, offers none', (tester) async {
+      await pump(tester);
+      expect(find.textContaining('Your coach has read'), findsOneWidget);
+      expect(find.textContaining('one of these'), findsNothing);
     });
 
     testWidgets('a suggestion is sent as the runner having said it', (
