@@ -22,6 +22,7 @@ class SessionHeader extends StatelessWidget {
     required this.onFinish,
     this.rest,
     this.onShowRest,
+    this.saving = false,
   });
 
   final Session session;
@@ -52,6 +53,9 @@ class SessionHeader extends StatelessWidget {
   /// A rest counting while the dials are up, shown small beside the clock.
   final RestTimer? rest;
   final VoidCallback? onShowRest;
+
+  /// The session is being finished, which can wait a few seconds on Health.
+  final bool saving;
 
   @override
   Widget build(BuildContext context) {
@@ -123,7 +127,11 @@ class SessionHeader extends StatelessWidget {
             ),
             if (onOpenCoach != null) CoachMark(onPressed: onOpenCoach!),
             AppTextButton(
-              label: editing ? 'Done' : 'Finish',
+              label: saving
+                  ? 'Saving'
+                  : editing
+                  ? 'Done'
+                  : 'Finish',
               onPressed: onFinish,
               style: TextButton.styleFrom(
                 foregroundColor: AppColors.textPrimary,

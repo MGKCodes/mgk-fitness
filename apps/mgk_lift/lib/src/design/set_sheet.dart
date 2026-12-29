@@ -120,9 +120,14 @@ class SetSheet extends StatelessWidget {
     this.onMove,
     this.numbered = true,
     this.nameLines = 2,
+    this.lead,
   });
 
   final List<SheetLine> lines;
+
+  /// Something small at the head of the lifts' names, on the row with the
+  /// columns' numbers. Drawn smaller before it takes any of their room.
+  final Widget? lead;
 
   /// The most lines a lift's name takes before it is cut. More suits a sheet
   /// that is read and not worked down.
@@ -207,16 +212,24 @@ class SetSheet extends StatelessWidget {
   }
 
   Widget _header(int columns, double cell, bool stacked) {
-    return ExcludeSemantics(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 22),
-        child: Row(
-          children: <Widget>[
-            const Spacer(),
-            if (!stacked && numbered)
-              for (var set = 1; set <= columns; set++)
-                SizedBox(
-                  width: cell + _gap,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 22),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: lead == null
+                ? const SizedBox.shrink()
+                : FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: lead,
+                  ),
+          ),
+          if (!stacked && numbered)
+            for (var set = 1; set <= columns; set++)
+              SizedBox(
+                width: cell + _gap,
+                child: ExcludeSemantics(
                   child: Padding(
                     padding: const EdgeInsets.only(right: _gap),
                     child: Text(
@@ -230,8 +243,10 @@ class SetSheet extends StatelessWidget {
                     ),
                   ),
                 ),
-            SizedBox(
-              width: endWidth,
+              ),
+          SizedBox(
+            width: endWidth,
+            child: ExcludeSemantics(
               child: Text(
                 endHeader.toUpperCase(),
                 textAlign: TextAlign.right,
@@ -244,8 +259,8 @@ class SetSheet extends StatelessWidget {
                 ),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

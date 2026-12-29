@@ -7,6 +7,7 @@ import 'package:mgk_units/mgk_units.dart';
 import '../../../design/design.dart';
 import '../../coaching/domain/coach_note.dart';
 import '../../coaching/presentation/coach_note_block.dart';
+import '../../health/presentation/figure_tiles.dart';
 import '../../stats/presentation/exercise_stats_screen.dart';
 import '../../sync/presentation/backup_messages.dart';
 import '../../sync/presentation/backup_scheduler.dart';
@@ -314,6 +315,10 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
             ],
           ),
         ),
+        if (HealthTiles.any(widget.session.figures)) ...<Widget>[
+          const SizedBox(height: 8),
+          HealthTiles(figures: widget.session.figures),
+        ],
         if (best != null) ...<Widget>[const SizedBox(height: 10), best],
         if (lifts.isNotEmpty) ...<Widget>[
           const SizedBox(height: 8),

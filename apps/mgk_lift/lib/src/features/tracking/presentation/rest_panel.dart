@@ -1,8 +1,10 @@
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
+import 'package:mgk_health/mgk_health.dart' show LiveHeart;
 import 'package:mgk_ui/mgk_ui.dart';
 
 import '../../../design/design.dart';
+import '../../health/presentation/heart_mark.dart';
 import '../../onboarding/domain/walkthrough_spot.dart';
 import '../domain/rest_timer.dart';
 import 'set_foot.dart';
@@ -24,6 +26,7 @@ class RestPanel extends StatelessWidget {
     required this.onMenu,
     this.best,
     this.short = false,
+    this.heart,
   });
 
   final RestTimer rest;
@@ -46,6 +49,9 @@ class RestPanel extends StatelessWidget {
 
   /// A short phone, where the figure stands smaller.
   final bool short;
+
+  /// The heart beside the time, where something is measuring it.
+  final ValueListenable<LiveHeart>? heart;
 
   static const Duration _step = Duration(seconds: 30);
 
@@ -77,10 +83,23 @@ class RestPanel extends StatelessWidget {
               // Not made taller still by the phone's text size: it is read
               // from across a rack as it is.
               MediaQuery.withNoTextScaling(
-                child: HeroFigure(
-                  over ? '+$time' : time,
-                  size: short ? 68 : 108,
-                  semanticsLabel: over ? '$time over' : '$time left',
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: <Widget>[
+                    Expanded(
+                      child: HeroFigure(
+                        over ? '+$time' : time,
+                        size: short ? 68 : 108,
+                        semanticsLabel: over ? '$time over' : '$time left',
+                      ),
+                    ),
+                    if (heart case final heart?)
+                      Padding(
+                        // On the figure's own foot.
+                        padding: EdgeInsets.only(bottom: short ? 6 : 12),
+                        child: RestHeart(heart: heart),
+                      ),
+                  ],
                 ),
               ),
               const SizedBox(height: 4),

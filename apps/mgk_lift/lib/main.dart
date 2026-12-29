@@ -1,7 +1,11 @@
 import 'src/core/brand.dart';
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:mgk_auth/file_local_data_owner.dart';
 import 'package:mgk_auth/mgk_auth.dart';
+import 'package:mgk_health/mgk_health.dart' show endLeftoverWorkout;
 import 'package:mgk_ui/mgk_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -18,6 +22,9 @@ import 'src/features/planning/data/file_plan_cache.dart';
 import 'src/features/planning/data/local_moved_day.dart';
 import 'src/features/planning/data/supabase_coach_planner.dart';
 import 'src/features/planning/data/supabase_standing_plan_store.dart';
+import 'src/features/health/data/lift_health.dart';
+import 'src/features/health/domain/health_access.dart';
+import 'src/features/health/domain/session_heart.dart';
 import 'src/features/legal/data/account_deletion_service.dart';
 import 'src/features/home/presentation/lift_shell.dart';
 import 'src/features/onboarding/data/local_intro_store.dart';
@@ -46,8 +53,8 @@ import 'src/features/tracking/data/local_rest_lengths.dart';
 
 /// Lift — the Flutter rewrite of Liftio.
 ///
-/// Three surfaces, three time horizons, with the coach floating over all of
-/// them: the same shape as `mgk_run`, because the two apps are one product.
+/// Four tabs: Today, Plan, Coach and You (decision 0013). A build with no
+/// server has no coach, and so three.
 ///
 /// **Everything is injected here and nowhere else.** The widgets below take
 /// interfaces, so a test or the preview harness passes fakes and never needs a
@@ -79,6 +86,18 @@ Future<void> main() async {
   // now means this is Lift's first launch on this phone (ADR-0006).
   final newInstall = !await liftDatabaseExists();
   final database = AppDatabase.open();
+
+  // Health, on an iPhone. One of each for the life of the app: a workout runs
+  // on through every rebuild.
+  final health = defaultTargetPlatform == TargetPlatform.iOS
+      ? liftHealthAccess()
+      : null;
+  final heart = health == null
+      ? null
+      : SessionHeart(workout: liftWorkout, allowed: health.asked);
+  // A workout iOS kept alive after the app was closed in the middle of a
+  // session. The session is still open and carries on without one.
+  unawaited(endLeftoverWorkout(liftWorkoutChannel));
   runApp(
     MgkLiftApp(
       database: database,
@@ -91,7 +110,11 @@ Future<void> main() async {
           ? null
           : LocalDataGuard(
               owner: FileLocalDataOwner(),
-              data: PhoneTrainingData(database, plan: FilePlanCache()),
+              data: PhoneTrainingData(
+                database,
+                plan: FilePlanCache(),
+                heart: heart,
+              ),
             ),
       // Needs both halves, like every paid path: a purchase with no server to
       // write the entitlement is a charge with nothing to show for it. And a
@@ -104,6 +127,8 @@ Future<void> main() async {
       // welcome and the walkthrough (ADR-0006).
       introStore: LocalIntroStore(),
       newInstall: newInstall,
+      health: health,
+      heart: heart,
     ),
   );
 }
@@ -118,11 +143,19 @@ class MgkLiftApp extends StatelessWidget {
     this.introStore,
     this.newInstall = false,
     this.playLaunch = false,
+    this.health,
+    this.heart,
   });
 
   /// Whether to open with the launch animation. Off unless [main] says so, so
   /// a test that pumps this widget meets the app and not a curtain over it.
   final bool playLaunch;
+
+  /// The Health question, and the workout beside a session. Built once in
+  /// `main`, like [purchases]: a workout is not lost to a rebuild. Null on
+  /// Android, where there is neither.
+  final HealthAccess? health;
+  final SessionHeart? heart;
 
   /// Whose training is on this phone. Built once in `main`, like [purchases],
   /// because it remembers the answer it gave for each account.
@@ -179,7 +212,7 @@ class MgkLiftApp extends StatelessWidget {
     }) => LiftShell(
       walkthroughOnOpen: walkthrough,
       onWalkthroughEnded: onWalkthroughEnded,
-      recorder: db == null ? null : DriftSessionRecorder(db),
+      recorder: db == null ? null : DriftSessionRecorder(db, heart: heart),
       // Fixing a past session reuses the session screen, with a recorder
       // aimed at that session instead of the open one.
       editorFor: db == null
@@ -256,6 +289,7 @@ class MgkLiftApp extends StatelessWidget {
       // no account or server involved in either.
       restAlerts: LocalRestAlerts(),
       restLengths: LocalRestLengths(),
+      health: health,
       // Paired with `auth` rather than gated separately: deletion is
       // meaningless without an account and impossible without a server,
       // and both of those are the same `supabase` being non-null.

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
+import 'package:mgk_health/mgk_health.dart' show LiveHeart;
 import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_units/mgk_units.dart';
 
@@ -14,6 +15,7 @@ import '../domain/progression.dart';
 import '../domain/rest_alerts.dart';
 import '../domain/rest_lengths.dart';
 import '../domain/rest_timer.dart';
+import '../../health/presentation/heart_mark.dart';
 import '../../planning/domain/coach_planner.dart';
 import '../../planning/domain/planned_movement.dart';
 import '../../planning/presentation/swap_sheet.dart';
@@ -205,6 +207,16 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
   );
   Timer? _ticker;
 
+  /// The heart, on its own for the clock's reason. Told of every change, and
+  /// looked at each second too, because a reading goes old by itself.
+  late final ValueNotifier<LiveHeart> _heart = ValueNotifier<LiveHeart>(
+    widget.recorder.heart,
+  );
+  StreamSubscription<LiveHeart>? _heartChanges;
+
+  /// Finish has been said and the recorder has not answered yet.
+  bool _finishing = false;
+
   /// The rest since the last set was ticked. Null when nothing is resting.
   ///
   /// Held on the screen rather than in the session, because rest is not part of
@@ -342,10 +354,14 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
       );
     }
     unawaited(_loadRestLengths());
+    _heartChanges = widget.recorder.heartChanges.listen(
+      (_) => _heart.value = widget.recorder.heart,
+    );
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       // A pinned clock stays pinned. Ticking it would walk the elapsed time
       // forward from the frozen start and undo the point of injecting it.
       _clock.value = widget.now ?? DateTime.now();
+      _heart.value = widget.recorder.heart;
       _alertIfRestOver();
     });
   }
@@ -378,6 +394,8 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
     if (_alertScheduled) unawaited(widget.restAlerts?.cancel());
     _ticker?.cancel();
     _clock.dispose();
+    unawaited(_heartChanges?.cancel());
+    _heart.dispose();
     _justLogged?.cancel();
     _weight.dispose();
     _reps.dispose();
@@ -1201,7 +1219,17 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
     // Finish is a write like any other, so it waits its turn.
     await _writes;
     final started = _session;
-    final finished = await widget.recorder.finish();
+    // It can wait a few seconds on Health for the session's figures. Nothing
+    // on the screen may change the session, or leave it, while it does.
+    if (!mounted) return;
+    setState(() => _finishing = true);
+    final Session finished;
+    try {
+      finished = await widget.recorder.finish();
+    } on Object {
+      if (mounted) setState(() => _finishing = false);
+      rethrow;
+    }
     if (!mounted) return;
     unawaited(AppHaptics.commit());
     final kept = decision.save && offer != null
@@ -1383,7 +1411,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
     // screen's Undo with it (see [_dropMessages]).
     return PopScope(
       // Editing, back is Done: it saves, then leaves.
-      canPop: !widget.editing || _leaving,
+      canPop: !_finishing && (!widget.editing || _leaving),
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) {
           _dropMessages();
@@ -1391,48 +1419,58 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
           unawaited(_doneEditing());
         }
       },
-      child: Scaffold(
-        backgroundColor: AppColors.groundLive,
-        // In the scaffold's own place for it, so a message floats above the
-        // button that logs a set and never over it.
-        bottomNavigationBar: spot == null || keyboardUp ? null : _buttons(spot),
-        body: _fitted(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              _header(),
-              Expanded(
-                child: spot == null || empty
-                    ? EmptySession(
-                        editing: widget.editing,
-                        onAdd: _addExercises,
-                        onOpenLibrary: widget.library == null
-                            ? null
-                            : _openLibrary,
-                        onDiscard: _confirmDiscard,
-                      )
-                    : SessionLayout(
-                        sheet: _sheet(spot),
-                        // The keyboard takes its room first.
-                        drawing: keyboardUp ? null : _drawing(spot),
-                        foot: Padding(
-                          padding: EdgeInsets.fromLTRB(_margin, 8, _margin, 0),
-                          child: _foot(spot, keyboardUp: keyboardUp),
+      child: AbsorbPointer(
+        absorbing: _finishing,
+        child: Scaffold(
+          backgroundColor: AppColors.groundLive,
+          // In the scaffold's own place for it, so a message floats above the
+          // button that logs a set and never over it.
+          bottomNavigationBar: spot == null || keyboardUp
+              ? null
+              : _buttons(spot),
+          body: _fitted(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                _header(),
+                Expanded(
+                  child: spot == null || empty
+                      ? EmptySession(
+                          editing: widget.editing,
+                          onAdd: _addExercises,
+                          onOpenLibrary: widget.library == null
+                              ? null
+                              : _openLibrary,
+                          onDiscard: _confirmDiscard,
+                        )
+                      : SessionLayout(
+                          sheet: _sheet(spot),
+                          // The keyboard takes its room first.
+                          drawing: keyboardUp ? null : _drawing(spot),
+                          foot: Padding(
+                            padding: EdgeInsets.fromLTRB(
+                              _margin,
+                              8,
+                              _margin,
+                              0,
+                            ),
+                            child: _foot(spot, keyboardUp: keyboardUp),
+                          ),
                         ),
-                      ),
-              ),
-              // Below the sheet and the dials rather than over them, so what
-              // is typed is never under this bar.
-              if (_typing && keyboardUp)
-                SessionKeyboardBar(
-                  onPrevious: () => _moveFocus(-1),
-                  onNext: () => _moveFocus(1),
-                  onLogSet: spot?.set?.isCompleted ?? true
-                      ? null
-                      : _logFocusedSet,
-                  onDone: () => FocusManager.instance.primaryFocus?.unfocus(),
                 ),
-            ],
+                // Below the sheet and the dials rather than over them, so what
+                // is typed is never under this bar.
+                if (_typing && keyboardUp)
+                  SessionKeyboardBar(
+                    onPrevious: () => _moveFocus(-1),
+                    onNext: () => _moveFocus(1),
+                    onLogSet: spot?.set?.isCompleted ?? true
+                        ? null
+                        : _logFocusedSet,
+                    onDone: () => FocusManager.instance.primaryFocus?.unfocus(),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -1469,7 +1507,8 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
         ? null
         : _addExercises,
     onOpenCoach: widget.onOpenCoach,
-    onFinish: _session.completedSets > 0 ? _finish : null,
+    onFinish: _session.completedSets > 0 && !_finishing ? _finish : null,
+    saving: _finishing,
     rest: _restShown ? null : _rest,
     onShowRest: () => setState(() => _restShown = true),
   );
@@ -1492,6 +1531,10 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
           endWidth: _narrow ? 50 : 60,
           rowHeight: 48,
           numbered: allNumbered(_session),
+          // Beside the time while that has the foot of the screen.
+          lead: widget.editing || _resting != null
+              ? null
+              : HeartMark(heart: _heart),
           onLine: (i) => _take(spotOn(lifts[i])),
           onSquare: (i, n) => _take((lift: lifts[i], set: lifts[i].sets[n])),
           onSquareHold: (i, n) => _setMenu(lifts[i], lifts[i].sets[n]),
@@ -1563,6 +1606,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
               detail: _cramped ? null : best.detail,
             ),
       short: _short,
+      heart: _heart,
       onAdjust: _adjustRest,
       onSwap: () => _swap(spot.lift),
       onMenu: _liftMenu,

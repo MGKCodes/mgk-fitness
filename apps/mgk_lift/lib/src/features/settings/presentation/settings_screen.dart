@@ -13,6 +13,8 @@ import '../../../design/design.dart';
 import '../../coaching/domain/coach_memory.dart';
 import '../../coaching/presentation/coach_memory_screen.dart';
 import '../../auth/domain/account.dart';
+import '../../health/domain/health_access.dart';
+import '../../health/presentation/health_sheet.dart';
 import '../../legal/domain/account_deleter.dart';
 import '../../legal/domain/legal_copy.dart';
 import '../../legal/presentation/legal_document_screen.dart';
@@ -73,6 +75,7 @@ class SettingsScreen extends StatefulWidget {
     this.planLabel,
     this.openUrl,
     this.onShowAround,
+    this.health,
   });
 
   /// Opens the support page in the browser. Null is the real browser; a test
@@ -180,6 +183,10 @@ class SettingsScreen extends StatefulWidget {
   /// Settings with no shell under it to walk through.
   final VoidCallback? onShowAround;
 
+  /// Apple Health. The row shows only where a live workout can run, which is
+  /// asked when this opens. Null hides it without asking.
+  final HealthAccess? health;
+
   /// What "last checked" is measured against, for the account card. Null is the
   /// wall clock, which is what the app passes and what a preview must not.
   final DateTime? now;
@@ -207,6 +214,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void initState() {
     super.initState();
     unawaited(_readAlerts());
+    unawaited(_readHealth());
+  }
+
+  /// Whether iOS's Health question has been reached. Null hides the row.
+  bool? _healthAsked;
+
+  Future<void> _readHealth() async {
+    final health = widget.health;
+    if (health == null || !await health.available()) return;
+    final asked = await health.asked();
+    if (!mounted) return;
+    setState(() => _healthAsked = asked);
+  }
+
+  Future<void> _openHealth() async {
+    final health = widget.health;
+    final asked = _healthAsked;
+    if (health == null || asked == null) return;
+    await HealthSheet.show(context, access: health, asked: asked);
+    await _readHealth();
   }
 
   Future<void> _readAlerts() async {
@@ -555,6 +582,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               ),
                               null => null,
                             },
+                          ),
+                        if (_healthAsked case final bool asked)
+                          LiftRow(
+                            name: 'Apple Health',
+                            setting: true,
+                            // Off is known. On is not: iOS does not say what
+                            // was allowed, so the row does not either.
+                            end: asked ? null : 'Off',
+                            onTap: _openHealth,
                           ),
                       ],
                     ),

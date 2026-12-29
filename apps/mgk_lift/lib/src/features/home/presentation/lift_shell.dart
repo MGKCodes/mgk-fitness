@@ -25,6 +25,7 @@ import '../../coaching/presentation/coach_door.dart';
 import '../../coaching/presentation/coach_screen.dart';
 import '../../coaching/presentation/coach_sheet.dart';
 import '../../coaching/presentation/plan_surface.dart';
+import '../../health/domain/health_access.dart';
 import '../../legal/domain/account_deleter.dart';
 import '../../legal/domain/disclaimer_store.dart';
 import '../../legal/presentation/medical_disclaimer_screen.dart';
@@ -122,6 +123,7 @@ class LiftShell extends StatefulWidget {
     this.localData,
     this.restAlerts,
     this.restLengths,
+    this.health,
     this.initialTab = LiftTab.today,
     this.today,
     this.clock = DateTime.now,
@@ -270,6 +272,10 @@ class LiftShell extends StatefulWidget {
   /// Each movement's remembered rest length. Null starts every rest at the
   /// session's length.
   final RestLengths? restLengths;
+
+  /// The Health question and its row in Settings. Null is a phone with no
+  /// Apple Health, which is shown neither.
+  final HealthAccess? health;
 
   /// Whether the coach has an observation the lifter has not seen: the dot on
   /// the Coach tab, and nothing else.
@@ -1402,6 +1408,7 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
               ? null
               : _setUseCoach,
           onShowAround: _showAround,
+          health: widget.health,
         ),
       ),
     );
@@ -1958,6 +1965,7 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
       noteAfter: _noteAfter,
       onAskCoach: _askCoach,
       onFeelKept: () => unawaited(_refreshLog()),
+      health: widget.health,
     ).openPlanned(
       context,
       day,
@@ -2001,6 +2009,7 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
       noteAfter: _noteAfter,
       onAskCoach: _askCoach,
       onFeelKept: () => unawaited(_refreshLog()),
+      health: widget.health,
     ).openSession(
       context,
       massUnit: _units.mass,
@@ -2166,6 +2175,7 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
       noteAfter: _noteAfter,
       onAskCoach: _askCoach,
       onFeelKept: () => unawaited(_refreshLog()),
+      health: widget.health,
     ).openWorkout(
       context,
       workout,
