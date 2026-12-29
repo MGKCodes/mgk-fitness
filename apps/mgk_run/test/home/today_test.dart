@@ -206,6 +206,25 @@ void main() {
       expect(asked, isEmpty);
     });
 
+    testWidgets('gives way while the effort is explained, and comes back', (
+      tester,
+    ) async {
+      // Opened, the effort says the same sentence the line does. Sent back
+      // from the board on 29 December: it was on the screen twice.
+      await pump(tester, tab(onAskCoach: (_) {}, onPutToCoach: (_) {}));
+      final String line = todayCoachLine(threshold);
+      expect(find.text(line), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.expand_more));
+      await tester.pumpAndSettle();
+      expect(find.text(line), findsNothing);
+      expect(find.text(effortFor(threshold.kind).purpose), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.expand_less));
+      await tester.pumpAndSettle();
+      expect(find.text(line), findsOneWidget);
+    });
+
     testWidgets('is not there in a build with no coach', (tester) async {
       await pump(tester, tab());
       expect(find.byType(TodayCoachLine), findsNothing);

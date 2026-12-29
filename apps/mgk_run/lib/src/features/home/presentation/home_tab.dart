@@ -221,76 +221,94 @@ class HomeTab extends StatelessWidget {
 
     return _TodayPage(
       // The question a runner opens the app to answer, and the button with it.
-      day: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          // The date belongs to the day, so the tour lights the two together.
-          // Lit on its own, the tile left the date half under the tour's card.
-          WalkthroughTarget(
-            id: TourSpot.today,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                _DateLine(at: at, countdown: _countdown()),
-                const SizedBox(height: 6),
-                Entrance(
-                  index: 1,
-                  child: HomeTodayTile(
-                    now: at,
-                    unit: unit,
-                    today: today,
-                    lastRun: lastRun,
-                    outcomes: outcomes,
-                    onFreeRun: onRecord,
-                    onStartSession: onStartSession ?? onRecord,
-                    onCloseRace: onCloseRace,
+      day: _EffortOpen(
+        // A new session is one whose effort has not been opened.
+        key: ValueKey<Object?>(session?.kind),
+        builder: (effortOpen) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            // The date belongs to the day, so the tour lights the two together.
+            // Lit on its own, the tile left the date half under the tour's card.
+            WalkthroughTarget(
+              id: TourSpot.today,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  _DateLine(at: at, countdown: _countdown()),
+                  const SizedBox(height: 6),
+                  Entrance(
+                    index: 1,
+                    child: HomeTodayTile(
+                      now: at,
+                      unit: unit,
+                      today: today,
+                      lastRun: lastRun,
+                      outcomes: outcomes,
+                      onFreeRun: onRecord,
+                      onStartSession: onStartSession ?? onRecord,
+                      onCloseRace: onCloseRace,
+                      effortOpen: effortOpen,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            // **One thing from the coach at a time.** A missed session is a
+            // question that wants an answer, so it takes the place of the line
+            // about today.
+            if (missed != null && ask != null) ...<Widget>[
+              const SizedBox(height: 18),
+              Entrance(
+                index: 2,
+                child: _Missed(prompt: missed!, onAsk: ask),
+              ),
+            ] else if (put != null &&
+                (sessionDay || coachLine != null)) ...<Widget>[
+              Entrance(
+                index: 2,
+                // The line is the first sentence of what the effort says when it
+                // is opened, so while that is open it would be on the screen
+                // twice. A line the coach wrote, or that it is off, is not that
+                // sentence and stays.
+                child: ValueListenableBuilder<bool>(
+                  valueListenable: effortOpen,
+                  builder: (context, open, line) =>
+                      open && coachLine == null && !coachIsOff
+                      ? const SizedBox.shrink()
+                      : line!,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: AppSpacing.md),
+                    child: TodayCoachLine(
+                      session: session,
+                      written: coachLine,
+                      isOff: coachIsOff,
+                      onTap: put,
+                    ),
                   ),
                 ),
-              ],
-            ),
-          ),
-          // **One thing from the coach at a time.** A missed session is a
-          // question that wants an answer, so it takes the place of the line
-          // about today.
-          if (missed != null && ask != null) ...<Widget>[
-            const SizedBox(height: 18),
+              ),
+            ],
+            const SizedBox(height: 16),
             Entrance(
-              index: 2,
-              child: _Missed(prompt: missed!, onAsk: ask),
-            ),
-          ] else if (put != null &&
-              (sessionDay || coachLine != null)) ...<Widget>[
-            const SizedBox(height: AppSpacing.md),
-            Entrance(
-              index: 2,
-              child: TodayCoachLine(
-                session: session,
-                written: coachLine,
-                isOff: coachIsOff,
-                onTap: put,
+              index: 3,
+              child: WalkthroughTarget(
+                id: TourSpot.week,
+                child: HomeWeekStrip(
+                  today: at.weekday,
+                  unit: unit,
+                  week: thisWeek,
+                  race: _raceThisWeek(at),
+                  outcomes: outcomes,
+                  runDays: thisWeeksDays,
+                  ranMeters: ranMeters,
+                  onOpenPlan: onOpenPlan,
+                ),
               ),
             ),
           ],
-          const SizedBox(height: 16),
-          Entrance(
-            index: 3,
-            child: WalkthroughTarget(
-              id: TourSpot.week,
-              child: HomeWeekStrip(
-                today: at.weekday,
-                unit: unit,
-                week: thisWeek,
-                race: _raceThisWeek(at),
-                outcomes: outcomes,
-                runDays: thisWeeksDays,
-                ranMeters: ranMeters,
-                onOpenPlan: onOpenPlan,
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
       below: <Widget>[
         HomeWeekTile(
@@ -333,6 +351,30 @@ class HomeTab extends StatelessWidget {
     if (days == null || days <= 1 || today?.race != null) return null;
     return '$days days to go';
   }
+}
+
+/// Keeps whether today's effort is explained, for the tile that opens it and
+/// the coach's line under it, which gives way while it is open.
+class _EffortOpen extends StatefulWidget {
+  const _EffortOpen({super.key, required this.builder});
+
+  final Widget Function(ValueNotifier<bool> effortOpen) builder;
+
+  @override
+  State<_EffortOpen> createState() => _EffortOpenState();
+}
+
+class _EffortOpenState extends State<_EffortOpen> {
+  final ValueNotifier<bool> _open = ValueNotifier<bool>(false);
+
+  @override
+  void dispose() {
+    _open.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(_open);
 }
 
 /// The tab's ground and its scroll: a photograph across the top, the day at
