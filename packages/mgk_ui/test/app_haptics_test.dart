@@ -69,6 +69,16 @@ void main() {
 
       expect(fired, <String>['HapticFeedbackType.heavyImpact']);
     });
+
+    testWidgets('a drift is a buzz, so it is not taken for a milestone', (
+      WidgetTester tester,
+    ) async {
+      final List<String> fired = recordHaptics(tester);
+
+      await AppHaptics.drift();
+
+      expect(fired, <String>['vibrate']);
+    });
   });
 
   group('the quiet controls', () {

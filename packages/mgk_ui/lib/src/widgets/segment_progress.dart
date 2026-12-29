@@ -13,6 +13,8 @@ class SegmentProgress extends StatelessWidget {
     required this.total,
     required this.completed,
     this.current = 0,
+    this.lead,
+    this.tail,
     this.semanticsLabel,
   }) : assert(total > 0, 'A set has at least one part.');
 
@@ -23,6 +25,14 @@ class SegmentProgress extends StatelessWidget {
 
   /// How far through the part under way, from 0 to 1. Clamped.
   final double current;
+
+  /// What comes before the parts and is not one of them, from 0 to 1: a
+  /// warm-up before the reps. A short bar of its own at the start. Null for
+  /// none.
+  final double? lead;
+
+  /// What comes after them: a cool-down. A short bar of its own at the end.
+  final double? tail;
 
   /// `Rep 3 of 4`. Leave it null where text beside the bar already says so,
   /// and a screen reader skips the bar.
@@ -36,9 +46,17 @@ class SegmentProgress extends StatelessWidget {
     final double gap = total > 12 ? 2 : 6;
     final Widget bar = Row(
       children: <Widget>[
+        if (lead case final double before) ...<Widget>[
+          Expanded(flex: _endFlex, child: _bar(before)),
+          SizedBox(width: gap),
+        ],
         for (int i = 0; i < total; i++) ...<Widget>[
           if (i > 0) SizedBox(width: gap),
-          Expanded(child: _segment(i)),
+          Expanded(flex: _partFlex, child: _segment(i)),
+        ],
+        if (tail case final double after) ...<Widget>[
+          SizedBox(width: gap),
+          Expanded(flex: _endFlex, child: _bar(after)),
         ],
       ],
     );
@@ -46,12 +64,20 @@ class SegmentProgress extends StatelessWidget {
     return Semantics(label: semanticsLabel, child: bar);
   }
 
-  Widget _segment(int index) {
-    final double filled = index < completed
+  /// An end is two fifths of a part: there, and not counted as one.
+  static const int _partFlex = 5;
+  static const int _endFlex = 2;
+
+  Widget _segment(int index) => _bar(
+    index < completed
         ? 1
         : index == completed
-        ? current.clamp(0, 1).toDouble()
-        : 0;
+        ? current
+        : 0,
+  );
+
+  Widget _bar(double through) {
+    final double filled = through.clamp(0, 1).toDouble();
     final bool part = filled > 0 && filled < 1;
     return Container(
       height: height,

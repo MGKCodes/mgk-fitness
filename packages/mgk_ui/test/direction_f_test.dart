@@ -1255,6 +1255,31 @@ void main() {
       expect(drawn[3].gradient, isNull);
     });
 
+    testWidgets('a warm-up and a cool-down are a short bar at each end', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _host(
+          const SegmentProgress(total: 4, completed: 0, lead: 0.5, tail: 0),
+        ),
+      );
+      final List<BoxDecoration> drawn = bars(tester);
+      expect(drawn, hasLength(6));
+      expect(drawn.first.gradient!.stops, <double>[0, 0.5, 0.5, 1]);
+      expect(drawn[1].color, AppColors.elevated);
+      expect(drawn.last.color, AppColors.elevated);
+
+      final Finder all = find.descendant(
+        of: find.byType(SegmentProgress),
+        matching: find.byType(Container),
+      );
+      final double end = tester.getSize(all.first).width;
+      final double part = tester.getSize(all.at(1)).width;
+      expect(end, tester.getSize(all.last).width);
+      expect(end, lessThan(part / 2));
+      expect(end, greaterThan(12));
+    });
+
     testWidgets('a set that has run past its end draws full', (tester) async {
       await tester.pumpWidget(
         _host(const SegmentProgress(total: 4, completed: 5, current: 3)),
