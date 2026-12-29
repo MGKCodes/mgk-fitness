@@ -19,14 +19,17 @@ import '../tracking/phone_sizes.dart';
 /// Each ask waits for its own answer.
 class _Planner implements CoachPlanner {
   final List<String> sent = <String>[];
+  final List<bool> fromPlan = <bool>[];
   final List<Completer<SwapProposal>> answers = <Completer<SwapProposal>>[];
 
   @override
   Future<SwapProposal> swap({
     required String message,
     required Session session,
+    bool fromPlan = false,
   }) {
     sent.add(message);
+    this.fromPlan.add(fromPlan);
     answers.add(Completer<SwapProposal>());
     return answers.last.future;
   }
@@ -112,6 +115,8 @@ void main() {
   testWidgets('it asks at once, and says who it is asking', (tester) async {
     await open(tester);
     expect(planner.sent, <String>['I want to swap out Barbell Bench Press.']);
+    // Opened from a session, which is what it is unless Plan says otherwise.
+    expect(planner.fromPlan, <bool>[false]);
     expect(find.text('INSTEAD OF BARBELL BENCH PRESS'), findsOneWidget);
     expect(find.text('Asking your coach…'), findsOneWidget);
     expect(tester.widget<TextField>(find.byType(TextField)).enabled, isFalse);

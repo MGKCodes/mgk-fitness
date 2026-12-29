@@ -215,6 +215,7 @@ class FakePlanner implements CoachPlanner {
   Future<SwapProposal> swap({
     required String message,
     required Session session,
+    bool fromPlan = false,
   }) async {
     _maybeFail();
     return SwapProposal.fromJson(<String, Object?>{

@@ -34,6 +34,7 @@ import {
   providerRequest,
   REASONING_EFFORTS,
   reasoningFor,
+  renderPlannedDay,
   renderSessionInProgress,
   RUN_PERSONA,
   setGoalMessages,
@@ -733,6 +734,69 @@ Deno.test("a malformed session degrades to no session, not a crash", () => {
     renderSessionInProgress({ exercises: [null, { name: "" }, 3] }),
     "",
   );
+});
+
+Deno.test("a swap asked from the plan is not answered as if mid-session", () => {
+  // Plan has a Swap beside a lift that has gone stale (Lift 3.0.0), and it is
+  // asked with no session under way. Told "the lifter is mid-session", the
+  // coach answered somebody at home as if they stood at a rack.
+  const system = systemOf(
+    liftSwapMessages({
+      message: "I want to swap out Cable Fly.",
+      session: IN_SESSION,
+      from_plan: true,
+    }),
+  );
+  assertStringIncludes(system, "looking at their plan, not training");
+  assertStringIncludes(system, "The day of their plan this movement is in:");
+  assertStringIncludes(system, "Barbell Bench Press: 3 sets");
+  assertStringIncludes(system, "Cable Fly: 1 set");
+  for (
+    const said of [
+      "mid-session",
+      "between sets",
+      "standing in a gym",
+      "sets done",
+      "The session they are in right now",
+    ]
+  ) {
+    assert(!system.includes(said), `a swap from the plan still says: ${said}`);
+  }
+  // The rules for an option are the one set, whichever way it was asked.
+  assertStringIncludes(system, "Every option must:");
+  assertStringIncludes(system, "offer no options");
+});
+
+Deno.test("only a true flag means the plan", () => {
+  // A build from before Plan had a Swap sends no flag, and is in a session.
+  // Anything that is not `true` is read the same way: the mid-session wording
+  // is the one that was always sent, so it is the one to fall back to.
+  const asked = { message: "swap the bench", session: IN_SESSION };
+  const inSession = systemOf(liftSwapMessages(asked));
+  assertStringIncludes(inSession, "The lifter is mid-session");
+  assertStringIncludes(inSession, "Barbell Bench Press: 2 of 3 sets done");
+  for (const flag of [false, "true", 1, null, "plan"]) {
+    assertEquals(
+      systemOf(liftSwapMessages({ ...asked, from_plan: flag })),
+      inSession,
+    );
+  }
+});
+
+Deno.test("a malformed day degrades to no day, not a crash", () => {
+  assertEquals(renderPlannedDay(null), "");
+  assertEquals(renderPlannedDay("nope"), "");
+  assertEquals(renderPlannedDay({ exercises: "nope" }), "");
+  assertEquals(renderPlannedDay({ exercises: [null, { name: "" }, 3] }), "");
+  // A lift with no sets listed is still a lift in the day.
+  assertEquals(
+    renderPlannedDay({ exercises: [{ name: "Chest Dips" }] }),
+    "  Chest Dips: 0 sets",
+  );
+  const system = systemOf(
+    liftSwapMessages({ message: "swap it", from_plan: true }),
+  );
+  assertStringIncludes(system, "(the app did not say)");
 });
 
 Deno.test("an empty option list is a real answer", () => {

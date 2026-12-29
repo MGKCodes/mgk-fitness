@@ -21,7 +21,8 @@ import '../domain/plan_proposal.dart';
 ///
 /// The exception is [swap], which sends the session in progress. That is not a
 /// record yet: the device owns it until it is finished, so there is nothing on
-/// the server to read.
+/// the server to read. Asked from Plan it sends that day's lifts in the same
+/// shape, and says that is what they are.
 class SupabaseCoachPlanner implements CoachPlanner {
   SupabaseCoachPlanner(this._client, {AiConsentStore? consent})
     : _consent = consent ?? createAiConsentStore(client: _client);
@@ -100,10 +101,14 @@ class SupabaseCoachPlanner implements CoachPlanner {
   Future<SwapProposal> swap({
     required String message,
     required Session session,
+    bool fromPlan = false,
   }) async {
     final data = await _invoke(<String, Object?>{
       'surface': 'lift_swap',
       'message': message,
+      // Only when it is: a swap in a session sends what it always sent, and a
+      // function from before the flag ignores it.
+      if (fromPlan) 'from_plan': true,
       'session': <String, Object?>{
         'exercises': <Map<String, Object?>>[
           for (final exercise in session.exercises)

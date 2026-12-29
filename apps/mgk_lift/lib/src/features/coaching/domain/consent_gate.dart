@@ -89,8 +89,9 @@ class ConsentGatedPlanner implements CoachPlanner {
   Future<SwapProposal> swap({
     required String message,
     required Session session,
+    bool fromPlan = false,
   }) async {
     await _asked();
-    return _inner.swap(message: message, session: session);
+    return _inner.swap(message: message, session: session, fromPlan: fromPlan);
   }
 }

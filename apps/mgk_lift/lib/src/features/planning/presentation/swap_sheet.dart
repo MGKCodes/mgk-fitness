@@ -29,6 +29,7 @@ class SwapSheet extends StatefulWidget {
     required this.session,
     required this.movement,
     required this.log,
+    this.fromPlan = false,
     this.unit = MassUnit.kilograms,
     this.validator = const SwapValidator(),
   });
@@ -39,6 +40,10 @@ class SwapSheet extends StatefulWidget {
   /// yet — the device owns it until it is finished. From the plan it is the
   /// day's lifts, with none of them done.
   final Session session;
+
+  /// Whether this was opened from Plan, with no session under way. The coach
+  /// is told, so it does not answer as if the lifter were between sets.
+  final bool fromPlan;
 
   /// The movement they want rid of.
   final String movement;
@@ -57,6 +62,7 @@ class SwapSheet extends StatefulWidget {
     required Session session,
     required String movement,
     required List<Session> log,
+    bool fromPlan = false,
     MassUnit unit = MassUnit.kilograms,
   }) => AskCoachSheet.show<PlannedMovement>(
     context,
@@ -65,6 +71,7 @@ class SwapSheet extends StatefulWidget {
       session: session,
       movement: movement,
       log: log,
+      fromPlan: fromPlan,
       unit: unit,
     ),
   );
@@ -102,6 +109,7 @@ class _SwapSheetState extends State<SwapSheet> {
             ? 'I want to swap out ${widget.movement}.'
             : 'I want to swap out ${widget.movement}. ${reason.trim()}',
         session: widget.session,
+        fromPlan: widget.fromPlan,
       );
       if (!mounted) return;
       setState(() {

@@ -2206,6 +2206,7 @@ class _LiftShellState extends State<LiftShell> with WidgetsBindingObserver {
       ),
       movement: slot.movement,
       log: _log,
+      fromPlan: true,
       unit: _units.mass,
     );
     if (choice == null || !mounted) return;
