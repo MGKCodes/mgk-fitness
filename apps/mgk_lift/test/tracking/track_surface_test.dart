@@ -7,6 +7,7 @@ import 'package:mgk_lift/src/design/design.dart';
 import 'package:mgk_lift/src/features/coaching/domain/coach_note.dart';
 import 'package:mgk_lift/src/features/home/presentation/lift_shell.dart';
 import 'package:mgk_lift/src/features/planning/domain/session_prescription.dart';
+import 'package:mgk_lift/src/features/planning/domain/plan_week.dart';
 import 'package:mgk_lift/src/features/planning/domain/standing_plan.dart';
 import 'package:mgk_lift/src/features/planning/domain/standing_plan_store.dart';
 import 'package:mgk_lift/src/features/planning/domain/week_of_workouts.dart';
@@ -538,13 +539,14 @@ void main() {
       expect(find.text('2'), findsNWidgets(2));
     });
 
-    testWidgets('an empty week shows dashes rather than zeroes', (
+    testWidgets('an empty week says "None" rather than zeroes', (
       tester,
     ) async {
       // A nought on day one reads as a scoreboard somebody is already losing.
       await pump(tester);
       expect(find.text('THIS WEEK'), findsOneWidget);
-      expect(find.text('—'), findsNWidgets(2));
+      expect(find.text('None'), findsNWidgets(2));
+      expect(find.text('—'), findsNothing);
       expect(find.text('0'), findsNothing);
     });
 
@@ -565,6 +567,33 @@ void main() {
 
       await tester.tap(find.text('THIS WEEK'));
       expect(opened, 1);
+    });
+
+    testWidgets('a session outside the plan is not one of its four', (
+      tester,
+    ) async {
+      final log = <Session>[
+        finished('Arms', DateTime(2026, 9, 29, 7)),
+        finished('Upper', DateTime(2026, 9, 28, 18)),
+      ];
+      await pump(tester, plan: plan(), log: log);
+      expect(find.text('1 of 4'), findsOneWidget);
+      // It happened, so its day is lifted all the same.
+      expect(day('Tuesday, trained at 7:00am'), findsOneWidget);
+      // What Plan says of the same week.
+      expect(PlanWeek(plan(), log, now).done, 1);
+    });
+
+    testWidgets('five of four is four of four', (tester) async {
+      await pump(
+        tester,
+        plan: plan(),
+        log: <Session>[
+          for (var i = 0; i < 5; i++)
+            finished('Upper', DateTime(2026, 9, 28, 8 + i)),
+        ],
+      );
+      expect(find.text('4 of 4'), findsOneWidget);
     });
 
     testWidgets('without a plan it goes nowhere', (tester) async {

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:mgk_ui/mgk_ui.dart';
 
 import '../../../design/design.dart';
+import '../../planning/domain/plan_week.dart';
 import '../../planning/domain/standing_plan.dart';
 import '../../stats/domain/training_stats.dart';
 import '../domain/session.dart';
@@ -87,7 +88,9 @@ class TodayWeek extends StatelessWidget {
       Duration.zero,
       (sum, s) => sum + lengthOf(s),
     );
-    final planned = plan?.weekdays.length;
+    // The plan's own sessions of how many, by the count Plan gives. An extra
+    // one still has its square and its time.
+    final ofPlan = plan == null ? null : PlanWeek(plan, finished, now);
     final next = plan == null || !showNext
         ? null
         : nextPlanned(plan, now.weekday);
@@ -127,12 +130,12 @@ class TodayWeek extends StatelessWidget {
                   // Zero is a fact when the plan gives it a denominator: "0
                   // of 4" says there are four to do. Without one an empty
                   // week has no count to report.
-                  figure: planned != null
-                      ? '${week.length} of $planned'
+                  figure: ofPlan != null
+                      ? '${ofPlan.done} of ${ofPlan.planned}'
                       : week.isEmpty
-                      ? '—'
+                      ? 'None'
                       : '${week.length}',
-                  semanticsLabel: planned == null && week.isEmpty
+                  semanticsLabel: ofPlan == null && week.isEmpty
                       ? 'Sessions, none yet'
                       : null,
                 ),
@@ -141,7 +144,7 @@ class TodayWeek extends StatelessWidget {
               Expanded(
                 child: FigureTile(
                   label: 'Time',
-                  figure: week.isEmpty ? '—' : spanOf(time),
+                  figure: week.isEmpty ? 'None' : spanOf(time),
                   semanticsLabel: week.isEmpty ? 'Time, none yet' : null,
                 ),
               ),
