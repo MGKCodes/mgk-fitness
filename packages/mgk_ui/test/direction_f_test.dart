@@ -302,7 +302,8 @@ void main() {
               as Border;
       expect(first.top.color, AppColors.hairline);
       expect(first.bottom, BorderSide.none);
-      expect(last.top.color, AppColors.hairline);
+      // Its top is the highlighted row's foot here, which has a test of its
+      // own below.
       expect(last.bottom.color, AppColors.hairline);
     });
 
@@ -324,6 +325,21 @@ void main() {
         );
       },
     );
+
+    // Its rule stood against the foot of the fill and showed past the rounded
+    // corners. Seen on the Plan tab's board, 29 December.
+    testWidgets('the row under the highlighted one draws no rule over it', (
+      tester,
+    ) async {
+      await tester.pumpWidget(_host(_week()));
+      final Border under =
+          (_rowBox(tester, 'Thu 14').decoration! as BoxDecoration).border!
+              as Border;
+      expect(under.top.color, Colors.transparent);
+      // And keeps the room, so the rows under it do not move up.
+      expect(under.top.width, 1);
+      expect(under.bottom.color, AppColors.hairline);
+    });
 
     testWidgets('a highlighted row with no margin to bleed into stays inside', (
       tester,
