@@ -300,7 +300,7 @@ void trackContentTests() {
     expect(find.text('WEEK STREAK'), findsNothing);
   });
 
-  testWidgets('an empty log shows dashes rather than zeroes', (
+  testWidgets('an empty log says None rather than zeroes', (
     WidgetTester tester,
   ) async {
     // Noughts on day one are worse than nothing: they read as a scoreboard
@@ -312,6 +312,8 @@ void trackContentTests() {
     await tester.pumpAndSettle();
     expect(find.text('THIS WEEK'), findsOneWidget);
     expect(find.text('0'), findsNothing);
-    expect(find.text('—'), findsNWidgets(2));
+    // In words, as You says it: a dash was read as a figure missing.
+    expect(find.text('None'), findsNWidgets(2));
+    expect(find.text('—'), findsNothing);
   });
 }
