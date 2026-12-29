@@ -39,6 +39,43 @@ void main() {
       runWorkoutChannel.eventName,
       'com.mgkcodes.fitness.run/workout/events',
     );
+    // Against the Swift itself, so neither side can be renamed alone.
+    final swift = File(
+      '../../packages/mgk_health/ios/mgk_health/Sources/mgk_health/'
+      'WorkoutChannel.swift',
+    ).readAsStringSync();
+    final run = RegExp(
+      r'static let run = WorkoutChannelConfiguration\(([^)]*)\)',
+    ).firstMatch(swift)!.group(1)!;
+    expect(run, contains('methodName: "${runWorkoutChannel.methodName}"'));
+    expect(run, contains('eventName: "${runWorkoutChannel.eventName}"'));
+  });
+
+  test('Run registers the shared Swift as Run, and has no copy of it', () {
+    final delegate = File('ios/Runner/AppDelegate.swift').readAsStringSync();
+    expect(delegate, contains('import mgk_health'));
+    expect(
+      delegate,
+      contains(
+        'WorkoutChannel.register(with: registrar.messenger(), '
+        'configuration: .run)',
+      ),
+    );
+    // A copy in the Runner would be the one that is used, with nothing to say
+    // so: a module's own type hides an imported one of the same name.
+    for (final file in Directory(
+      'ios/Runner',
+    ).listSync().whereType<File>().where((f) => f.path.endsWith('.swift'))) {
+      expect(
+        file.readAsStringSync(),
+        isNot(matches(RegExp(r'\b(enum|class|struct) WorkoutChannel\b'))),
+        reason: file.path,
+      );
+    }
+    expect(
+      File('ios/Runner.xcodeproj/project.pbxproj').readAsStringSync(),
+      isNot(contains('WorkoutChannel.swift')),
+    );
   });
 
   test('the source that wins is the app as it is built', () {
