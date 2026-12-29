@@ -225,22 +225,30 @@ class HomeTab extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          _DateLine(at: at, countdown: _countdown()),
-          const SizedBox(height: 6),
-          Entrance(
-            index: 1,
-            child: WalkthroughTarget(
-              id: TourSpot.today,
-              child: HomeTodayTile(
-                now: at,
-                unit: unit,
-                today: today,
-                lastRun: lastRun,
-                outcomes: outcomes,
-                onFreeRun: onRecord,
-                onStartSession: onStartSession ?? onRecord,
-                onCloseRace: onCloseRace,
-              ),
+          // The date belongs to the day, so the tour lights the two together.
+          // Lit on its own, the tile left the date half under the tour's card.
+          WalkthroughTarget(
+            id: TourSpot.today,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                _DateLine(at: at, countdown: _countdown()),
+                const SizedBox(height: 6),
+                Entrance(
+                  index: 1,
+                  child: HomeTodayTile(
+                    now: at,
+                    unit: unit,
+                    today: today,
+                    lastRun: lastRun,
+                    outcomes: outcomes,
+                    onFreeRun: onRecord,
+                    onStartSession: onStartSession ?? onRecord,
+                    onCloseRace: onCloseRace,
+                  ),
+                ),
+              ],
             ),
           ),
           // **One thing from the coach at a time.** A missed session is a
