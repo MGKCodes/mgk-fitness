@@ -63,7 +63,7 @@ screen.
 | L7 | You | Done. A past session shows what Health measured (H2); You itself has no health figures |
 | L8 | The screens behind those: workouts, history, a movement, settings, sign in, the sales screen, photos, the menus and the questions asked before something goes | Done. The steps of signing in, the sales screen's cards, the deletion choice and the question asked of a second account are drawn in mgk_ui and take only Lift's type, fields and buttons |
 | H1 | Health: the ask, and what is read | Dart side built and tested; native side uncompiled; first proven at a device build |
-| H2 | Heart rate in a session, and the workout saved to Health | Dart side built and tested; native side uncompiled; first proven at a device build. When a workout runs is [decision 0017](decisions/0017-a-workout-belongs-to-a-session-that-is-being-trained.md), for a ruling |
+| H2 | Heart rate in a session, and the workout saved to Health | Dart side built and tested; native side uncompiled; first proven at a device build. When a workout runs is [decision 0017](decisions/0017-a-workout-belongs-to-a-session-that-is-being-trained.md) |
 
 ## Health: what is needed outside the code
 
@@ -93,6 +93,10 @@ App ID's capabilities, so the one in use does not carry it.
 - Lift's iOS target went from 13.0 to 15.0, to match Run: the `health` plugin
   (13.2.0) needs 14.0. That ends updates for phones on iOS 13 and 14. Android's
   went from API 24 to 26, which the plugin needs, and ends them for Android 7.
+  Matthew agreed both on 2026-12-29.
+- The words of the question and of the sheet in Settings were approved by
+  Matthew on 2026-12-29. The question has one button, *Continue*: he took
+  *Not now* off it, for the reason in decision 0017.
 - The drawing's row for body weight was dropped: nothing in Lift would show it.
 - A session opened again after the app was closed, and one forgotten
   overnight, have their rules in

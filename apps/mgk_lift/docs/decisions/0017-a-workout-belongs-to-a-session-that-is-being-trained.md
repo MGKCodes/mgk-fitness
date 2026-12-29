@@ -1,7 +1,7 @@
 # 0017 — A workout belongs to a session that is being trained
 
-**Status:** Proposed (2026-12-29). Built as written here; Matthew has not
-ruled on it yet.
+**Status:** Accepted (2026-12-29). Matthew ruled it as written here, and took
+the second button off Lift's own question the same day.
 
 ## Context
 
@@ -27,7 +27,11 @@ was closed, which ends the workout and loses what it had measured.
   for when the session is finished, the heart is not shown for the rest of that
   session, and nothing is started again.
 - **No workout runs for a lifter who has not been through the Health
-  question.** *Not now* means nothing is measured and nothing is saved.
+  question.** Lift's own page before it has one button, *Continue*, and no
+  other way off it. Saying no is done on the sheet iOS puts up, where every
+  line can be left off. App Review has turned an app down for a way out on a
+  page shown before a permission question (guideline 5.1.1), and Lift has been
+  turned down over one word before.
 
 ## Consequences
 

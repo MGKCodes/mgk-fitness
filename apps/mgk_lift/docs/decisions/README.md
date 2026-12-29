@@ -28,7 +28,7 @@ Each record uses: **Status · Context · Decision · Consequences.**
 | [0014](0014-how-a-session-felt-tempers-the-next.md) | How a session felt tempers the next one | Accepted |
 | [0015](0015-health-figures-stay-on-the-phone.md) | Health figures stay on the phone | Accepted |
 | [0016](0016-health-comes-from-a-shared-package.md) | Health comes from a shared package | Accepted |
-| [0017](0017-a-workout-belongs-to-a-session-that-is-being-trained.md) | A workout belongs to a session that is being trained | Proposed |
+| [0017](0017-a-workout-belongs-to-a-session-that-is-being-trained.md) | A workout belongs to a session that is being trained | Accepted |
 
 ## Decisions that bind Lift but live in Run's set
 
