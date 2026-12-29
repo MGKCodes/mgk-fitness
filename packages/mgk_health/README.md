@@ -8,7 +8,7 @@ recorded run.
 
 - **`LiveWorkout`**: the session beside one workout: `start`, `pause`,
   `resume`, `finish`, `discard`, and the heart right now. `ChannelWorkout` is
-  the real one, over the app's native channel. Made for one workout and not
+  the real one, over the native channel. Made for one workout and not
   reused.
 - **`LiveHeart`**: what a screen can say about the heart: `HeartOff`,
   `HeartWaiting`, `HeartReading`, `HeartLost`. Only a reading carries a number,
@@ -29,15 +29,15 @@ Run's and stay there.
 ## What each app supplies
 
 1. **Its channel names**, as a `WorkoutChannel`. The same two strings are
-   written in its native half.
+   written in the Swift, in that app's `WorkoutChannelConfiguration`.
 2. **Its list of Health types**: what it reads, which of those it writes, and
    which only a live workout needs. Each type widens the sheet a person is
    shown, so the list is that app's product decision. A type left off has no
    symptom: iOS answers it with nothing for the life of the install.
 3. **Its own bundle identifier**, so that its copy of a workout wins over
    another app's.
-4. **Its native channel**, below, with what goes with it: the HealthKit
-   entitlement, and `NSHealthShareUsageDescription` and
+4. **One call in its `AppDelegate`**, below, with what goes with it: the
+   HealthKit entitlement, an iOS deployment target of 15.0 or later, and `NSHealthShareUsageDescription` and
    `NSHealthUpdateUsageDescription` in `Info.plist` saying what that app does.
 
 Run's are in `apps/mgk_run/lib/src/features/health/data/run_health.dart` and
@@ -48,8 +48,8 @@ alive after the app was closed in the middle of a workout.
 
 ## The native contract
 
-As `apps/mgk_run/ios/Runner/WorkoutChannel.swift` has it. There is no Android
-half: there every call throws `MissingPluginException`, which the classes here
+As `ios/mgk_health/Sources/mgk_health/WorkoutChannel.swift` has it. A change to
+one is made to the other in the same commit. There is no Android half: there every call throws `MissingPluginException`, which the classes here
 turn into a workout with no figures.
 
 **iOS 26 or later.** An iPhone cannot run a live workout before it. Below that
@@ -87,21 +87,67 @@ Events, on the event channel, each a map with a `type`:
 | `energy` | `activeKilocalories` (double), the total so far | Each time the total is collected |
 | `lost` | none | The session failed or ended without being asked to. It will not come back |
 
-## The Swift is still in Run
+## The Swift
 
-`WorkoutChannel.swift` stays in Run's Runner for now. It is to move here, as the
-one copy both apps build, once a build can prove it. Heart rate from it was
-seen on a real phone in December 2026, and nothing on the machine this package
-was made on can compile Swift, so moving it would have been a guess. That phone
-did not try `prepare`, `pause` or `resume`, nor `end` answering before the save
-(the file says so at its top). Until it moves, a change to the contract is made
-there and written here in the same commit.
+The package is a Flutter plugin on iOS, and both apps are to build this one
+source. Run does. Lift has a copy of its own until it moves over.
+
+```
+ios/
+  mgk_health.podspec                    CocoaPods
+  mgk_health/
+    Package.swift                       Swift Package Manager
+    Sources/mgk_health/
+      WorkoutChannel.swift              the channel and the session
+      MgkHealthPlugin.swift             for Flutter's registrant; does nothing
+```
+
+Flutter uses `Package.swift` unless Swift Package Manager is turned off, and the
+podspec if it is. `health` has no `Package.swift`, so it still comes through
+CocoaPods, in the same build.
+
+What differs between the apps is a `WorkoutChannelConfiguration`: the two
+channel names, the kind of workout and whether it is indoors. `.run` and `.lift`
+are written in the Swift. The generated registrant cannot say which app it is
+in, so each app registers the channel itself, in `AppDelegate.swift`:
+
+```swift
+import mgk_health
+
+if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WorkoutChannel") {
+  WorkoutChannel.register(with: registrar.messenger(), configuration: .run)
+}
+```
+
+An app must not keep a `WorkoutChannel` of its own in its Runner. It would hide
+this one.
+
+### It has never been compiled
+
+Nothing on the machine this was written on can compile Swift, so the first iOS
+build is the first proof. In December 2026 a separate test build showed the order
+of the calls working on a real phone. That build did not try `prepare`, `pause`
+or `resume`, nor `end` answering before the save. What could go wrong first:
+
+- **A compile error in `WorkoutChannel.swift` itself**, most of all in the iOS 26
+  HealthKit calls.
+- **`import mgk_health` not found in the Runner**, if the build did not add the
+  package to the Xcode project.
+- **Something an `AppDelegate` needs that is not `public`.** The Runner is
+  another module now. The tests check the names known to be needed.
+- **A deployment target below 15.0** in the app, which the package refuses.
+- **A missing plugin at run time**, which looks like a phone with no heart rate:
+  `isAvailable` throws `MissingPluginException` and the Dart says nothing.
+
+`test/native_half_test.dart` reads the Swift as text. It checks names and
+`public`, and cannot say that it builds.
 
 ## A reading stays on the phone
 
 Heart rate and energy are health data.
 
-- This package makes no network call, writes nothing to disk and logs nothing.
+- This package makes no network call, writes nothing to disk and logs nothing,
+  in Dart or in Swift.
 - `HeartReading.toString()` has no number in it, on purpose: it ends up in test
   failures and crash reports. The same goes for every type here that holds a
   reading.
@@ -109,7 +155,8 @@ Heart rate and energy are health data.
 - What an app does with the figures afterwards is that app's to answer for, in
   its own privacy policy.
 
-`test/readings_stay_on_the_phone_test.dart` checks the first two.
+`test/readings_stay_on_the_phone_test.dart` checks the first two, and
+`test/native_half_test.dart` the first for the Swift.
 
 ## Nothing throws
 

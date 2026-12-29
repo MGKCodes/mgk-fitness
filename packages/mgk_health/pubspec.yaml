@@ -13,6 +13,7 @@ resolution: workspace
 # **Neither app's.** What an app asks Health for, and what its channel is
 # called, are passed in. This package never builds a widget, opens a connection
 # or writes a file: a heart reading stays on the phone (README.md).
+# It is a plugin on iOS alone, for `ios/`, which both apps build.
 dependencies:
   flutter:
     sdk: flutter
@@ -22,3 +23,9 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      ios:
+        pluginClass: MgkHealthPlugin
