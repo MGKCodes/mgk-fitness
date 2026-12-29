@@ -110,8 +110,8 @@ void main() {
       expect(find.text('Your training'), findsNothing);
     });
 
-    testWidgets('the weight, the weeks, the figures, records, the table, the '
-        'log, then photos', (WidgetTester tester) async {
+    testWidgets('the weight, the weeks, the figures, photos, records, the '
+        'table, then the log', (WidgetTester tester) async {
       await tester.pumpWidget(
         wrap(
           ProfileSurface(
@@ -131,10 +131,10 @@ void main() {
           'Lifted in all.',
           'LAST 4 WEEKS, 1 SESSION',
           'STREAK',
+          'PROGRESS PHOTOS',
           'RECORDS',
           'MOST TRAINED',
           '1 SESSION',
-          'PROGRESS PHOTOS',
         ])
           tester.getTopLeft(find.text(text)).dy,
       ];

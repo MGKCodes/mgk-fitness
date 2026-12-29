@@ -15,8 +15,9 @@ import 'you_words.dart';
 ///
 /// **Rebuilt for 3.0.0 in Lift's own look** (decision 0012). It leads with the
 /// weight lifted in all, then the last four weeks as squares with the year
-/// behind them, the figures that sum the log up as tiles, and the rest as
-/// rows: records, the lifts trained most, the recent sessions.
+/// behind them, the figures that sum the log up as tiles, the way to progress
+/// photos, and the rest as rows: records, the lifts trained most, the recent
+/// sessions.
 ///
 /// Everything here is a fold over the log rather than a stored counter. Nothing
 /// to migrate, nothing to get out of step, and deleting a session corrects every
@@ -105,34 +106,10 @@ class ProfileSurface extends StatelessWidget {
               ),
               const SizedBox(height: AppSpacing.md),
               Entrance(index: 2, child: _Tiles(stats: stats)),
-              const SizedBox(height: AppSpacing.xxl),
-              Entrance(
-                index: 3,
-                child: YouRecords(sessions: finished, unit: massUnit),
-              ),
-              const SizedBox(height: AppSpacing.xxl),
-              Entrance(
-                index: 4,
-                child: YouMostTrained(
-                  rows: TrainingStats.byFrequency(finished).take(5).toList(),
-                  onOpen: onOpenMovement,
-                ),
-              ),
-              const SizedBox(height: AppSpacing.xxl),
-              Entrance(
-                index: 5,
-                child: YouLog(
-                  sessions: finished,
-                  shown: recent,
-                  unit: massUnit,
-                  onOpen: onOpenSession,
-                  onSeeAll: onOpenHistory,
-                ),
-              ),
               if (photos != null) ...<Widget>[
-                const SizedBox(height: AppSpacing.xxl),
+                const SizedBox(height: AppSpacing.lg),
                 Entrance(
-                  index: 6,
+                  index: 3,
                   child: SlabButton(
                     label: 'Progress photos',
                     filled: false,
@@ -150,6 +127,30 @@ class ProfileSurface extends StatelessWidget {
                   ),
                 ),
               ],
+              const SizedBox(height: AppSpacing.xxl),
+              Entrance(
+                index: 4,
+                child: YouRecords(sessions: finished, unit: massUnit),
+              ),
+              const SizedBox(height: AppSpacing.xxl),
+              Entrance(
+                index: 5,
+                child: YouMostTrained(
+                  rows: TrainingStats.byFrequency(finished).take(5).toList(),
+                  onOpen: onOpenMovement,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xxl),
+              Entrance(
+                index: 6,
+                child: YouLog(
+                  sessions: finished,
+                  shown: recent,
+                  unit: massUnit,
+                  onOpen: onOpenSession,
+                  onSeeAll: onOpenHistory,
+                ),
+              ),
             ],
           ),
         ),
