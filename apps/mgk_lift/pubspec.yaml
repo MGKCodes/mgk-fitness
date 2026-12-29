@@ -42,6 +42,12 @@ dependencies:
   mgk_auth:
     path: ../../packages/mgk_auth
 
+  # Heart rate and energy beside a session, shared: the live workout, its states
+  # and the Health question. What Lift asks for stays in Lift (health_types.dart).
+  mgk_health:
+    path: ../../packages/mgk_health
+  health: 13.2.0
+
   cupertino_icons: ^1.0.8
   supabase_flutter: ^2.16.0
 

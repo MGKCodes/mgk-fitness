@@ -71,7 +71,10 @@ android {
         // existing listing to inherit. See
         // docs/decisions/0001-liftio-is-replaced-not-relaunched.md.
         applicationId = "com.mgkcodes.liftio"
-        minSdk = flutter.minSdkVersion
+        // 26, not Flutter's default 24, because the `health` plugin declares
+        // 26 and the manifest merger refuses the mismatch outright. The same
+        // floor as Run. API 26 is Android 8.0, from 2017.
+        minSdk = 26
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
