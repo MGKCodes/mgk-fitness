@@ -1,14 +1,15 @@
 import 'package:flutter/services.dart';
 
 /// The calls and events of an app's native half, and nothing more. What each
-/// one answers is in README.md, from Run's `WorkoutChannel.swift`.
+/// one answers is in README.md, from this package's `WorkoutChannel.swift`.
 ///
 /// These can throw, on every platform but iOS and on any refusal. Only the
 /// other classes here call them, and those do not.
 class WorkoutChannel {
   const WorkoutChannel({required this.methodName, required this.eventName});
 
-  /// The app's own two names. Both are also written in its native half.
+  /// The app's own two names. Both are also written in `WorkoutChannel.swift`,
+  /// in that app's `WorkoutChannelConfiguration`.
   final String methodName;
   final String eventName;
 

@@ -1,5 +1,6 @@
 import Flutter
 import UIKit
+import mgk_health
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
@@ -17,9 +18,10 @@ import UIKit
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "LiveRunChannel") {
       LiveRunChannel.register(with: registrar.messenger())
     }
-    // Heart rate and calories beside a run. See WorkoutChannel.swift.
+    // Heart rate and calories beside a run. The Swift is in packages/mgk_health,
+    // whose own plugin class opens no channel, so it is opened here.
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WorkoutChannel") {
-      WorkoutChannel.register(with: registrar.messenger())
+      WorkoutChannel.register(with: registrar.messenger(), configuration: .run)
     }
   }
 }

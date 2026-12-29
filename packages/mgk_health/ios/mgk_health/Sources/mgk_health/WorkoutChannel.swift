@@ -2,33 +2,80 @@ import Flutter
 import Foundation
 import HealthKit
 
+/// What differs between the apps, and all that does. Each app's `AppDelegate`
+/// passes its own to `WorkoutChannel.register`.
+///
+/// The names are also written in each app's Dart. The package's tests compare
+/// the two.
+public struct WorkoutChannelConfiguration {
+  public let methodName: String
+  public let eventName: String
+  public let activityType: HKWorkoutActivityType
+  public let locationType: HKWorkoutSessionLocationType
+
+  // Written out because the one Swift makes for a struct is never public.
+  public init(
+    methodName: String,
+    eventName: String,
+    activityType: HKWorkoutActivityType,
+    locationType: HKWorkoutSessionLocationType
+  ) {
+    self.methodName = methodName
+    self.eventName = eventName
+    self.activityType = activityType
+    self.locationType = locationType
+  }
+
+  public static let run = WorkoutChannelConfiguration(
+    methodName: "com.mgkcodes.fitness.run/workout",
+    eventName: "com.mgkcodes.fitness.run/workout/events",
+    activityType: .running,
+    locationType: .outdoor)
+
+  public static let lift = WorkoutChannelConfiguration(
+    methodName: "com.mgkcodes.fitness.lift/workout",
+    eventName: "com.mgkcodes.fitness.lift/workout/events",
+    activityType: .traditionalStrengthTraining,
+    locationType: .indoor)
+}
+
 /// The iPhone half of heart rate and calories: a workout session that runs
-/// beside a recorded run, passes heart rate to Dart as HealthKit collects it,
-/// and saves the workout to Health when the run is finished.
+/// beside what an app records, passes heart rate to Dart as HealthKit collects
+/// it, and saves the workout to Health when it is finished.
 ///
-/// The Dart side is `WorkoutChannel`. Both channel names are written in both
-/// places.
+/// The Dart side is also called `WorkoutChannel`. README.md has the contract.
 ///
-/// An iPhone app can run a live workout from iOS 26. The app itself runs on
+/// An iPhone app can run a live workout from iOS 26. The apps themselves run on
 /// 15, so everything that touches the session is behind `#available`, and on
 /// anything older `isAvailable` says so and the other calls answer with an
-/// error. The run is recorded either way.
+/// error. What the app records does not depend on it.
 ///
-/// The order of the calls was proved on a phone in December 2026, except
-/// `prepare`, `pause` and `resume`, which that build did not use, and `end`,
-/// which here hands the figures over before the save instead of after it.
+/// **This file has not been compiled or run.** The order of the calls was proved
+/// on a phone in December 2026, in a separate test build, except `prepare`,
+/// `pause` and `resume`, which that build did not use, and `end`, which here
+/// hands the figures over before the save instead of after it.
+///
+/// Only what an `AppDelegate` names is `public`. The rest stays inside the
+/// package.
 ///
 /// Heart rate and energy are health data. Nothing in this file may print or
 /// log a value, or put one in an error.
-enum WorkoutChannel {
-  static let methodName = "com.mgkcodes.fitness.run/workout"
-  static let eventName = "com.mgkcodes.fitness.run/workout/events"
+public enum WorkoutChannel {
+  /// Set by `register`, before anything can call in.
+  fileprivate static var configuration: WorkoutChannelConfiguration!
 
-  static func register(with messenger: FlutterBinaryMessenger) {
-    let events = FlutterEventChannel(name: eventName, binaryMessenger: messenger)
+  public static func register(
+    with messenger: FlutterBinaryMessenger,
+    configuration: WorkoutChannelConfiguration
+  ) {
+    self.configuration = configuration
+
+    let events = FlutterEventChannel(
+      name: configuration.eventName, binaryMessenger: messenger)
     events.setStreamHandler(WorkoutEvents.shared)
 
-    let methods = FlutterMethodChannel(name: methodName, binaryMessenger: messenger)
+    let methods = FlutterMethodChannel(
+      name: configuration.methodName, binaryMessenger: messenger)
     methods.setMethodCallHandler { call, result in
       if call.method == "isAvailable" {
         if #available(iOS 26.0, *) {
@@ -50,19 +97,19 @@ enum WorkoutChannel {
 
       switch call.method {
       case "prepare":
-        RunWorkout.shared.prepare(result)
+        LiveWorkout.shared.prepare(result)
       case "start":
-        RunWorkout.shared.start(result)
+        LiveWorkout.shared.start(result)
       case "pause":
-        RunWorkout.shared.pause(result)
+        LiveWorkout.shared.pause(result)
       case "resume":
-        RunWorkout.shared.resume(result)
+        LiveWorkout.shared.resume(result)
       case "end":
-        RunWorkout.shared.end(result)
+        LiveWorkout.shared.end(result)
       case "discard":
-        RunWorkout.shared.discard(result)
+        LiveWorkout.shared.discard(result)
       case "endLeftover":
-        RunWorkout.shared.endLeftover(result)
+        LiveWorkout.shared.endLeftover(result)
       default:
         result(FlutterMethodNotImplemented)
       }
@@ -105,8 +152,8 @@ final class WorkoutEvents: NSObject, FlutterStreamHandler {
 /// HealthKit callbacks arrive on background queues and hop before touching
 /// anything.
 @available(iOS 26.0, *)
-final class RunWorkout: NSObject {
-  static let shared = RunWorkout()
+final class LiveWorkout: NSObject {
+  static let shared = LiveWorkout()
 
   private enum Phase {
     case idle
@@ -136,7 +183,7 @@ final class RunWorkout: NSObject {
 
   // MARK: - Calls from Dart
 
-  /// Wakes the sensor before the run starts. A session nobody starts within 15
+  /// Wakes the sensor before the workout starts. A session nobody starts within 15
   /// seconds is let go, so an abandoned count-in leaves nothing running.
   func prepare(_ result: @escaping FlutterResult) {
     guard phase == .idle else {
@@ -256,7 +303,7 @@ final class RunWorkout: NSObject {
   }
 
   /// Ends the session and saves nothing. A workout already being saved belongs
-  /// to a run that was finished, and is left to finish.
+  /// to a session that was finished, and is left to finish.
   func discard(_ result: @escaping FlutterResult) {
     if phase == .prepared {
       tearDown(discarding: false)
@@ -266,7 +313,7 @@ final class RunWorkout: NSObject {
     result(nil)
   }
 
-  /// Ends a session iOS kept alive after the app was closed mid-run, saving
+  /// Ends a session iOS kept alive after the app was closed mid-workout, saving
   /// nothing. Asked once at launch. A session this launch has started is not
   /// touched.
   func endLeftover(_ result: @escaping FlutterResult) {
@@ -295,8 +342,8 @@ final class RunWorkout: NSObject {
       return Self.failure("no_health", "Health is not available on this phone.")
     }
     let configuration = HKWorkoutConfiguration()
-    configuration.activityType = .running
-    configuration.locationType = .outdoor
+    configuration.activityType = WorkoutChannel.configuration.activityType
+    configuration.locationType = WorkoutChannel.configuration.locationType
 
     let session: HKWorkoutSession
     do {
@@ -386,7 +433,7 @@ final class RunWorkout: NSObject {
   /// The session failed or ended without being asked to.
   private func lost(_ reason: String) {
     if phase == .prepared {
-      // The run has not started. It makes a session of its own when it does.
+      // The workout has not started. It makes a session of its own when it does.
       tearDown(discarding: false)
       return
     }
@@ -414,7 +461,7 @@ final class RunWorkout: NSObject {
 // MARK: - The session
 
 @available(iOS 26.0, *)
-extension RunWorkout: HKWorkoutSessionDelegate {
+extension LiveWorkout: HKWorkoutSessionDelegate {
   func workoutSession(
     _ workoutSession: HKWorkoutSession,
     didChangeTo toState: HKWorkoutSessionState,
@@ -445,7 +492,7 @@ extension RunWorkout: HKWorkoutSessionDelegate {
 // MARK: - What it collects
 
 @available(iOS 26.0, *)
-extension RunWorkout: HKLiveWorkoutBuilderDelegate {
+extension LiveWorkout: HKLiveWorkoutBuilderDelegate {
   func workoutBuilderDidCollectEvent(_ workoutBuilder: HKLiveWorkoutBuilder) {}
 
   func workoutBuilder(

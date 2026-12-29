@@ -4,7 +4,7 @@ import 'package:mgk_health/mgk_health.dart';
 import 'health_read_types.dart';
 
 /// Run's half of the workout channel. Both names are also written in
-/// `WorkoutChannel.swift`.
+/// `WorkoutChannel.swift` in `packages/mgk_health`.
 const WorkoutChannel runWorkoutChannel = WorkoutChannel(
   methodName: 'com.mgkcodes.fitness.run/workout',
   eventName: 'com.mgkcodes.fitness.run/workout/events',
