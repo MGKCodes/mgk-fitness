@@ -373,6 +373,13 @@ class _PlanTabState extends State<PlanTab> {
           focusedWeekday: weekday,
           profile: plan.profile,
           raceDay: raceDayIn(plan, slot),
+          weekStart: plan.dateFor(
+            weekIndex: slot.index,
+            weekday: 1,
+            on: plan.hasStartedBy(DateTime.now())
+                ? DateTime.now()
+                : plan.startDate,
+          ),
           // **Without `soFar`, unlike the chat path, and knowingly so.** This
           // reaches `WeekAdjustSheet`, which holds a week, a slot and a
           // profile — no runs and no dates — so carrying what has already

@@ -307,7 +307,7 @@ void main() {
     final weekday = DateTime.now().weekday;
     screen.onOpenWeek!(screen.plan!.weekOn(DateTime.now()), weekday);
     await settle(tester);
-    await tester.tap(find.byTooltip('Adjust week'));
+    await tester.tap(find.byTooltip('Adjust this week'));
     await settle(tester);
     await tester.enterText(find.byType(TextField), 'Make it a bit shorter');
     await tester.tap(find.text('Ask the coach'));

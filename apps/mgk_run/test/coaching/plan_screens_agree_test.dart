@@ -477,7 +477,10 @@ void main() {
   });
 
   for (final double width in <double>[320, 393]) {
-    testWidgets('all of "Start a new plan" can be pressed at '
+    // It was an unlabelled arrow in the top corner, over the title. Sent back
+    // from the board on 29 December: it read as refresh, in the place the eye
+    // lands first, and it is the one thing here that replaces the plan.
+    testWidgets('"Start a new plan" is said in words at the foot, at '
         '${width.toInt()}', (tester) async {
       var pressed = 0;
       var opened = 0;
@@ -492,26 +495,20 @@ void main() {
         ),
         size: Size(width, 852),
       );
-      final box = tester.getRect(find.byType(AppIconButton));
-      expect(box.width, greaterThanOrEqualTo(48));
-      expect(box.height, greaterThanOrEqualTo(48));
-      for (final at in <Offset>[
-        box.topLeft + const Offset(1, 1),
-        box.topRight + const Offset(-1, 1),
-        box.bottomLeft + const Offset(1, -1),
-        box.bottomRight + const Offset(-1, -1),
-        box.center,
-      ]) {
-        await tester.tapAt(at);
-        await tester.pump();
-      }
-      expect(pressed, 5);
-      expect(opened, 0);
-      expect(
-        box.top,
-        greaterThanOrEqualTo(0),
-        reason: 'and it is on the screen',
+      expect(find.byType(AppIconButton), findsNothing);
+      final Finder words = find.text('Start a new plan');
+      await tester.ensureVisible(words);
+      await tester.pump();
+      final Rect title = tester.getRect(find.text('Half marathon'));
+      final Rect button = tester.getRect(
+        find.ancestor(of: words, matching: find.byType(AppTextButton)),
       );
+      expect(button.height, greaterThanOrEqualTo(44));
+      expect(button.top, greaterThan(title.bottom), reason: 'under the plan');
+      await tester.tap(words);
+      await tester.pump();
+      expect(pressed, 1);
+      expect(opened, 0);
     });
   }
 

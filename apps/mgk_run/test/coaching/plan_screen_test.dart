@@ -8,6 +8,7 @@ import 'package:mgk_run/src/features/coaching/domain/runner_profile.dart';
 import 'package:mgk_run/src/features/coaching/domain/session_status.dart';
 import 'package:mgk_run/src/features/coaching/domain/stored_plan.dart';
 import 'package:mgk_run/src/features/coaching/domain/training_plan.dart';
+import 'package:mgk_run/src/features/coaching/presentation/plan_coach_line.dart';
 import 'package:mgk_run/src/features/coaching/presentation/plan_screen.dart';
 import 'package:mgk_run/src/features/coaching/presentation/session_brief_sheet.dart';
 import 'package:mgk_run/src/features/recording/domain/run_summary.dart';
@@ -201,6 +202,68 @@ void main() {
     expect(
       tester.widgetList(dash).length,
       week1.runs.where((s) => s.weekday > 1 && s.weekday < 6).length,
+    );
+  });
+
+  // It was blank under days marked as not run, which read as a figure that
+  // had not loaded. From the board, 29 December.
+  testWidgets('with runs gone by and none logged, the total says so', (
+    tester,
+  ) async {
+    await pumpCoach(tester);
+    final Rect total = tester.getRect(find.textContaining(RegExp('^Total')));
+    final Iterable<Rect> dashes = tester
+        .widgetList<Text>(find.text('–'))
+        .map((t) => tester.getRect(find.byWidget(t)));
+    expect(
+      dashes.where((d) => (d.center.dy - total.center.dy).abs() < 6),
+      hasLength(1),
+    );
+  });
+
+  // The way to change the week was under the coach's line, below the tab bar
+  // on an ordinary phone, and starting a new plan was an arrow in the top
+  // corner. From the board, 29 December.
+  testWidgets('under the week: change it, then the coach, then a new plan', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(420, 2400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PlanScreen(
+          plan: plan,
+          weeks: weeks,
+          now: now,
+          onAdjustWeek: () {},
+          onOpenCalendar: () {},
+          onPutToCoach: (_) {},
+          onReplacePlan: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    double top(Finder what) => tester.getRect(what).top;
+    final double total = top(find.textContaining(RegExp('^Total')));
+    final double adjust = top(find.text('Adjust this week'));
+    final double coach = top(find.byType(PlanCoachLine));
+    final double fresh = top(find.text('Start a new plan'));
+    expect(adjust, greaterThan(total));
+    expect(coach, greaterThan(adjust));
+    expect(fresh, greaterThan(coach));
+    // Beside it, not under it.
+    expect(
+      tester.getCenter(find.text('Calendar')).dy,
+      closeTo(tester.getCenter(find.text('Adjust this week')).dy, 8),
+    );
+  });
+
+  testWidgets('today\'s line gives its pace a unit', (tester) async {
+    await pumpCoach(tester);
+    expect(
+      find.textContaining(RegExp(r'\d:\d\d(?! /km)\s*$')),
+      findsNothing,
+      reason: 'a pace that ends the line without saying per what',
     );
   });
 

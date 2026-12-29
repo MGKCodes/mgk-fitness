@@ -192,10 +192,12 @@ class SessionStepsTable extends StatelessWidget {
 
   String _paceOrEffort(SingleStep step) {
     final PaceBand? pace = step.pace;
-    return pace == null ? _effortWord(step) : formatPaceRange(pace, unit);
+    return pace == null
+        ? _effortWord(step)
+        : '${formatPaceRange(pace, unit)} ${unit.paceSuffix}';
   }
 
-  /// The range with its unit, which the drawn row leaves out.
+  /// The range with its unit in words.
   String _sayPace(SingleStep step) => step.pace == null
       ? _effortWord(step)
       : '${formatPaceRange(step.pace!, unit)} a '

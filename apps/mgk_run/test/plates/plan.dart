@@ -797,6 +797,7 @@ void main() {
         profile: _half.profile,
         adaptation: adjust ? AdaptationService(client: _Client(null)) : null,
         unit: unit,
+        weekStart: _half.dateFor(weekIndex: (of ?? slot).index, weekday: 1),
       ),
     );
 

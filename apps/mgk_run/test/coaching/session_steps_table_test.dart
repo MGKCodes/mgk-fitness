@@ -72,7 +72,11 @@ void main() {
     // One range, and it is the rep's, not the session's wider zone.
     final PaceBand rep = repeatIn(threshold)!.work.pace!;
     expect(rep, isNot(bandFor(SessionKind.threshold, paces)));
-    expect(find.text(formatPaceRange(rep, UnitSystem.metric)), findsOneWidget);
+    // With its unit: a range of minutes says nothing about per what.
+    expect(
+      find.text('${formatPaceRange(rep, UnitSystem.metric)} /km'),
+      findsOneWidget,
+    );
     expect(find.textContaining(RegExp(r'\d:\d\d')), findsOneWidget);
     expect(find.text('easy'), findsNWidgets(2));
   });
@@ -171,7 +175,7 @@ void main() {
       UnitSystem.metric,
     );
     for (final (String name, String how) in <(String, String)>[
-      ('4 \u00D7 1 km', range),
+      ('4 \u00D7 1 km', '$range /km'),
       ('Jog after each', '90 seconds'),
     ]) {
       final Rect label = tester.getRect(find.text(name));

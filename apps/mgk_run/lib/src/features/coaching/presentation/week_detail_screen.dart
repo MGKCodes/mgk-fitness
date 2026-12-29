@@ -7,6 +7,7 @@ import '../domain/pace_model.dart';
 import '../domain/prescribed_distance.dart';
 import '../domain/race_day.dart';
 import '../domain/runner_profile.dart';
+import '../domain/stored_plan.dart';
 import '../domain/training_plan.dart';
 import 'column_text.dart';
 import 'plan_page_bar.dart';
@@ -32,6 +33,7 @@ class WeekDetailScreen extends StatefulWidget {
     this.unit = UnitSystem.metric,
     this.beforeAdjust,
     this.raceDay,
+    this.weekStart,
   });
 
   final TrainingWeek week;
@@ -40,6 +42,11 @@ class WeekDetailScreen extends StatefulWidget {
 
   /// The race, when it falls in this week.
   final RaceDayEntry? raceDay;
+
+  /// The Monday this week begins on, so each day carries its date as it does
+  /// on the Plan tab. Null draws the weekdays alone, which is right for a
+  /// preview of a week that has no dates yet.
+  final DateTime? weekStart;
 
   /// The day the runner arrived on (1=Mon..7=Sun), when they opened the week by
   /// tapping one. That day is scrolled into view and lifted.
@@ -140,7 +147,7 @@ class _WeekDetailScreenState extends State<WeekDetailScreen> {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text("Couldn't save that change. The week is unchanged."),
+            content: Text('Couldn’t save that change. The week is unchanged.'),
           ),
         );
         return;
@@ -166,7 +173,7 @@ class _WeekDetailScreenState extends State<WeekDetailScreen> {
           if (_canAdjust)
             AppIconButton(
               icon: Icons.tune,
-              tooltip: 'Adjust week',
+              tooltip: 'Adjust this week',
               onPressed: _openAdjust,
             ),
         ],
@@ -205,6 +212,9 @@ class _WeekDetailScreenState extends State<WeekDetailScreen> {
                   child: _Day(
                     key: day == focused ? _focusedKey : null,
                     weekday: day,
+                    date: widget.weekStart == null
+                        ? null
+                        : addDays(widget.weekStart!, day - 1),
                     // The day's strength session too: it is not a rest day.
                     session: _week.sessionOn(day),
                     race: widget.raceDay?.weekday == day
@@ -233,9 +243,11 @@ class _Day extends StatelessWidget {
     required this.paces,
     required this.unit,
     required this.focused,
+    this.date,
   });
 
   final int weekday;
+  final DateTime? date;
   final PlannedSession? session;
 
   /// The race, when this is its day: the one day that is not a prescription.
@@ -279,10 +291,13 @@ class _Day extends StatelessWidget {
           child: Row(
             children: <Widget>[
               RuledCell.label(
-                48,
+                // The width the Plan tab gives the same words.
+                date == null ? 48 : 66,
                 ColumnText(
                   Text(
-                    weekdayName(weekday),
+                    date == null
+                        ? weekdayName(weekday)
+                        : '${weekdayName(weekday)} ${date!.day}',
                     style: AppType.text(
                       15,
                       weight: focused ? FontWeight.w600 : FontWeight.w500,
