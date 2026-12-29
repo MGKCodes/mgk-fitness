@@ -60,3 +60,27 @@ sometimes read one wrong. The check has to stay. The second pass does not.
   difference in what is accepted.
 - Whether a real model's readings fit the correction rule has been tested only
   against scripted replies.
+
+## Amended 2026-12-29: three answers can be tapped
+
+Every answer was typed. A race distance is one of four things, race day is a day
+on a calendar and the days of a week are seven, and the days were the answer
+most often read wrong. So under a question the coach says it asked, the ways to
+answer it stand over the field: four distances, a calendar, the seven days.
+
+- **The coach says which question it asked**, in an `asking` field, by the names
+  the app already sends in `missing`. Only an app that sends
+  `ready_answers: true` is asked to: a build in the stores gets the intake it
+  always got, held by `old_surfaces_test.ts`. Lift's intake does the same.
+- **A tap is an answer in the conversation**, in words, as if typed, so the
+  coach reads it and moves on.
+- **What goes into the plan is what was tapped.** The coach's reading of those
+  words is not taken for that answer on that turn, and afterwards the answer is
+  kept as one the runner put right is.
+- **Typing still answers everything.** The buttons give way to the keyboard. A
+  coach that does not say what it asked leaves only the field.
+- **A week's distance, the longest run and a recent race stay typed.** They are
+  figures. There is no "I have not got one" for a recent race: a plan toward a
+  distance still requires one.
+- Tested against scripted replies only. Whether a real model names its question
+  reliably is found out on a phone.

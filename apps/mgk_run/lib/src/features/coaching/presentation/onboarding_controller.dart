@@ -89,6 +89,16 @@ class OnboardingController extends ChangeNotifier {
   /// correction.
   final List<IntakeSlots> _said = <IntakeSlots>[];
 
+  /// What the last reply asked for, where the coach said.
+  PlanAnswer? _asking;
+
+  /// The answers picked on the turn in flight.
+  final Set<PlanAnswer> _picking = <PlanAnswer>{};
+
+  /// The answers the runner picked rather than typed. Like one put right by
+  /// hand, the model can only change it by saying something new ([_news]).
+  final Set<PlanAnswer> _picked = <PlanAnswer>{};
+
   PlanAnswer? _lastCorrected;
   bool _raceRemoved = false;
   PlanShape? _shapeWithRace;
@@ -131,6 +141,10 @@ class OnboardingController extends ChangeNotifier {
   /// Whether the input should accept another message.
   bool get canSend => !_busy && !isFinished;
 
+  /// The answer the coach's last question is waiting for, where it said which.
+  /// Null while there is nothing to answer, and from a coach that did not say.
+  PlanAnswer? get asking => canSend && _error == null ? _asking : null;
+
   /// Opens the conversation — the coach greets and asks the first questions.
   /// Safe to call once; a no-op if the transcript already has content.
   Future<void> start() async {
@@ -143,6 +157,29 @@ class OnboardingController extends ChangeNotifier {
     final trimmed = text.trim();
     if (trimmed.isEmpty || !canSend) return;
     _messages.add(IntakeMessage(role: 'user', text: trimmed));
+    notifyListeners();
+    await _turn();
+  }
+
+  /// Answers the coach's question with a pick instead of typed words.
+  ///
+  /// [said] goes into the conversation as the runner's reply, so the coach
+  /// reads it and moves on. [change] goes into the slots as it was picked:
+  /// what the model makes of [said] is not taken for [answer] on that turn, so
+  /// a day tapped cannot be misheard.
+  Future<void> pick(
+    PlanAnswer answer,
+    String said,
+    IntakeSlots Function(IntakeSlots) change,
+  ) async {
+    final String words = said.trim();
+    if (words.isEmpty || !canSend) return;
+    final IntakeSlots before = _slots;
+    _slots = change(before);
+    _said.add(before);
+    _picking.add(answer);
+    if (_slots.eventDate != null) _raceRemoved = false;
+    _messages.add(IntakeMessage(role: 'user', text: words));
     notifyListeners();
     await _turn();
   }
@@ -210,7 +247,10 @@ class OnboardingController extends ChangeNotifier {
   IntakeSlots _news(IntakeSlots extracted) {
     T? news<T>(PlanAnswer answer, T? Function(IntakeSlots) of) {
       final T? value = of(extracted);
-      if (value == null || !_corrected.contains(answer)) return value;
+      if (value == null ||
+          !(_corrected.contains(answer) || _picked.contains(answer))) {
+        return value;
+      }
       return _said.any((s) => sameSlotValue(of(s), value)) ? null : value;
     }
 
@@ -241,10 +281,18 @@ class OnboardingController extends ChangeNotifier {
     );
   }
 
+  static PlanAnswer? _named(String? slot) {
+    for (final PlanAnswer answer in PlanAnswer.values) {
+      if (answer.slot == slot) return answer;
+    }
+    return null;
+  }
+
   Future<void> _turn() async {
     _busy = true;
     _error = null;
     _canRetry = false;
+    _asking = null;
     notifyListeners();
     try {
       final turn = await _coach.intake(slots: _slots, history: _messages);
@@ -252,12 +300,26 @@ class OnboardingController extends ChangeNotifier {
       _messages.add(reply);
       // Model proposes, Dart disposes: merge overlays only the non-null slots.
       final before = _slots;
-      _slots = _slots.merge(_news(turn.extracted));
+      IntakeSlots news = _news(turn.extracted);
+      // What was picked on this turn is the phone's, however its words were
+      // read back.
+      for (final PlanAnswer answer in _picking) {
+        news = withAnswer(news, answer, const IntakeSlots());
+      }
+      _slots = _slots.merge(news);
       _said.add(turn.extracted);
       for (final answer in answersChanged(before, _slots)) {
         _heardIn[answer] = reply;
         _corrected.remove(answer);
+        _picked.remove(answer);
       }
+      // A pick is shown under the reply that followed it, as a typed answer is.
+      for (final PlanAnswer answer in _picking) {
+        _heardIn[answer] = reply;
+        _picked.add(answer);
+      }
+      _picking.clear();
+      _asking = _named(turn.asking);
       // A date heard again after the race was taken out is the race back.
       if (_slots.eventDate != null) _raceRemoved = false;
     } on CoachException catch (e) {

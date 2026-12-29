@@ -84,20 +84,34 @@ Future<void> _pickRace(
   required OnboardingController controller,
   required DateTime now,
 }) async {
+  final DateTime? picked = await pickRaceDay(
+    context,
+    slots: controller.slots,
+    now: now,
+  );
+  if (picked != null) controller.setRace(picked);
+}
+
+/// The calendar a race day is picked on: from today, two years on, opening on
+/// the day already given or twelve weeks out.
+Future<DateTime?> pickRaceDay(
+  BuildContext context, {
+  required IntakeSlots slots,
+  required DateTime now,
+}) {
   final DateTime first = DateTime(now.year, now.month, now.day);
-  final DateTime last = first.add(const Duration(days: 365 * 2));
-  final DateTime at =
-      controller.slots.eventDate ?? first.add(const Duration(days: 84));
-  final DateTime? picked = await pickDate(
+  return pickDate(
     context,
     title: PlanAnswer.race.label,
     // A date heard wrong can be one the calendar does not have.
-    initial: at,
+    // Twelve weeks on by the calendar. Counted in hours, it is the day before
+    // when the clocks go back in between.
+    initial:
+        slots.eventDate ?? DateTime(first.year, first.month, first.day + 84),
     first: first,
-    last: last,
+    last: first.add(const Duration(days: 365 * 2)),
     today: first,
   );
-  if (picked != null) controller.setRace(picked);
 }
 
 /// The frame of a fix: the handle, what is being changed, the way to change it,
@@ -389,13 +403,6 @@ class _FarSheetState extends State<_FarSheet> with _Saves<_FarSheet> {
     _ => slots.longestRecentMeters,
   }, widget.unit);
 
-  static const List<(String, double)> _races = <(String, double)>[
-    ('5K', 5000),
-    ('10K', 10000),
-    ('Half', 21097.5),
-    ('Marathon', 42195),
-  ];
-
   @override
   IntakeSlots get value {
     final double? far = _far.meters;
@@ -419,8 +426,8 @@ class _FarSheetState extends State<_FarSheet> with _Saves<_FarSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final int chosen = _races.indexWhere(
-      (r) => figureOf(r.$2, widget.unit) == _far.text.text.trim(),
+    final int chosen = raceDistances.indexWhere(
+      (r) => figureOf(r.meters, widget.unit) == _far.text.text.trim(),
     );
     return frame(
       title: answer.label,
@@ -436,10 +443,13 @@ class _FarSheetState extends State<_FarSheet> with _Saves<_FarSheet> {
             // Two by two: four across, "Marathon" breaks on a small phone.
             PillGrid(
               across: 2,
-              labels: <String>[for (final r in _races) r.$1],
+              labels: <String>[for (final r in raceDistances) r.label],
               chosen: <int>{if (chosen >= 0) chosen},
               onTap: (i) => touch(
-                () => _far.text.text = figureOf(_races[i].$2, widget.unit),
+                () => _far.text.text = figureOf(
+                  raceDistances[i].meters,
+                  widget.unit,
+                ),
               ),
             ),
             const SizedBox(height: AppSpacing.lg),

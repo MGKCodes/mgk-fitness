@@ -38,6 +38,15 @@ enum PlanAnswer {
   final String label;
 }
 
+/// The distances most races are: on a button, and as a runner says them.
+const List<({String label, String said, double meters})> raceDistances =
+    <({String label, String said, double meters})>[
+      (label: '5K', said: 'A 5K', meters: 5000),
+      (label: '10K', said: 'A 10K', meters: 10000),
+      (label: 'Half', said: 'A half marathon', meters: 21097.5),
+      (label: 'Marathon', said: 'A marathon', meters: 42195),
+    ];
+
 // ---- one answer in the slots ------------------------------------------------
 
 /// The slots [answer] is made of, for comparing.

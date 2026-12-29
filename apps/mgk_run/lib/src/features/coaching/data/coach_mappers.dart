@@ -53,8 +53,10 @@ IntakeSlots intakeSlotsFromExtracted(Map<String, dynamic> m) => IntakeSlots(
 /// `extracted` degrades to an empty overlay rather than throwing.
 IntakeTurn intakeTurnFromResponse(Map<String, dynamic> res) {
   final extracted = res['extracted'];
+  final asking = res['asking'];
   return IntakeTurn(
     reply: res['reply'] is String ? res['reply'] as String : '',
+    asking: asking is String ? asking : null,
     extracted: intakeSlotsFromExtracted(
       extracted is Map<String, dynamic> ? extracted : const <String, dynamic>{},
     ),

@@ -121,6 +121,10 @@ class CoachService
   }) async => intakeTurnFromResponse(
     await _invokeConversation(<String, dynamic>{
       'surface': 'intake',
+      // This build hangs answers to tap under a question, so the coach is
+      // asked to say which one it asked. An app that does not send this is
+      // answered as it always was.
+      'ready_answers': true,
       'slots': intakeSlotsToContext(slots),
       'missing': slots.missingRequired.toList(),
       'history': <Map<String, String>>[

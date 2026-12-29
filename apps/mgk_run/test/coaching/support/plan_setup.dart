@@ -12,10 +12,17 @@ import 'package:mgk_units/mgk_units.dart';
 /// A coach that reads what it is told to, a turn at a time. The first is its
 /// greeting. Past the end it reads nothing new.
 class ScriptedCoach implements CoachClient {
-  ScriptedCoach(this.turns, {this.replies = const <String>[]});
+  ScriptedCoach(
+    this.turns, {
+    this.replies = const <String>[],
+    this.asking = const <String?>[],
+  });
 
   final List<IntakeSlots> turns;
   final List<String> replies;
+
+  /// Which answer each reply says it asked for. Past the end, it does not say.
+  final List<String?> asking;
 
   /// Thrown instead of the next reply, once.
   Object? fails;
@@ -38,6 +45,7 @@ class ScriptedCoach implements CoachClient {
     return IntakeTurn(
       reply: n < replies.length ? replies[n] : 'Question ${n + 1}?',
       extracted: n < turns.length ? turns[n] : const IntakeSlots(),
+      asking: n < asking.length ? asking[n] : null,
     );
   }
 }

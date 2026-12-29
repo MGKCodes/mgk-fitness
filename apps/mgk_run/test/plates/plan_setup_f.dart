@@ -202,10 +202,12 @@ void main() {
     PlanShape shape = PlanShape.block,
     CoachClient? client,
     int turnCap = 12,
+    List<String?> asking = const <String?>[],
   }) {
     coach = ScriptedCoach(
       <IntakeSlots>[const IntakeSlots(), for (final t in turns) t.heard],
       replies: <String>[greeting, for (final t in turns) t.reply],
+      asking: asking,
     );
     controller = OnboardingController(
       coach: client ?? coach,
@@ -253,6 +255,96 @@ void main() {
       then: (tester, _) => tellAll(tester, _raceTalk.take(n).toList()),
     );
   }
+  // --- Answers to tap, under the question the coach says it asked ------------
+
+  // The coach reads back what was tapped, as it would the same words typed.
+  final List<_Turn> picked = <_Turn>[
+    (
+      says: 'A half marathon',
+      heard: const IntakeSlots(goalDistanceMeters: 21097.5),
+      reply: 'A half is a good distance to train for. What day is the race?',
+    ),
+    (
+      says: 'Sunday 24 January 2027',
+      heard: IntakeSlots(eventDate: _race),
+      reply:
+          'Thirteen weeks is plenty. Which days of the week do you want to '
+          'run?',
+    ),
+    (
+      says: 'Tuesday, Thursday, Saturday and Sunday',
+      heard: const IntakeSlots(
+        daysPerWeek: 4,
+        availableWeekdays: <int>{2, 4, 6, 7},
+      ),
+      reply: 'Four days it is. How far do you run in a typical week now?',
+    ),
+  ];
+  const List<String?> asks = <String?>[
+    'goal',
+    'event_date',
+    'days_per_week',
+    'weekly_volume',
+  ];
+  Widget tapped() => talk(
+    picked,
+    greeting: "Let's get you ready for it. What distance is the race?",
+    asking: asks,
+  );
+  Future<void> tapDays(WidgetTester tester) async {
+    for (final String day in <String>['Tue', 'Thu', 'Sat', 'Sun']) {
+      await tester.tap(find.text(day));
+      await settle(tester);
+    }
+  }
+
+  at('ready-goal', tapped, every: true);
+  at(
+    'ready-race',
+    tapped,
+    then: (tester, _) async {
+      await tester.tap(find.text('Half'));
+      await settle(tester);
+    },
+  );
+  at(
+    'ready-days',
+    tapped,
+    every: true,
+    then: (tester, _) async {
+      await tester.tap(find.text('Half'));
+      await settle(tester);
+      unawaited(
+        controller.pick(
+          PlanAnswer.race,
+          picked[1].says,
+          (s) => withAnswer(s, PlanAnswer.race, IntakeSlots(eventDate: _race)),
+        ),
+      );
+      await settle(tester);
+      await tapDays(tester);
+    },
+  );
+  at(
+    'ready-days-sent',
+    tapped,
+    then: (tester, _) async {
+      await tester.tap(find.text('Half'));
+      await settle(tester);
+      unawaited(
+        controller.pick(
+          PlanAnswer.race,
+          picked[1].says,
+          (s) => withAnswer(s, PlanAnswer.race, IntakeSlots(eventDate: _race)),
+        ),
+      );
+      await settle(tester);
+      await tapDays(tester);
+      await tester.tap(find.text('Use these 4 days'));
+      await settle(tester);
+    },
+  );
+
   at(
     'heard-typing',
     () => talk(_raceTalk),

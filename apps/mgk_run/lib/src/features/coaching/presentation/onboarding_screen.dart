@@ -16,6 +16,7 @@ import 'coach_report_sheet.dart';
 import 'onboarding_controller.dart';
 import 'plan_answers.dart';
 import 'plan_setup_pieces.dart';
+import 'ready_answers.dart';
 
 /// The setup conversation: the coach asks, and **each answer is shown as it was
 /// understood, on a line that can be tapped to put it right** (ADR-0056).
@@ -91,6 +92,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   void initState() {
     super.initState();
     _c.addListener(_onChange);
+    _inputFocus.addListener(_onFocus);
     _seen = _c.messages.length;
     _c.start();
     // Come back to from the summary, it opens on the last thing said.
@@ -104,10 +106,16 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   @override
   void dispose() {
     _c.removeListener(_onChange);
+    _inputFocus.removeListener(_onFocus);
     _input.dispose();
     _inputFocus.dispose();
     _scroll.dispose();
     super.dispose();
+  }
+
+  /// The answers to tap give way to the keyboard, and come back when it goes.
+  void _onFocus() {
+    if (mounted) setState(() {});
   }
 
   void _onChange() {
@@ -122,6 +130,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     // An answer put right can make its line taller. At the end of the page,
     // stay there, or the coach's question is pushed under the field.
     final bool atEnd = _scroll.hasClients && _scroll.position.extentAfter < 1;
+    // A question with answers to tap is answered by tapping: the keyboard a
+    // typed answer left up would be standing where they go. The field is still
+    // there for anybody who would sooner type.
+    if (more && hasReadyAnswers(_c.asking)) _inputFocus.unfocus();
     setState(() {});
     if (more) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _showNewest());
@@ -255,12 +267,30 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   Widget _foot() {
     if (!_c.isFinished) {
-      return MessageComposer(
-        controller: _input,
-        focusNode: _inputFocus,
-        hintText: 'Type your answer',
-        enabled: _c.canSend,
-        onSend: _submit,
+      final PlanAnswer? asking = _c.asking;
+      final bool ready = hasReadyAnswers(asking) && !_inputFocus.hasFocus;
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          if (asking != null && ready) ...<Widget>[
+            ReadyAnswers(
+              // A new question starts with nothing tapped.
+              key: ValueKey<int>(_c.messages.length),
+              controller: _c,
+              asking: asking,
+              now: widget.now,
+            ),
+            const SizedBox(height: AppSpacing.md),
+          ],
+          MessageComposer(
+            controller: _input,
+            focusNode: _inputFocus,
+            hintText: ready ? 'Or type your answer' : 'Type your answer',
+            enabled: _c.canSend,
+            onSend: _submit,
+          ),
+        ],
       );
     }
     return Column(
