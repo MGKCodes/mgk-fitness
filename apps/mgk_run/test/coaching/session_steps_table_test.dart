@@ -38,6 +38,7 @@ void main() {
     UnitSystem unit = UnitSystem.metric,
     double width = 345,
     double textScale = 1,
+    SingleStep? current,
   }) => tester.pumpWidget(
     MaterialApp(
       theme: AppTheme.dark,
@@ -47,13 +48,53 @@ void main() {
           body: SingleChildScrollView(
             child: SizedBox(
               width: width,
-              child: SessionStepsTable(session: session, unit: unit),
+              child: SessionStepsTable(
+                session: session,
+                unit: unit,
+                inset: current == null ? 0 : RuledTable.bleed,
+                current: current,
+              ),
             ),
           ),
         ),
       ),
     ),
   );
+
+  testWidgets('on a run, the step under way is the row that is lifted out', (
+    tester,
+  ) async {
+    final PlannedSession reps = session(SessionKind.threshold, 8000);
+    final RepeatStep repeat = reps.steps.whereType<RepeatStep>().single;
+    List<bool> lifted() => tester
+        .widget<RuledTable>(find.byType(RuledTable))
+        .rows
+        .map((RuledRow row) => row.highlighted)
+        .toList();
+
+    await pump(tester, reps, width: 373);
+    expect(lifted(), everyElement(isFalse), reason: 'only on a run');
+
+    await pump(
+      tester,
+      reps,
+      width: 373,
+      current: reps.steps.first as SingleStep,
+    );
+    expect(lifted(), <bool>[true, false, false, false]);
+    await pump(tester, reps, width: 373, current: repeat.work);
+    expect(lifted(), <bool>[false, true, false, false]);
+    await pump(tester, reps, width: 373, current: repeat.recovery);
+    expect(lifted(), <bool>[false, false, true, false]);
+    await pump(
+      tester,
+      reps,
+      width: 373,
+      current: reps.steps.last as SingleStep,
+    );
+    expect(lifted(), <bool>[false, false, false, true]);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('reps: warm-up, the reps at their own range, jog, cool-down', (
     tester,

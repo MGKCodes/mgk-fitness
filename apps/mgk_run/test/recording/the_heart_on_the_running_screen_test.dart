@@ -49,7 +49,7 @@ void main() {
   ) async {
     final LiveRun run = await open(tester, heart: const HeartReading(152));
     expect(row, findsOneWidget);
-    expect(find.text('152'), findsOneWidget);
+    expect(find.text('152 bpm'), findsOneWidget);
     expect(
       find.bySemanticsLabel('Heart rate, 152 beats per minute'),
       findsOneWidget,
@@ -58,8 +58,8 @@ void main() {
     run.beat(const HeartReading(153));
     await tester.pump();
     await tester.pump();
-    expect(find.text('153'), findsOneWidget);
-    expect(find.text('152'), findsNothing);
+    expect(find.text('153 bpm'), findsOneWidget);
+    expect(find.text('152 bpm'), findsNothing);
     await run.stop();
   });
 
@@ -70,14 +70,14 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(find.text('--'), findsOneWidget);
-    expect(find.text('152'), findsNothing);
+    expect(find.text('152 bpm'), findsNothing);
     expect(find.bySemanticsLabel('Heart rate, no reading'), findsOneWidget);
     expect(tester.getTopLeft(row), before);
 
     run.beat(const HeartReading(149));
     await tester.pump();
     await tester.pump();
-    expect(find.text('149'), findsOneWidget);
+    expect(find.text('149 bpm'), findsOneWidget);
     await run.stop();
   });
 
