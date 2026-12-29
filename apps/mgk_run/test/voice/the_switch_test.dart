@@ -177,6 +177,33 @@ void main() {
     expect(find.text('On'), findsOneWidget);
   });
 
+  for (final (UnitSystem unit, String said, String unsaid)
+      in <(UnitSystem, String, String)>[
+        (UnitSystem.metric, 'each kilometre on other runs', 'mile'),
+        (UnitSystem.imperial, 'each mile on other runs', 'kilometre'),
+      ]) {
+    testWidgets('the sheet names the unit they run in: ${unit.name}', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark,
+          home: SettingsScreen(
+            unit: unit,
+            settings: InMemoryUnitSettings(),
+            auth: FakeAuthRepository(signedIn: true, email: 'sam@example.com'),
+            onSpokenCues: (_) {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Spoken cues'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining(said), findsOneWidget);
+      expect(find.textContaining(unsaid), findsNothing);
+    });
+  }
+
   group('kept in a file', () {
     late Directory folder;
     setUp(() => folder = Directory.systemTemp.createTempSync('cues'));

@@ -35,6 +35,56 @@ class YearGrid extends StatefulWidget {
   State<YearGrid> createState() => _YearGridState();
 }
 
+/// Fades the grid out at a side it carries on past.
+///
+/// A phone shows about five of the twelve months, and a grid that ends on a
+/// whole column says that is all there is. A mask rather than a strip of
+/// colour: there is a photograph behind.
+///
+/// Always the mask, with nothing faded where there is nothing more, so the
+/// grid under it is never taken out and put back as that changes.
+class _MoreEitherSide extends StatelessWidget {
+  const _MoreEitherSide({required this.scroll, required this.child});
+
+  final ScrollController scroll;
+  final Widget child;
+
+  static const double _extent = 28;
+  static const Color _gone = Color(0x00000000);
+  static const Color _there = Color(0xFF000000);
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: scroll,
+    child: child,
+    builder: (BuildContext context, Widget? child) {
+      final bool laidOut =
+          scroll.hasClients && scroll.position.hasContentDimensions;
+      final bool before = laidOut && scroll.offset > 0.5;
+      final bool after =
+          laidOut && scroll.offset < scroll.position.maxScrollExtent - 0.5;
+      return ShaderMask(
+        blendMode: BlendMode.dstIn,
+        shaderCallback: (Rect box) {
+          final double edge = box.width <= 0
+              ? 0
+              : (_extent / box.width).clamp(0.0, 0.5);
+          return LinearGradient(
+            colors: <Color>[
+              before ? _gone : _there,
+              _there,
+              _there,
+              after ? _gone : _there,
+            ],
+            stops: <double>[0, edge, 1 - edge, 1],
+          ).createShader(box);
+        },
+        child: child,
+      );
+    },
+  );
+}
+
 class _YearGridState extends State<YearGrid> {
   final ScrollController _scroll = ScrollController();
 
@@ -104,24 +154,27 @@ class _YearGridState extends State<YearGrid> {
               const _WeekdayGutter(),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
-                child: SingleChildScrollView(
-                  controller: _scroll,
-                  scrollDirection: Axis.horizontal,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      _MonthRow(weeks: widget.weeks),
-                      Row(
-                        children: <Widget>[
-                          for (final List<RunYearDay> week in widget.weeks)
-                            Column(
-                              children: <Widget>[
-                                for (final RunYearDay day in week) _cell(day),
-                              ],
-                            ),
-                        ],
-                      ),
-                    ],
+                child: _MoreEitherSide(
+                  scroll: _scroll,
+                  child: SingleChildScrollView(
+                    controller: _scroll,
+                    scrollDirection: Axis.horizontal,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        _MonthRow(weeks: widget.weeks),
+                        Row(
+                          children: <Widget>[
+                            for (final List<RunYearDay> week in widget.weeks)
+                              Column(
+                                children: <Widget>[
+                                  for (final RunYearDay day in week) _cell(day),
+                                ],
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),

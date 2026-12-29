@@ -58,6 +58,28 @@ void main() {
     expect(standing.detail, contains('up from'));
   });
 
+  test('a month of running is written in whole kilometres, and a little of '
+      'it to a tenth', () {
+    // 64.0 km against 36.0 km: a tenth is noise at that size.
+    final standing = read(<RunSummary>[
+      ...block(count: 8, meters: 8000, startDaysAgo: 2),
+      ...block(count: 6, meters: 6000, startDaysAgo: 30),
+    ]);
+    expect(standing.detail, contains('64 km in the last four weeks'));
+    expect(standing.detail, contains('up from 36 km'));
+    expect(standing.detail, isNot(contains('64.0')));
+    // What the model may say back is what the card says, or the tenth.
+    expect(standing.facts.allowedNumbers, containsAll(<num>[64, 36]));
+
+    // Under ten the tenth is most of the number.
+    final little = read(<RunSummary>[
+      ...block(count: 1, meters: 4200, startDaysAgo: 2),
+      ...block(count: 1, meters: 9300, startDaysAgo: 30),
+    ]);
+    expect(little.detail, contains('4.2 km in the last four weeks'));
+    expect(little.detail, contains('9.3 km'));
+  });
+
   test('less than the month before reads as easing, and does not scold', () {
     final standing = read(<RunSummary>[
       ...block(count: 3, meters: 5000, startDaysAgo: 2),
@@ -210,8 +232,9 @@ void main() {
         ...block(count: 6, meters: 6000, startDaysAgo: 30),
       ]);
 
-      expect(standing.factSheet, contains('64.0'));
-      expect(standing.factSheet, contains('36.0'));
+      // As the card writes them, so the two cannot disagree.
+      expect(standing.factSheet, contains('64 km'));
+      expect(standing.factSheet, contains('36 km'));
       expect(standing.factSheet, contains('up'));
       // The model is told what it may not claim, not left to infer it.
       expect(standing.factSheet, contains('No records were set'));

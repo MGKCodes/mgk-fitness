@@ -94,6 +94,41 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    testWidgets('opens on the present, and fades where there is more', (
+      tester,
+    ) async {
+      await pump(tester, <RunSummary>[run(DateTime(2026, 8, 19), 8000)]);
+
+      // Fifty-three weeks do not fit a phone. It opens at the newest end, and
+      // the older months are behind a faded left edge, which is all that says
+      // they are there.
+      final ScrollableState scroller = tester.state<ScrollableState>(
+        find.descendant(
+          of: find.byType(YearGrid),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      expect(scroller.position.maxScrollExtent, greaterThan(0));
+      expect(scroller.position.pixels, scroller.position.maxScrollExtent);
+      expect(
+        find.descendant(
+          of: find.byType(YearGrid),
+          matching: find.byType(ShaderMask),
+        ),
+        findsOneWidget,
+      );
+
+      // Dragged back, the grid under the mask is the same one, where it was
+      // left.
+      await tester.drag(find.byType(Scrollable).first, const Offset(200, 0));
+      await tester.pumpAndSettle();
+      expect(scroller.mounted, isTrue);
+      expect(
+        scroller.position.pixels,
+        lessThan(scroller.position.maxScrollExtent),
+      );
+    });
+
     testWidgets('names the days, so a row is identifiable', (tester) async {
       await pump(tester, <RunSummary>[run(DateTime(2026, 8, 19), 8000)]);
 

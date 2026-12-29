@@ -129,12 +129,8 @@ class TrainingStanding {
     final paceLine = _paceLine(recent, prior, unit);
     final consistency = _consistencyLine(weeksRun);
 
-    final volume =
-        '${Distance.meters(recentMeters).format(unit, fractionDigits: 1)} '
-        'in the last four weeks';
-    final against = Distance.meters(
-      priorMeters,
-    ).format(unit, fractionDigits: 1);
+    final volume = '${_written(recentMeters, unit)} in the last four weeks';
+    final against = _written(priorMeters, unit);
 
     final change = priorMeters == 0
         ? 1.0
@@ -206,9 +202,7 @@ class TrainingStanding {
     List<RunSummary> sorted,
     UnitSystem unit,
   ) {
-    final total = Distance.meters(
-      _totalMeters(sorted),
-    ).format(unit, fractionDigits: 1);
+    final total = _written(_totalMeters(sorted), unit);
     final count = sorted.length;
     return TrainingStanding(
       headline: 'Getting started',
@@ -221,6 +215,7 @@ class TrainingStanding {
         allowedNumbers: <num>{
           count,
           Distance.meters(_totalMeters(sorted)).inDisplayUnit(unit),
+          _asWritten(Distance.meters(_totalMeters(sorted)).inDisplayUnit(unit)),
         },
       ),
       factSheet:
@@ -248,6 +243,9 @@ class TrainingStanding {
       allowedNumbers: <num>{
         _round1(recent),
         _round1(prior),
+        // As the card writes them, which from ten up is the whole number.
+        _asWritten(recent),
+        _asWritten(prior),
         // The window itself, so "4 weeks" written in digits is not a lie.
         4,
         weeksRun,
@@ -289,6 +287,22 @@ class TrainingStanding {
   }
 
   static double _round1(double v) => (v * 10).round() / 10;
+
+  /// A distance as the card writes it: whole from ten up, where a tenth is
+  /// noise on a month of running, and to a tenth under that, where the tenth
+  /// is most of the number. The rule the lifetime total on You is written by.
+  static String _written(double meters, UnitSystem unit) {
+    final distance = Distance.meters(meters);
+    return distance.format(
+      unit,
+      fractionDigits: _round1(distance.inDisplayUnit(unit)) >= 10 ? 0 : 1,
+    );
+  }
+
+  /// The number [_written] puts on the page, for the check on what the model
+  /// says back.
+  static num _asWritten(double shown) =>
+      _round1(shown) >= 10 ? shown.round() : _round1(shown);
 
   /// Pace in the unit it will be written in, as whole seconds.
   ///

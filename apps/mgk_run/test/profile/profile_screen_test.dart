@@ -298,10 +298,14 @@ void main() {
     ) async {
       await pump(tester, log: <RunSummary>[tenK], now: monday);
 
-      expect(find.text('57:25'), findsOneWidget);
+      // Twice each: with one run at a distance the best and the typical are
+      // the same stretch.
+      expect(find.text('57:25'), findsNWidgets(2));
       // The run's own time is on the page — it is in the log row — but it must
       // not be standing in the 10K slot.
-      expect(find.text('27:41'), findsOneWidget);
+      expect(find.text('27:41'), findsNWidgets(2));
+      expect(find.text('Best'), findsOneWidget);
+      expect(find.text('Typical'), findsOneWidget);
     });
 
     testWidgets('a distance never run shows the row and no figure', (
@@ -311,12 +315,13 @@ void main() {
 
       expect(find.text('Half marathon'), findsOneWidget);
       expect(find.text('Marathon'), findsOneWidget);
-      // Two dashes, one per unrun distance, and no invented time beside either.
-      expect(find.text('—'), findsNWidgets(2));
+      // Two dashes for each unrun distance, its best and its typical, and no
+      // invented time in any of the four.
+      expect(find.text('—'), findsNWidgets(4));
     });
 
-    testWidgets('several runs at one distance average, rather than the best '
-        'standing alone', (tester) async {
+    testWidgets('several runs at one distance show the best, and the average '
+        'beside it', (tester) async {
       final slower = RunSummary(
         startedAt: DateTime(2026, 8, 10, 8),
         duration: const Duration(minutes: 30),
@@ -331,15 +336,28 @@ void main() {
 
       await pump(tester, log: <RunSummary>[tenK, slower], now: monday);
 
-      // 27:41 and 28:03 average to 27:52. **The best is deliberately not the
-      // figure here.** A lifetime best is one day, by construction the
-      // untypical one, and for most runners a number set once and not
-      // repeatable — which makes it a poor answer to "what is my 5K". The
-      // average moves with the training, and the bests are still computed and
-      // still kept for a view that is about records.
-      expect(find.text('27:52'), findsOneWidget);
-      expect(find.text('27:41'), findsNothing);
+      // 27:41 and 28:03 average to 27:52. The best is what a runner opens
+      // Records for. It is also one day, by construction the untypical one,
+      // so the average, which moves with the training, stands beside it. The
+      // slower run is neither.
+      Finder inTheRowOf(String name, String time) => find.descendant(
+        of: find
+            .ancestor(of: find.text(name), matching: find.byType(Row))
+            .first,
+        matching: find.text(time),
+      );
+      expect(inTheRowOf('5K', '27:41'), findsOneWidget);
+      expect(inTheRowOf('5K', '27:52'), findsOneWidget);
       expect(find.text('28:03'), findsNothing);
+      // Best first: the column under "Best" is the one to its left.
+      expect(
+        tester.getCenter(find.text('27:41')).dx,
+        lessThan(tester.getCenter(find.text('27:52')).dx),
+      );
+      expect(
+        tester.getTopRight(find.text('27:41')).dx,
+        moreOrLessEquals(tester.getTopRight(find.text('Best')).dx, epsilon: 1),
+      );
     });
 
     testWidgets('a hand-logged race sets no record, and the page says why', (
@@ -360,10 +378,10 @@ void main() {
         now: DateTime(2026, 5, 5, 9),
       );
 
-      // Four dashes: every record, including the marathon they just ran. The
-      // run's own 3:48:00 is on the page in the log row below, and nowhere near
-      // the marathon slot.
-      expect(find.text('—'), findsNWidgets(4));
+      // Eight dashes: the best and the typical of every record, including
+      // the marathon they just ran. The run's own 3:48:00 is on the page in
+      // the log row below, and nowhere near the marathon slot.
+      expect(find.text('—'), findsNWidgets(8));
       expect(
         find.textContaining('counts towards none of them'),
         findsOneWidget,
@@ -422,7 +440,9 @@ void main() {
         profile: training(goal: 42195, event: DateTime(2026, 11, 1)),
       );
 
-      expect(beside('Goal', '42 km'), findsOneWidget);
+      // By its name, as the records are, and not "42 km".
+      expect(beside('Goal', 'Marathon'), findsOneWidget);
+      expect(find.text('42 km'), findsNothing);
       expect(beside('To go', '69 days'), findsOneWidget);
       expect(find.text('Event was'), findsNothing);
     });
@@ -437,6 +457,12 @@ void main() {
 
       expect(beside('Event was', '8 d ago'), findsOneWidget);
       expect(find.text('To go'), findsNothing);
+    });
+
+    testWidgets('a goal with no name is its distance', (tester) async {
+      await pump(tester, log: runs, now: now, profile: training(goal: 30000));
+
+      expect(beside('Goal', '30 km'), findsOneWidget);
     });
 
     testWidgets('no race and no distance says so', (tester) async {

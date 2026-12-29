@@ -386,6 +386,22 @@ Widget _figure(String? value) => Text(
   ),
 );
 
+/// A column of times in the records, wide enough for a marathon's.
+const double _timeColumn = 88;
+
+/// Room before a time, inside its column. A column of times fills with larger
+/// text, and two of them side by side then read as one number.
+Widget _apart(Widget child) => Padding(
+  padding: const EdgeInsets.only(left: AppSpacing.md),
+  child: child,
+);
+
+/// What a column of the records is called.
+Widget _columnName(String text) => Text(
+  text,
+  style: AppType.text(13, weight: FontWeight.w500, color: AppColors.textBody),
+);
+
 RuledRow _row(String name, String? value) => RuledRow(
   height: 44,
   cells: <RuledCell>[RuledCell(_name(name)), RuledCell.fit(_figure(value))],
@@ -832,7 +848,8 @@ class _OutcomeMark extends StatelessWidget {
 /// things. The first two rows are facts about **whole runs** — the longest one, and
 /// the best average pace over one. The table under them is the fastest
 /// continuous 5 km, 10 km, half or full found **inside** a run, cut from the
-/// trace when the run finished (ADR-0026). Putting a 10K time in the row under
+/// trace when the run finished (ADR-0026), and beside it what that distance
+/// usually takes. Putting a 10K time in the row under
 /// "longest run" would invite the reading the whole design exists to refuse:
 /// that a 10.18 km run's 58:28 is a 10K record. It is not; the 10K inside it
 /// was about a minute quicker.
@@ -890,22 +907,15 @@ class _Records extends StatelessWidget {
           ],
         ),
         const SizedBox(height: AppSpacing.md),
-        // **Named, because it is not a table of bests.** A best is one day, by
-        // construction the untypical one. What moves with the training is the
-        // average.
+        // **Both, and each named.** The best is what a runner opens Records
+        // for. It is also one day, by construction the untypical one, and what
+        // moves with the training is the average, so that stands beside it.
         RuledTable(
           header: RuledHeader(
             cells: <RuledCell>[
-              RuledCell(
-                Text(
-                  'Typical',
-                  style: AppType.text(
-                    13,
-                    weight: FontWeight.w500,
-                    color: AppColors.textBody,
-                  ),
-                ),
-              ),
+              const RuledCell(SizedBox.shrink()),
+              RuledCell.end(_timeColumn, _apart(_columnName('Best'))),
+              RuledCell.end(_timeColumn, _apart(_columnName('Typical'))),
             ],
           ),
           rows: <RuledRow>[
@@ -914,9 +924,30 @@ class _Records extends StatelessWidget {
               // more accurate than "21 km". Never null for these four, but the
               // fallback is a distance rather than a crash if a fifth is ever
               // added to one list and not the other.
-              _row(
-                raceName(meters) ?? formatPrescribed(meters, UnitSystem.metric),
-                stats.averageEffortAt(meters)?.hoursMinutesSeconds,
+              RuledRow(
+                height: 44,
+                cells: <RuledCell>[
+                  RuledCell(
+                    _name(
+                      raceName(meters) ??
+                          formatPrescribed(meters, UnitSystem.metric),
+                    ),
+                  ),
+                  RuledCell.end(
+                    _timeColumn,
+                    _apart(
+                      _figure(stats.bestEffortAt(meters)?.hoursMinutesSeconds),
+                    ),
+                  ),
+                  RuledCell.end(
+                    _timeColumn,
+                    _apart(
+                      _figure(
+                        stats.averageEffortAt(meters)?.hoursMinutesSeconds,
+                      ),
+                    ),
+                  ),
+                ],
               ),
           ],
         ),
@@ -926,10 +957,11 @@ class _Records extends StatelessWidget {
         if (stats.hasRecordlessRuns) ...<Widget>[
           const SizedBox(height: AppSpacing.md),
           Text(
-            'Averaged from your routes, over every unbroken stretch of '
-            'each distance inside a run, and not from the runs’ own '
-            'times. A race counts its official time. Any other run '
-            'without a route counts towards none of them.',
+            'Read from your routes, over every unbroken stretch of each '
+            'distance inside a run, and not from the runs’ own times: the '
+            'fastest of them, and their average. A race counts its '
+            'official time. Any other run without a route counts towards '
+            'none of them.',
             style: AppType.text(14, color: AppColors.textLabel, line: 20),
           ),
         ],
@@ -951,7 +983,6 @@ class _Goal extends StatelessWidget {
     // Both are optional: a runner keeping a rhythm has neither a goal distance
     // nor a race day, and the table says so rather than inventing them.
     final goalMeters = profile.goalDistanceMeters;
-    final goal = goalMeters == null ? null : Distance.meters(goalMeters);
     final event = profile.eventDate;
     final days = event == null ? null : daysBetweenDates(now, event);
 
@@ -962,9 +993,11 @@ class _Goal extends StatelessWidget {
         const SizedBox(height: AppSpacing.md),
         RuledTable(
           rows: <RuledRow>[
+            // By its name where it has one, as the records above are: "42 km"
+            // is short of a marathon, and nobody trains for "42 km".
             _row(
               'Goal',
-              goal?.format(unit, fractionDigits: goal.kilometers >= 10 ? 0 : 1),
+              goalMeters == null ? null : describeGoal(goalMeters, unit),
             ),
             _row(
               days == null ? 'Race day' : (days < 0 ? 'Event was' : 'To go'),

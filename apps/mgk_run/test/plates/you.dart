@@ -385,6 +385,15 @@ void main() {
     );
   });
 
+  testWidgets('its records', (tester) async {
+    await draw(
+      tester,
+      'you-records',
+      _full(),
+      then: (t) => bring(t, 'Records'),
+    );
+  });
+
   testWidgets('its records and year with large text', (tester) async {
     await draw(
       tester,

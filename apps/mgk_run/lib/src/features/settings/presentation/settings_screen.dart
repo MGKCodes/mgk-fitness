@@ -559,8 +559,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         title: 'Spoken cues',
         detail:
             'Run says each step as it starts, when your pace is off, and '
-            'each kilometre or mile on other runs. Music goes quiet while it '
-            'speaks.',
+            'each ${_unit == UnitSystem.metric ? 'kilometre' : 'mile'} on '
+            'other runs. Music goes quiet while it speaks.',
         selected: _spoken,
         options: const <(bool, String)>[(false, 'Off'), (true, 'On')],
       ),
