@@ -60,10 +60,10 @@ screen.
 | L4 | Finished, with "How did it feel?" | Done |
 | L5 | Plan | Done |
 | L6 | Coach: the conversation, and a proposed change as rows of the sheet | Done, but for a proposed change in the conversation, which needs the coach function |
-| L7 | You | Done, but for health, which is H1 |
+| L7 | You | Done. A past session shows what Health measured (H2); You itself has no health figures |
 | L8 | The screens behind those: workouts, history, a movement, settings, sign in, the sales screen, photos, the menus and the questions asked before something goes | Done. The steps of signing in, the sales screen's cards, the deletion choice and the question asked of a second account are drawn in mgk_ui and take only Lift's type, fields and buttons |
-| H1 | Health: the ask, and what is read | Native side and paperwork written, uncompiled; Dart side waits on `mgk_health` |
-| H2 | Heart rate in a session, and the workout saved to Health | |
+| H1 | Health: the ask, and what is read | Dart side built and tested; native side uncompiled; first proven at a device build |
+| H2 | Heart rate in a session, and the workout saved to Health | Dart side built and tested; native side uncompiled; first proven at a device build. When a workout runs is [decision 0017](decisions/0017-a-workout-belongs-to-a-session-that-is-being-trained.md), for a ruling |
 
 ## Health: what is needed outside the code
 
@@ -88,20 +88,15 @@ App ID's capabilities, so the one in use does not carry it.
       uploaded by hand and is not fetched. The steps are as in
       [store-setup.md](store-setup.md), 7b.
 
-### For whoever builds the Dart side
+### What the Dart side settled, and what it left
 
-- Lift's iOS target is 13.0. The `health` plugin (13.2.0) needs 14.0 and Run
-  is on 15.0, so Lift's target goes up when the plugin arrives. That ends
-  updates for phones on iOS 13, and on 14 if it goes to 15: ask first.
-- The accepted drawing of the ask has a row for body weight. The ruling covers
-  heart rate and active energy, and the purpose string names only those. Drop
-  the row, or have it ruled in and the string changed with it.
-- The practice set in the walkthrough must not start a workout or ask for
-  Health.
-- A lift session can be left open and resumed after the app has been closed. A
-  run cannot. `endLeftover` ends and discards what iOS kept, so a resumed
-  session needs a rule: measure again from there, or show no figures.
-- A session forgotten overnight must not keep a workout running all night.
+- Lift's iOS target went from 13.0 to 15.0, to match Run: the `health` plugin
+  (13.2.0) needs 14.0. That ends updates for phones on iOS 13 and 14. Android's
+  went from API 24 to 26, which the plugin needs, and ends them for Android 7.
+- The drawing's row for body weight was dropped: nothing in Lift would show it.
+- A session opened again after the app was closed, and one forgotten
+  overnight, have their rules in
+  [decision 0017](decisions/0017-a-workout-belongs-to-a-session-that-is-being-trained.md).
 - Starting a workout may end one another app is running, as a comment in Run's
   code warns. A lifter recording on a watch would lose theirs, or have the
   session in Health twice.
@@ -141,6 +136,8 @@ iOS 26 or later, with something worn that measures heart rate.
 - [ ] Refuse everything: the session logs and finishes as before, with no
       figures, no zeros and no error.
 - [ ] Discard a session: nothing is saved to Health.
+- [ ] Leave a session for an hour with no set, phone locked: the workout ends
+      by itself, and finishing the session still gives its figures.
 - [ ] Close the app in the middle of a session: iOS may keep the workout until
       Lift is opened again. After opening it nothing is left running and
       nothing was saved.
@@ -202,6 +199,9 @@ declare to Play for this. The existing health apps declaration, that Lift is a
 fitness tracker, stays as it is in [store-listing.md](store-listing.md). If the
 shared package's plugin adds a health permission to the merged release
 manifest, it has to be taken out there: read the merged one, not only ours.
+Run's merged one, with the same plugin, has no health permission. It gains one
+exported service, `HealthDataSdkService`, from Google's Health Connect library.
+Lift's has not been built and read yet.
 
 ## Rules for whoever builds a piece
 
