@@ -376,7 +376,9 @@ class HomeShell extends StatefulWidget {
   @visibleForTesting
   final TourStep walkthroughFrom;
 
-  /// The clock the coach's brief is written by. A test sets its own.
+  /// The shell's clock: the day Today is worked out for, and the one the
+  /// coach's brief and its lines on the screens are written by. A test sets
+  /// its own.
   final DateTime Function() now;
 
   @override

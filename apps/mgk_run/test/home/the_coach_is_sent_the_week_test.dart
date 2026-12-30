@@ -291,6 +291,9 @@ void main() {
     final brief = await ask(
       tester,
       store: store,
+      // Counted from the question: the shell reads the same clock to work out
+      // Today when it opens, and those readings are not the brief's.
+      beforeAsking: () => reads = 0,
       clock: () =>
           reads++ == 0 ? monday.subtract(const Duration(seconds: 1)) : monday,
     );

@@ -25,7 +25,7 @@ mixin _ShellToday
     final run = _allRuns.firstOrNull;
     final week = _thisWeek;
     if (run == null || week == null) return null;
-    final now = DateTime.now();
+    final now = widget.now();
     if (run.startedAt.isBefore(mondayOf(now))) return null;
     final session = week.runOn(run.startedAt.weekday);
     if (session == null) return null;
@@ -178,7 +178,7 @@ mixin _ShellToday
     // One reading of the clock for everything derived from it, the same reason
     // [PlanRepository.today] takes one: a countdown and a week number that
     // disagree about the day are worse than either being absent.
-    final now = DateTime.now();
+    final now = widget.now();
     try {
       var plan = await _plans.load();
       // **The runner who never races.** A block whose race is long past and
@@ -364,12 +364,14 @@ mixin _ShellToday
   int? get _daysToRace {
     final profile = _planProfile;
     if (profile == null || shapeOf(profile) != PlanShape.block) return null;
-    return daysBetweenDates(DateTime.now(), profile.eventDate!);
+    return daysBetweenDates(widget.now(), profile.eventDate!);
   }
 
   /// The Today tab, with everything it draws handed to it.
   Widget _buildHomeTab(BuildContext context, RunnerStats stats) {
     return HomeTab(
+      // The shell's clock, as everything else Today is worked out from.
+      now: widget.now(),
       access: _access,
       onRecord: () => _startRun(context, withSession: false),
       onStartSession: () => _startRun(context),

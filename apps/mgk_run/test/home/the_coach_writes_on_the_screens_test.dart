@@ -310,6 +310,17 @@ void main() {
     testWidgets('yesterday’s line is not shown today', (tester) async {
       await aPlan();
       await open(tester);
+      // Wednesday's session is run that evening. Left unrun, Friday would open
+      // on the question about a missed session, which has no line of its own.
+      await tester.runAsync(
+        () => RunEditor(db: db).add(
+          RunDraft(
+            startedAt: DateTime(2026, 12, 23, 18),
+            duration: const Duration(minutes: 44),
+            distanceMeters: 8000,
+          ),
+        ),
+      );
       coach.instead = const ScreenNoAnswer();
       clock = DateTime(2026, 12, 25, 9);
       await open(tester);

@@ -30,6 +30,10 @@ abstract class _ShellBase extends State<HomeShell> {
     generator: widget.planClient == null
         ? null
         : PlanService(client: widget.planClient!),
+    // The shell's clock, so the day Today is drawn for is the day the coach's
+    // lines are written for. They were two clocks, and a test that pinned one
+    // to a Wednesday passed only on the weekdays its plan had a run.
+    now: widget.now,
   );
 
   /// The coach's memory, built once here for the same reason [_plans] is: a
