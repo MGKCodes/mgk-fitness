@@ -339,7 +339,11 @@ workflows:
         # for the same reason the bundle id is — the app's name is not settled
         # and this one does not need to care.
         - mgk_fitness_run_env
-      flutter: stable
+      # A version, not the channel. The lock file resolves on 3.50.4 and did
+      # not on the stable before it, so "stable" moving again could stop a
+      # release build on a day nothing in the repo changed. Raise this in the
+      # same commit as the lock file.
+      flutter: 3.50.4
       xcode: latest
       cocoapods: default
     scripts:
@@ -564,7 +568,11 @@ workflows:
         - $CM_BUILD_DIR/apps/mgk_run/ios/Pods
     working_directory: apps/mgk_run
     environment:
-      flutter: stable
+      # A version, not the channel. The lock file resolves on 3.50.4 and did
+      # not on the stable before it, so "stable" moving again could stop a
+      # release build on a day nothing in the repo changed. Raise this in the
+      # same commit as the lock file.
+      flutter: 3.50.4
       xcode: latest
       cocoapods: default
     scripts:
@@ -1009,7 +1017,11 @@ workflows:
     # cheaper today. Revisit if Android builds become frequent enough that the
     # per-minute difference outweighs the subscription.
     instance_type: mac_mini_m2
-    max_build_duration: 30
+    # 45, as the iOS release has. It was 30. Run 2.0.0 moves to Gradle 9.5 and
+    # the Android Gradle Plugin 9.3, and the first build with new tools fills
+    # every cache from nothing. Still a cap on waste and not a target: a build
+    # is billed for what it takes.
+    max_build_duration: 45
     cache:
       cache_paths:
         - $HOME/.pub-cache
@@ -1076,7 +1088,11 @@ workflows:
         # build over a credential it never read. If publishing is ever turned
         # back off, comment this out with it.
         - mgk_fitness_play
-      flutter: stable
+      # A version, not the channel. The lock file resolves on 3.50.4 and did
+      # not on the stable before it, so "stable" moving again could stop a
+      # release build on a day nothing in the repo changed. Raise this in the
+      # same commit as the lock file.
+      flutter: 3.50.4
       java: 17
     scripts:
       # Byte-for-byte the same generation step as the iOS workflow. It is
