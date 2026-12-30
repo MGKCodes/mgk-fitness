@@ -237,6 +237,19 @@ saved steps reach the backup the next time that week is saved.
 The step and pace lines of 5.2, spoken, with other audio ducked. Text to speech
 on the phone, no model call, works offline. Last package, free to slip.
 
+**The voice, since 30 December.** The owner heard the phone's own voice on a
+phone and called it robotic, heard eight others, and chose one: Kokoro's
+British voice `bm_fable`. Kokoro is an open speech model (Apache 2.0) run once
+on a PC by `tool/cue_voice/make_clips.py`; nothing of it is in the app. What
+ships is 4,553 short clips under `assets/voice/fable`, and the app joins
+a line from them (`cue_clips.dart` says which, `clip_voice.dart` joins them,
+`plugin_line_player.dart` plays the result). A line with anything in it that
+has no clip (a session the runner named, a pace outside the recorded range) is
+said whole by the phone's own voice, as before. Still no model call, nothing
+sent, works offline. One voice, no choice of voices. The clips add 26 MB to
+the app. **Not heard on a phone, and the player is not compiled for
+iOS until the release build.**
+
 ### 5.5 Heart rate and calories (D5)
 
 **What is known**, read on 22 December 2026:
@@ -464,7 +477,7 @@ passes it, and for a screen, Matthew has seen its plates.
 | | Package | Agent | Needs |
 |---|---|---|---|
 | R1 **P** | **Wording half done 23 December**, on `run/r1-words`, not yet reviewed or read by Matthew: the policy, terms, disclaimer, `compliance.md`, the in-app policy, the Health step of the intro, the Settings row, both Health purpose strings, and the generated pages. The version 2 question is drafted below. **App half built 23 December**, on `run/r1-consent`, not yet reviewed. `kAiConsentVersion` is 2, so a yes to version 1 opens nothing in this app: the conversation, building a plan, next week's sessions, changing a week, the coach's memory and lookups all wait for a yes to version 2. `a_yes_to_version_1_sends_nothing_test.dart` holds that list to the server's own table of surfaces. The question, the Settings row, the withdraw dialog and the "off until you agree" words are the drafted ones (below); the coach's line on Today, Plan and a run says it is off to a subscriber who has not agreed, and pressing it opens the question. **The four that write on Run's screens have a switch of their own, `kScreenWordsOpen`, which is shut. Still waiting on the paid test:** turning that one constant to true, which needs no new question. Plates: `consent-f*`, `legal-f*`. **R2 still owes** the listings, review notes, App Privacy, Data safety and website answers. **H2 and C7** each change the policy again, as noted at its top. The package: the consent sheet, privacy policy and `compliance.md` say what is now sent, read and written. Health purpose strings. Generated pages rebuilt. The website copy goes to `main` first | `run-coach-app` | C1 to C7, H1, H2 |
-| V1 | **Built and merged 23 December.** *Skip rep*, *Skip jog* or *Skip* stands where *Lap* was while a session has a step to go to, and *Lap* is then on the opened panel. It starts the next step from where the runner is; for 6 seconds the same button is *Undo*. Nothing recorded changes: a test records the same run with and without skips and compares every stored row. Spoken cues: each step as it starts, 100 m to go in a rep, the last ten seconds of a jog, pace outside the range for 20 seconds (at most every 2 minutes, never in a jog), each kilometre or mile on any other run, and the time a race is on for. Every line is in `voice/domain/cue_words.dart`. **Off until the runner turns them on**, on the start screen, on the running screen's opened panel (running or paused, where turning them off stops the line being spoken) or in Settings, which are one switch; kept on the phone and not backed up. Heart rate is never spoken. The voice is the phone's own, through `flutter_tts`, imported by one file. iOS needs the `audio` background mode for it, which App Review looks at (below). **Not heard on any phone yet, and not compiled for iOS.** The owner's rulings of the day are below | `run-screen` | S3 |
+| V1 | **Built and merged 23 December.** *Skip rep*, *Skip jog* or *Skip* stands where *Lap* was while a session has a step to go to, and *Lap* is then on the opened panel. It starts the next step from where the runner is; for 6 seconds the same button is *Undo*. Nothing recorded changes: a test records the same run with and without skips and compares every stored row. Spoken cues: each step as it starts, 100 m to go in a rep, the last ten seconds of a jog, pace outside the range for 20 seconds (at most every 2 minutes, never in a jog), each kilometre or mile on any other run, and the time a race is on for. Every line is in `voice/domain/cue_words.dart`. **Off until the runner turns them on**, on the start screen, on the running screen's opened panel (running or paused, where turning them off stops the line being spoken) or in Settings, which are one switch; kept on the phone and not backed up. Heart rate is never spoken. The voice was the phone's own, through `flutter_tts`, imported by one file; since 30 December it is a recorded one, with the phone's own for any line it has no clip for (5.4). iOS needs the `audio` background mode for it, which App Review looks at (below). **Not heard on any phone yet, and not compiled for iOS.** The owner's rulings of the day are below | `run-screen` | S3 |
 | R2 | Store pictures, listings, App Privacy and Data safety answers, and the screen board, from the new plates | lead | all S, R1 |
 | R3 | `develop` merged in, Lift reconciled by Matthew, `run/2.0.0` merged to `develop`. A release build on a phone, every paid path once against production, then submit | Matthew and lead | everything |
 
@@ -646,11 +659,14 @@ Still owed:
    and *Resume* are spoken too. Attach a screen recording with sound: apps like
    this one have been turned down under guideline 2.5.4 until they sent one.
 2. The background location paragraph in `app-store-listing.md` stays true.
-3. Listings may say that Run can speak a session's steps, splits and pace, with
-   the phone's own voice.
-4. Privacy: the lines are spoken by the phone's own speech service and Run sends
-   nothing for them. The switch is kept on the phone. No new permission on
-   either store.
+3. Listings may say that Run can speak a session's steps, splits and pace. Not
+   "the phone's own voice" any more (5.4): the voice ships with the app and
+   was made by a speech model, not recorded from a person, so a listing must
+   not call it a recording of anyone.
+4. Privacy: the lines are played from clips that ship with the app, or spoken
+   by the phone's own speech service where there is no clip, and Run sends
+   nothing for them either way. The switch is kept on the phone. No new
+   permission on either store.
 
 The places that change together: `ai_consent_sheet.dart` (lines 35 and 36),
 `kAiConsentVersion`, `privacy-policy.md` and `legal_copy.dart` (the summary

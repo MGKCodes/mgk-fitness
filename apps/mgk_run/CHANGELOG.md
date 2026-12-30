@@ -72,8 +72,8 @@ This is 2.0.0: a redesign, which is what moves the first number
 - **Run can talk to you.** With *Spoken cues* on, it says each step as it starts,
   when a rep or a jog is nearly over, and when your pace has been off for a
   while. On any other run it says each kilometre or mile and its pace, and in a
-  race what you are on for. It uses your phone's own voice, works with the
-  screen locked and with no signal, and your music goes quiet while it speaks.
+  race what you are on for. It speaks in a voice that comes with the app, works
+  with the screen locked and with no signal, and your music goes quiet while it speaks.
   It is off until you turn it on, at the start of a run or in Settings, and you
   can turn it off or on during a run from the panel you pull up.
 - **A finished run and a finished race have a new page.** Your route is drawn on

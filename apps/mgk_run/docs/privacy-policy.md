@@ -305,8 +305,9 @@ Your runs, plans and conversations live **on your device**, which is the copy
 the app actually works from — it records, reads and plans with no network at
 all. Data in transit is encrypted (HTTPS/TLS).
 
-If you turn on **spoken cues**, Run hands each line to your phone's own voice to
-say. We receive nothing, and whether they are on is kept on your phone.
+If you turn on **spoken cues**, Run says each line in a voice that comes with
+the app, or hands it to your phone's own voice to say. We receive nothing, and
+whether they are on is kept on your phone.
 
 ## Backing up is optional, and off until you ask
 
