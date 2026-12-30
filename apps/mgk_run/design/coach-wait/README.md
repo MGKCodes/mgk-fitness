@@ -13,7 +13,7 @@ The coach waits in two places in plan setup, and each design is drawn in both:
 | Film | The idea |
 |---|---|
 | **Badge** | The coach's own mark, the one beside everything it writes, with a light going round it |
-| **Stride** | Run's mark, the one the app opens on, running on the spot while the air goes past |
+| **Stride** | Run's mark, the one the app opens on, running on the spot: a step passes through the two chevrons. Its first cut had lines of air beside it, taken off on 30 December 2026 |
 | **Line** | The plan's own drawing being made: the dotted line of "The whole block", laid down by its dot |
 
 What it replaces is `CoachOrb` in `packages/mgk_ui`, a small sphere that
