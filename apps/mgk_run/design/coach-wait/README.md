@@ -4,16 +4,37 @@ Three designs for what Run shows while its coach is working, drawn in
 [Remotion](https://www.remotion.dev) and rendered to video so they could be
 watched before one was built.
 
-**Where it stands (30 December 2026).** On watching them Matthew leaned to the
-**Line** while a plan is made and the **mark** (Stride, without its lines of
-air) wherever else the coach thinks, and asked for two more things, which are
-drawn here and not yet confirmed:
+**Chosen and built (30 December 2026).** Matthew picked a pair on watching
+them, and both are in the app:
 
-- **Words that take turns** in place of "Thinking…": `StrideWords-*`, the
-  words in [`src/words.ts`](src/words.ts).
-- **A sense of progress** while the plan is made: `Progress-building`, the
-  same line laid once, moving on the three real steps of
-  `PlanRepository.create`.
+- **While a plan is made: the Line, laid once, as progress**
+  (`Progress-building`). It moves on the three real steps of
+  `PlanRepository.create` and names the one under way: "The outline",
+  "Your first week", "The week after", with "1 of 3". No seconds are shown,
+  because the app has no honest figure for how long a plan takes. Built as
+  `PlanProgressLine` (`lib/src/features/coaching/presentation/plan_progress_line.dart`).
+- **Wherever else the coach thinks: the mark with words that take turns**
+  (`StrideWords-*`), in place of "Thinking…". A lookup keeps its own true
+  line. Built as `CoachThinking`
+  (`lib/src/features/coaching/presentation/coach_waiting.dart`), with the
+  words in `CoachWaitingWords`.
+
+The numbers in the Flutter pieces are the ones in `src/Progress.tsx`,
+`src/Stride.tsx`, `src/Word.tsx` and `src/words.ts`. Change one side and
+change the other.
+
+**How the build was checked against the films.** By plates, not by a film of
+the app: the redrawn plates were read beside the film stills, and the mark was
+measured against the capital beside it (half a point over at the cap line and
+at the baseline, as in the film, at ordinary and at large text). How it
+*moves* in the app has been checked by tests of the timings only; the pace is
+judged on a phone.
+
+**The films here now show the old plates.** They were rendered when the
+plates still had the orb, which the films paint out. The plates have since
+been redrawn with the real pieces, so rendering again would paint over those.
+The rendered films are kept on the page they were shown on; this folder is
+the record of how the choice was made.
 
 The coach waits in three places, and the designs are drawn on each:
 
@@ -39,7 +60,7 @@ The screens are the app's own plates (`plates/setup-f-building.png`,
 `plates/setup-f-thinking.png`, `plates/coach-tab-thinking.png`), with the orb
 painted out and nothing else touched. The first eight films set no words of
 their own. The three later ones do, and every one of those words is in
-`src/words.ts` with what it may not say: proposed copy, not approved. The
+`src/words.ts` with what it may not say (approved with the films). The
 progress film's timings are a made-up sample; the app has no figure for how
 long a plan takes. The C is Inter ExtraBold, the
 badge is `CoachBadge`'s geometry, the chevrons are the icon's
@@ -48,9 +69,10 @@ draw.
 
 ## This is the sketchbook, not what ships
 
-The app cannot play a Remotion film. The chosen one is rebuilt in Flutter with
-the same numbers, then filmed from the app and compared with the film here.
-Each design holds still under Reduce Motion, as the orb does.
+The app cannot play a Remotion film. The chosen pair was rebuilt in Flutter
+with the same numbers. Both hold still under Reduce Motion: the line's dot
+rests at the end of what has finished, and the mark stands beside a plain
+"Thinking…".
 
 ## Rendering the films
 
