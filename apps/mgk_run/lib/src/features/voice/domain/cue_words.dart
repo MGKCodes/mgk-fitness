@@ -84,7 +84,7 @@ abstract final class CueWords {
     final String each = unit.isMetric ? 'kilometre' : 'mile';
     final int seconds = (taking.inMilliseconds / 1000).round();
     return '${_opening(number(whole))} $each${whole == 1 ? '' : 's'}. '
-        '${_opening(_clock(seconds))} a $each.';
+        '${_opening(clock(seconds))} a $each.';
   }
 
   /// `On for twenty four minutes ten.`, or `On for one hour forty six.`
@@ -93,19 +93,19 @@ abstract final class CueWords {
     final int hours = seconds ~/ 3600;
     if (hours == 0) {
       final int over = seconds % 60;
-      return 'On for ${_count(seconds ~/ 60, 'minute')}'
-          '${over == 0 ? '' : ' ${_afterMinutes(over)}'}.';
+      return 'On for ${count(seconds ~/ 60, 'minute')}'
+          '${over == 0 ? '' : ' ${afterMinutes(over)}'}.';
     }
     final int minutes = (seconds / 60).round();
     final int over = minutes % 60;
-    return 'On for ${_count(minutes ~/ 60, 'hour')}'
-        '${over == 0 ? '' : ' ${_afterMinutes(over)}'}.';
+    return 'On for ${count(minutes ~/ 60, 'hour')}'
+        '${over == 0 ? '' : ' ${afterMinutes(over)}'}.';
   }
 
   /// `one kilometre`, `four hundred metres`, `one point two four miles`.
   static String distance(double meters, UnitSystem unit) {
     if (unit.isMetric && meters < 1000) {
-      return _count(meters.round(), 'metre');
+      return count(meters.round(), 'metre');
     }
     final String figure = Distance.meters(
       meters,
@@ -113,7 +113,7 @@ abstract final class CueWords {
     final List<String> parts = figure.split('.');
     final String after = parts[1].replaceFirst(RegExp(r'0+$'), '');
     final String word = unit.isMetric ? 'kilometre' : 'mile';
-    if (after.isEmpty) return _count(int.parse(parts[0]), word);
+    if (after.isEmpty) return count(int.parse(parts[0]), word);
     return '${number(int.parse(parts[0]))} point '
         '${after.split('').map((d) => number(int.parse(d))).join(' ')} ${word}s';
   }
@@ -137,10 +137,10 @@ abstract final class CueWords {
     }
     final int seconds = step.duration!.inSeconds;
     final String time = seconds < 120
-        ? _count(seconds, 'second')
+        ? count(seconds, 'second')
         : seconds % 60 == 0
-        ? _count(seconds ~/ 60, 'minute')
-        : '${_count(seconds ~/ 60, 'minute')} ${number(seconds % 60)}';
+        ? count(seconds ~/ 60, 'minute')
+        : '${count(seconds ~/ 60, 'minute')} ${number(seconds % 60)}';
     return '${_opening(time)}.';
   }
 
@@ -152,19 +152,22 @@ abstract final class CueWords {
   }
 
   static String _pace(Pace pace, UnitSystem unit) =>
-      _clock(pace.secondsPerDisplayUnit(unit).round());
+      clock(pace.secondsPerDisplayUnit(unit).round());
 
   /// `five twenty`, `five oh four`, `five minutes`.
-  static String _clock(int seconds) {
+  ///
+  /// Public, with [afterMinutes] and [count], so the list of recorded clips
+  /// (`cue_clips.dart`) is written with the same words and cannot drift.
+  static String clock(int seconds) {
     final int over = seconds % 60;
     return over == 0
-        ? _count(seconds ~/ 60, 'minute')
-        : '${number(seconds ~/ 60)} ${_afterMinutes(over)}';
+        ? count(seconds ~/ 60, 'minute')
+        : '${number(seconds ~/ 60)} ${afterMinutes(over)}';
   }
 
-  static String _afterMinutes(int n) => n < 10 ? 'oh ${number(n)}' : number(n);
+  static String afterMinutes(int n) => n < 10 ? 'oh ${number(n)}' : number(n);
 
-  static String _count(int n, String what) =>
+  static String count(int n, String what) =>
       '${number(n)} $what${n == 1 ? '' : 's'}';
 
   static String _opening(String words) =>
