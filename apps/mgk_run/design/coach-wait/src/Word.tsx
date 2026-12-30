@@ -6,24 +6,36 @@ import {WAITING, WORD_FOR} from './words';
 /**
  * The word beside the mark, taking turns and catching the light.
  *
- * Set as the app sets "Thinking…": Inter Regular 15 in textLabel, starting
- * 61.5 points in, on the row's own baseline. The plate's word is painted out
- * first. Call only once the fonts are in.
+ * Set as the app sets "Thinking…": Inter Regular 15 in textLabel, on the
+ * row's own baseline, starting a fixed gap after the mark (the plate's word
+ * starts 61.5 points in, which was the orb's room and leaves the mark
+ * adrift). The plate's word is painted out first. Call only once the fonts
+ * are in.
  *
  * The light is the mark's step carrying on: it passes through the trailing
  * chevron, the leading one, and then along the word, once every [step].
  */
 const SIZE = 15;
-const LEFT = 61.5;
+/** Where the plate's own word starts, to paint it out. */
+const PLATE_LEFT = 61.5;
 
-export const Word: React.FC<{where: Where; t: number; step: number}> = ({where, t, step}) => {
+export const Word: React.FC<{
+  where: Where;
+  t: number;
+  step: number;
+  left: number;
+  /** One word that stays and catches no light, as the app has it today. */
+  fixed?: string;
+}> = ({where, t, step, left: LEFT, fixed}) => {
   const s = SCREENS[where];
   const baseline = s.cy + 4.15;
 
-  const word = WAITING[Math.floor(t / WORD_FOR) % WAITING.length];
+  const word = fixed ?? WAITING[Math.floor(t / WORD_FOR) % WAITING.length];
   const u = t % WORD_FOR;
-  const shown = seg(u, 0, 0.22, E.out) * (1 - seg(u, WORD_FOR - 0.18, WORD_FOR, E.inOut));
-  const rise = (1 - seg(u, 0, 0.3, E.out)) * 4;
+  const shown = fixed
+    ? 1
+    : seg(u, 0, 0.22, E.out) * (1 - seg(u, WORD_FOR - 0.18, WORD_FOR, E.inOut));
+  const rise = fixed ? 0 : (1 - seg(u, 0, 0.3, E.out)) * 4;
 
   const width = measureText({
     text: word,
@@ -37,11 +49,11 @@ export const Word: React.FC<{where: Where; t: number; step: number}> = ({where, 
   const q = turn(t, step, -0.45) / 0.6;
   const band = 26;
   const sx = LEFT - band + (width + 2 * band) * Math.min(q, 1);
-  const lit = q <= 1 ? Math.sin(Math.PI * q) : 0;
+  const lit = !fixed && q <= 1 ? Math.sin(Math.PI * q) : 0;
 
   return (
     <>
-      <rect x={LEFT - 3} y={s.cy - 13} width={190} height={26} fill={s.ground} />
+      <rect x={PLATE_LEFT - 3} y={s.cy - 13} width={190} height={26} fill={s.ground} />
       <defs>
         <linearGradient
           id="light"

@@ -15,6 +15,13 @@ import {Word} from './Word';
  */
 const STEP = 1.2;
 
+/** The row's word: Inter 15, whose capitals are 0.727 of that tall. */
+const CAP = 15 * 0.727;
+/** How far the word's baseline sits under the middle of the row. */
+const BASELINE = 4.15;
+/** Between the mark and the word. */
+const GAP = 10;
+
 /** The mark's proportions at a canvas of [m]. */
 const markOf = (m: number) => {
   const w = 0.61 * m;
@@ -45,20 +52,33 @@ export const Stride: React.FC<{where: Where; words?: boolean}> = ({where, words 
   const s = SCREENS[where];
   const big = where === 'building';
 
-  const ink = big ? 21 : 15;
+  // Beside a word the mark is set like a capital letter: it stands on the
+  // word's baseline and reaches its cap height, with half a point over at
+  // each end as a round letter has. Centred on the row instead, at 15
+  // points, it hung 3.5 points below the baseline and read as out of line.
+  const ink = big ? 21 : CAP + 1.1;
   const m = ink / 0.48345;
   const g = markOf(m);
 
   // Holding pace: a little forward and back, once a step.
   const p = turn(t, STEP);
-  const give = big ? 1.1 : 0.7;
+  const give = big ? 1.1 : 0.6;
   const sway = Math.sin(2 * Math.PI * p) * give;
   const cx = s.left + g.width / 2 + give + sway;
-  const cy = s.cy;
+  const cy = big ? s.cy : s.cy + BASELINE - CAP / 2;
+  const right = s.left + g.width + 2 * give;
 
   return (
     <Screen where={where}>
-      {words ? <Word where={where} t={t} step={STEP} /> : null}
+      {big ? null : (
+        <Word
+          where={where}
+          t={t}
+          step={STEP}
+          left={right + GAP}
+          fixed={words ? undefined : 'Thinking…'}
+        />
+      )}
       {[0, 1].map((i) => {
         const x = cx - g.gap / 2 - g.lean / 2 + i * g.gap;
         const y = cy + g.rise / 2 - i * g.rise;
