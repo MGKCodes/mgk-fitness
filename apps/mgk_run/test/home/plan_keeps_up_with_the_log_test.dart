@@ -259,6 +259,19 @@ void main() {
     final PlannedSession set = (await open(tester, ranTheSession: true))!;
     await goTo(tester, 'You');
     final Finder row = find.byType(RunTile);
+    // The log is the last thing on You, and its rows are built only as they
+    // come near the screen. Without scrolling to it this passed on Tuesday
+    // 29 December 2026 and found no row the next morning, with the run in
+    // the log both times: the sections above it are not the same height
+    // every day, and the test had been leaning on that.
+    await tester.dragUntilVisible(
+      row,
+      find.ancestor(
+        of: find.text('Lifetime'),
+        matching: find.byType(CustomScrollView),
+      ),
+      const Offset(0, -300),
+    );
     await tester.ensureVisible(row.first);
     await settle(tester, 2);
     await tester.tap(row.first);
