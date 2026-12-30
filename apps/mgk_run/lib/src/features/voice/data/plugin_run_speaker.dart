@@ -4,11 +4,14 @@ import 'dart:io' show Platform;
 import 'package:flutter_tts/flutter_tts.dart';
 
 import '../domain/run_speaker.dart';
+import '../domain/voice_choice.dart';
 
 /// The real [RunSpeaker]: the phone's text to speech, through `flutter_tts`.
 ///
 /// **The only file that knows the plugin.** No network is used: the voice is one
-/// the phone already has.
+/// the phone already has. On an iPhone that is the best English one installed
+/// ([betterVoice]), since the one every iPhone ships with sounds like a
+/// machine and the better ones are a free download in the phone's settings.
 ///
 /// How other audio is turned down, read from the plugin's own source (4.2.5):
 /// on iOS its audio session is `playback` with `duckOthers`, which starts with
@@ -96,8 +99,28 @@ class PluginRunSpeaker implements RunSpeaker {
         ],
         IosTextToSpeechAudioMode.voicePrompt,
       );
+      await _useTheBestVoice(tts);
     }
     _tts = tts;
+  }
+
+  /// A better voice where the runner has downloaded one. Read once, when the
+  /// first line is spoken, so a voice downloaded since is heard from the next
+  /// time the app is opened.
+  Future<void> _useTheBestVoice(FlutterTts tts) async {
+    try {
+      final Object? voices = await tts.getVoices;
+      if (voices is! List) return;
+      final String locale = Platform.localeName;
+      final Map<String, String>? voice = betterVoice(
+        voices,
+        region: locale.startsWith('en') ? locale.split('.').first : 'en-GB',
+      );
+      if (voice != null) await tts.setVoice(voice);
+    } on Object {
+      // The phone's own voice, as before. A list that cannot be read is no
+      // reason to say nothing.
+    }
   }
 
   void _ended() {
