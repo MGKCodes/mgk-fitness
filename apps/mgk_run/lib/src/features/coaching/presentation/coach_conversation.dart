@@ -14,6 +14,7 @@ import 'coach_history_sheet.dart';
 import 'coach_page.dart';
 import 'coach_report_sheet.dart';
 import 'coach_reportable.dart';
+import 'coach_waiting.dart';
 import 'lookup_words.dart';
 
 /// The conversation with the coach: the Coach tab, once the coach may answer.
@@ -481,31 +482,6 @@ class CoachAnswer extends StatelessWidget {
       ),
       if (reported) const ReportedNote(),
     ],
-  );
-}
-
-/// The coach composing a reply: its orb, with what it is doing beside it.
-class CoachThinking extends StatelessWidget {
-  const CoachThinking(this.lookingUp, {super.key});
-
-  /// What it is looking up, or null while it only thinks.
-  final String? lookingUp;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: AppSpacing.lg),
-    child: Row(
-      children: <Widget>[
-        const CoachOrb(),
-        const SizedBox(width: AppSpacing.sm),
-        Expanded(
-          child: Text(
-            lookingUp ?? 'Thinking…',
-            style: AppType.text(15, color: AppColors.textLabel, line: 22),
-          ),
-        ),
-      ],
-    ),
   );
 }
 
