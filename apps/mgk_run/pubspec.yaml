@@ -75,10 +75,16 @@ dependencies:
   health: 13.2.0
   purchases_flutter: ^10.10.1
   url_launcher: ^6.3.2
-  # The phone's own voice, for spoken cues during a run (D4). MIT. It ducks
-  # other audio by itself on both platforms, so there is no audio-session
-  # package beside it. Only plugin_run_speaker.dart may import it.
+  # The phone's own voice, for the spoken cues the recorded voice has no clip
+  # for (D4). MIT. It ducks other audio by itself on both platforms. Only
+  # plugin_run_speaker.dart may import it.
   flutter_tts: ^4.2.5
+  # Plays a spoken cue made from the recorded clips (assets/voice), and turns
+  # other audio down while it lasts. Both MIT, both by the same author, and
+  # just_audio depends on audio_session anyway. Only plugin_line_player.dart
+  # may import them.
+  just_audio: ^0.10.6
+  audio_session: ^0.2.4
   # The tile client that answers from the phone's cache when the network
   # cannot (basemap_cache.dart). Already resolved through supabase_flutter and
   # flutter_map; declared because the app now imports it. Tests use its
@@ -106,6 +112,9 @@ flutter:
     # which app it is in. Downscaled from the iOS 1024 icon, which
     # tool/build_app_icons.py makes: regenerate this with it.
     - assets/images/brand/
+    # The voice the cues are spoken in: clips recorded once by
+    # tool/cue_voice/make_clips.py and joined by the app (clip_voice.dart).
+    - assets/voice/fable/
 
   # No `fonts:` block, deliberately. Inter is declared by mgk_ui, so the family
   # is addressed as `packages/mgk_ui/Inter` and reaches this app through

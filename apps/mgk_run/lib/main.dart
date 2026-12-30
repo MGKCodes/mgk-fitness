@@ -52,6 +52,9 @@ import 'src/features/recording/data/platform_live_readout.dart';
 import 'src/features/recording/data/recording_run_recorder.dart';
 import 'src/features/recording/data/run_recovery.dart';
 import 'src/features/voice/data/file_voice_setting.dart';
+import 'src/features/voice/data/clip_run_speaker.dart';
+import 'src/features/voice/data/clip_voice.dart';
+import 'src/features/voice/data/plugin_line_player.dart';
 import 'src/features/voice/data/plugin_run_speaker.dart';
 import 'src/features/voice/domain/run_speaker.dart';
 
@@ -220,7 +223,12 @@ class _AppRoot extends StatefulWidget {
 
 class _AppRootState extends State<_AppRoot> {
   /// One for the app: the plugin under it is one channel.
-  final RunSpeaker _speaker = PluginRunSpeaker();
+  /// The recorded voice, and the phone's own for a line it has no clip for.
+  final RunSpeaker _speaker = ClipRunSpeaker(
+    audioFor: ClipVoice().audioFor,
+    player: PluginLinePlayer(),
+    fallback: PluginRunSpeaker(),
+  );
 
   DevPersona? _persona;
 
