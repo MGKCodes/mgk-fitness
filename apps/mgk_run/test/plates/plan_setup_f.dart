@@ -23,6 +23,7 @@ import 'package:mgk_run/src/features/coaching/data/coach_errors.dart';
 import 'package:mgk_run/src/features/coaching/data/plan_store.dart';
 import 'package:mgk_run/src/features/coaching/domain/intake_conversation.dart';
 import 'package:mgk_run/src/features/coaching/domain/intake_slots.dart';
+import 'package:mgk_run/src/features/coaching/domain/plan_build_step.dart';
 import 'package:mgk_run/src/features/coaching/domain/plan_builder.dart';
 import 'package:mgk_run/src/features/coaching/domain/plan_shape.dart';
 import 'package:mgk_run/src/features/coaching/domain/plan_validator.dart';
@@ -661,16 +662,26 @@ void main() {
     );
   }
 
-  Widget reveal(Future<StoredPlan> Function() build) => PlanRevealScreen(
+  Widget reveal(
+    Future<StoredPlan> Function() build, {
+    PlanBuildStep? finished,
+    bool counted = false,
+  }) => PlanRevealScreen(
     build: build,
+    progress: counted ? ValueNotifier<PlanBuildStep?>(finished) : null,
     now: () => _now,
     onDone: (_) {},
     onChangeDetails: () {},
   );
 
+  // The wait, with the outline made and the first week under way.
   at(
     'building',
-    () => reveal(() => Completer<StoredPlan>().future),
+    () => reveal(
+      () => Completer<StoredPlan>().future,
+      finished: PlanBuildStep.outline,
+      counted: true,
+    ),
     every: true,
   );
   at('plan', () => reveal(() async => planOf(_halfInJanuary)), every: true);

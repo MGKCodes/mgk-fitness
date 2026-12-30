@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import 'package:mgk_ui/mgk_ui.dart';
@@ -9,9 +10,11 @@ import '../../auth/presentation/sign_in_screen.dart' show nightRoad;
 import '../data/plan_store.dart';
 import '../domain/drawn_week.dart';
 import '../domain/goal_draft.dart';
+import '../domain/plan_build_step.dart';
 import '../domain/plan_shape.dart';
 import '../domain/stored_plan.dart';
 import '../domain/training_plan.dart';
+import 'plan_progress_line.dart';
 import 'plan_words.dart';
 
 /// The end of the plan flow: the wait, and then the plan.
@@ -49,12 +52,22 @@ class PlanRevealScreen extends StatefulWidget {
     required this.build,
     required this.onDone,
     this.onChangeDetails,
+    this.progress,
+    this.shape = PlanShape.block,
     this.unit = UnitSystem.metric,
     this.now = DateTime.now,
   });
 
   /// Builds and persists the plan. Called once on open, and again on a retry.
   final Future<StoredPlan> Function() build;
+
+  /// Which of [build]'s steps last finished, where whoever builds says so
+  /// (`PlanRepository.building`). Without it the wait draws its line and
+  /// counts nothing, since there would be nothing true to count.
+  final ValueListenable<PlanBuildStep?>? progress;
+
+  /// The kind of plan being made, which is the shape the wait's line takes.
+  final PlanShape shape;
 
   /// Called with the plan once the runner has seen it, or with null when the
   /// build failed and they backed out.
@@ -115,10 +128,11 @@ class _PlanRevealScreenState extends State<PlanRevealScreen> {
 
   void _leave() => widget.onDone(null);
 
-  /// The wait. It can be slow, so it says what is happening rather than
-  /// breathing silently.
+  /// The wait. It can be slow, so it shows how far the work has got rather
+  /// than breathing silently: the plan's own line, and which step is being
+  /// done ([PlanProgressLine]).
   List<Widget> _building() => <Widget>[
-    const Align(alignment: Alignment.centerLeft, child: CoachOrb(size: 22)),
+    PlanProgressLine(progress: widget.progress, shape: widget.shape),
     const SizedBox(height: AppSpacing.lg),
     _said('Right. Give me a moment to put your weeks together.'),
   ];

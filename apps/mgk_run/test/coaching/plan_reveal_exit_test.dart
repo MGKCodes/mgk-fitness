@@ -5,6 +5,7 @@ import 'package:mgk_ui/mgk_ui.dart';
 import 'package:mgk_run/src/features/coaching/domain/stored_plan.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_run/src/features/coaching/data/coach_service.dart';
+import 'package:mgk_run/src/features/coaching/presentation/plan_progress_line.dart';
 import 'package:mgk_run/src/features/coaching/presentation/plan_reveal_screen.dart';
 
 /// The reveal blocks the back gesture for the whole of its build, on purpose —
@@ -64,7 +65,7 @@ void main() {
     // state is the future completing, which is the service's job.
     expect(find.text('Try again'), findsNothing);
     expect(find.text('Not now'), findsNothing);
-    expect(find.byType(CoachOrb), findsOneWidget);
+    expect(find.byType(PlanProgressLine), findsOneWidget);
     expect(find.textContaining('put your weeks together'), findsOneWidget);
 
     final PopScope<void> scope = tester.widget(find.byType(PopScope<void>));

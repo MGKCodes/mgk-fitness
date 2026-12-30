@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import 'package:mgk_units/mgk_units.dart';
@@ -6,6 +7,8 @@ import '../../legal/domain/disclaimer_store.dart';
 import '../../legal/presentation/medical_disclaimer_screen.dart';
 import '../data/coach_client.dart';
 import '../domain/intake_slots.dart';
+import '../domain/plan_build_step.dart';
+import '../domain/plan_shape.dart';
 import '../domain/runner_profile.dart';
 import '../domain/shape_question.dart';
 import '../domain/stored_plan.dart';
@@ -69,6 +72,7 @@ class CoachFlow extends StatefulWidget {
     super.key,
     required this.coach,
     required this.buildPlan,
+    this.planProgress,
     this.now = DateTime.now,
     this.disclaimer,
     this.initialSlots = const IntakeSlots(),
@@ -83,6 +87,11 @@ class CoachFlow extends StatefulWidget {
   /// step catches it and offers a retry rather than dropping the runner back
   /// out with nothing to show for the conversation they just had.
   final Future<StoredPlan> Function(RunnerProfile profile) buildPlan;
+
+  /// Which of [buildPlan]'s steps last finished, for the screen that waits on
+  /// it. `PlanRepository.building` in the app; absent, the wait counts
+  /// nothing.
+  final ValueListenable<PlanBuildStep?>? planProgress;
 
   /// How distances read on the reveal. Everything is stored metric regardless
   /// (CLAUDE.md rule 4).
@@ -230,6 +239,8 @@ class _CoachFlowState extends State<CoachFlow> {
         _Step.reveal => PlanRevealScreen(
           key: ValueKey<RunnerProfile>(_profile!),
           build: () => widget.buildPlan(_profile!),
+          progress: widget.planProgress,
+          shape: shapeOf(_profile!),
           unit: widget.unit,
           now: widget.now,
           onDone: (plan) => Navigator.of(context).pop(plan),

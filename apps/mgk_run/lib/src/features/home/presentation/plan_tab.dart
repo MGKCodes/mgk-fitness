@@ -298,6 +298,7 @@ class _PlanTabState extends State<PlanTab> {
           name: widget.runnerName,
           unit: widget.unit,
           buildPlan: widget.plans.create,
+          planProgress: widget.plans.building,
           disclaimer: widget.disclaimer,
         ),
       ),

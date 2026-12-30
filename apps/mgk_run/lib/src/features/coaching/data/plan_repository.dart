@@ -1,8 +1,10 @@
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart'
+    show ValueListenable, ValueNotifier, visibleForTesting;
 import 'package:mgk_units/mgk_units.dart';
 
 import '../../recording/domain/run_summary.dart';
 import '../domain/training_history.dart' show nextRunAfter;
+import '../domain/plan_build_step.dart';
 import '../domain/plan_builder.dart';
 import '../domain/plan_headline.dart';
 import '../domain/plan_history.dart';
@@ -49,6 +51,19 @@ class PlanRepository {
 
   final PlanStore _store;
   final PlanBackup? _backup;
+
+  /// How far the plan being made has got: the step last finished, or null
+  /// while the first is still under way.
+  ///
+  /// For the one screen that waits on [create], so it can show which of the
+  /// three things is being done instead of a spinner that says nothing. It is
+  /// told what has *finished*, never a share or a time: the phone does not
+  /// know how long the model will take, and a figure here would be a guess
+  /// wearing a number. Reset each time [create] starts.
+  ValueListenable<PlanBuildStep?> get building => _building;
+  final ValueNotifier<PlanBuildStep?> _building = ValueNotifier<PlanBuildStep?>(
+    null,
+  );
 
   /// Counts the runners this has worked for.
   ///
@@ -134,6 +149,7 @@ class PlanRepository {
   Future<StoredPlan> create(RunnerProfile profile) async {
     final runner = _runner;
     bool wanted() => _isStill(runner);
+    _building.value = null;
     final now = _now();
     // The coming Monday, not this one (ADR-0034). A plan built on a Friday
     // used to open with Monday to Thursday already behind it. Computed once,
@@ -162,6 +178,7 @@ class PlanRepository {
       startDate: start,
     );
     if (!result.isValid) throw PlanRejectedException(result.violations);
+    _building.value = PlanBuildStep.outline;
 
     final plan = StoredPlan(
       id: _newId(),
@@ -204,6 +221,7 @@ class PlanRepository {
     if (!wanted()) return plan;
     final current = plan.weekOn(plan.startDate);
     await weekFor(plan, current, allowModel: true);
+    _building.value = PlanBuildStep.firstWeek;
     final next = plan.skeleton.weeks.firstWhere(
       (w) => w.index == current.index + 1,
       orElse: () => current,
@@ -211,6 +229,9 @@ class PlanRepository {
     if (next.index != current.index && wanted()) {
       await weekFor(plan, next, allowModel: true);
     }
+    // Said for a plan of one week too: there is no week after to write, and
+    // the count the screen shows still has to reach its end.
+    _building.value = PlanBuildStep.weekAfter;
     return plan;
   }
 

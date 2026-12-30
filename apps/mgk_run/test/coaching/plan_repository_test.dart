@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mgk_run/src/core/database/app_database.dart';
 import 'package:mgk_run/src/features/coaching/data/drift_plan_store.dart';
 import 'package:mgk_run/src/features/coaching/data/plan_client.dart';
+import 'package:mgk_run/src/features/coaching/domain/plan_build_step.dart';
 import 'package:mgk_run/src/features/coaching/domain/plan_builder.dart';
 import 'package:mgk_run/src/features/coaching/domain/plan_history.dart';
 import 'package:mgk_run/src/features/coaching/data/plan_repository.dart';
@@ -248,6 +249,44 @@ void main() {
         await store.loadWeek(reloaded, reloaded.weekIndexOn(today)),
         isNotNull,
       );
+    });
+
+    test('says which of its three steps it has finished, in order', () async {
+      // What the screen that waits is told. It draws a line on these and
+      // nothing else, so one that never came, or came out of order, would
+      // leave a runner looking at a count that is stuck or runs backwards.
+      final making = repo();
+      final said = <PlanBuildStep?>[];
+      making.building.addListener(() => said.add(making.building.value));
+
+      await making.create(aProfile());
+      expect(said, <PlanBuildStep?>[
+        PlanBuildStep.outline,
+        PlanBuildStep.firstWeek,
+        PlanBuildStep.weekAfter,
+      ]);
+
+      // A second plan starts the count again: the last one's "3 of 3" must
+      // not be what the next wait opens on.
+      said.clear();
+      await making.create(aProfile());
+      expect(said, <PlanBuildStep?>[
+        null,
+        PlanBuildStep.outline,
+        PlanBuildStep.firstWeek,
+        PlanBuildStep.weekAfter,
+      ]);
+    });
+
+    test('a refused outline is not called finished', () async {
+      final strict = repo(
+        rules: const PlanRules(maxWeeklyRampFraction: 0, week1Tolerance: 0),
+      );
+      await expectLater(
+        strict.create(aProfile()),
+        throwsA(isA<PlanStoreException>()),
+      );
+      expect(strict.building.value, isNull);
     });
 
     test('refuses to store a skeleton the validator rejects', () async {
