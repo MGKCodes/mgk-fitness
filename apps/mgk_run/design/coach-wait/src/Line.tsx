@@ -13,13 +13,13 @@ import {C, E, SCREENS, Screen, Where, lerp, seg, turn, useSeconds} from './kit';
  * and a taper), not this runner's plan: it loops, and says nothing of how far
  * along the work is.
  */
-const WEEKS = [31, 32, 35, 38, 26, 40, 43, 46, 34, 49, 38, 24];
+export const WEEKS = [31, 32, 35, 38, 26, 40, 43, 46, 34, 49, 38, 24];
 const SHORT = [30, 40, 33, 46];
 
 type P = {x: number; y: number};
 
 /** Points along a line of straight pieces, [gap] apart, with how far each is. */
-const along = (pts: P[], gap: number): {dots: Array<P & {d: number}>; total: number} => {
+export const along = (pts: P[], gap: number): {dots: Array<P & {d: number}>; total: number} => {
   const dots: Array<P & {d: number}> = [];
   let done = 0;
   let next = 0;
@@ -38,7 +38,7 @@ const along = (pts: P[], gap: number): {dots: Array<P & {d: number}>; total: num
 };
 
 /** Where [d] along the line is. */
-const at = (pts: P[], d: number): P => {
+export const at = (pts: P[], d: number): P => {
   let done = 0;
   for (let i = 0; i < pts.length - 1; i++) {
     const a = pts[i];

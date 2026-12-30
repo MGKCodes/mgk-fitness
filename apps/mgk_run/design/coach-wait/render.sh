@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
-# Renders the films named (or all six), a contact sheet beside each, and a
+# Renders the films named (or all eleven), a contact sheet beside each, and a
 # smaller copy of each in out/review/ for the page they are chosen on.
 #
 #   ./render.sh                  # everything
 #   ./render.sh Line-building    # one
 #
 # The plates are the app's own drawings: draw them first with
-#   flutter test test/plates/plan_setup_f.dart
+#   flutter test test/plates/plan_setup_f.dart test/plates/coach_tab.dart
 set -e
 cd "$(dirname "$0")"
 sheet="${CONTACT_SHEET:-$HOME/.claude/skills/motion-sketchbook/scripts/contact_sheet.py}"
 
 mkdir -p public out/review
-cp ../../../../packages/mgk_ui/assets/fonts/Inter-ExtraBold.ttf public/
-cp ../../plates/setup-f-building.png ../../plates/setup-f-thinking.png public/
+cp ../../../../packages/mgk_ui/assets/fonts/Inter-ExtraBold.ttf ../../../../packages/mgk_ui/assets/fonts/Inter-Regular.ttf public/
+cp ../../plates/setup-f-building.png ../../plates/setup-f-thinking.png ../../plates/coach-tab-thinking.png public/
 
-names="${@:-Badge-building Badge-thinking Stride-building Stride-thinking Line-building Line-thinking}"
+names="${@:-Badge-building Badge-thinking Badge-coach Stride-building Stride-thinking Stride-coach Line-building Line-thinking Progress-building StrideWords-thinking StrideWords-coach}"
 for n in $names; do
   npx remotion render src/index.ts "$n" "out/$n.mp4" --codec=h264 --crf=14 --log=error > "out/$n.log" 2>&1 \
     || { echo "render failed: $n"; cat "out/$n.log"; exit 1; }

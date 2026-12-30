@@ -1,5 +1,6 @@
 import React from 'react';
-import {C, SCREENS, Screen, Where, turn, useSeconds} from './kit';
+import {C, SCREENS, Screen, Where, turn, useFonts, useSeconds} from './kit';
+import {Word} from './Word';
 
 /**
  * B · Stride.
@@ -37,8 +38,10 @@ const bump = (p: number, at: number, width: number): number => {
   return c * c;
 };
 
-export const Stride: React.FC<{where: Where}> = ({where}) => {
+export const Stride: React.FC<{where: Where; words?: boolean}> = ({where, words = false}) => {
+  const ready = useFonts();
   const t = useSeconds();
+  if (!ready) return null;
   const s = SCREENS[where];
   const big = where === 'building';
 
@@ -55,6 +58,7 @@ export const Stride: React.FC<{where: Where}> = ({where}) => {
 
   return (
     <Screen where={where}>
+      {words ? <Word where={where} t={t} step={STEP} /> : null}
       {[0, 1].map((i) => {
         const x = cx - g.gap / 2 - g.lean / 2 + i * g.gap;
         const y = cy + g.rise / 2 - i * g.rise;

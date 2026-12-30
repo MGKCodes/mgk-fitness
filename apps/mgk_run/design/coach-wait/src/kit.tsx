@@ -30,6 +30,7 @@ export const C = {
   silver: '#C0C0C0',
   elevated: '#404040',
   onPrimary: '#1A1A1A',
+  textLabel: '#A9AFB9',
 };
 
 /**
@@ -37,7 +38,7 @@ export const C = {
  * the orb sits on each. The orb is painted out and the option drawn in its
  * place: nothing else on either screen is touched.
  */
-export type Where = 'building' | 'thinking';
+export type Where = 'building' | 'thinking' | 'coach';
 
 export const SCREENS: Record<
   Where,
@@ -73,13 +74,22 @@ export const SCREENS: Record<
     cy: 727.25,
     size: 18,
   },
+  // The Coach tab, after a question is sent: the same row, under the badge
+  // the screen is headed with.
+  coach: {
+    plate: 'coach-tab-thinking.png',
+    ground: '#0E0E0E',
+    patch: {x: 14, y: 634, w: 44, h: 42},
+    left: 24,
+    cy: 655.25,
+    size: 18,
+  },
 };
 
-const fonts = loadFont({
-  family: 'Inter',
-  url: staticFile('Inter-ExtraBold.ttf'),
-  weight: '800',
-});
+const fonts = Promise.all([
+  loadFont({family: 'Inter', url: staticFile('Inter-ExtraBold.ttf'), weight: '800'}),
+  loadFont({family: 'Inter', url: staticFile('Inter-Regular.ttf'), weight: '400'}),
+]);
 
 /** True once Inter is in, so nothing is drawn in a fallback. */
 export const useFonts = (): boolean => {
