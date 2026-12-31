@@ -9,7 +9,6 @@ import 'package:mgk_run/src/features/home/presentation/home_shell.dart';
 import 'package:mgk_run/src/features/recording/domain/run_summary.dart';
 import 'package:mgk_run/src/features/coaching/domain/coach_access.dart';
 import 'package:mgk_run/src/features/coaching/domain/ai_consent.dart';
-import 'package:mgk_run/src/features/coaching/presentation/ai_consent_sheet.dart';
 import 'package:mgk_run/src/features/legal/domain/disclaimer_store.dart';
 
 /// A coach that answers, remembers the brief, and can rewrite a memory.

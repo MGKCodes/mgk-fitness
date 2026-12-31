@@ -686,7 +686,7 @@ void main() {
       then: (tester) async {
         await tester.tap(find.text('24 Aug 2026, 15:00'));
         await settle(tester);
-        await tester.tap(find.text('OK'));
+        await tester.tap(find.textContaining('Choose '));
       },
     );
   });
