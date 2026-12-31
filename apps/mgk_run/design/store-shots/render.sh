@@ -35,13 +35,13 @@ if [ -f public/screens/clock.json ]; then
 fi
 
 sets="${@:-ios-still play-still}"
-names=(1-run 2-today 3-finished 4-plan 5-coach 6-year)
+names=(1-run 2-today 3-session 4-finished 5-plan 6-coach 7-year)
 rm -rf "$assets/listing"
 for s in $sets; do
   rm -rf "out/$s"
-  # One run per set: each picture is a frame of a six-frame sequence.
+  # One run per set: each picture is a frame of a sequence, one for each name.
   npx remotion render src/index.ts "$s" "out/$s" --sequence --image-format=png --log=error "${props[@]}"
-  for i in 0 1 2 3 4 5; do
+  for i in "${!names[@]}"; do
     mv "out/$s/element-$i.png" "out/$s/${names[$i]}.png"
   done
   rm -rf "$assets/listing/$s"

@@ -1,5 +1,5 @@
-/// **The store's screenshots: the six listed screens, drawn with the real map
-/// and a runner whose figures the shipped app could have produced.**
+/// **The store's screenshots: the seven listed screens, drawn with the real
+/// map and a runner whose figures the shipped app could have produced.**
 ///
 /// The board's plates are not usable in a shop window, for two reasons this
 /// file exists to remove.
@@ -11,10 +11,11 @@
 ///
 /// **Their fixtures show what the app does not do.** The board's finished run
 /// carries elevation, because the layout has to be judged with every tile in
-/// it. A listing is read as a promise, and the app records no elevation and no
-/// heart rate (`docs/app-store-listing.md`, "What the app may not claim"). The
-/// runner here has neither, has steps and cadence on iPhone only, and ran this
-/// week's sessions as the plan set them.
+/// it. A listing is read as a promise, and the app records no elevation
+/// (`docs/app-store-listing.md`, "What the app may not claim"). The runner
+/// here has none, has steps, cadence and a heart rate on iPhone only, because
+/// Android reads nothing from a health store, and ran this week's sessions as
+/// the plan set them.
 ///
 /// Written to `store-assets/derived/screens/`, not to `plates/`: these are
 /// inputs to the captioned mockups (`design/store-shots`), not board plates.
@@ -47,11 +48,13 @@ import 'package:mgk_run/src/features/coaching/data/drift_plan_store.dart';
 import 'package:mgk_run/src/features/coaching/data/plan_repository.dart';
 import 'package:mgk_run/src/features/coaching/domain/pace_model.dart';
 import 'package:mgk_run/src/features/coaching/domain/runner_profile.dart';
+import 'package:mgk_run/src/features/coaching/domain/session_effort.dart';
+import 'package:mgk_run/src/features/coaching/domain/session_steps.dart';
 import 'package:mgk_run/src/features/coaching/domain/stored_plan.dart';
 import 'package:mgk_run/src/features/coaching/domain/training_plan.dart';
 import 'package:mgk_run/src/features/coaching/presentation/session_labels.dart';
+import 'package:mgk_run/src/features/health/domain/run_heart.dart';
 import 'package:mgk_run/src/features/history/domain/run_draft.dart';
-import 'package:mgk_run/src/features/profile/presentation/year_grid.dart';
 import 'package:mgk_run/src/features/recording/domain/best_effort.dart';
 import 'package:mgk_run/src/features/recording/domain/live_metrics.dart';
 import 'package:mgk_run/src/features/recording/domain/route_metrics.dart';
@@ -304,13 +307,19 @@ Future<List<RunSummary>> storeLog(StoredPlan plan, PlanRepository repo) async {
 
 /// The run in the two map shots: [kStoreRoute], an easy six kilometres round
 /// Regent's Park, as the recorder would have written it.
-List<RunPoint> storeTrace(DateTime start) => <RunPoint>[
+///
+/// [every] is the time between two fixes. Three seconds is the easy run; less
+/// is the same road run faster, which is what the picture of a rep needs.
+List<RunPoint> storeTrace(
+  DateTime start, {
+  Duration every = const Duration(seconds: 3),
+}) => <RunPoint>[
   for (var i = 0; i < kStoreRoute.length; i++)
     RunPoint(
       latitude: kStoreRoute[i][0],
       longitude: kStoreRoute[i][1],
       accuracyMeters: 5,
-      timestamp: start.add(Duration(seconds: i * 3)),
+      timestamp: start.add(every * i),
     ),
 ];
 
@@ -370,6 +379,10 @@ class StoreCoach implements CoachChatClient {
     );
   }
 }
+
+/// How far round the road the picture of a rep is taken: into the third rep of
+/// four, with most of it still to run.
+const int kRepShotFixes = 608;
 
 const PlannedSession kStoreSession = PlannedSession(
   weekday: DateTime.thursday,
@@ -463,18 +476,69 @@ void main() {
         await shot(
           tester,
           '2-run',
-          RecordingScreen(
-            recorder: rec,
-            plannedSession: kStoreSession,
-            paces: pacesFor(storeProfile()),
-            onCancel: () {},
-          ),
+          // No session: this is the picture that says the app needs no
+          // account, and a session comes from a plan, which is the coach's.
+          RecordingScreen(recorder: rec, onCancel: () {}),
           drive: (t) async {
             await t.pump();
             for (var i = 0; i < trace.length + 4; i++) {
               if (i < trace.length) {
                 clock = clock.add(const Duration(seconds: 3));
               }
+              await t.pump(const Duration(milliseconds: 20));
+            }
+            await letTheMapLoad(t);
+          },
+        );
+        await rec.stop();
+        await putAway(tester);
+      });
+
+      testWidgets('7. a rep of a session with steps', (tester) async {
+        final TrainingPaces paces = pacesFor(storeProfile())!;
+        final PlannedSession session = withDerivedSteps(
+          const PlannedSession(
+            weekday: DateTime.thursday,
+            kind: SessionKind.threshold,
+            distanceMeters: 8000,
+          ),
+          paces,
+        );
+        // The same road as the easy run, at the pace the reps ask for. The
+        // easy run is a fix every three seconds at about 6:09 a kilometre.
+        final double rep = bandFor(
+          SessionKind.threshold,
+          paces,
+        )!.middle.secondsPerKilometer;
+        final Duration every = Duration(
+          milliseconds: (3000 * rep / 369).round(),
+        );
+        var clock = DateTime(2026, 10, 1, 18, 4);
+        final List<RunPoint> trace = storeTrace(
+          clock,
+          every: every,
+        ).sublist(0, kRepShotFixes);
+        final FakeRunRecorder rec = FakeRunRecorder(
+          trace: trace,
+          interval: const Duration(milliseconds: 20),
+          now: () => clock,
+          // Read from Apple Health while the run goes on, from something worn
+          // that measures it. Android reads nothing, so shows nothing.
+          heart: phone.isIphone ? const HeartReading(168) : const HeartOff(),
+        );
+        await shot(
+          tester,
+          '7-reps',
+          RecordingScreen(
+            recorder: rec,
+            plannedSession: session,
+            paces: paces,
+            onCancel: () {},
+          ),
+          drive: (t) async {
+            await t.pump();
+            for (var i = 0; i < trace.length + 4; i++) {
+              if (i < trace.length) clock = clock.add(every);
               await t.pump(const Duration(milliseconds: 20));
             }
             await letTheMapLoad(t);
@@ -559,8 +623,10 @@ void main() {
             );
             final double from = t.getTopLeft(records).dy;
             final double to = phone.safeArea.top + kToolbarHeight + 20;
+            // From the records, not the year: on a short phone the year is
+            // below the fold and has not been built yet.
             final ScrollPosition position = Scrollable.of(
-              t.element(find.byType(YearGrid)),
+              t.element(records),
             ).position;
             position.jumpTo(position.pixels + from - to);
             await settle(t);

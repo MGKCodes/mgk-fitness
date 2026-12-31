@@ -39,17 +39,18 @@ when the choice was made.
 
 ## Where things are decided
 
-- **The six pictures, their order and their words:** [`src/shots.ts`](src/shots.ts).
+- **The seven pictures, their order and their words:** [`src/shots.ts`](src/shots.ts).
   Every line there is checked against "What the app may not claim" in the
-  listing doc. The three that show the coach are tagged as the subscription,
-  because both stores want that said; the other three carry no tag. **No
+  listing doc. The four that show the coach, or a session from its plan, are
+  tagged as the subscription, because both stores want that said; the other
+  three carry no tag. **No
   picture says "Free"**: Apple counts it as a price (guideline 2.3.7), and
   Lift 2.0.0 was rejected for it on 7 October 2026.
 - **The status bar's clock:** nobody sets it. Home's greeting follows the real
   clock when the screens are drawn, so `store.dart` writes a time that agrees
   with it to `clock.json` beside the screens, and `render.sh` passes it in.
-- **The runner in the pictures:** `test/plates/store.dart`. No elevation and no
-  heart rate, steps and cadence on iPhone only, this week's sessions run as the
+- **The runner in the pictures:** `test/plates/store.dart`. No elevation;
+  steps, cadence and a heart rate on iPhone only, this week's sessions run as the
   plan set them.
 - **The coach's reply in picture 5:** `StoreCoach` in the same file. Scripted,
   in the runner's own units, until a reply the real coach gave replaces it.

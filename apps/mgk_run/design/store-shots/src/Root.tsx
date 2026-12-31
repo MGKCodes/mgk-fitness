@@ -16,8 +16,8 @@ type SetProps = {
 };
 
 /**
- * One design for one store: six pictures, one a frame. Rendered as an image
- * sequence, so a whole set is one run of the renderer and not six.
+ * One design for one store: a picture for each of `SHOTS`, one a frame.
+ * Rendered as an image sequence, so a whole set is one run of the renderer.
  */
 const Set: React.FC<SetProps> = ({kind, design, width, height, time = TIME}) => {
   const ready = useFonts();
