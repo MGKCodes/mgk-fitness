@@ -1,4 +1,4 @@
-# App Store listing — 1.0.0
+# App Store listing — 2.0.0
 
 The copy that goes in the boxes. [store-setup.md](store-setup.md) §10 says
 which boxes exist, field by field; this is what goes in them, so the runbook
@@ -11,6 +11,12 @@ count only), the terms link is our own terms (ADR-0040), Premium's description
 says what Premium actually buys (ADR-0038, then ADR-0041 the next day), the
 Play health disclaimer is in
 here too, and the review notes are final apart from the demo credentials.
+
+**Rewritten 2026-12-31 for 2.0.0, as a draft for the owner to read.** The
+description, the promotional text, What's New, the review notes and the
+pictures are new; the name, subtitle, keywords and subscription products are as
+they were. What changed in what the app may claim: it speaks, it reads heart
+rate and active energy on iOS 26 or later, and it saves a workout to Health.
 
 **To paste it, use [the submission sheet](https://claude.ai/artifact/Y2zLyeNxVuTrJTfHUn7tqM)**, not this file. The
 descriptions are wrapped at eighty columns here, and pasted as they stand both
@@ -34,20 +40,32 @@ It is a design document that stopped tracking the build.
 
 Written first, because a listing is where an aspiration quietly becomes a lie.
 
-- **It does not write to Health.** `health_read_types.dart` requests
-  `HealthDataAccess.READ` for `STEPS` and nothing else. No line of the
-  description may say runs are saved back to Health, or Apple will test it.
-- **It does not import workouts.** `WORKOUT` came off the read list on
-  2026-09-29 because nothing ever imported one. A run recorded on a watch does
-  not appear in the log, so the listing may not say it does.
+- **It writes one thing to Health, and reads three.** On iOS 26 or later a run
+  is saved to Health as a workout (`WorkoutChannel.swift`), and heart rate and
+  active energy are read while it goes on. Step count is read on any iPhone.
+  The description says exactly that, with the condition, because Apple tests
+  it (guideline 2.5.1) and because "never writes anything to Health", which
+  1.x said, is no longer true.
+- **It does not import workouts.** Read access to workouts is asked for only
+  because Health needs it before it measures heart rate. A run recorded on
+  another device does not appear in the log, so the listing may not say it does.
+- **Heart rate has two conditions, and both are said wherever it is.** iOS 26
+  or later, and something worn that measures it and passes it to Health. A
+  phone alone shows no heart rate. Calories are Health's active energy and
+  have the first condition.
+- **Neither is ever sent anywhere.** Not to us, not to the backup, not to the
+  coach. The description may say so, and it is the reason to.
 - **It does not record elevation.** The tiles exist and never appear on a real
   run, because there is no barometric source
   ([ADR-0024](decisions/0024-elevation-is-barometric-or-absent.md)).
   Elevation is not a feature until it is.
-- **No heart rate, no active energy.** Stopped on purpose in
-  [release-1.0.0.md](history/release-1.0.0.md). Cadence does appear on iPhone,
-  derived from Health steps, but the description does not lean on it.
-- **No audio cues** — [ADR-0006](decisions/0006-in-run-audio-deferred.md).
+- **Spoken cues are off until turned on**, so the listing says "if you turn
+  them on". **The voice is not anybody's.** It ships with the app as clips
+  made by a speech model (`tool/cue_voice/README.md`), so nothing may call it
+  a recording of a person, and it is no longer "the phone's own voice".
+- **The coach does not write on Today, Plan or a finished run yet.** Those
+  four are built and shut (`kScreenWordsOpen`). The lines a picture shows there
+  are the app's own, and the description does not promise the coach's.
 - **No Strava, in any direction**
   ([ADR-0002](decisions/0002-no-strava-integration.md)). Do not name it in
   keywords either; a competitor's name in a keyword field is a rejection.
@@ -57,6 +75,12 @@ Written first, because a listing is where an aspiration quietly becomes a lie.
   replies come from `COACH_CHAT_MODEL_SHARP`, which must be a stronger model
   than Coach replies with; plans use one model for every tier, so nothing says
   Premium's *plans* are better ([ADR-0041](decisions/0041-premium-is-a-better-model-and-a-bigger-allowance.md)).
+- **Nothing about never being social.** 1.x said the app "never becomes" a
+  social network. The owner ruled on 23 December 2026 that the clause comes
+  out at this submission. The sentence it ended ("It is a training tool, not a
+  social network") and the coach's "It is you against you" line were cut on
+  31 December to fit 4,000 characters, which the owner has not ruled on yet.
+  "No feed, no followers, no leaderboards, no kudos" stays.
 
 ---
 
@@ -94,11 +118,12 @@ subscription and a gate that leads with what is free are two different products.
 Changeable without review, which makes it the right place for anything that
 will move. At launch it should carry the thing the description buries:
 
-> Recording is free forever, with no account and no trial countdown. The coach
-> is the part you pay for, and it builds a plan around the running you actually
-> do.
+> Version 2 is a new design. Sessions come with their steps, Run can say them
+> aloud as you go, and the coach has a tab of its own. Recording a run is still
+> free.
 
-158 characters, which leaves room for a launch line later.
+Under the limit, counted by the checker. It was 1.0.0's launch line until
+2.0.0.
 
 ## Keywords — 100 characters
 
@@ -125,16 +150,17 @@ That half is free, and always will be.
 WHAT IS FREE
 
 - GPS tracking with a live map, splits and pace
-- Keeps recording with the screen locked and the phone in a pocket
+- Keeps recording with the screen locked
 - Distance, time and pace on your lock screen while you run
-- Records without a signal. The run is written to your phone as it happens,
-  not to a server
+- Spoken cues, if you turn them on: each kilometre or mile and its pace, said
+  over your music
+- Heart rate and calories while you run, on iOS 26 or later, if you wear
+  something that measures it, such as AirPods Pro 3
+- Records without a signal: the run is written to your phone as it happens
 - Treadmill and manual entry, for the runs your phone did not see
 - Your whole log: every run, its route, its splits, your records, and your
   year at a glance
-- Your step count for each run you record here, read from Apple Health if you
-  allow it. Run only reads, and never writes anything to Health
-- Kilometres or miles, your choice
+- Kilometres or miles
 
 
 THE COACH
@@ -144,24 +170,24 @@ keeps it honest week to week.
 
 - A conversation, not a form. It asks what you are training for and works the
   shape out from your answers.
-- A plan has a shape. A dated race build, an open-ended ramp toward a distance
-  you have never run, or a rhythm to hold. Not everything is a sixteen-week
-  block, and the app does not pretend otherwise.
-- Sessions arrive about a week ahead, so the plan reflects the running you
-  actually did rather than the running you intended in January.
-- Every run is read against the session it answered: what was asked, and what
-  you ran.
+- A plan has a shape: a dated race build, an open-ended ramp toward a distance
+  you have never run, or a rhythm to hold.
+- Every session comes with its steps: the warm-up, the reps and their pace,
+  the jog after each and the cool-down. The running screen names the rep you
+  are on, what is left of it and what comes next, and can say each step aloud.
+  You can skip a rep.
+- Sessions arrive about a week ahead, and Plan shows what you ran beside what
+  was asked.
+- Ask about a run from last month, a week of your plan or your best times,
+  and the coach looks them up on your phone before it answers.
 - When life gets in the way, say so. The week bends around it, and nothing
   changes until you say yes.
-- It is you against you. The coach never ranks you against another runner,
-  because there is no other runner in here.
 - If a reply is wrong or unsafe, press and hold it to report it.
 
 
 WHAT IT IS NOT
 
-No feed, no followers, no leaderboards, no kudos. It is a training tool, not a
-social network, and it never becomes one.
+No feed, no followers, no leaderboards, no kudos.
 
 
 YOUR DATA
@@ -169,14 +195,19 @@ YOUR DATA
 Your runs live on your phone. Backing them up to our servers is a choice you
 make in Settings, and it is off until you turn it on.
 
-The coach asks before it sends anything. It says what goes to OpenRouter, the
-service that passes each request to the AI model provider that writes the
-reply, and what it never adds: your name, your email or your GPS routes. You
-can take that permission back in Settings.
+Apple Health, if you allow it: Run reads your step count and, on iOS 26 or
+later, your heart rate and active energy during the runs you record here, and
+saves each run to Health as a workout. It does not import workouts. Heart rate
+and calories are never sent to us or to the coach.
 
-The privacy policy names every company involved and exactly what each one
-receives. You can delete everything you have ever recorded, permanently, from
-inside the app.
+The coach asks before it sends anything. It says what goes to OpenRouter, the
+service that passes each request to the AI model provider, and what it never
+adds: your name, your email, your GPS routes or your heart rate. You can take
+that permission back in Settings.
+
+The privacy policy names every company involved and what each one receives.
+You can delete everything you have recorded, permanently, from inside the
+app.
 
 
 BEFORE YOU START
@@ -189,8 +220,8 @@ Its plans are not medical advice. It does not know your medical history and
 cannot see how you feel today. Speak to a doctor before you start or change a
 training programme, and stop if something hurts.
 
-iPhone only. Recording keeps the GPS running in the background, which uses more
-battery than an app that is closed.
+iPhone only. Recording keeps the GPS running in the background, which uses
+more battery.
 
 
 SUBSCRIPTION
@@ -204,7 +235,7 @@ anything.
 - It renews automatically unless auto-renew is switched off at least 24 hours
   before the end of the current period.
 - Your account is charged for renewal within 24 hours before the period ends.
-- Manage or cancel it in your Apple ID account settings after purchase.
+- Manage or cancel it in your Apple ID account settings.
 
 Privacy policy: https://mgkfitness.mgkcodes.com/run/privacy
 Terms of use: https://mgkfitness.mgkcodes.com/run/terms
@@ -225,12 +256,46 @@ can switch Live Activities off, so it is a feature and not a promise; the run
 records either way, and the line above it says so.
 
 **Apple Health is named on purpose.** Guideline 2.5.1 asks an app using
-HealthKit to say so in its description. The sentence says exactly what is
-read, and that nothing is written.
+HealthKit to say so in its description. The paragraph under YOUR DATA says
+exactly what is read, what is written (a workout, since 2.0.0) and what is
+not done (no import). Until 2.0.0 it said nothing was written.
+
+**AirPods Pro 3 are named once**, as the example of something that measures
+heart rate, in the words the privacy policy uses. It is the one the owner has
+run with. No other device is named, because none has been tried.
 
 **The first sentence under BEFORE YOU START is Google Play's required health
 disclaimer**, word for word. Apple does not require it; it is here too so the
 two listings say the same thing about the same product.
+
+## What's New — 4000 characters
+
+App Store Connect › the version › What's New in This Version. Shown on the
+listing and in the update list, so the first two lines carry it.
+
+```
+A new design, from the first screen to the last.
+
+- Today opens on what to run, with every step of the session: the warm-up,
+  the reps and their pace, the jog after each and the cool-down.
+- The running screen follows the session. It names the rep you are on, what
+  is left of it and what comes next. You can skip a rep.
+- Spoken cues. Turn them on and Run says each step as it starts, each
+  kilometre or mile and its pace, and when your pace has been off for a
+  while. Your music goes quiet while it speaks, and it works with the screen
+  locked.
+- Heart rate and calories while you run, on iOS 26 or later, if you wear
+  something that measures your heart rate. They stay on your phone.
+- Each run can be saved to Apple Health as a workout, if you allow it.
+- The coach has a tab of its own, and it can look up any run, any week of
+  your plan and your best times before it answers.
+- Plan shows what you ran beside what was asked.
+- A finished run has a new page, and asks how it felt.
+- In miles, splits are a mile each.
+
+Your coach asks your permission again before it next answers, because it now
+sends more of your training than it did. The question says exactly what.
+```
 
 ## Subscription products
 
@@ -296,6 +361,9 @@ accounts from [store-setup.md](store-setup.md) §9 and nothing else.
 WHAT THIS IS
 A free GPS running tracker (no account needed) with an optional AI running coach, sold as an auto-renewable subscription: Coach and Premium Coach, monthly, in one subscription group. Premium answers with a better AI model and has a bigger monthly allowance.
 
+NEW IN 2.0.0
+Every screen is redesigned; the tabs are Today, Plan, Coach and You. New, each explained below: spoken cues (the audio background mode), heart rate and active energy from HealthKit, a workout saved to Health, and a new AI permission sheet.
+
 DEMO ACCOUNTS
 On the first screen, tap "I already have an account", then "Continue with email".
 A - coach already unlocked. Please review the coach with this account, and please do not make a purchase on it:
@@ -305,27 +373,32 @@ B - no subscription. Please use this one to test the purchase with your sandbox 
 If you test account deletion, please use B, so that A stays available.
 
 THE PAID HALF
-Tap the round coach mark (bottom right, on every tab) or Plan tab > "Build a plan". The first time, the app asks permission to send training data to the AI provider (see below), then shows the medical disclaimer. On account B a sheet about the subscription follows, and "See the plans" opens the paywall. After a sandbox purchase the coach unlocks within about ten seconds.
-The subscription is tied to the signed-in account because the coach runs on our server, is charged per request, stores the runner's plan and history, and has to follow them to a new phone. Recording runs never needs an account.
+Open the Coach tab, or Plan tab > "Build a plan". On account A the tab asks for permission first: press "Continue", then the medical disclaimer is shown. On account B the Coach tab says what needs a subscription, and "See the plans" opens the paywall. After a sandbox purchase the coach unlocks within about ten seconds.
+The subscription is tied to the signed-in account because the coach runs on our server, is charged per request and stores the runner's plan and history.
 
 AI COACH AND DATA SHARING
-The coach is a large language model. Before anything is sent, the app asks permission on a sheet titled "Before your coach answers". It names OpenRouter, the service that routes each request to the AI model provider, and lists what is sent (training profile, plan, recent runs' date, distance, time and pace, the runner's messages and a short summary) and what is never added (name, email, account ID, GPS routes). "Not now" sends nothing. Permission can be withdrawn in Profile > Settings > Privacy & legal > Coach and AI.
-Any coach reply can be reported: press and hold the reply, choose a reason, and send.
+The coach is a large language model. Before anything is sent, the app asks permission on a sheet titled "Before your coach answers". It names OpenRouter, which routes each request to the AI model provider, and lists what is sent (runs, plan, goal, injury notes if given, the runner's messages), when, and what is never sent (name, email, account ID, GPS routes, heart rate, calories, run notes, photo). "Not now" sends nothing. Permission is withdrawn in You > Settings > Privacy & legal > Coach and AI.
+Any coach reply can be reported: press and hold it, choose a reason and send.
+
+BACKGROUND AUDIO
+The audio background mode is for spoken cues during a run and nothing else. Nothing silent is played. Cues are off until turned on. To hear them: on Today press "Start" (account A) or "Record a run", press "Cues off" so that it reads "Cues on" (the phone says "Spoken cues on."), press "Start", lock the phone, and go one kilometre. A screen recording with sound is attached.
 
 BACKGROUND LOCATION
-Used only while recording a run the user started, so recording continues with the screen locked (iOS shows the blue location indicator). The app requests "While Using" permission only, never "Always". When the app is opened it also reads the last known position, if location is already allowed, to load the map around the runner before a run. It never prompts for that and takes no location in the background.
+Used only while recording a run the user started, so recording continues with the screen locked. The app requests "While Using" permission only, never "Always". When opened it also reads the last known position, if location is already allowed, to centre the map. It never prompts for that.
 
 HEALTHKIT
-Read-only. The app reads step count for the time window of a run recorded in the app, to show steps and cadence on that run. It never writes to Health. Nothing read from HealthKit is sent to the AI or used for advertising, and it stays on the device unless the user turns on backup.
+Read: step count for the time window of a run recorded in the app. On iOS 26 or later, heart rate and active energy during a run the user started. Heart rate appears only if the user wears something that measures it.
+Write: on iOS 26 or later the run is saved to Health as a workout (start, pauses, end, and what Health measured). Read access to workouts is requested because HealthKit needs it for the session; the app does not import other workouts.
+Nothing from HealthKit is sent to the AI or used for advertising. Heart rate and energy never leave the device. Step count is stored with the run, so it is backed up only if the user turns on backup.
 
 MEDICAL
-Not a medical device. A medical disclaimer is shown before the first plan or conversation, and the description and terms say the same.
+Not a medical device. A medical disclaimer is shown before the first plan or conversation.
 
 SIGNING IN
-Sign in with Apple, Sign in with Google, or an email and password. The three are offered together, at equal size. "Continue with email" asks for the address first, then for the password if the address has one: the demo accounts above do. A new address is asked for a password and then a 6-digit code sent to it, typed into the app; the demo accounts are already confirmed. Nothing asks for a name or an email after Sign in with Apple.
+Sign in with Apple, Sign in with Google, or an email and password, offered together at equal size. Nothing asks for a name or an email after Sign in with Apple.
 
 ACCOUNT DELETION
-Profile tab > Settings (gear, top right) > Privacy & legal > Delete account. It is also on the account screen: tap the card at the top of Settings, then Delete account. Typing DELETE confirms, and the server data is deleted at once. For an account made with Apple, the app asks Apple to confirm, and the server revokes the app's Apple tokens when the login is deleted.
+You tab > Settings > Privacy & legal > Delete account. Typing DELETE confirms, and the server data is deleted at once. For an account made with Apple, the app asks Apple to confirm, and the server revokes the app's Apple tokens.
 
 No ads, no analytics, no crash reporting and no tracking.
 ```
@@ -337,25 +410,32 @@ three places (here, the release plan, and section H of the test sheet). The
 release plan points here, and the test sheet asks for "the list in
 app-store-listing.md" rather than carrying a copy.
 
-Six pictures, in the order the stores show them. The first two are what shows
-in search, so they carry the subtitle between them: tracking, then the plan.
+Seven pictures, in the order the stores show them. The first three are what
+shows in search, so they carry the subtitle and the release between them:
+tracking, the plan, then a session being run.
 
 | # | The screen | Tag | Headline | Screen file |
 |---|---|---|---|---|
-| 1 | A run in progress, **outdoors, map drawn** | none | Track every run. No account needed. | `2-run` |
-| 2 | Home: a plan, and today's session | Coach · Subscription | Know what to run today. | `1-home` |
-| 3 | A finished run: route, time, pace, splits | none | Every run, kept on your phone. | `3-finished` |
-| 4 | The plan: the race, this week, *Adjust this week* | Coach · Subscription | A real plan, adjusted weekly. | `4-plan` |
-| 5 | The coach answering | AI coach · Subscription | Ask the coach about any run. | `5-coach` |
-| 6 | A year of running, on the profile | none | Your year, at a glance. | `6-year` |
+| 1 | A free run in progress, **outdoors, map drawn** | none | Track every run. No account needed. | `2-run` |
+| 2 | Today: a plan, and today's session | Coach · Subscription | Know what to run today. | `1-home` |
+| 3 | A rep of a session with steps, on the running screen | Coach · Subscription | Run the session, one rep at a time. | `7-reps` |
+| 4 | A finished run: route, time, pace, splits | none | Every run, kept on your phone. | `3-finished` |
+| 5 | The plan: the race, this week, *Adjust this week* | Coach · Subscription | A real plan, adjusted weekly. | `4-plan` |
+| 6 | The coach answering, on its own tab | AI coach · Subscription | Ask the coach about any run. | `5-coach` |
+| 7 | A year of running, on You | none | Your year, at a glance. | `6-year` |
+
+**Drawn on 31 December 2026 from `run/2.0.0`, as a draft.** Picture 3 is new.
+Picture 1 was an easy session from a plan and is a free run, so the picture
+that says no account is needed shows nothing an account buys.
 
 **The words live in
 [`design/store-shots/src/shots.ts`](../design/store-shots/src/shots.ts).** This
 table is a copy for reading; that file is what is rendered.
 
-**The three coach pictures are tagged as the subscription.** They show the
-coach, and App Review guideline 2.3.2 asks a listing to make clear which of the
-things it shows need a purchase. The other three carry no tag.
+**The four coach pictures are tagged as the subscription.** They show the
+coach or a session from its plan, and App Review guideline 2.3.2 asks a listing
+to make clear which of the things it shows need a purchase. The other three
+carry no tag.
 
 **No picture says "Free".** Apple counts it as a price, which guideline 2.3.7
 keeps out of screenshots. Lift 2.0.0 was rejected for these same words on 7
@@ -384,7 +464,12 @@ app does:
 
 - **Only what a recorded run has.** Time, pace and splits; steps and cadence on
   the iPhone picture only, because Android reads no step count. No elevation
-  and no heart rate on either.
+  on either.
+- **A heart rate, on the iPhone picture of a rep only.** It is what the screen
+  shows a runner wearing something that measures it, on iOS 26 or later. The
+  words on the picture do not mention it, and the description gives both
+  conditions. Android reads none, so its picture has none. **The owner's call
+  whether it stays in the picture.**
 - **The coach's reply in picture 5 is scripted** (`StoreCoach` in
   `store.dart`), because nothing that draws the pictures can reach the real
   coach. It is in the runner's own units, and its half-marathon time is the one
@@ -415,7 +500,13 @@ has no steps.
 
 ## Still to produce
 
-- [ ] **The 6.9" screenshots.** Drawn, and Still chosen. Left: upload them.
+- [ ] **The 6.9" screenshots.** Seven, redrawn for 2.0.0 on 31 December 2026
+      as a draft. Left: the owner's yes, then upload them.
+- [ ] **A screen recording with sound of the spoken cues**, attached in App
+      Review Information. The review notes say one is attached, so it has to
+      be: apps with the audio background mode have been turned down under
+      guideline 2.5.4 until they sent one. Made on a phone, from the final
+      build.
 - [x] **App icon — nothing to upload.** App Store Connect takes the 1024 icon
       from the build's asset catalogue. `store-assets/captured/icon-1024.png`
       is the **old** loop mark from before the 2026-09-11 icon change; do not

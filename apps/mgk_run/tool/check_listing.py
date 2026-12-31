@@ -23,7 +23,8 @@ The description's limit is generous, so the useful number there is not whether
 it fits but how much room is left for the paragraph somebody will want to add.
 
 **The Play listing is checked for what is true on Android**, which is less
-than on an iPhone: no Apple ID, no Apple Health, no iPhone. It must also carry
+than on an iPhone: no Apple ID, no Apple Health, no iPhone, and in 2.0.0 no
+heart rate or calories. It must also carry
 Google's health disclaimer word for word, and each subscription's description
 must match the App Store one, because the paywall prints that field on both
 platforms.
@@ -79,25 +80,30 @@ HEALTH_DISCLAIMER = (
 )
 
 # What neither description may claim, because the code does not do it.
+#
+# Rewritten for 2.0.0. Until then nothing was written to Health, no heart rate
+# was read and the app never spoke, and three rules here said so. All three are
+# things the app now does, each with a condition the description has to carry
+# (see the must-haves below).
 CLAIMS = [
-    # Negation-aware, so "never writes to Health" -- the sentence App Review
-    # wants to read -- is not mistaken for the claim it denies.
-    (r"(?<!never )(?<!not )(?<!n't )\bwrit\w+ (it |them |runs )?(back )?to "
-     r"(apple )?health",
-     'the app only READS from HealthKit'),
     (r'\belevation\b', 'elevation is never recorded (ADR-0024)'),
-    (r'heart rate|cadence', 'neither is captured by the recorder'),
-    (r'\baudio\b|voice cue', 'in-run audio is deferred (ADR-0006)'),
     (r'\bstrava\b', 'ADR-0002 forbids naming it'),
     (r'apple watch app|watch app', 'there is no companion watch app'),
-    # Until 2026-09-29 the description said runs from a watch arrived through
-    # Apple Health. Nothing ever imported one, and WORKOUT is no longer asked
-    # for (health_read_types.dart): Health is read for step count only.
     (r'\bwatch(es)?\b', 'nothing from a watch reaches the log'),
-    (r'\bworkouts?\b', 'workouts are not read from Health'),
-    # "better model" was refused here under ADR-0038, when Premium was the same
-    # model with a bigger allowance. ADR-0041 reversed that the next day, and
-    # both listings now say "a better AI model", so the rule came out.
+    # A run is saved to Health as a workout. Nothing is ever read back.
+    # Negation-aware, so "does not import workouts" is not the claim it denies.
+    (r"(?<!not )(?<!never )(?<!n't )\bimports? (your |other )?workouts?",
+     'workouts are saved to Health, never imported from it'),
+    # The cues are clips made by a speech model that ship with the app
+    # (tool/cue_voice/README.md): not the phone's voice, and nobody's.
+    (r"phone's own voice|recording of|voice actor|human voice",
+     "the voice ships with the app and is nobody's"),
+    # 1.x promised the app "never becomes" a social network. The owner ruled
+    # that out of both listings on 23 December 2026.
+    (r'never becomes', 'no promise about never being social'),
+    # Built and shut (kScreenWordsOpen): the coach writes on no screen yet.
+    (r'review of (each|every|your) run|weekly check-in',
+     "the coach's words on Run's screens are not open yet"),
 ]
 
 
@@ -202,7 +208,9 @@ def must_have(text: str, needles: list[tuple[str, str]], where: str,
 def no_claims(text: str, claims: list[tuple[str, str]], where: str,
               fails: list) -> None:
     for pattern, why in claims:
-        hit = re.search(pattern, text, re.I)
+        # Folded first: a claim wrapped across two lines is still the claim,
+        # and "does not" on one line still denies "import" on the next.
+        hit = re.search(pattern, flat(text), re.I)
         print('  %s %s' % ('MISS' if hit else 'OK  ', why))
         if hit:
             fails.append('%s claims %r, but %s' % (where, hit.group(0), why))
@@ -266,6 +274,11 @@ def check_app_store(md: str, fails: list) -> dict[str, str]:
         ('not medical advice', 'the medical disclaimer the app gates onboarding on'),
         (HEALTH_DISCLAIMER, "the health disclaimer, as Play's listing words it"),
         ('Apple Health', 'the HealthKit integration (Guideline 2.5.1)'),
+        ('as a workout', 'that a run is saved to Health (Guideline 2.5.1)'),
+        ('does not import workouts', 'that nothing is imported from Health'),
+        ('iOS 26', 'the iPhone that heart rate needs'),
+        ('if you wear', 'that heart rate needs something worn'),
+        ('if you turn them on', 'that spoken cues start off'),
         ('Privacy policy:', 'the privacy policy link'),
         ('Terms of use: https://mgkfitness.mgkcodes.com/run/terms',
          'our terms link (ADR-0040)'),
@@ -275,13 +288,15 @@ def check_app_store(md: str, fails: list) -> dict[str, str]:
     no_claims(desc, CLAIMS, 'the description', fails)
 
     print('\nApp Store: review notes')
-    no_claims(notes, [c for c in CLAIMS if 'cadence' not in c[0]],
-              'the review notes', fails)
+    no_claims(notes, CLAIMS, 'the review notes', fails)
     must_have(notes, [
         ('While Using', 'the location permission actually requested'),
         ('Before your coach answers', 'where the AI consent is asked'),
         ('press and hold', 'how a reply is reported'),
         ('Delete account', 'the in-app deletion path'),
+        ('audio background mode', 'what the audio background mode is for'),
+        ('saved to Health as a workout', 'what is written to Health'),
+        ('iOS 26', 'which iPhones read heart rate'),
     ], 'the review notes', fails)
     return descriptions
 
@@ -328,6 +343,7 @@ def check_play(md: str, apple_descriptions: dict[str, str], fails: list) -> None
         ('cancel', 'how to cancel'),
         ('AI', 'that the coach is an AI'),
         ('report', 'that an AI reply can be reported in the app'),
+        ('if you turn them on', 'that spoken cues start off'),
         ('Privacy policy:', 'the privacy policy link'),
         ('Terms of use: https://mgkfitness.mgkcodes.com/run/terms',
          'our terms link (ADR-0040)'),
@@ -337,7 +353,8 @@ def check_play(md: str, apple_descriptions: dict[str, str], fails: list) -> None
     no_claims(full, CLAIMS + [
         (r'\bapple\b|\biphone\b|app store|healthkit',
          'the Android listing names nothing of Apple\'s'),
-        (r'health connect|\bsteps?\b',
+        # "Steps" alone is a session's steps now, so the rule names the figure.
+        (r'health connect|step count|heart rate|calories|cadence|\bios\b',
          'Android reads no health data at all'),
     ], 'the Play description', fails)
 
